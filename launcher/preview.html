@@ -456,14 +456,19 @@ async function verification(){
     const {local,native}=evidence,run=native?.run;
     const buildCopy=native?.repo==='abhinair7-rattleos/RattleOS-Core';
     const repo=buildCopy?'abhinair7-rattleos/RattleOS-Core':'abhinair7/RattleOS-Core';
-    write('runRepo',run?repo:'');
+    const setup=buildCopy&&!run?native?.setup:null;
+    write('runRepo',run||setup?repo:'');
     const done=run?.status==='completed',passed=done&&run.conclusion==='success';
     const pending=run?.status==='queued';
-    const state=done?run.conclusion:run?.status;
+    const state=setup?'Runner verification required':done?run.conclusion:run?.status;
     write('nativeState',state?state.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase()):'No report');
     $('nativeState').className='badge '+(passed?'good':done?'bad':'');
-    write('commit',run?.headSha?.slice(0,10)||'');
-    write('verdict',passed?'The native proof workflow passed for this revision.':
+    write('commit',(run?.headSha||setup?.revision||'').slice(0,10));
+    write('verdict',setup?
+      (setup.submitted?'Blacksmith is reviewing the account.':'Blacksmith requires account verification before the runner can start.')+
+      ' No native compilation or generated proof checks have run.'+
+      (setup.zeroBlock?' The GitHub Actions spending limit was confirmed at $0 with blocking enabled.':''):
+      passed?'The native proof workflow passed for this revision.':
       pending&&buildCopy?'Waiting for Blacksmith. AVX2 and available RAM have not been confirmed.':
       pending?'Waiting for a self-hosted Linux x64 runner with AVX2 and 32 GiB RAM. Compilation and generated proof checks have not started.':
       done?'The workflow ended without a passing verdict. Check the job log for the last completed stage.':
@@ -475,12 +480,12 @@ async function verification(){
       const deadline=Date.parse(queue.created)+24*60*60*1000;
       write('expires','Estimated queue expiry · '+new Date(deadline).toLocaleString());
     }
-    $('nativeLink').hidden=!Number.isSafeInteger(run?.databaseId);
+    $('nativeLink').hidden=!setup&&!Number.isSafeInteger(run?.databaseId);
     if(!$('nativeLink').hidden){
-      $('nativeLink').href='https://github.com/'+repo+'/actions/runs/'+run.databaseId;
-      write('nativeLink','View run #'+run.databaseId+' ↗');
+      $('nativeLink').href='https://github.com/'+repo+(setup?'/actions/workflows/proofs.yml':'/actions/runs/'+run.databaseId);
+      write('nativeLink',setup?'View private proof workflow ↗':'View run #'+run.databaseId+' ↗');
     }
-    write('sync',native?'GitHub snapshot · '+sampled(native):'');
+    write('sync',native?(setup?'Manual setup check · ':'GitHub snapshot · ')+sampled(native):'');
     write('host',local?local.host+' · '+sampled(local):'No local report available.');
     $('checks').replaceChildren();
     for(const check of local?.checks||[]){
