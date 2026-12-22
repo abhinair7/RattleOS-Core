@@ -26,7 +26,7 @@ from .policy import PROJECT
 from .workbench import replace
 
 # Numbers that the kernel compares. Never give one to another app, because the journal keeps them.
-APPS = {"assistant": 1, "production": 2, "customers": 3, "orders": 4, "stock": 5, "invoices": 6, "solve": 7, "agents": 8}
+APPS = {"assistant": 1, "production": 2, "customers": 3, "orders": 4, "stock": 5, "invoices": 6, "agents": 8}  # 7 was an app that is gone. A number is never used again.
 PROBE = 4096  # Settings, which look at what a server offers. Its route allows no call.
 KINDS = ("ready", "program", "remote", "api")
 MODES = ("allow", "ask", "off")
@@ -243,6 +243,7 @@ class Connections:
             raise ValueError(f"connections.json can't be read, so no connection is used. {error}") from None
         try:
             held = {**empty, **held}
+            held["apps"].pop("solve", None)  # Settings from before the Builder.
             seen = set()
             for c in held["connections"]:
                 assert SLUG.fullmatch(c["id"]) and c["id"] not in seen and c["id"] not in ("business", "documents") and c["kind"] in KINDS, f"connection {c.get('id')}"
@@ -603,7 +604,7 @@ class Connections:
             c = self.one(held, body.get("id"))
             if "app" in body:
                 app = body["app"]
-                if app not in APPS or app == "solve":
+                if app not in APPS:
                     raise ValueError("Unknown app")
                 if body.get("on") is True:
                     if self.remote(c) and body.get("consent") is not True:

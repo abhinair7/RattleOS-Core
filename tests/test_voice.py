@@ -97,7 +97,7 @@ CASES = [
     ("change the phone number of Kestrel Drones to 555-0199", change("update_customer", customer="Kestrel Drones", phone="555-0199")),
     ("set the contact for Kestrel Drones to Dana Reyes", change("update_customer", customer="Kestrel Drones", contact="Dana Reyes")),
     ("open overview", show("overview")),
-    ("open solve", show("solve")),
+    ("open solve", show("builder")),
     ("show production", show("production")),
     ("go to orders", show("orders")),
     ("open customers", show("customers")),
@@ -336,7 +336,7 @@ TRANSCRIPTS = RECOGNIZER + [
 
 EXTRA = [
     ("open " + app, show(app)) for app in
-    "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup".split()
+    "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup".split()
 ] + [
     ("go to AI setup", show("setup")),
     ("open late orders", show("orders", "late")),

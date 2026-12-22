@@ -12,7 +12,7 @@ const NODE = [260, 64], STRIDE = [292, 116];
 let flowNow = null, flowGiven = {};
 
 function flows(w) {
-  let data, flow, run, said = { wrong: [] }, at = null, timer, checking, undo = [], redo = [], view = { x: 0, y: 0, k: 1 }, asked, consent = false, model, documents, talked = '', open_ = false, from = [], dropped;
+  let data, flow, run, said = { wrong: [] }, at = null, timer, checking, undo = [], redo = [], view = { x: 0, y: 0, k: 1 }, asked, consent = false, model, documents, talked = '', open_ = false, from = [], dropped, wanted;
   const root = h('div', { style: 'display:contents' }), lines = document.createElementNS(SVG, 'svg'), space = h('div', { class: 'space' }), board = h('div', { class: 'board', tabIndex: 0, 'aria-label': 'The steps. Drag the background to move it' }, space), side = h('div', { class: 'flowside' }), bar = h('div', { class: 'flowbar' });
   lines.setAttribute('class', 'wires'); space.append(lines);
   const size = new ResizeObserver(() => flow && fit()); size.observe(board);
@@ -211,6 +211,6 @@ function flows(w) {
     const card = f => h('button', { class: 'startflow', onclick: () => use(f) }, h('span', { class: 'strip' }, f.steps.slice(0, 5).map(s => h('img', { src: picture(s), alt: '' }))), h('b', {}, f.name), h('small', {}, f.about));
     root.replaceChildren(h('div', { class: 'body' }, h('form', { class: 'lean', onsubmit: write }, h('h1', {}, 'What should happen, step by step?'), words, h('div', { class: 'ends', style: 'justify-content:start' }, h('button', { class: 'do main', disabled: manual || !data.models.some(m => m.place === 'here') }, 'Lay it out'), button('Start empty', () => use({ name: 'New workflow', input: [], steps: [] }), ''), button('Open a file', () => file.click(), ''), flowNow?.steps.length > 0 && button(`Back to ${flowNow.name}`, () => use(flowNow, true), ''), file), note), h('h2', { style: 'margin:20px 0 8px' }, 'Or start from one of these'), h('div', { class: 'startflows' }, data.starts.map(card))));
   }
-  oops(async () => { data = await api('/api/desk/flows'); run = data.run; if (!flowNow) try { flowNow = JSON.parse(localStorage.getItem('flow')); } catch { flowNow = null; } if (run?.busy && flowNow) { use(flowNow, true); watch(); } else { begin(); if (dropped) take(dropped); } dropped = null; })();
-  return { show: [root], update: () => {}, go: g => { if (g.take) { if (data) take(g.take); else dropped = g.take; return; } const to = typeof g === 'string' ? g : g.at; if (data && to === 'new' && !busy()) begin(); } };
+  oops(async () => { data = await api('/api/desk/flows'); run = data.run; if (!flowNow) try { flowNow = JSON.parse(localStorage.getItem('flow')); } catch { flowNow = null; } if (run?.busy && flowNow) { use(flowNow, true); watch(); } else if (wanted) use(flowNow); else { begin(); if (dropped) take(dropped); } dropped = null; })();
+  return { show: [root], update: () => {}, go: g => { if (g.flow) { if (busy()) return toast('Stop it first.', true); flowNow = g.flow; if (data) use(g.flow); else wanted = true; return; } if (g.take) { if (data) take(g.take); else dropped = g.take; return; } const to = typeof g === 'string' ? g : g.at; if (data && to === 'new' && !busy()) begin(); } };
 }

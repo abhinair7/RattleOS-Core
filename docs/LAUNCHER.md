@@ -43,7 +43,16 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 
 ### From a problem to what to build
 
-`launcher/solve.py` turns a problem in plain words into a web page, an app, a workflow, an agent, an MCP connection or an API. It reads five facts from the words, shows which ones it guessed, and adds up what each speaks for. No model runs, so nothing leaves the computer and the same facts give the same answer. The rules are RattleOS's own judgment, tested on 12 factory problems in `tests/test_solve.py`. They aren't part of the Rattle kernel or its proofs. A model can write the plan out if the person asks, with no tools and no records. "Start building" opens the setup page with the problem as a skill and a suggested model.
+The Builder takes a problem in plain words, says what is worth building and what speaks against it, and builds it: a table, a workflow, or the task for an agent. `engine/src/plan.rs` does the thinking, with the problems it knows in `engine/src/plan.json`. No model runs, so nothing leaves the computer and the same words give the same answer.
+
+- What isn't known yet is drawn 6,000 times from a range, and each way of solving the problem is worked out for every draw. The advice is the way that saves the most time on average. It says in how many of 100 cases that way wins.
+- It asks a question only if the answer could change the advice. The question with the highest expected value goes first.
+- The times it counts on are RattleOS's own assumptions, not measurements. The window shows them, and your own numbers replace them.
+- For a problem that it doesn't know, it asks what you write down, and builds a table and a check from that.
+- A file is matched by its column names. If something is missing, it says what and makes nothing.
+- A workflow that it builds uses no AI, reads the whole table, and runs when you click it.
+
+It isn't part of the Rattle kernel or its proofs. The kernel decides before anything is built from your data, and again on every step that runs.
 
 ### Wi-Fi, sound and accounts
 

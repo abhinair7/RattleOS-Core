@@ -11,9 +11,11 @@ use std::collections::{BTreeMap, BinaryHeap, HashMap};
 
 const STEP: f64 = 0.2; // The router's grid
 const CLEAR: f64 = 0.2; // Copper to other copper. Usual factories do half of this.
-const EDGE: f64 = 0.4;
+const EDGE: f64 = 0.5; // What KiCad asks for by default
 const VIA: f64 = 0.6;
 const DRILL: f64 = 0.3;
+const RELIEF: f64 = 0.3; // The gap around a ground pin that thin bridges cross, so that it can be soldered
+const BRIDGE: f64 = 0.5;
 const WIDE: [f64; 3] = [0.25, 0.5, VIA]; // A signal, power, and a via
 const GND: usize = 0;
 
@@ -171,7 +173,7 @@ fn place(c: &mut Circuit, w: f64, h: f64, dice: &mut Dice) -> f64 {
         let long: Vec<f64> = c.parts.iter().map(|p| match p.kind { Kind::Screw(k) => k as f64 * 5.08 + 0.7, Kind::Pins(k) => k as f64 * 2.54 + 0.7, _ => 0.0 }).collect();
         let total: f64 = on.iter().map(|&i| long[i]).sum();
         let mut at = -total / 2.0;
-        for i in on.iter().copied() { let half = long[i] / 2.0; let p = at + half; at += half * 2.0; let q = &mut c.parts[i]; match edge { 1 => { q.x = -w / 2.0 + 5.3; q.y = -p; q.turn = 0 } 2 => { q.x = w / 2.0 - 5.3; q.y = -p; q.turn = 2 } _ => { q.x = p; q.y = h / 2.0 - 1.9; q.turn = 1 } } }
+        for i in on.iter().copied() { let half = long[i] / 2.0; let p = at + half; at += half * 2.0; let q = &mut c.parts[i]; match edge { 1 => { q.x = -w / 2.0 + 5.3; q.y = -p; q.turn = 0 } 2 => { q.x = w / 2.0 - 5.3; q.y = -p; q.turn = 2 } _ => { q.x = p; q.y = h / 2.0 - 2.4; q.turn = 1 } } }
     }
     let free: Vec<usize> = (0..n).filter(|&i| c.parts[i].edge == 0 && c.parts[i].kind != Kind::Hole).collect();
     for &i in &free { c.parts[i].x = (dice.roll() - 0.5) * (w - 24.0).max(4.0); c.parts[i].y = (dice.roll() - 0.5) * (h - 8.0).max(4.0); }
@@ -498,6 +500,75 @@ fn trial(w: &Wish, boards: usize, dice: &mut Dice) -> Value {
         "assumed": ["the diode's drop of 0.45 V", "a lamp's 2.0 V", "10 ns for each switching edge", "a bus with 54 Ω on it"]})
 }
 
+/// Up to four bridges from a ground pin to the plane: only those that end on the plane and stay clear of everything else.
+fn bridges(k: &Copper, q: &Pad) -> Vec<([f64; 2], [f64; 2])> {
+    let r = q.w / 2.0 + RELIEF + 0.1;
+    [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)].iter().map(|(x, y)| ([q.x, q.y], [q.x + x * r, q.y + y * r])).filter(|(a, b)| {
+        let me = Shape::Line(*a, *b, BRIDGE);
+        b[0].abs() + BRIDGE / 2.0 < k.w / 2.0 - EDGE && b[1].abs() + BRIDGE / 2.0 < k.h / 2.0 - EDGE
+            && k.pads.iter().filter(|p| p.drill > 0.0 && p.net != q.net).all(|p| gap(me, Shape::Box(p.x, p.y, p.w, p.h)) >= CLEAR + 0.1)
+            && k.tracks.iter().filter(|t| t.layer == 1 && Some(t.net) != q.net).all(|t| gap(me, Shape::Line(t.a, t.b, t.wide)) >= CLEAR + 0.1)
+            && k.vias.iter().filter(|v| Some(v.net) != q.net).all(|v| gap(me, Shape::Line([v.x, v.y], [v.x, v.y], VIA)) >= CLEAR + 0.1)
+    }).collect()
+}
+
+/// Read the finished factory files back, as a factory would, and see which pins hang together. This knows nothing but the files:
+/// it paints both copper layers from the Gerber text, drills the holes, and follows the copper.
+fn read_back(c: &Circuit, k: &Copper, files: &Map<String, Value>) -> Vec<String> {
+    const FINE: f64 = 0.05;
+    let (nx, ny) = ((k.w / FINE).round() as usize, (k.h / FINE).round() as usize);
+    let paint = |text: &str| -> Option<Vec<bool>> {
+        let (mut on, mut dark, mut region) = (vec![false; nx * ny], true, false);
+        let mut tools: HashMap<usize, Vec<f64>> = HashMap::new(); // One number is round, two are a rectangle.
+        let (mut tool, mut at, mut edge) = (vec![], [0.0f64; 2], Vec::<[f64; 2]>::new());
+        let mut fill = |lo: [f64; 2], hi: [f64; 2], dark: bool, inside: &dyn Fn(f64, f64) -> bool| {
+            let cell = |v: f64, half: f64, n: usize| (((v + half) / FINE).max(0.0) as usize).min(n - 1);
+            for y in cell(lo[1], k.h / 2.0, ny)..=cell(hi[1], k.h / 2.0, ny) { for x in cell(lo[0], k.w / 2.0, nx)..=cell(hi[0], k.w / 2.0, nx) { if inside((x as f64 + 0.5) * FINE - k.w / 2.0, (y as f64 + 0.5) * FINE - k.h / 2.0) { on[y * nx + x] = dark } } }
+        };
+        for line in text.lines() {
+            let line = line.trim().trim_matches('%').trim_end_matches('*');
+            if let Some(d) = line.strip_prefix("ADD") { let split = d.find(|c: char| !c.is_ascii_digit())?; tools.insert(d[..split].parse().ok()?, d[split + 2..].split('X').map(|v| v.parse().ok()).collect::<Option<_>>()?); }
+            else if line == "LPD" || line == "LPC" { dark = line == "LPD" }
+            else if line == "G36" { region = true; edge.clear() }
+            else if line == "G37" { region = false; let (mut lo, mut hi) = ([f64::MAX; 2], [f64::MIN; 2]); for p in &edge { for i in 0..2 { lo[i] = lo[i].min(p[i]); hi[i] = hi[i].max(p[i]) } } let e = edge.clone(); fill(lo, hi, dark, &|x, y| { let mut odd = false; for i in 0..e.len() { let (a, b) = (e[i], e[(i + 1) % e.len()]); if (a[1] > y) != (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0] { odd = !odd } } odd }) }
+            else if let Some(d) = line.strip_prefix('D') { tool = tools.get(&d.parse().ok()?)?.clone() }
+            else if let Some(rest) = line.strip_prefix('X') {
+                let (x, rest) = rest.split_once('Y')?; let (y, how) = rest.split_once('D')?;
+                let to = [x.parse::<f64>().ok()? / 1e6, y.parse::<f64>().ok()? / 1e6];
+                if region { edge.push(to) }
+                else if how == "01" { let r = *tool.first()? / 2.0; let from = at; fill([from[0].min(to[0]) - r, from[1].min(to[1]) - r], [from[0].max(to[0]) + r, from[1].max(to[1]) + r], dark, &|x, y| dot_line([x, y], from, to) <= r) }
+                else if how == "03" { let (w, h) = (tool.first()? / 2.0, tool.last()? / 2.0); let round = tool.len() == 1; fill([to[0] - w, to[1] - h], [to[0] + w, to[1] + h], dark, &|x, y| if round { (x - to[0]).hypot(y - to[1]) <= w } else { (x - to[0]).abs() <= w && (y - to[1]).abs() <= h }) }
+                at = to;
+            }
+        }
+        Some(on)
+    };
+    let text = |name: &str| files.get(name).and_then(Value::as_str).unwrap_or("");
+    let (Some(top), Some(low)) = (paint(text("top.gtl")), paint(text("bottom.gbl"))) else { return vec!["The factory files can't be read back.".into()] };
+    let on = [top, low].concat();
+    let cell = |x: f64, y: f64| ((((y + k.h / 2.0) / FINE) as usize).min(ny - 1)) * nx + (((x + k.w / 2.0) / FINE) as usize).min(nx - 1);
+    let mut through = std::collections::HashSet::new();
+    for line in text("holes.drl").lines() { if let Some((x, y)) = line.strip_prefix('X').and_then(|l| l.split_once('Y')) { if let (Ok(x), Ok(y)) = (x.parse(), y.parse()) { through.insert(cell(x, y)); } } }
+    let size = nx * ny;
+    let mut piece = vec![0u32; size * 2];
+    let mut count = 0;
+    for s in 0..size * 2 { if on[s] && piece[s] == 0 { count += 1; piece[s] = count; let mut todo = vec![s]; while let Some(i) = todo.pop() {
+        let (x, y, other) = (i % size % nx, i % size / nx, (i + size) % (size * 2));
+        for (ok, j) in [(x > 0, i.wrapping_sub(1)), (x + 1 < nx, i + 1), (y > 0, i.wrapping_sub(nx)), (y + 1 < ny, i + nx), (through.contains(&(i % size)), other)] { if ok && on[j] && piece[j] == 0 { piece[j] = count; todo.push(j) } }
+    } } }
+    let (mut wrong, mut of_net, mut of_piece) = (vec![], HashMap::new(), HashMap::new());
+    for (i, p) in k.pads.iter().enumerate() {
+        // Beside the hole, where there is copper.
+        let here = piece[cell(p.x + if p.drill > 0.0 { p.w / 2.0 - 0.1 } else { 0.0 }, p.y)];
+        let name = format!("{} pin {}", c.parts[p.part].name, p.pin);
+        if here == 0 { wrong.push(format!("In the factory files, {name} has no copper.")); continue }
+        let net = p.net.map_or(c.nets.len() + i, |n| n);
+        if *of_net.entry(net).or_insert(here) != here { wrong.push(format!("In the factory files, {name} isn't joined to {}.", c.nets.get(net).map_or("its wire", |n| n))) }
+        if *of_piece.entry(here).or_insert(net) != net { wrong.push(format!("In the factory files, {name} touches another wire.")) }
+    }
+    wrong
+}
+
 fn files(c: &Circuit, k: &Copper) -> Map<String, Value> {
     let mut out = Map::new();
     let n = |v: f64| format!("{}", (v * 1e6).round() as i64);
@@ -516,11 +587,11 @@ fn files(c: &Circuit, k: &Copper) -> Map<String, Value> {
             p.body += &format!("G36*\nX{}Y{}D02*\nX{}Y{}D01*\nX{}Y{}D01*\nX{}Y{}D01*\nX{}Y{}D01*\nG37*\n%LPC*%\n", n(-x), n(-y), n(x), n(-y), n(x), n(y), n(-x), n(y), n(-x), n(-y));
             for t in k.tracks.iter().filter(|t| t.layer == 1 && t.net != GND) { draw(&mut p, t.wide + 2.0 * CLEAR, t.a, t.b) }
             for v in k.vias.iter().filter(|v| v.net != GND) { flash(&mut p, round(VIA + 2.0 * CLEAR), v.x, v.y) }
-            for q in k.pads.iter().filter(|q| q.drill > 0.0) { let more = if q.net == Some(GND) { 0.5 } else { CLEAR }; flash(&mut p, rect(q.w + 2.0 * more, q.h + 2.0 * more), q.x, q.y) }
+            for q in k.pads.iter().filter(|q| q.drill > 0.0) { let more = if q.net == Some(GND) { RELIEF } else { CLEAR }; flash(&mut p, rect(q.w + 2.0 * more, q.h + 2.0 * more), q.x, q.y) }
             for (x, y) in corners(k.w, k.h) { flash(&mut p, round(6.4), x, y) }
             p.body += "%LPD*%\n";
-            // Four thin bridges join a ground pin to the plane, so that it can still be soldered.
-            for q in k.pads.iter().filter(|q| q.drill > 0.0 && q.net == Some(GND)) { let r = q.w / 2.0 + 0.6; draw(&mut p, 0.5, [q.x - r, q.y], [q.x + r, q.y]); draw(&mut p, 0.5, [q.x, q.y - r], [q.x, q.y + r]) }
+            // Thin bridges join a ground pin to the plane.
+            for q in k.pads.iter().filter(|q| q.drill > 0.0 && q.net == Some(GND)) { for (a, b) in bridges(k, q) { draw(&mut p, BRIDGE, a, b) } }
         }
         for t in k.tracks.iter().filter(|t| t.layer == layer) { draw(&mut p, t.wide, t.a, t.b) }
         for v in &k.vias { flash(&mut p, round(VIA), v.x, v.y) }
@@ -570,7 +641,7 @@ fn files(c: &Circuit, k: &Copper) -> Map<String, Value> {
     let box4 = |x: f64, y: f64| [(-x, -y), (x, -y), (x, y), (-x, y)];
     let b = box4(k.w / 2.0, k.h / 2.0);
     for i in 0..4 { let (p, q) = (b[i], b[(i + 1) % 4]); s += &format!("  (gr_line (start {:.4} {:.4}) (end {:.4} {:.4}) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\") (tstamp {}))\n", ox + p.0, oy + p.1, ox + q.0, oy + q.1, uuid()) }
-    s += &format!("  (zone (net 1) (net_name \"GND\") (layer \"B.Cu\") (tstamp {}) (hatch edge 0.5) (connect_pads (clearance {CLEAR})) (min_thickness 0.2) (fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {})))\n)\n", uuid(), box4(k.w / 2.0 - EDGE, k.h / 2.0 - EDGE).iter().map(|p| format!("(xy {:.4} {:.4})", ox + p.0, oy + p.1)).collect::<Vec<_>>().join(" "));
+    s += &format!("  (zone (net 1) (net_name \"GND\") (layer \"B.Cu\") (tstamp {}) (hatch edge 0.5) (connect_pads (clearance {CLEAR})) (min_thickness 0.2) (fill yes (thermal_gap {RELIEF}) (thermal_bridge_width {BRIDGE})) (polygon (pts {})))\n)\n", uuid(), box4(k.w / 2.0 - EDGE, k.h / 2.0 - EDGE).iter().map(|p| format!("(xy {:.4} {:.4})", ox + p.0, oy + p.1)).collect::<Vec<_>>().join(" "));
     out.insert("board.kicad_pcb".into(), json!(s));
     out
 }
@@ -595,15 +666,18 @@ pub fn run(given: &Value) -> Result<Value, String> {
             let k = match route(&c, w, h) { Ok(k) => k, Err(e) => { why = e; continue } };
             let r = check(&c, &k);
             if let Some(x) = r.wrong.first() { why = x.clone(); continue }
-            found = Some((c, k, r)); break;
+            if k.pads.iter().any(|q| q.drill > 0.0 && q.net == Some(GND) && bridges(&k, q).len() < 2) { why = "A ground pin has too little copper.".into(); continue }
+            let out = files(&c, &k);
+            if let Some(x) = read_back(&c, &k, &out).first() { why = x.clone(); continue }
+            found = Some((c, k, r, out)); break;
         }
         if found.is_some() { break }
     }
-    let Some((c, k, r)) = found else { return Err(format!("No layout passed after {tried} tries. {why}")) };
+    let Some((c, k, r, out)) = found else { return Err(format!("No layout passed after {tried} tries. {why}")) };
     let far = |p: &Part| p.near.filter(|_| p.name.starts_with('C')).map(|(i, pin)| { let (a, net) = (k.pads.iter().find(|q| q.part == i && q.pin == pin).unwrap(), c.parts[i].nets[pin - 1]); k.pads.iter().filter(|q| c.parts[q.part].name == p.name && q.net == net).map(|q| (q.x - a.x).hypot(q.y - a.y)).fold(f64::MAX, f64::min) });
     let long: f64 = k.tracks.iter().map(|t| (t.a[0] - t.b[0]).hypot(t.a[1] - t.b[1])).sum();
     let trial = trial(&wish, given["boards"].as_u64().unwrap_or(10_000).clamp(100, 200_000) as usize, &mut dice);
-    Ok(json!({"width": k.w, "height": k.h, "tried": tried, "trial": trial, "files": files(&c, &k), "nets": c.nets,
+    Ok(json!({"width": k.w, "height": k.h, "tried": tried, "trial": trial, "files": out, "nets": c.nets,
         "parts": c.parts.iter().map(|p| { let (_, b, name) = package(p.kind); json!({"name": p.name, "what": p.what, "value": p.value, "package": name, "body": b, "x": p.x, "y": p.y, "turn": p.turn, "group": p.group, "source": p.source, "far": far(p), "nets": p.nets.iter().map(|n| n.map(|n| &c.nets[n])).collect::<Vec<_>>()}) }).collect::<Vec<_>>(),
         "pads": k.pads.iter().map(|p| json!([p.x, p.y, p.w, p.h, p.drill, p.net, p.part, p.pin])).collect::<Vec<_>>(), "tracks": k.tracks.iter().map(|t| json!([t.a[0], t.a[1], t.b[0], t.b[1], t.wide, t.layer, t.net])).collect::<Vec<_>>(), "vias": k.vias.iter().map(|v| json!([v.x, v.y, v.net])).collect::<Vec<_>>(), "holes": corners(k.w, k.h),
         "check": {"wrong": r.wrong, "nearest": r.nearest, "allowed": CLEAR, "joined": r.joined, "pieces": r.pieces, "compared": r.compared, "plane": r.plane, "edge": r.edge, "copper": long}}))
@@ -649,6 +723,24 @@ mod tests {
         assert!(same(&|n| { let y = n.h / 2.0 - 0.1; n.tracks.push(Track { a: [-5.0, y], b: [5.0, y], wide: 0.25, layer: 0, net: 1 }) }).iter().any(|w| w.contains("edge")));
         // A wire right across the back cuts the ground plane in two.
         assert!(same(&|n| { let h = n.h; n.pads.retain(|p| p.x.abs() > 2.0 || p.drill == 0.0); n.tracks.push(Track { a: [0.0, -h / 2.0], b: [0.0, h / 2.0], wide: 0.25, layer: 1, net: 1 }) }).iter().any(|w| w.contains("GND")));
+    }
+    /// Damage in the files themselves has to be seen too, also when the drawing behind them is right.
+    #[test]
+    fn reading_the_factory_files_back_finds_damage() {
+        let wish = Wish::read(&json!({"temperature": 1, "bus": true})).unwrap();
+        let mut dice = Dice(41);
+        let (c, k) = (0..12).find_map(|_| { let mut c = circuit(&wish); if place(&mut c, 62.0, 44.0, &mut dice) > 0.0 { return None } let k = route(&c, 62.0, 44.0).ok()?; check(&c, &k).wrong.is_empty().then_some((c, k)) }).expect("a layout");
+        let good = files(&c, &k);
+        assert_eq!(read_back(&c, &k, &good), Vec::<String>::new());
+        let hurt = |name: &str, f: &dyn Fn(&str) -> String| { let mut n = good.clone(); let text = f(good[name].as_str().unwrap()); n.insert(name.into(), json!(text)); read_back(&c, &k, &n) };
+        assert!(hurt("holes.drl", &|t| t.lines().filter(|l| !l.starts_with('X')).collect::<Vec<_>>().join("\n")).iter().any(|w| w.contains("isn't joined")));
+        assert!(hurt("bottom.gbl", &|t| t.replace("%LPC*%\n", "")).iter().any(|w| w.contains("touches")), "a plane without gaps joins everything");
+        assert!(!hurt("top.gtl", &|t| t[..t.len() / 2].to_string()).is_empty());
+        assert!(!hurt("top.gtl", &|_| "nonsense".into()).is_empty());
+        // The very fault that was here: a bridge that reaches the pin beside it.
+        let q = k.pads.iter().find(|q| q.net == Some(GND) && c.parts[q.part].name == "J2").unwrap();
+        let n = |v: f64| (v * 1e6).round() as i64;
+        assert!(hurt("bottom.gbl", &|t| t.replace("M02*", &format!("X{}Y{}D02*\nX{}Y{}D01*\nM02*", n(q.x - 2.0), n(q.y), n(q.x + 2.0), n(q.y)))).iter().any(|w| w.contains("touches")));
     }
     #[test]
     fn distances_are_right() {

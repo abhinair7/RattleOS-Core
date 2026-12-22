@@ -13,6 +13,7 @@ mod agent;
 mod base;
 mod cut;
 mod pcb;
+mod plan;
 mod export;
 mod find;
 mod firmware;
@@ -82,8 +83,8 @@ fn main() -> ExitCode {
         [flow, check] if flow == "flow" && check == "check" => input().and_then(|given| flow::check(&given)),
         [flow, kernel] if flow == "flow" => flow::run(std::path::Path::new(kernel)),
         [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
-        [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" => {
-            input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else { firmware::look(&given) })
+        [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" => {
+            input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else if one == "plan" { plan::run(&given) } else { firmware::look(&given) })
         }
         [path] => {
             input().and_then(|given| work(Path::new(path), given))

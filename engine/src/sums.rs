@@ -103,7 +103,7 @@ fn marks(text: &str) -> Result<Vec<Mark>, String> {
 pub enum Sum { Fixed(Value), Path(Vec<String>), Call(String, Vec<Sum>), Two(&'static str, Box<Sum>, Box<Sum>), Not(Box<Sum>), Minus(Box<Sum>) }
 
 /// What each function takes, at least and at most.
-const CALLS: [(&str, usize, usize); 17] = [("sum", 1, 1), ("count", 1, 1), ("average", 1, 1), ("min", 1, 9), ("max", 1, 9), ("round", 1, 2), ("abs", 1, 1), ("if", 3, 3), ("either", 2, 9), ("has", 1, 1), ("contains", 2, 2), ("lower", 1, 1), ("join", 2, 2), ("days", 2, 2), ("today", 0, 0), ("number", 1, 1), ("first", 1, 1)];
+const CALLS: [(&str, usize, usize); 19] = [("where", 2, 2), ("tally", 1, 1), ("sum", 1, 1), ("count", 1, 1), ("average", 1, 1), ("min", 1, 9), ("max", 1, 9), ("round", 1, 2), ("abs", 1, 1), ("if", 3, 3), ("either", 2, 9), ("has", 1, 1), ("contains", 2, 2), ("lower", 1, 1), ("join", 2, 2), ("days", 2, 2), ("today", 0, 0), ("number", 1, 1), ("first", 1, 1)];
 
 struct Reader { all: Vec<Mark>, at: usize, deep: usize }
 
@@ -157,7 +157,7 @@ pub fn read(text: &str) -> Result<Sum, String> {
 fn walk(from: &Value, path: &[String]) -> Value {
     let Some((first, rest)) = path.split_first() else { return from.clone() };
     match from {
-        Value::Object(o) => o.get(first).or_else(|| o.iter().find(|(k, _)| k.to_lowercase().replace(' ', "_") == first.to_lowercase()).map(|(_, v)| v)).map_or(Value::Null, |v| walk(v, rest)),
+        Value::Object(o) => o.get(first).or_else(|| o.iter().find(|(k, _)| k.to_lowercase().replace(|c: char| !c.is_alphanumeric(), "_") == first.to_lowercase()).map(|(_, v)| v)).map_or(Value::Null, |v| walk(v, rest)),
         Value::Array(all) => match first.parse::<usize>() { Ok(n) if n > 0 => all.get(n - 1).map_or(Value::Null, |v| walk(v, rest)), _ => all.iter().map(|v| walk(v, path)).collect() },
         _ => Value::Null,
     }
@@ -231,6 +231,22 @@ impl Sum {
             })?,
             Sum::Two(s, a, b) => pairs(go(a)?, go(b)?, &|x, y| { let o = compare(x, y)?; Ok(json!(match *s { "=" => o.is_eq(), "!=" => o.is_ne(), "<" => o.is_lt(), "<=" => o.is_le(), ">" => o.is_gt(), _ => o.is_ge() })) })?,
             Sum::Call(name, given) => match name.as_str() {
+                // The rows for which something holds. In the condition, `item` is the row.
+                "where" => {
+                    let mut reads = Vec::new();
+                    given[1].reads(true, &mut reads);
+                    let mut near: Map<String, Value> = reads.iter().filter_map(|(p, _)| known.get(&p[0]).map(|v| (p[0].clone(), v.clone()))).collect();
+                    let mut kept = Vec::new();
+                    for one in list(go(&given[0])?) { near.insert("item".into(), one); if truth(&given[1].work(&near, today)?)? { kept.extend(near.remove("item")) } }
+                    Value::Array(kept)
+                }
+                // How often each value is there, the most frequent first.
+                "tally" => {
+                    let mut all: Vec<(String, usize)> = Vec::new();
+                    for v in list(go(&given[0])?) { let w = if empty(&v) { "not given".into() } else { words(&v) }; match all.iter_mut().find(|(k, _)| *k == w) { Some(a) => a.1 += 1, None => all.push((w, 1)) } }
+                    all.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+                    json!(all.iter().map(|(k, n)| format!("{k} {n}")).collect::<Vec<_>>().join(", "))
+                }
                 "if" => return go(if truth(&go(&given[0])?)? { &given[1] } else { &given[2] }),
                 "either" => { for g in given { let v = go(g)?; if !empty(&v) { return Ok(v) } } Value::Null }
                 "has" => json!(!empty(&go(&given[0])?)),
@@ -257,6 +273,7 @@ impl Sum {
             Sum::Path(p) => out.push((p.clone(), spare)),
             Sum::Not(a) | Sum::Minus(a) => a.reads(spare, out),
             Sum::Two(_, a, b) => { a.reads(spare, out); b.reads(spare, out) }
+            Sum::Call(name, all) if name == "where" => { all[0].reads(spare, out); let mut own = Vec::new(); all[1].reads(spare, &mut own); out.extend(own.into_iter().filter(|(p, _)| p[0] != "item")) }
             Sum::Call(name, all) => for a in all { a.reads(spare || ["either", "has"].contains(&name.as_str()), out) },
         }
     }
@@ -304,6 +321,21 @@ mod tests {
         let many = json!({"x": vec![0.3; 1_000_000]});
         assert_eq!(read("sum(x)").unwrap().work(many.as_object().unwrap(), ""), Ok(json!(300_000)));
         assert!(work("99999999999999999999 * 99999999999999999999").is_err() && work("1 / 0").is_err());
+    }
+
+    #[test]
+    fn rows_are_picked_by_a_rule_and_counted() {
+        let known = json!({"all": {"rows": [{"Order #": "A", "Due": "2026-12-01", "Came": null, "Who": "Kestrel"}, {"Order #": "B", "Due": "2026-12-30", "Came": null, "Who": "Kestrel"}, {"Order #": "C", "Due": "2026-12-01", "Came": "2026-12-02", "Who": "Nord"}, {"Order #": "D", "Due": "2026-12-02", "Came": null, "Who": "Nord"}, {"Order #": "E", "Due": "2026-11-02", "Came": null, "Who": "Kestrel"}]}, "limit": {"days": 21}});
+        let work = |t: &str| read(t).unwrap().work(known.as_object().unwrap(), "2026-12-22");
+        let late = "where(all.rows, not has(item.came) and item.due < today())";
+        assert_eq!(work(&format!("count({late})")), Ok(json!(3)));
+        assert_eq!(work("tally(all.rows.who)"), Ok(json!("Kestrel 3, Nord 2")));
+        assert_eq!(work("join(all.rows.order__, \"\")"), Ok(json!("ABCDE"))); // Any sign in a column's name is written as _.
+        assert_eq!(work("count(where(all.rows, days(item.due, today()) = limit.days))"), Ok(json!(2)));
+        assert!(work("where(all.rows, item.who)").is_err());
+        // Only the list and what the rule needs from outside count as read. The row itself doesn't.
+        let mut reads = vec![]; read("where(all.rows, item.due < limit.days)").unwrap().reads(false, &mut reads);
+        assert_eq!(reads.iter().map(|r| r.0.join(".")).collect::<Vec<_>>(), ["all.rows", "limit.days"]);
     }
 
     #[test]

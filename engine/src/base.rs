@@ -8,6 +8,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
 use std::path::Path;
 
+pub const WHOLE: u64 = 20_000; // Rows that a workflow may read from one table
 pub const KINDS: [&str; 6] = ["text", "number", "whole", "date", "yes", "choice"];
 const MOST: usize = 200_000; // Rows in one import.
 const LOG: &str = "CREATE TABLE changes(id INTEGER PRIMARY KEY, at TEXT NOT NULL, who TEXT NOT NULL CHECK(who IN ('person','assistant')),
@@ -318,7 +319,7 @@ impl Base {
         }
         let sort = t.columns.iter().find(|c| given["sort"] == json!(c.name)).map_or("id".into(), |c| quote(&c.name));
         let way = if given["down"] == json!(true) { "DESC" } else { "ASC" };
-        let (limit, from) = (given["limit"].as_u64().unwrap_or(200).min(1000), given["from"].as_u64().unwrap_or(0));
+        let (limit, from) = (given["limit"].as_u64().unwrap_or(200).min(if given["whole"] == json!(true) { WHOLE } else { 1000 }), given["from"].as_u64().unwrap_or(0));
         let total = self.db.count(&format!("SELECT count(*) FROM {}{filter}", quote(&t.name)), &values)?;
         let found = self.db.all(&format!("SELECT * FROM {}{filter} ORDER BY {sort} IS NULL, {sort} {way}, id LIMIT {limit} OFFSET {from}", quote(&t.name)), &values)?;
         let rows: Vec<Value> = found.iter().map(|r| {
@@ -546,12 +547,15 @@ pub fn guess(text: &str) -> Result<Value, String> {
             else if every(&|f| f.parse::<i64>().is_ok() && !coded(f)) { "whole" }
             else if every(&|f| f.replace(',', "").parse::<f64>().is_ok_and(f64::is_finite) && !coded(f)) { "number" }
             else if every(&|f| days(f).is_some()) { "date" }
-            else if different.len() <= 20 && held.len() >= different.len() * 4 { "choice" }
+            else if !held.is_empty() && different.len() <= 20 && held.len() >= different.len() * 4 { "choice" }
             else { "text" };
         let name: String = head.trim().chars().map(|c| if c.is_alphanumeric() || " _-.,/%()#°&'+".contains(c) { c } else { ' ' }).take(40).collect();
         let mut column = json!({"name": name.trim(), "kind": kind});
         if kind == "choice" {
             column["choices"] = json!(different);
+        }
+        if held.is_empty() {
+            column["empty"] = json!(true); // Nothing to judge by, so whoever asks may know better.
         }
         columns.push(column);
     }
@@ -579,6 +583,7 @@ mod tests {
         let found = guess("part,count,on,when,ok\n007,3,1.5,2026-01-02,yes\n008,4,2,2026-01-03,no\n").unwrap();
         let kinds: Vec<&str> = found["columns"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["text", "whole", "number", "date", "yes"]);
+        assert_eq!(guess("a,b\n1,\n2,\n").unwrap()["columns"][1], json!({"name": "b", "kind": "text", "empty": true}));
     }
 
     #[test]

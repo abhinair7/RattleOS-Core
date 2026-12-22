@@ -37,7 +37,7 @@ PUBLIC = {
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
-FRACTIONS = {"/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
+FRACTIONS = {"/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")

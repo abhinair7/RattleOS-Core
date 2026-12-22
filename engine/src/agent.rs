@@ -267,8 +267,12 @@ impl<'a> Run<'a> {
                 let mut given = json!({"do": what, "table": table, "at": now(), "by": self.job["name"], "values": input["values"], "id": input["id"]});
                 if what == "find" {
                     for k in ["search", "sort", "down"] { given[k] = input[k].clone() }
-                    given["limit"] = json!(input["limit"].as_u64().unwrap_or(20).min(50));
+                    // A model gets a page at a time. A workflow gets every row, since a sum over some of them would be wrong.
+                    let whole = self.job["flow"].is_object() && input["limit"].is_null();
+                    given["limit"] = if whole { json!(crate::base::WHOLE) } else { json!(input["limit"].as_u64().unwrap_or(20).min(50)) };
+                    given["whole"] = json!(whole);
                     let said = base.rows(&given)?;
+                    if whole && said["total"].as_u64() > Some(crate::base::WHOLE) { return Err(format!("{table} has {} rows here, and a workflow reads at most {}. Narrow it down with a search.", said["total"], crate::base::WHOLE)) }
                     self.outside = true; // Anyone may have typed what a row holds.
                     self.records.insert(HERE.into());
                     let columns: Vec<&str> = std::iter::once("id").chain(base.table(&given)?.columns.iter().map(|c| c.name.as_str())).collect();
