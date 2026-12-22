@@ -29,6 +29,7 @@ from .documents import Documents
 from .agents import Agents
 from .bases import Bases, ENGINE
 from .care import Care
+from .boards import Boards
 from .kernel import Kernel
 from .scale import Scale
 from .shield import Shield
@@ -36,6 +37,7 @@ from .policy import HOST
 from .health import Health
 from .listening import Listening
 from .toolbox import Toolbox
+from .tune import Tune
 from .traces import Trace, Traces
 from .trials import Trials
 from .connections import APPS, Connections, Session, openapi
@@ -121,8 +123,10 @@ class Desk:
         self.kernel = Kernel(self)
         self.bases = Bases(self.home, HOST)
         self.health.care = self.care = Care(self.home, self.file, self.bases)
+        self.boards = Boards(self.home, self.toolbox.terminal)
         self.scale = Scale(self.home, self.bases.exports, self.toolbox.terminal)
         self.agents = Agents(self)
+        self.tune = Tune(self.home, self)
         self.ears = Listening(self.state)
         self.spoken = {}  # Changes that someone spoke, until they say or click yes.
         self.links.tidy()
@@ -229,6 +233,7 @@ class Desk:
         with self.rules:
             self.agents.stop(f"It was stopped, because {why}. Start it again.")
             self.agents.forget()
+            self.tune.stop(f"It was stopped, because {why}. Start it again.")
             child = self.child
             if child:
                 self.stopped = f"It was stopped, because {why}. Ask again."
@@ -584,6 +589,7 @@ class Desk:
     def close(self):
         self.trials.stop()
         self.agents.close()
+        self.tune.stop("RattleOS closed.")
         self.ears.close()
         for child in (self.child, self.planner):
             if child:
@@ -785,7 +791,7 @@ class Desk:
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/scale": self.scale.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view,
+            "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -800,7 +806,7 @@ class Desk:
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

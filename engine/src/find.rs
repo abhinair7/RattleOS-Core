@@ -5,6 +5,7 @@
 use crate::base::word;
 use crate::model::{Model, meanings};
 use crate::sqlite::{Cell, Db};
+use crate::words::{Asked, terms};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::io::{BufWriter, Write};
@@ -53,19 +54,21 @@ pub fn index(folder: &Path, given: &Value) -> Result<Value, String> {
     std::fs::create_dir_all(&draft).map_err(fail)?;
     let db = Db::open(&draft.join("passages.sqlite"), true)?;
     db.run("CREATE TABLE passages(id INTEGER PRIMARY KEY, document INTEGER NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, text TEXT NOT NULL)", &[])?;
-    db.run("CREATE VIRTUAL TABLE words USING fts5(name, text, content='passages', content_rowid='id', tokenize='porter unicode61')", &[])?;
+    db.run("CREATE VIRTUAL TABLE words USING fts5(title, body)", &[])?;
     let mut all: Vec<String> = Vec::new();
     db.whole(|| {
         for d in given["documents"].as_array().into_iter().flatten() {
             let name = word(d, "name")?;
+            let title = terms(name).join(" ");
             for p in d["pages"].as_array().into_iter().flatten() {
                 for text in cut(word(p, "text")?, size, overlap) {
+                    db.run("INSERT INTO words(rowid, title, body) VALUES(?,?,?)", &[Cell::Int(all.len() as i64 + 1), Cell::Text(title.clone()), Cell::Text(terms(&text).join(" "))])?;
                     db.run("INSERT INTO passages(document, name, page, text) VALUES(?,?,?,?)", &[Cell::Int(d["id"].as_i64().unwrap_or(0)), Cell::Text(name.into()), Cell::Int(p["page"].as_i64().unwrap_or(1)), Cell::Text(text.clone())])?;
                     all.push(format!("{name}\n{text}"));
                 }
             }
         }
-        db.run("INSERT INTO words(words) VALUES('rebuild')", &[])
+        Ok(())
     })?;
     let mut wide = 0;
     if given["embed"].is_object() && !all.is_empty() {
@@ -104,10 +107,11 @@ impl Index {
         let deep = (most * 5).max(30);
         let mut lists: Vec<Vec<i64>> = Vec::new();
         if way != "meaning" || self.wide == 0 {
-            let words: Vec<String> = question.split(|c: char| !c.is_alphanumeric()).filter(|w| w.chars().count() > 1 || w.chars().all(|c| c.is_ascii_digit() && !w.is_empty())).take(40).map(|w| format!("\"{w}\"")).collect();
-            if !words.is_empty() {
-                let found = self.db.all("SELECT rowid FROM words WHERE words MATCH ? ORDER BY bm25(words, 2.0, 1.0)", &[Cell::Text(words.join(" OR "))])?;
-                lists.push(found.iter().filter_map(|r| if let Cell::Int(i) = r[0] { owners.contains_key(&i).then_some(i) } else { None }).take(deep).collect());
+            let asked = Asked::new(question);
+            if let Some(query) = asked.query() {
+                let found: Vec<(i64, String, String)> = self.db.all("SELECT rowid, title, body FROM words WHERE words MATCH ?", &[Cell::Text(query)])?.into_iter()
+                    .filter_map(|r| if let [Cell::Int(i), Cell::Text(title), Cell::Text(body)] = &r[..] { owners.contains_key(i).then(|| (*i, title.clone(), body.clone())) } else { None }).collect();
+                lists.push(asked.rank(&found).into_iter().take(deep).collect());
             }
         }
         if way != "words" && self.wide > 0 {

@@ -16,9 +16,10 @@ import sys
 import tempfile
 import threading
 
-JOBS = {"code": "Code and agents", "ml": "Machine learning", "serve": "Inference", "data": "Data", "cloud": "Cloud and deploy", "safe": "Security"}
+JOBS = {"code": "Code and agents", "ml": "Machine learning", "serve": "Inference", "data": "Data", "cloud": "Cloud and deploy", "safe": "Security", "chips": "Boards and chips"}
 SHELL = "exec ${SHELL:-/bin/sh} -l"
-EXTRA = [str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin"]
+EXTRA = [str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", "/opt/SEGGER/JLink",
+         *(str(p) for p in sorted([*Path("/Applications/SEGGER").glob("SEGGER Embedded Studio*/bin"), *Path("/usr/share").glob("segger_embedded_studio*/bin")], reverse=True))]
 PATH = os.pathsep.join(dict.fromkeys([*os.environ.get("PATH", "").split(os.pathsep), *EXTRA]))
 BREW, CASK, UV, NPM = ("brew", "install"), ("brew", "install", "--cask"), ("uv", "tool", "install", "--python", "3.12"), ("npm", "install", "--global")
 
@@ -89,6 +90,9 @@ TOOLS = [
     tool("trivy", "Trivy", "Known holes in packages, images and cloud files", "safe cloud", "trivy", (*BREW, "trivy"), "https://trivy.dev", {"Check folder": ("trivy", "fs", "--scanners", "vuln,secret,misconfig", ".")}),
     tool("semgrep", "Semgrep", "Find unsafe patterns in code", "safe", "semgrep", (*BREW, "semgrep"), "https://semgrep.dev", {"Check folder": ("semgrep", "scan")}, ("semgrep", "login")),
     tool("garak", "garak", "Attack a model to see what gets through", "safe ml", "garak", (*UV, "garak"), "https://github.com/NVIDIA/garak", {"List attacks": ("garak", "--list_probes")}),
+    tool("jlink", "SEGGER J-Link", "Flash and debug a chip through a J-Link probe", "chips", "JLinkExe", (*CASK, "segger-jlink"), "https://www.segger.com/downloads/jlink/", {"Open": ("JLinkExe",)}),
+    tool("studio", "SEGGER Embedded Studio", "Write and debug programs for chips. Companies need a licence", "chips code", "emBuild", (*CASK, "segger-embedded-studio"), "https://www.segger.com/products/development-tools/embedded-studio/", {"Build options": ("emBuild", "-help")}),
+    tool("probe-rs", "probe-rs", "Flash and debug through most other probes, open source", "chips", "probe-rs", (*BREW, "probe-rs-tools"), "https://probe.rs", {"List probes": ("probe-rs", "list"), "Find a chip’s name": ("probe-rs", "chip", "list")}),
 ]
 BY_ID = {t["id"]: t for t in TOOLS}
 

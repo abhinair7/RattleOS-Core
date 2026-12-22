@@ -118,7 +118,7 @@ class Agents:
     def view(self):
         # No lock is held here: the lists have locks of their own.
         return {
-            "embedders": self.embedders(), "cases": [shown(c) for c in CASES], "run": self.run, "stopped": self.desk.halted(), "follows": bool(self.turns),
+            "embedders": self.embedders(), "best": self.desk.tune.setting(), "cases": [shown(c) for c in CASES], "run": self.run, "stopped": self.desk.halted(), "follows": bool(self.turns),
             "models": [{k: m[k] for k in ("id", "label", "place", "remote")} for m in self.models()],
             "documents": [{"id": d["id"], "name": d["name"], "stays": bool(d["stays"]), "apps": d["apps"], "may": APP in d["apps"]} for d in self.desk.documents.view()["rows"]],
             "bases": [{"id": b["id"], "name": b["name"], "tables": [{"name": t["name"], "rows": t["rows"]} for t in b["tables"]]} for b in self.desk.bases.view()["bases"]],

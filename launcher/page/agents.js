@@ -21,7 +21,11 @@ function agents(w) {
   function use(c, text, others = [c]) {
     const uses = k => c.uses.includes(k), embed = data.embedders[0] || null;
     set = { ...c, case: c, others, ask: text, model: data.models[0]?.id, consent: false, documents: uses('documents') ? data.documents.filter(d => d.may).map(d => d.id) : [], tables: {}, hosts: '', connections: false, embed };
-    if (!embed) set.way = 'words'; shown = set; paint();
+    if (!embed) set.way = 'words';
+    // The setup that did best on the person's own questions. How it searches holds for every agent that reads documents. The rest was tested only for answering from them.
+    const best = data.best, there = best && data.models.some(m => m.id === best.model) && (!best.embed || data.embedders.includes(best.embed));
+    if (there && uses('documents')) { Object.assign(set, { size: best.size, way: best.way, count: best.count, rerank: best.rerank, embed: best.embed, model: best.model }); if (c.id === 'search') Object.assign(set, { temperature: best.temperature, search: false, max_tokens: 400, rules: best.rules, ...(best.context && { context: best.context }) }); set.tested = c.id === 'search' ? `Your best setup: ${best.right} of ${best.of} right when tested on your questions.` : 'Searches documents the way that did best on your questions.'; }
+    shown = set; paint();
   }
 
   // Which documents, tables, sites and connections it gets. Nothing is ticked that a person didn't allow.
@@ -58,12 +62,12 @@ function agents(w) {
       set.others.length > 1 && h('p', { class: 'dim' }, 'Or: ', set.others.filter(o => o.id !== set.id).map((o, i) => [i ? ', ' : '', h('button', { class: 'plain', onclick: () => use(o, set.ask, set.others) }, o.name)])),
       gaps.map(g => h('div', { class: 'note bad' }, g)),
       h('section', {}, h('h2', {}, 'Model'), data.models.length ? pick : h('button', { class: 'plain', onclick: () => launch('connections', { at: 'here' }) }, 'Download a model first'), model?.remote && h('label', { class: 'tick', style: 'margin-top:8px' }, h('input', { type: 'checkbox', checked: set.consent, onchange: e => { set.consent = e.target.checked; } }), `Send what it reads to ${model.label}`)),
-      reach(), more());
+      set.tested && h('p', { class: 'dim' }, set.tested, ' ', h('button', { class: 'plain', onclick: () => launch('tune') }, 'See the test')), reach(), more());
   }
 
   // What it does, and its answer
   const go = (follow = false, text = set.ask) => oops(async () => {
-    const { others, case: _, uses, name, open, hosts, ...rest } = set; if (!text.trim()) throw Error('Give it a task first.');
+    const { others, case: _, uses, name, open, hosts, tested, ...rest } = set; if (!text.trim()) throw Error('Give it a task first.');
     run = (await askAgents('start', { ...rest, ask: text, follow, hosts: hosts.split(/[\s,]+/).filter(Boolean) })).run; paintWork(); watch();
   })();
   async function watch() {

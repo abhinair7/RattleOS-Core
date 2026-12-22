@@ -2,6 +2,8 @@
 //!
 //! `rattleos-engine FILE` reads one JSON request from standard input and prints one JSON answer.
 //! `rattleos-engine scale` says how many copies of a server hold a load. See queue.rs.
+//! `rattleos-engine firmware` reads a chip's program and explains a crash. See firmware.rs.
+//! `rattleos-engine tune` finds the settings that answer a person's own questions best. See tune.rs.
 //! `rattleos-engine agent KERNEL` runs one agent. See agent.rs.
 //! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
 
@@ -9,6 +11,7 @@ mod agent;
 mod base;
 mod export;
 mod find;
+mod firmware;
 mod kernel;
 mod learn;
 mod model;
@@ -18,7 +21,9 @@ mod queue;
 mod serve;
 mod sqlite;
 mod stats;
+mod tune;
 mod web;
+mod words;
 
 use base::{Base, word};
 use serde_json::{Value, json};
@@ -61,12 +66,13 @@ fn main() -> ExitCode {
     let done = match &words[..] {
         [serve, folder, port, kernel] if serve == "serve" => port.parse().map_err(|_| "That isn't a port.".to_string())
             .and_then(|port| serve::serve(Path::new(folder), port, Path::new(kernel))).map(|()| Value::Null),
+        [tune] if tune == "tune" => tune::run(),
         [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
-        [scale] if scale == "scale" => {
+        [one] if one == "scale" || one == "firmware" => {
             let mut text = String::new();
             std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())
                 .and_then(|_| serde_json::from_str(&text).map_err(|e| format!("The request can't be read: {e}")))
-                .and_then(|given: Value| queue::plan(&given))
+                .and_then(|given: Value| if one == "scale" { queue::plan(&given) } else { firmware::look(&given) })
         }
         [path] => {
             let mut text = String::new();
