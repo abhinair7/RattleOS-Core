@@ -69,7 +69,16 @@ class VerificationTests(TestCase):
             steps = (
                 [dict(name="Build", status=status, conclusion=None)] if assigned else []
             )
-            jobs = dict(jobs=[dict(name="proof", runner_id=int(assigned), steps=steps)])
+            jobs = dict(
+                jobs=[
+                    dict(
+                        name="proof",
+                        labels=["depot-ubuntu-24.04-8"],
+                        runner_id=int(assigned),
+                        steps=steps,
+                    )
+                ]
+            )
             with patch.object(
                 collector.subprocess,
                 "check_output",
@@ -78,6 +87,7 @@ class VerificationTests(TestCase):
                 collector.github(collector.BUILD_REPO)
             report = reports.verification()["native"]
             self.assertEqual(report["review"]["requiresVerification"], not assigned)
+            self.assertEqual(report["job"]["runner"], "depot-ubuntu-24.04-8")
             self.assertEqual(report["job"]["assigned"], assigned)
             self.assertEqual(len(report["job"]["steps"]), int(assigned))
 

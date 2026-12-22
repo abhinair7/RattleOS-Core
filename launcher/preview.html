@@ -468,6 +468,7 @@ async function verification(){
     $('nativeSteps').replaceChildren();
     if(job){
       tag($('nativeSteps'),'h3',job.assigned?'Runner assigned':'No runner assigned');
+      if(job.runner)tag($('nativeSteps'),'code',job.runner);
       if(!steps.length)tag($('nativeSteps'),'small','No job steps reported.');
       for(const step of steps){
         const row=tag($('nativeSteps'),'div','','flex split item');
@@ -485,8 +486,9 @@ async function verification(){
       ' No native compilation or generated proof checks have run.'+
       (setup.zeroBlock?' The GitHub Actions spending limit was confirmed at $0 with blocking enabled.':''):
       passed?'The native proof workflow passed for this revision.':
-      pending&&buildCopy?'Waiting for Blacksmith. AVX2 and available RAM have not been confirmed.':
+      pending&&buildCopy?'Waiting for a Linux runner. AVX2 and available RAM have not been confirmed.':
       pending?'Waiting for a self-hosted Linux x64 runner with AVX2 and 32 GiB RAM. Compilation and generated proof checks have not started.':
+      run?.conclusion==='cancelled'&&!job?.assigned&&job?.steps.length===0?'Cancelled before runner assignment. No compiler or proof results were produced.':
       done?'The workflow ended without a passing verdict. Check the job log for the last completed stage.':
       run?'The workflow has no final verdict yet.':'No GitHub Actions snapshot available.');
     const review=buildCopy&&native?.review;

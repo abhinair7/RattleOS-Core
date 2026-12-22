@@ -115,6 +115,16 @@ def proof_job(repo, run):
         if job.get("name") == "proof":
             return dict(
                 assigned=bool(job.get("runner_id")),
+                runner=next(
+                    (
+                        label
+                        for label in job.get("labels", [])
+                        if re.fullmatch(
+                            r"(depot|blacksmith|warp)-[a-zA-Z0-9.-]{1,64}", label
+                        )
+                    ),
+                    None,
+                ),
                 steps=[
                     dict(name=s["name"], status=s["conclusion"] or s["status"])
                     for s in job.get("steps", [])
