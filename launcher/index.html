@@ -6,26 +6,27 @@
 <meta name="token" content="__TOKEN__">
 <title>RattleOS setup</title>
 <style>
-:root{--bg:#060b10;--panel:#0c161e;--raise:#122029;--line:#1f3844;--edge:#2f5666;--cyan:#00f0ff;--amber:#ffb020;--red:#ff7a8f;
---text:#e2f4f8;--dim:#93b2bc;--ui:"Avenir Next","Segoe UI Variable","Segoe UI",Ubuntu,system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root{--bg:#f6f7fb;--panel:#fff;--raise:#f7f8fd;--line:#dfe3ec;--edge:#bfc5d6;--cyan:#5045d9;--amber:#995800;--red:#b82748;
+--text:#191e35;--dim:#626b80;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
 *{box-sizing:border-box}
-html{color-scheme:dark;background:var(--bg)}
-body{margin:0;color:var(--text);font:16px/1.5 var(--ui);background:radial-gradient(900px 420px at 18% -8%,rgba(0,240,255,.11),transparent 70%)}
+body{margin:0;color:var(--text);font:15px/1.5 var(--ui);background:var(--bg)}
+.brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:730;letter-spacing:-.8px;margin-bottom:26px}
+.brand span{font-size:14px;font-weight:500;letter-spacing:0;color:var(--dim);border-left:1px solid var(--line);padding-left:12px;margin-left:5px}
 button,input,textarea{font:inherit;color:inherit}
 .wrap{max-width:1200px;margin:0 auto;padding:36px 24px 60px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:18px 40px;margin-bottom:30px}
 h1{font-size:36px;line-height:1.15;letter-spacing:-.02em;margin:0 0 6px;font-weight:650;text-wrap:balance}
 header p{margin:0;color:var(--dim);max-width:56ch}
 .presets{display:flex;flex-wrap:wrap;gap:10px}
-.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:32px;align-items:start}
-section{padding:24px 0;border-top:1px solid var(--line)}
-section:first-child{border-top:0;padding-top:0}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+section{padding:20px;border:1px solid var(--line);background:var(--panel);border-radius:16px;margin-bottom:16px}
+.opt>div{min-width:0}
 h2{font-size:20px;margin:0;font-weight:620}
 .why{margin:2px 0 14px;color:var(--dim);font-size:15px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(236px,1fr));gap:10px}
-.opt{display:flex;gap:11px;padding:13px 14px;background:var(--panel);border:1px solid var(--line);border-radius:6px;cursor:pointer;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,236px),1fr));gap:10px}
+.opt{display:flex;gap:11px;padding:13px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;min-width:0}
 .opt:hover{border-color:var(--edge)}
-.opt:has(:checked){border-color:var(--cyan);background:linear-gradient(rgba(0,240,255,.09),rgba(0,240,255,.05)),var(--panel)}
+.opt:has(:checked){border-color:var(--cyan);background:#eeedff}
 .opt:has(:focus-visible){outline:2px solid var(--amber);outline-offset:2px}
 .opt.off{cursor:not-allowed;opacity:.62}
 .opt input{accent-color:var(--cyan);margin:4px 0 0;width:16px;height:16px;flex:none}
@@ -34,30 +35,30 @@ h2{font-size:20px;margin:0;font-weight:620}
 .opt .warn{color:var(--amber)}.opt .good{color:var(--cyan)}
 h3{font-size:15px;font-weight:600;color:var(--dim);margin:18px 0 8px}
 h3:first-of-type{margin-top:0}
-.btn{min-height:42px;padding:8px 16px;border-radius:6px;border:1px solid var(--edge);background:var(--raise);cursor:pointer;font-weight:560}
+.btn{min-height:42px;padding:8px 16px;border-radius:10px;border:1px solid var(--edge);background:var(--raise);cursor:pointer;font-weight:560}
 .btn:hover{border-color:var(--cyan)}
 .btn[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
-.btn.go{width:100%;min-height:50px;background:var(--cyan);border-color:var(--cyan);color:#021519;font-weight:680;font-size:17px;box-shadow:0 0 26px rgba(0,240,255,.25)}
-.btn.go:hover{background:#7df7ff}
+.btn.go{width:100%;min-height:50px;background:var(--cyan);border-color:var(--cyan);color:white;font-weight:680;font-size:17px;box-shadow:0 3px 9px #5045d922}
+.btn.go:hover{background:#4135c1}
 .btn.go:disabled{background:var(--raise);border-color:var(--line);color:var(--dim);box-shadow:none;cursor:not-allowed}
 .link{background:none;border:0;padding:4px;color:var(--cyan);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
-input[type=text],input[type=search],textarea{width:100%;min-height:42px;padding:9px 12px;background:#08121a;border:1px solid var(--edge);border-radius:6px}
-::placeholder{color:#7d9aa4;opacity:1}
+input[type=text],input[type=search],textarea{width:100%;min-height:42px;padding:9px 12px;background:var(--raise);border:1px solid var(--edge);border-radius:10px}
+::placeholder{color:var(--dim);opacity:1}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
 .row input{flex:1 1 180px;width:auto;min-width:0}
-#repos{max-height:252px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:6px}
+#repos{max-height:252px;overflow:auto;margin-top:10px;border:1px solid var(--line);border-radius:10px}
 #repos:empty{display:none}
 #repos .opt{border:0;border-radius:0;border-top:1px solid var(--line)}
 #repos .opt:first-child{border-top:0}
-#drop{border:1px dashed var(--edge);border-radius:6px;padding:20px;text-align:center;color:var(--dim)}
+#drop{border:1px dashed var(--edge);border-radius:10px;padding:20px;text-align:center;color:var(--dim)}
 #drop.over{border-color:var(--cyan);background:rgba(0,240,255,.07)}
 .items{list-style:none;margin:12px 0 0;padding:0}
 .items:empty{display:none}
 .items li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
 .items span{min-width:0;overflow-wrap:anywhere}
 .items small{color:var(--dim);display:block;font-size:14px}
-aside{position:sticky;top:24px;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:20px}
+aside{position:sticky;top:24px;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:20px}
 dl{margin:14px 0 16px}
 dl div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line)}
 dt{color:var(--dim);font-size:15px}dd{margin:0;overflow-wrap:anywhere}
@@ -74,8 +75,8 @@ label.name input{margin-top:5px;color:var(--text)}
 @keyframes spin{to{transform:rotate(1turn)}}
 code{font:14px var(--mono);overflow-wrap:anywhere}
 footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan)}
-#offline{max-width:620px;background:var(--panel);border:1px solid var(--edge);border-radius:8px;padding:24px}
-#offline pre{background:#08121a;padding:12px 14px;border-radius:6px;font:15px var(--mono);overflow:auto}
+#offline{max-width:620px;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:24px}
+#offline pre{background:var(--raise);padding:12px 14px;border-radius:10px;font:15px var(--mono);overflow:auto}
 [hidden]{display:none!important}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}aside{position:static}h1{font-size:29px}.wrap{padding:24px 16px 48px}}
 @media(prefers-reduced-motion:reduce){.steps .running i{animation:none}}
@@ -83,8 +84,9 @@ footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan
 </head>
 <body>
 <div class="wrap">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5a50e9"/><path d="M6 18h4l3-10 5 16 3-10h5" stroke="white" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>RattleOS<span>Workspace setup</span></div>
   <header>
-    <div><h1>Set up AI on this computer</h1><p id="found">Checking what this computer has…</p></div>
+    <div><h1>Configure your AI workspace</h1><p id="found">Checking what this computer has…</p></div>
     <div class="presets" id="presets" hidden>
       <button class="btn" data-preset="local">Use a local model</button>
       <button class="btn" data-preset="cloud">Choose cloud</button>
