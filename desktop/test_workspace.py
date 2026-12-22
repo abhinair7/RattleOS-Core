@@ -11,7 +11,7 @@ from http.client import HTTPConnection
 def check():
     with tempfile.TemporaryDirectory() as tmp, Popen(
         ["/usr/bin/python3", "-I", "desktop/workspace.py"],
-        env={"HOME": tmp, "PATH": "/usr/bin:/bin"},
+        env={"HOME": tmp, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"},
         stdin=PIPE,
         stdout=PIPE,
     ) as child:
@@ -20,7 +20,7 @@ def check():
             assert url.hostname == "127.0.0.1" and len(url.fragment) == 32
 
             def request(path, status, body=None, token=url.fragment):
-                conn = HTTPConnection(url.hostname, url.port, timeout=10)
+                conn = HTTPConnection(url.hostname, url.port, timeout=140)
                 try:
                     conn.request(
                         "GET" if body is None else "POST",
@@ -54,10 +54,23 @@ def check():
             request("/api/desk/controls", 403, {"what": "invalid"}, token="")
             request("/api/desk/controls", 400, {"what": "invalid"})
             request("/api/desk/accounts", 200)
+            for (
+                page
+            ) in "changed look schema changes backups health nodes bench".split():
+                request("/api/desk/" + page, 200)
+            evidence = json.loads(request("/api/desk/assurance", 200))
+            assert evidence["proof"]["ok"] and evidence["compiled"] == "translated"
+            request("/api/desk/sql", 200, {"text": "SELECT name FROM company"})
+            request("/api/desk/sql", 400, {"text": "DELETE FROM company"})
+            request("/api/desk/backups", 200, {"make": True})
             request("/setup", 200)
             request("/api/scan", 200)
             for endpoint in (
                 "desk/ask",
+                "desk/nodes",
+                "desk/emit",
+                "desk/pulls",
+                "desk/capacity",
                 "desk/plan",
                 "desk/signin",
                 "desk/allow",

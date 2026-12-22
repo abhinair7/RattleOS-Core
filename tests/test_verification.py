@@ -133,3 +133,14 @@ class VerificationTests(TestCase):
         path.unlink()
         path.symlink_to(other)
         self.assertIsNone(reports.verification()["native"])
+
+    def test_watch_recovers_without_overwriting_last_sample(self):
+        collector.publish("native-run", {"run": {"status": "in_progress"}})
+        with patch.object(
+            collector, "github", side_effect=[OSError(), True, False]
+        ), patch.object(collector.time, "sleep") as wait:
+            collector.follow(collector.BUILD_REPO)
+            self.assertEqual(wait.call_count, 2)
+        self.assertEqual(
+            reports.verification()["native"]["run"]["status"], "in_progress"
+        )

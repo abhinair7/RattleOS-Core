@@ -191,6 +191,22 @@ def github(repo=REPO):
     return current and current["status"] != "completed"
 
 
+def follow(repo):
+    """Keep the last sample visible through short API outages."""
+    failures = 0
+    while True:
+        try:
+            if not github(repo):
+                return
+            failures = 0
+        except (subprocess.SubprocessError, OSError, ValueError):
+            failures += 1
+            if failures >= 10:
+                raise
+            print("GitHub unavailable, retaining last sample", flush=True)
+        time.sleep(90)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--local", action="store_true", help="run local checks")
@@ -204,6 +220,8 @@ if __name__ == "__main__":
         parser.error("choose --local or --github, with --github required for --watch")
     failed = local() if args.local else False
     if args.github:
-        while github(args.repo) and args.watch:
-            time.sleep(90)
+        if args.watch:
+            follow(args.repo)
+        else:
+            github(args.repo)
     raise SystemExit(int(failed))

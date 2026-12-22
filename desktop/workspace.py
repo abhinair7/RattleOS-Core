@@ -11,6 +11,9 @@ from launcher import __main__ as launcher
 class CompanyHandler(launcher.Handler):
     def do_POST(self):
         if self.path not in {
+            "/api/desk/look",
+            "/api/desk/sql",
+            "/api/desk/backups",
             "/api/desk/start",
             "/api/desk/do",
             "/api/desk/load",
@@ -35,6 +38,16 @@ class CompanyHandler(launcher.Handler):
                 "/api/desk/history",
                 "/api/desk/assistant",
                 "/api/desk/controls",
+                "/api/desk/changed",
+                "/api/desk/look",
+                "/api/desk/schema",
+                "/api/desk/changes",
+                "/api/desk/backups",
+                "/api/desk/served",
+                "/api/desk/health",
+                "/api/desk/assurance",
+                "/api/desk/nodes",
+                "/api/desk/bench",
                 "/api/desk/accounts",
                 "/setup",
                 "/api/scan",
