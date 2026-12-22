@@ -1,0 +1,57 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use cond, true, false, ◌&&◌
+
+abbrev pub bind_mcp_server : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+bind_mcp_server version initialized tools peer approved expiry now =
+    cond ((eqb version 20251125) && (eqb initialized 1) && (eqb tools 1) && (eqb peer approved) && (ltb now expiry)) (1) (0)
+
+abbrev pub issue_capability : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+issue_capability issuer tenant parent start expires parent_start parent_end subset =
+    cond ((eqb issuer 1) && (eqb tenant parent) && (leb parent_start start) && (ltb start expires) && (leb expires parent_end) && (eqb subset 1)) (1) (0)
+
+abbrev pub revoke_capability : ℕ → ℕ → ℕ → ℕ
+revoke_capability generation expected issuer =
+    cond ((eqb generation expected) && (eqb issuer 1) && (ltb generation 18446744073709551615)) (generation + 1) (0)
+
+abbrev pub approve_call : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+approve_call human binding shown unused now deadline =
+    cond ((eqb human 1) && (eqb binding shown) && (eqb unused 1) && (ltb now deadline)) (1) (0)
+
+abbrev pub sys_mcp_call : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+sys_mcp_call ring subject owner right active approved length limit =
+    cond ((eqb ring 3) && (eqb subject owner) && (eqb right 1) && (eqb active 1) && (eqb approved 1) && (ltb 0 length) && (leb length limit)) (1) (0)
+
+abbrev pub dispatch_mcp_call : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+dispatch_mcp_call state generation live bound actual now expires logged =
+    cond ((eqb state 1) && (eqb generation live) && (eqb bound actual) && (ltb now expires) && (eqb logged 1)) (2) (0)
+
+abbrev pub complete_mcp_call : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+complete_mcp_call state correlation expected outcome valid =
+    cond ((eqb state 2) && (eqb correlation expected) && (eqb outcome 1) && (eqb valid 1)) (3) (cond ((eqb state 6) && (eqb correlation expected) && (eqb outcome 1) && (eqb valid 1)) (3) (cond ((eqb state 2) && (eqb correlation expected) && (eqb outcome 2) && (eqb valid 1)) (4) (cond ((eqb state 6) && (eqb correlation expected) && (eqb outcome 2) && (eqb valid 1)) (4) (cond ((eqb state 2) && (eqb correlation expected)) (6) (cond ((eqb state 6) && (eqb correlation expected)) (6) (0))))))
+
+abbrev pub cancel_or_expire : ℕ → ℕ → ℕ
+cancel_or_expire state authorized =
+    cond ((eqb state 1) && (eqb authorized 1)) (5) (cond ((eqb state 2) && (eqb authorized 1)) (6) (0))
+
+abbrev pub recover_core : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+recover_core mode epoch durable fenced audited counters =
+    cond ((eqb mode 2) && (ltb durable epoch) && (eqb fenced 1) && (eqb audited 1) && (eqb counters 1)) (1) (0)
+
+abbrev pub sys_provision_plan : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+sys_provision_plan state approved claims charge available now deadline consumed =
+    cond ((eqb state 1) && (eqb approved 1) && (eqb claims 1) && (leb charge available) && (ltb now deadline) && (eqb consumed 0)) (1) (0)
+
+abbrev pub reconcile_infrastructure : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+reconcile_infrastructure owner expected operation original generation actual confirmed =
+    cond ((eqb owner expected) && (eqb operation original) && (eqb generation actual) && (eqb confirmed 1)) (1) (0)
+
+abbrev pub authorize_worker_launch : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+authorize_worker_launch manifest approved limits sandbox fresh expires now =
+    cond ((eqb manifest approved) && (eqb limits 1) && (eqb sandbox 1) && (eqb fresh 1) && (ltb now expires)) (1) (0)
+
+abbrev pub admit_setup : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+admit_setup remote consent tools direct weights context available =
+    cond ((ltb 0 tools) && (cond (eqb direct 1) false true)) 0
+      (cond ((eqb remote 1) && (eqb consent 1)) 1
+        (cond ((eqb remote 0) && (ltb 0 weights) && (ltb 0 context) && (leb (weights + context) available)) 1 0))

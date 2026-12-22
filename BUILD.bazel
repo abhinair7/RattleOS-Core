@@ -1,0 +1,6 @@
+package(default_visibility = ["//visibility:public"])
+alias(name = "core", actual = "//kernel:rattleos_core")
+alias(name = "runtime", actual = "//runtime:rattleos_runtime")
+test_suite(name = "checks", tests = ["//kernel:core_test", "//tests:spec_tests"])
+filegroup(name = "specifications", srcs = ["rattle_contract_spec.json", "rattle_repo_architecture.json"])
+filegroup(name = "mirrors", srcs = glob(["proofs/*.proof"]))

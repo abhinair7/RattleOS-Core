@@ -1,0 +1,2 @@
+try-import %workspace%/references/rattle/rattle/user.bazelrc
+build --incompatible_strict_action_env

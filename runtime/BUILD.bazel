@@ -1,0 +1,5 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+rattle_binary(
+    name = "rattleos_runtime",
+    deps = ["//kernel:rattleos_core", "@rattle//library/std"],
+)

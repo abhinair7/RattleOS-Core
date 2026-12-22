@@ -1,0 +1,12 @@
+{
+  "version":"2025-11-25",
+  "tool":"read_snapshot",
+  "arguments":{},
+  "max_request":16384,
+  "max_result":65536,
+  "max_snapshot":8192,
+  "timeout_seconds":15,
+  "network":false,
+  "max_pids":12,
+  "max_memory_bytes":134217728
+}

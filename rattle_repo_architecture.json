@@ -1,0 +1,916 @@
+{
+  "repository": "RattleOS-Core",
+  "base_toolchain": "anthropics/rattle",
+  "build_system": "Bazel",
+  "directory_structure": {
+    "README.md": "Design and synthesis specification for RattleOS Core. The paths describe the target repository. No source implementation or proof verdict is supplied by this JSON. Diagram the trust boundaries as agent → bounded IPC → Rattle policy core → authenticated broker → isolated worker. Show the separate flow from resident KV to sealed storage, authenticated staging and lease publication. Include deployment prerequisites, threat assumptions, recovery and limits.",
+    "WORKSPACE": "Compatibility marker for tooling that locates a workspace root. Bazel dependency resolution uses MODULE.bazel.",
+    "MODULE.bazel": "Declare module rattleos_core, bazel_dep(name = \"rattle\") and local_path_override(module_name = \"rattle\", path = \"references/rattle/rattle\"). Follow the pinned upstream rattle/tests/outside example. Resolve and lock external Rust tooling separately for the host-only executor.",
+    "MODULE.bazel.lock": "Commit the generated dependency resolution. Reproduce the declared repository pins and verify their clean Git trees before any build. Never use a moving branch at release time.",
+    ".bazelversion": "9.3.1, matching the pinned upstream external module example.",
+    ".bazelrc": "Import the reviewed local bootstrap configuration from references/rattle/rattle/user.bazelrc in the style of tests/outside. Fail the build preflight if the expected compiler or target-specific configuration is missing.",
+    ".bazelignore": "Exclude references from recursive main-workspace target discovery. The Rattle dependency is a distinct module.",
+    "BUILD.bazel": "Root aggregation only. Define //:core and //:runtime aliases to //kernel:rattleos_core and //runtime:rattleos_runtime. Define //:checks as a test_suite covering kernel, integration and drift tests. Declare the .proof review copies as data. Declare Rattle macros only in their own packages because the upstream rules reject non-.antt files in a package's proofs/ directory.",
+    "Makefile": "GNU Make targets doctor, bootstrap, build, prove, test, verify, elf-layout and clean. doctor checks pinned revisions and an x86-64 Linux runner with AVX2, Bazelisk, GNU tools and the bootstrap resource budget. bootstrap builds the pinned compiler per its README. build and prove require bazel build //:core //:runtime. test runs bazel test //:checks. verify combines pin, mirror, proof, test and evidence checks. elf-layout builds only the separate experimental ELF. clean removes generated outputs only.",
+    "linker.ld": "Experimental freestanding ELF64 x86-64 layout only. Set .text origin to 0x1000, use an explicit _start, page-align separate RX and RW segments, and assert no overlap. The optional GNU ld -Ttext 0x1000 fixture must agree with the script and be inspected by readelf. Never relink the Rattle Linux executable or carry its proof verdict over to a modified image.",
+    "rattle_contract_spec.json": "Normative state-machine companion. The architecture replicates every function contract and embeds the global invariants under the corresponding AnTT specification paths. Resolve all names from those definitions. Conditions are logical synthesis instructions, not literal compiler input.",
+    "rattle_repo_architecture.json": "This machine-readable repository plan. Each contracts entry names the public implementation owner, the checked operation's assumptions and outcomes, and a proof plan. proof_tactics lists terms to try or explicit evidence obligations. No field asserts a successful build.",
+    "kernel/": "Trusted policy and transition library. Pure commands consume validated snapshots and return a decision, bounded state delta and typed effects. Runtime input checks must establish each dependent precondition. A rejected input cannot reach an unchecked operation. CPU and device I/O live outside total functions.",
+    "kernel/BUILD.bazel": "Load rattle_library and rattle_test from @rattle//bazel:rules.bzl. Define rattle_library(name = \"rattleos_core\", root = \"lib.rt\", srcs = glob([\"*.rt\"]), deps = [\"@rattle//library/std\"]). Use the package's default specs and proofs globs. Define rattle_test(name = \"core_test\", crate = \":rattleos_core\"). Leave proof checking enabled with no foreign dependencies or added axioms.",
+    "kernel/lib.rt": "Crate root with #![targets(\"x86_64-linux\")]. Declare mmu, sys_gate and crypto_shield modules. Keep index, lease, grant, approval and epoch constructors private. Export a typed event reducer with exclusive state ownership. Separate pure #[total] decisions from potentially blocking effects.",
+    "kernel/mmu.rt": "ContextMMU owns tagged KV page states, typed frame indices, pin counts, tenant and generation checks, page faults, checked copies, hardware discovery, placement, cost routing, migration and recovery of capacity. A validated index carries a ghost bound for its exact slice. Use direct indexing in plain Rattle. An optional raw pointer refinement must separately prove provenance, address arithmetic, lifetime, initialized ownership and alias safety.",
+    "kernel/sys_gate.rt": "SyscallGate owns the untrusted decoding boundary, kernel-issued subject handles, attenuation, revocation, request correlation, exact human approvals, intent journal and bounded MCP decisions. Interpreter or shell strings are never an execution interface. The runtime accepts typed effects from this gate only.",
+    "kernel/crypto_shield.rt": "ConstantTimeCryptoShield owns byte-span guards, nonexportable key handles, admitted-provider identity, nonce reservations, attestation and result declassification. Keep cryptographic implementations in independently reviewed providers. Functional Rattle proofs and relational trace evidence are independent release conditions.",
+    "kernel/specs/": "Mathematical definitions shared across the crate. Translate the following subsystem predicates into AnTT with explicit imports and typed domains. Encode definitions separately from universally quantified state, trace and progress obligations. Never assume a security goal as an axiom.",
+    "kernel/specs/Lib.antt": "Export State, Mmu, Gate and Shield modules. Define the abstract state, initial state, next-state relation, event and result variants, frame conditions, policy, label order, checked arithmetic, observational equivalence and refinement map. Use the AnTT models of immutable references via .now and mutable references via .old and .new.",
+    "kernel/specs/State.antt": "Shared typed records and transition vocabulary. Expose abstract predicates for disjoint byte ranges, immutable snapshots, linear ownership, capability scope, effect authorization, errors, crash history, freshness and resource budgets.",
+    "proofs/": "Review copies outside any Rattle crate. Keep these requested names synchronized byte for byte with the checked modules below. Never execute a .proof file or count it independently as evidence.",
+    "proofs/mmu.proof": "Review copy of kernel/proofs/Mmu.antt. Include the cubical equality and separation arguments used by the generated MMU obligations.",
+    "proofs/sys_gate.proof": "Review copy of kernel/proofs/Gate.antt. Include the grant attenuation, audit ordering, revocation and isolated dispatch arguments.",
+    "kernel/proofs/": "Only .antt files, without Bazel subpackages, under the library's proof directory. Never place generated shell scripts, .proof files, symlinked code or foreign objects here.",
+    "kernel/proofs/Lib.antt": "Start the proofs module with ThisTarget, import the core auto default tactic and declare Mmu, Gate, Shield and Refinement. Bind public answers to the exact names emitted from Rattle.rattleos_core.crate.needs. Run bazel run //kernel:rattleos_core.dev during development. Only the normal build checks the release verdict.",
+    "kernel/proofs/Invariants.antt": "Use the compiler-generated given records for loop invariants, decreasing measures and ghost arguments. Prove length and capacity bounds, prefix agreement, frame disjointness, preserved issuer ancestry, bounded search and monotone writer epochs.",
+    "kernel/proofs/Mmu.antt": "Prove page geometry, checked vector selection, no conflicting owners, initialized exact copies, reservation accounting and fault transitions. For raw memory, follow the MIR separation-logic proof pattern in upstream docs/BY_HAND.md and tests/programs/operations/proofs/Lib.antt.",
+    "kernel/proofs/Gate.antt": "Prove all denial paths effect-free except protected audit and mandatory cleanup. Use induction on the bounded grant path and history to establish non-amplification and at-most-one release. Treat host isolation separately.",
+    "kernel/proofs/Shield.antt": "Prove functional buffer, key-state, nonce-history, result-release and erasure obligations. Define the two-execution statement and bind it to separately checked machine evidence. Do not infer time or cache behavior from a single-run proof.",
+    "kernel/proofs/Refinement.antt": "Prove Init implies Inv, preservation by each event, frame conditions, authorized effect traces, refinement of every reducer return, and crash-prefix closure. Use structural induction on finite executions and cubical paths for state equalities. Treat progress under fairness as a separate temporal obligation.",
+    "runtime/BUILD.bazel": "Load rattle_binary from @rattle//bazel:rules.bzl. Define rattle_binary(name = \"rattleos_runtime\", deps = [\"//kernel:rattleos_core\", \"@rattle//library/std\"]). Build an unmodified Linux executable without C or Rust linking. Pin and inspect the emitted verdict.",
+    "runtime/src/main.rt": "Bounded framed I/O and serialized event loop. Use explicit I/O contracts and verified entry-to-exit effect ordering. Read IPC through inherited dedicated endpoints. Obtain immutable evidence before requesting a pure transition, persist its intent, issue the permitted effect, and queue a matched completion. Treat EOF, partial writes, cancellation and reconnect as explicit events.",
+    "runtime/proofs/Lib.antt": "Prove framing and control flow for the Linux adapter. Show a prefix of authorized requests for each return, error and interrupted run. No proof about the content of remote storage follows from writing a file descriptor.",
+    "mcp_sandboxes/": "External untrusted MCP servers and a separately assessed Linux process launcher. Keep Rust and any native dependencies in separate processes. Treat host containment as a deployment requirement beyond the Rattle proof.",
+    "mcp_sandboxes/ring3_executor.rs": "Dedicated Rust supervisor. Verify and atomically consume a scoped launch ticket. Use a fixed executable, private namespaces, dropped capabilities, no_new_privs, syscall allowlists, read-only roots, cgroup limits, bounded pipes and default-deny egress. Require setup before loading tool code. Kill and reap the entire worker group on deadline and close all descriptors. Ring 3 alone does not separate processes.",
+    "mcp_sandboxes/Cargo.toml": "Pin a reviewed Rust toolchain and dependencies with Cargo.lock. Declare ring3_executor.rs as an explicit binary target. Build and test the launcher separately under Linux with locked dependencies.",
+    "mcp_sandboxes/policies/": "Versioned tool manifests keyed by immutable server digest. Bind allowed roots, argument schemas, actions, effect classification, identity, credentials, CPU, memory, output, egress and timeout limits. Start with an isolated read-only filesystem fixture and no network.",
+    "x86_bindings/": "Model-facing interfaces and unverified host fixtures. Map x86-64 Linux ABI, register and address-space assumptions to the pinned x86-user model. No RISC-V trap layouts, privileged instructions or arbitrary FFI may enter the verified program.",
+    "x86_bindings/abi.h": "Host-only C definitions for the IPC byte layout. Use an explicit version, kind, correlation ID, generation and length, fixed little-endian integer encodings, no raw pointers or compiler padding, and total decoder tests shared with Rust and Rattle. Use the exact 40-byte IPC v1 envelope defined in kernel/specs/Gate.antt. C, Rust and Rattle encoders must agree byte for byte on the same golden vectors.",
+    "x86_bindings/elf_probe.S": "Independent entry fixture for ELF section-address and permissions checks. Exclude from the Rattle proof and runtime targets.",
+    "infra/": "Versioned host adapters for physical accelerators, capacity brokers, telemetry, encrypted object storage and confidential workers. Adapters report signed bounded observations. Only typed gate decisions can provision, export, migrate or release.",
+    "infra/fabric/": "Inventory CPU SIMD, CUDA, Metal on separate compatible workers, device partitions, NUMA, CXL and peer links. Bind leases to topology generations. Use staging copies when isolation cannot justify direct memory access.",
+    "infra/cloud/": "Provider-specific rate cards, model revisions, approved regions, authorized capacity adapters, idempotent accounting and resource-expiry reconciliation. Keep managed model input separate from backing storage. No user data or credentials in fixtures.",
+    "docs/": "Architecture diagrams, operational runbooks, formal assumptions, evidence policy and incident recovery.",
+    "docs/THREAT_MODEL.md": "Enumerate trust in AnTT, the frontend, dependency graph, Linux, machine model, host identity and isolation, secure storage, sensors, remote attestation and cryptographic providers. Model hostile prompts, tools, buffers, storage, concurrent requests, outages and replays. Record excluded channels and every unproven assumption. Upstream Rattle is research software and warns against production deployment or verification of malicious code.",
+    "docs/EVIDENCE.md": "For each claim record source, policy, compiler and binary digests, target CPU and firmware, verifier version, obligations, result, residual assumptions and expiry. Classify as proposed, machine-checked, tested, externally assumed or blocked. A missing required verdict blocks the corresponding feature.",
+    "tests/": "Boundary, model-based, negative verification, protocol, host isolation and recovery tests. Include zero and maximum lengths, last-page tails, generation wrap, stale fetch, forged capability, approval mutation, concurrent revocation, invalid tags, duplicate billing, interrupted migration and lost provider acknowledgements.",
+    "tests/BUILD.bazel": "Expose integration, proof_mirror_test, contract_consistency_test and negative_verification_test to //:checks. Require rejection of deliberate off-by-one, missing authority and nonce-reuse mutations. Verify the intended obligation fails rather than accepting any build error.",
+    "ci/": "Use clean immutable x86-64 Linux workers. Check pins, licenses, documentation, schema, proof mirrors, full Bazel builds and tests, target verdicts, externally validated provider evidence and host isolation. Archive exact inputs, logs and binary digests. No release on a skipped proof, open goal, unexpected axiom, modified verified image or absent mandatory evidence.",
+    "references/": "Read-only shallow Git checkouts for provenance and design inheritance. Keep upstream histories and licensing separate. Retain notices for derived code and review file-specific license terms. No reference server is trusted merely because it is upstream.",
+    "references/rattle/": "[anthropics/rattle at 3237c1496bb7566637d2bacf51c67d8c984d4e56](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). Use antt/, rattle/compiler/, rattle/bazel/rules.bzl, rattle/tests/outside/, rattle/library/core/src/slice.rt and x86-model/x86-user/. Honor LICENSE and NOTICE. Bootstrap on supported Linux following rattle/README.md.",
+    "references/servers/": "[modelcontextprotocol/servers at 27190e142ff46b7795382ebdb54bff916d751726](https://github.com/modelcontextprotocol/servers/tree/27190e142ff46b7795382ebdb54bff916d751726). Derive protocol fixtures from src/filesystem/ and src/everything/. Pin a separately reviewed subset for sandbox tests. Review the licensing transition described in LICENSE.",
+    "references/xv6-riscv/": "[mit-pdos/xv6-riscv at fa2ddcb7ca87a77af579380a6eafd5aff163b44f](https://github.com/mit-pdos/xv6-riscv/tree/fa2ddcb7ca87a77af579380a6eafd5aff163b44f). Adapt the walk, mappages and copyin separation in kernel/vm.c and the trap-to-dispatch pattern in kernel/trap.c and kernel/syscall.c. Preserve attribution. The RISC-V teaching kernel is not an x86 dependency.",
+    "kernel/specs/Mmu.antt": "Mmu.1 Scope = DESIGN_ONLY. These strings are mathematical obligations for synthesis into Rattle and AnTT. No implementation, proof certificate, deployment approval or physical side-channel immunity is asserted.\nMmu.2 Global convention for all three subsystems: S and S' denote pre-state and post-state. Unprimed names read S, primes read S'. Quantifiers range over the indicated finite domains. Maps are partial, undefined lookups fail closed, [a,b) excludes b, |x| denotes cardinality or byte length, and ++ concatenates sequences.\nMmu.3 S = (mode, policy, clock, inventory, appraisals, fabric, plans, allocations, workloads, checkpoints, routes, spent, contexts, pages, frames, leases, transfers, sessions, caps, approvals, calls, keys, providers, journal). Fields in each record belong to its named map. Identity, administrative policy and time come from the trusted host. Durable counters, reservation IDs, object retention, garbage collection queues and tombstones are journal subrecords. Replicas are lease subrecords. Transfers include sealed pending envelopes. All other external bytes are adversarial.\nMmu.4 Init = (mode = OFF and all dynamic maps empty, zero default spend, empty journal and all frames inaccessible). Next = stutter or one serialized named transition or a monotone trusted clock tick or a crash from READY into RECOVERY that suspends all I/O and freezes durable state. Only boot_core leaves OFF and only recover_core leaves RECOVERY. All other entries require READY.\nMmu.5 Inv = conjunction of all state predicates, with operational mapping and isolation predicates scoped to READY and durable uniqueness and accounting preserved in all modes. Prove Init => Inv and for each transition T prove Inv(S) and T(S,S') => Inv(S'). Prove concrete executions refine Next including concurrent callbacks, cancellation and crash cuts. Definitions and proof obligations are global, not assumptions about hostile input.\nMmu.6 Each function specifies a checked inner operation. The public boundary accepts arbitrary bytes, checks all input-dependent conditions in executable code and establishes structural facts by proof before invoking the operation and proves those clauses to the verifier. A false guard returns REJECT with no payload, authority change or external dispatch. Authentication and range errors have the same public rejection shape. A definition of the form name := expression binds a local value, not a requirement that the expression be true. Internal events bypass no checks. Only the trusted supervisor can supply boot, recovery or administrative evidence.\nMmu.7 Each ensures list is conjunctive. Normal return is OK unless a status is specified. Unmentioned state is unchanged. Resource or validation failure before commit returns ERROR with no payload and releases provisional holds. Audit records and consumed identifiers, nonce reservations and key-use charges persist. Never undo a committed external effect by local rollback. Explicit failure transitions override default rollback. Release and cleanup remain mandatory after caller authority expires. No executable contract may depend on a postcondition as an input assumption.\nMmu.8 Each commit is linearizable. Recheck identity, policy epoch, expiry, quotas, object generations and current state under the commit lock. Use immutable snapshots for I/O. A durable intent precedes any external send. Completions are separate transitions matched by unique ID. Late or duplicate events cannot publish data.\nMmu.9 Natural arithmetic uses checked conversions to machine widths. Reject overflow, underflow, exhausted budgets, counter wrap, invalid shifts and zero divisors before use. Fresh IDs are disjoint across boots and never reused. All limits are positive finite policy parameters.\nMmu.10 Span(b,o,n,a) := b is a live pinned allocation with verified provenance and access rights, 0 <= o <= capacity(b), 0 <= n <= capacity(b)-o, a is a power of two, address(b)+o is representable and aligned to a. Readable additionally requires [o,o+n) initialized. Writable requires exclusive access and no alias with any source or privileged state.\nMmu.11 Every CPU, DMA and IPC read is Readable and every write is Writable at its actual width. No untrusted raw pointer enters the core. Copy only the validated initialized extent. Output padding is zero. Scratch is wiped on every exit or quarantined until a verified wipe. Allocations and queues are bounded per tenant and globally.\nMmu.12 Allowed(c,obj,op) := authenticated caller c owns obj in its tenant and holds a live subject-bound capability for op on obj under SyscallGate.Live. A worker instead needs a kernel lease bound to that same operation, identity, generation and expiry. No worker may widen the original grant.\nMmu.13 Layout(x) = (weights_digest, tokenizer_digest, adapter_digest, KV_format, precision, layers, heads, head_dim, position_scheme, prefix_identity). P = TOKENS_PER_PAGE. B(x) = checked(P * 2 * layers * heads * head_dim * bytes_per_element) for the admitted dense KV format. Reject any unsupported layout.\nMmu.14 For each context x, 0 <= tokens(x) <= MAX_CONTEXT_TOKENS and dom(pages[x]) = [0,ceil(tokens(x)/P)). Page p=(x,i) has valid_tokens = min(P,tokens(x)-i*P) and valid_bytes = valid_tokens*(B(x)/P). Its canonical image is the initialized KV prefix followed by zero bytes to B(x). Only full pages may precede another page.\nMmu.15 For each page, identity = (tenant, context_id, generation, index, version, Layout, valid_tokens). The logical image is immutable at that identity. Local state is RESIDENT(f), UPLOADING(f,t), SWAPPED or FETCHING(f,t). SWAPPED and FETCHING require a committed authenticated backing reference for that exact identity.\nMmu.16 Frame domain = [0,TOTAL_FRAMES). Each frame is FREE, HELD(p), STAGING(t) or QUARANTINED. frames[f]=HELD(p) iff p is RESIDENT(f) or UPLOADING(f,t) for exactly one p. STAGING frames belong to exactly one fetch and are inaccessible to readers. FREE implies scrubbed and no outstanding CPU or DMA reference.\nMmu.17 pins(f) = number of unreleased lease records for f, including those awaiting a device fence. pins(f)>0 => f is HELD by a RESIDENT page. A lease cannot authorize access after expiry or revocation. Frame reuse requires zero pins, unmapped aliases, completed fences and verified erasure.\nMmu.18 For every tenant u, spent[u] + sum(r.hold for r owned by u in {RESERVED,SENT,UNKNOWN}) + sum(a.hold for allocations a owned by u) <= budget[u]. Holds are nonnegative integer billing units. Every admitted endpoint enforces the contracted maximum charge or is ineligible.\nMmu.19 Candidates(q) = configured self-hosted 14B instances on healthy CUDA, Metal or CPU SIMD workers plus configured cloud Opus and GPT-4o deployments. An alias conveys neither availability nor permission. Use exact deployment revisions, tenant-approved regions and a fresh inventory and price snapshot.\nMmu.20 Eligible(q,m) iff m is a candidate, supports q's modality and context bound, has capacity under a live allocation for self-hosted compute or available account rate quota for managed APIs, can enforce input and output limits, fits remaining budget and deadline at its estimated p95 latency, and policy permits every input label at m. A cloud route also needs explicit export authority, authenticated transport and approved retention. LOCAL_ONLY data never leaves its permitted boundary.\nMmu.21 Cost(q,m) = ceil((input_bound_m*price_in_m + output_bound_m*price_out_m)/price_unit_m) + bounded_fees_m. Score(q,m) = wc*Cost(q,m) + wl*p95_us(q,m) for fixed nonnegative policy weights in common score units with wc+wl>0. Reject stale estimates and unbounded charges. Exclude costs already escrowed for compute allocations. Latency is a prediction.\nMmu.22 Raw KV reuse requires identical Layout, prefix position and trusted compatible execution domain. Cloud spill stores ciphertext in a separate object store. Model APIs receive only authorized application input re-tokenized for the destination. A model or layout change requires fresh prefill from authorized source content or rejection.\nMmu.23 Conditional progress: under fair scheduling, bounded local work, finite deadlines, eventually stable supervision and a responsive clock, every transfer reaches a matching completion or timeout, every reservation is dispatched or released and each outstanding call is completed or marked uncertain. No availability, refund or device recovery is assumed from an unresponsive peer.\nMmu.24 Physical and cloud fabric F=(V,E) is a versioned directed graph. V covers edge hosts, on-premises racks, cloud instances, accelerator slices, NUMA memory, approved CXL regions, encrypted storage and network adapters. E records allowlisted PCIe, NVLink, RDMA or routed paths with bandwidth floors, latency ceilings, security domains and measurement expiry. Unknown properties never satisfy requirements.\nMmu.25 Partition each physical resource into nonoverlapping allocatable units. A whole GPU conflicts with every overlapping slice, including MIG instances. For each unit u and dimension d in {compute,memory,bandwidth,power}, sum(reservations[u,d]) <= admitted_capacity[u,d]. Distinct tenants cannot share an isolation domain unless separately justified by the threat model.\nMmu.26 Plans map each workload stage to a placement and each flow to a directed path. Stages may separate prefill and decode. Flow time bound in microseconds = sum(link_latency_us) + ceil(1000000*bytes/min_reserved_bytes_per_second). Reject zero bandwidth. Local zero-hop flows use the measured local copy bound. Stage latency and energy estimates are advisory.\nMmu.27 Feasible(w,z) iff all resources and paths in z satisfy w's exact runtime and layout, isolation, tenancy, region, data residency, labeling, topology, device health, capacity, trusted telemetry freshness, thermal margin, power cap, cost limit, attestation requirements and expected completion deadline. Any mandatory missing measurement makes z ineligible.\nMmu.28 Bounded physical and provider leases require an independently enforced hard end, cost ceiling including network, storage and shutdown, and control-plane authority to fence and reclaim on expiry. Predicted energy_mWh = sum(ceil(milliwatts*duration_ms/3600000)). Predicted emissions_mg = sum(ceil(energy_mWh*regional_intensity_g_per_kWh/1000)) by region. Never equate forecasts with actual savings.\nMmu.29 An allocation is REQUESTED, ACTIVE, DRAINING, UNKNOWN or CLOSED. Holds and conflicting resource claims survive ambiguity. Only ACTIVE unexpired, freshly appraised resources may start work. Loss of health, lease, policy, trusted time or attestation immediately disables new work independently of notification delivery.\nMmu.30 For each workload w, at most one writer epoch is accepted by storage, routing, IPC and output brokers. A worker write requires a current unexpired fencing lease matching (w,epoch,placement). No quorum or inability to exclude an old writer => no takeover. Physical partitions and provider loss may sacrifice availability.\nMmu.31 Checkpoint(w,g) is an immutable authenticated manifest for an exact committed token prefix, context identities, Layout, sampler revision, protected continuation state, completed-output cursor, outstanding call IDs and writer epoch. It carries no capabilities, private keys or reusable credentials. Authorization, accounting and one-shot decisions always come from the live journal.\nMmu.32 Adapter references are [GPU partitioning](https://docs.nvidia.com/datacenter/tesla/mig-user-guide/latest/introduction.html), [CXL regions](https://docs.kernel.org/driver-api/cxl/linux/cxl-driver.html), [GPUDirect RDMA](https://docs.nvidia.com/cuda/gpudirect-rdma/index.html) and [cloud interruption notices](https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/spot-instance-termination-notices.html). No particular device, capacity, notice period or availability is assumed.\nMmu.33 Resource-owning transitions include mandatory expiry handling. A trusted clock tick may invalidate expired handles, sessions, attestations, plans and expired checkpoints, without releasing unconfirmed claims. Tombstones may compact only behind a durable anti-replay high-water mark. Deletion receipts remove only matching unreferenced objects. Never delete a backing object still pinned by a checkpoint.\nMmu.34 Worker input descriptors and results use typed bounded messages. A pure step computes new state and a list of authorized effects. Commit the decision and intent before executing an effect. Proofs about the pure transition and the issued request do not imply correct host execution, persistence or remote behavior.\nMmu.35 Trusted ingress registers a bounded tenant-owned workload descriptor with no initial writer on the first successful planning commit. The descriptor conveys no new grant. A plan may reference only an existing workload or an authorized fresh child of its granted tenant pool. Reject any attempt to replace a live descriptor by identity.\nMmu.36 Commit a managed model rate slot with its route reservation. For self-hosted routes bind a capacity slot to the approved allocation. Release single-use slots only on pre-send cancellation, authoritative completion or confirmed expiry. UNKNOWN preserves financial holds. Concurrent revisions must serialize selection and reservation or recompute from a fresh snapshot.\nMmu.37 All split operations use distinct begin and finish events. Begin validates inputs, reserves exclusive resources, writes the intent and returns PENDING. Finish accepts the original intent at most once and applies the corresponding ensures for success, failure or timeout. No lock is held during remote I/O. No nested call may acquire authority by composition.",
+    "kernel/specs/Gate.antt": "Gate.1 TCB = reference monitor, trusted approval path, host identity and isolation, trusted clock, policy loader, rollback-resistant journal, bounded transport broker and admitted crypto providers. Agents, model output, tool descriptions, arguments, replies and storage contents have no administrative authority.\nGate.2 Each sandbox runs at RING3_SANDBOX or equivalent unprivileged user mode in a distinct host-enforced protection domain. No kernel mappings, inherited descriptors, ambient secrets, arbitrary process launch, raw device access or direct network. IPC is limited to the gate. Local tools use isolated workers. Remote tools require an approved endpoint and rely on explicit remote trust for effects beyond the gate.\nGate.3 Live(h,c,op,o) iff h resolves in c's kernel handle table to a nonrevoked grant g, g.subject=(tenant,principal,sandbox_id,boot_epoch) of c, op belongs to g.rights, o matches g.scope including its generation, g.policy_epoch=policy.epoch, g.start<=clock<g.expiry and every ancestor remains unrevoked, current, in scope and time-valid under its own subject. Grant ancestry is a finite acyclic tree rooted at a control grant.\nGate.4 Rights and scope use structural subset over operations, object sets, destinations, argument predicates, labels, deadlines and resource bounds. All descendant charges count against each ancestor. Handle values are never accepted as authority from model text or tool results. The gate obtains them from an authenticated out-of-band IPC slot.\nGate.5 BoundedJSON(b,L) := |b|<=L and b is a single complete UTF-8 JSON value with unique object keys, finite exact supported numbers, bounded nesting, string and collection lengths, and bounded decoded allocation. Reject ambiguous encodings, unknown fields and implicit conversions. Canonical encoding is deterministic and injective on the accepted typed subset.\nGate.6 Binding(q) = canonical(tenant, principal, sandbox_id, boot_epoch, cap_id, cap_generation, policy_epoch, server_identity, session_generation, protocol_version, tool, schema_digest, normalized_arguments, resolved_resource_ids, data_labels, destination, effect_class, request_id, expiry). Compare exact bytes or a domain-separated digest under an explicit collision-resistance assumption.\nGate.7 Permit(q) iff Live(q.cap,q.caller,CALL,q.target), session is active and pinned, clock<q.expiry, arguments satisfy both closed schema and grant restrictions, all referenced resources are resolved and pinned within scope, label flow to the endpoint is permitted, quotas are available or held by q, and effect policy permits this exact Binding with its required approval.\nGate.8 Effect classification comes only from the reviewed registry. Unknown effects, arbitrary shell, eval, raw command strings, executable templates, unbounded file paths and unapproved URLs are denied. Any write, external communication, sensitive disclosure or other consequential effect requires an unexpired one-use approval from a trusted human for the exact Binding. Text cannot create approvals.\nGate.9 MCP profile = JSON-RPC 2.0, pinned version 2025-11-25, tools/call only after initialization. Follow [MCP lifecycle](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle), [tool semantics](https://modelcontextprotocol.io/specification/2025-11-25/server/tools) and [authorization](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization). Reject unsupported versions, unsolicited callbacks, redirects, batches and unapproved methods.\nGate.10 For each request ID d, calls[d].state belongs to {QUEUED,SENT,DONE,FAILED,CANCELLED,UNKNOWN}. Legal edges are absent to QUEUED, QUEUED to SENT or CANCELLED, SENT to DONE, FAILED or UNKNOWN, and UNKNOWN to DONE or FAILED only on authoritative reconciliation. No terminal state has a dispatch edge.\nGate.11 For each d, count(release_to_transport(d))<=1. Every release implies a prior durable intent, Permit at release, exact approved bytes where required and a consumed approval unique to d. Transport retries are disabled. This bounds gate dispatches and cannot guarantee exactly-once execution by an external tool.\nGate.12 Audit is an append-only ordered journal of bounded event type, opaque tenant, operation ID, policy epoch, decision and status. Exclude credentials, prompts, payloads, key material and raw capability values. Keep protected transaction state separate. Reserve space for terminal records before admission. If audit persistence fails, stop new dispatch and output, retain outstanding intent and enter RECOVERY.\nGate.13 Every protected decision appends an audit event when the journal is writable. These mandatory audit effects are implicit in every frame condition including S'=S. Per-tenant queue, input, result, rate, outstanding-call, memory and CPU quotas hold across nested calls. A successful tool reply never invokes a tool or grants rights by itself.\nGate.14 Request IDs are minted by the trusted IPC adapter before approval and bound to a single owner. A call's normalized typed payload is frozen before approval. Protected transaction records never enter the public audit view. Secret-free security events use distinct opaque correlations.\nGate.15 Infrastructure effects are a closed subset of the same gate. Only reviewed typed operations on a configured resource pool may create or release resources. Require explicit one-shot approval for each externally consequential plan, including preauthorized expiry cleanup. BMC and rack telemetry are read-only. No raw firmware command, arbitrary manifest, service-account choice, privileged container, host mount or unscoped management API is accepted.\nGate.16 Root grants derive from policy, have no parent and require independent control-plane authentication. Ancestor constraints are checked without recursion past the configured maximum depth. Application labels are assigned by the trusted ingress and joined monotonically across tool results. Prompt text cannot lower a label.\nGate.17 Internal IPC v1 uses a 40-byte header with little-endian fields at byte offsets 0 magic u32=0x31534F52, 4 version u16=1, 6 kind u16, 8 request_id u128, 24 generation u64, 32 body_len u32 and 36 reserved u32=0. Kinds are 1 request, 2 completion, 3 cancellation and 4 status. Reject any other encoding. This framing terminates at the broker. MCP peers receive standard MCP transport messages.\nGate.18 Read exactly the header before allocation. Check body_len <= min(MAX_IPC_BODY, channel_limit, SIZE_MAX-40) and the per-kind bound. Read exactly body_len initialized bytes by deadline. A truncated frame closes that channel. The peer identity comes from the dedicated authenticated channel. Ignore no trailing bytes within an accepted body. Never reinterpret wire bytes as native structs.",
+    "kernel/specs/Shield.antt": "Shield.1 Use reviewed cryptographic libraries or isolated hardware modules only. Profiles are design choices. RSA = RSASSA-PSS with 4096-bit modulus, exponent 65537, SHA-256, MGF1-SHA-256 and 32-byte salt. ECC = ECDSA P-256 with SHA-256 and fixed-width 64-byte r||s signatures. Page AEAD = AES-256-GCM, 96-bit nonce and 128-bit tag.\nShield.2 Profile references are [FIPS 186-5](https://csrc.nist.gov/pubs/fips/186-5/final), [RFC 8017](https://www.rfc-editor.org/rfc/rfc8017.html), [SP 800-38D](https://csrc.nist.gov/pubs/sp/800/38/d/final) and [AEAD interface](https://www.rfc-editor.org/rfc/rfc5116.html). No certification is implied.\nShield.3 Public inputs for the crypto trace = operation, profile, admitted binary and CPU configuration, public key, public verification inputs, public lengths, buffer addresses, public nonce, approved metadata and public schedule. Secrets = private keys, protected payloads, secret-dependent intermediates, random coins and internal validity bits before release.\nShield.4 Obs(run) = ordered sequence of instruction locations, branch outcomes, loop counts, effective memory addresses and widths, cache-line accesses, variable-latency instruction classes and costs, faults, allocation, synchronization and termination events in the protected region. Model speculative accesses when covered. An unmodeled channel cannot be claimed secure.\nShield.5 CT(op) := for all admissible initial states a,b with equal public projection and identical public environment and scheduling choices, Obs(run(op,a)) = Obs(run(op,b)) up to a common release boundary, for arbitrary secrets and secret coins. Require equal modeled cost, termination and memory-access traces including failure paths. Output values are excluded only at the specified release.\nShield.6 Declassification is limited to the authorized signature, authorized protected checkpoint envelope, public verification boolean, ciphertext envelope or one authenticated-open success bit and exact plaintext to the authorized MMU on success. No secret error detail, key bytes or intermediate values may escape. External faults return a single generic failure.\nShield.7 Admitted(provider,op) iff exact binary, dependencies, flags, CPU, microcode, isolation and operation match a currently accepted evidence record. Secret operations require a separate checked relational proof of CT(op) for the actual implementation plus the stated leakage model. Public verification uses only public operands and must have no access to private slots.\nShield.8 Rattle functional verification does not establish CT. Exact elapsed time, cloud latency, page residency, power, EM, physical faults and effects outside the stated machine model are excluded. Require independently justified cache and scheduling isolation against co-tenants or deny secret work. See [Rattle threat model](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md) and [constant-time implementation considerations](https://www.bearssl.org/constanttime.html).\nShield.9 Each key slot has one tenant, purpose (paired SEAL and OPEN form one storage purpose), algorithm, provider, version, lifetime and nonexportable secret handle. Private material never enters agent memory, logs, shared GPU buffers or swap. Only public-key slots may be read by verification. Key-use authorization is checked at entry and release.\nShield.10 For any two distinct AEAD seal invocations i,j, key_material(i)=key_material(j) => nonce(i)!=nonce(j). Use a single rollback-resistant persistent counter per unique key material across workers and restarts. Reserve before encryption and never refund. Enforce stricter provider and policy limits for invocations, bytes, failed opens and lifetime before exhaustion.\nShield.11 AAD(p,obj,k) = injective length-delimited encoding of domain RattleOS.KV.v1, page identity, byte extent, layout, store identity, object ID and key version. Reconstruct it from trusted state. Sensitive AAD is local and never exported as clear metadata. Envelope = nonce || ciphertext[B(x)] || tag[16].\nShield.12 All cryptographic buffers are checked, nonoverlapping, bounded and pinned. Scratch and abandoned outputs are scrubbed on every exit including faults or quarantined until erasure. No unverified fallback, secret-indexed lookup, secret-dependent branch or secret-dependent variable-latency operand is permitted in a protected region.\nShield.13 Use separate authenticated domains for page, stage transfer and checkpoint envelopes. Apply the seal/open contracts with the type-specific fixed padded length, trusted identity and associated data. Bind stage transfers to both endpoints and writer epoch, checkpoints to workload and generation. Never reuse key material across domains.\nShield.14 Public schedules fix only independent environmental choices. They cannot assume equal secret-dependent timing or force identical control flow. Proofs must exhibit at least two distinct secret states for each nontrivial secret class and quantify over every admissible pair. A benchmark or padding delay cannot establish this relation.",
+    "tests/ipc/": "Golden v1 headers, truncated bodies, unsupported kinds, duplicate IDs, invalid epochs, malformed UTF-8 and maximum-length fixtures. Validate host and Rattle implementations against the same independent byte vectors. Assert that IPC headers never escape to a standard MCP endpoint.",
+    "docs/RECOVERY.md": "For each interrupted intent classify the last durable journal record, required independent evidence and legal next transition. Document recovery of partial page transfers, uncertain tool effects, spot loss, stale appraisals, unreconciled charges, key quarantine, orphaned capacity and failed audit persistence."
+  },
+  "contracts": [
+    {
+      "file": "kernel/mmu.rt",
+      "function": "sys_context_page",
+      "requires": [
+        "Allowed(c,x,READ_KV) and 0 <= i < ceil(tokens(x)/P) and p=(x,i)",
+        "c has quota for one lease or transfer, as applicable. The requested layout and generation match x.",
+        "For workloads requiring hidden residency, reject this observable paging interface. Network accesses and fault timings are outside the cryptographic trace guarantee."
+      ],
+      "ensures": [
+        "RESIDENT(f) => status = HIT. Install one fresh read-only lease bound to c,p,f and the frame generation. pins'(f)=pins(f)+1. Return only the lease handle.",
+        "UPLOADING or FETCHING => status = BUSY and S'=S. Never issue a second transfer for the same page.",
+        "SWAPPED with no suitable FREE frame => status = NEED_FRAME and S'=S. Evict an eligible victim separately or return resource exhaustion.",
+        "SWAPPED with a suitable FREE frame f and live store authorization => status = PENDING. Reserve f as STAGING(t), set p.state'=FETCHING(f,t), record fresh t with identity, deadline, expected object, epochs and owner, and request only that authenticated object. No lease exists until a subsequent HIT.",
+        "SWAPPED with a free frame but no store authorization => status = REJECT and S'=S."
+      ],
+      "proof_tactics": [
+        "Prove i < length pages.now before indexing. Derive frame_idx < length frames.now from the resident mapping and bind the slice generation.",
+        "Use elim on the page state and free-frame search. Apply at_set_same and at_set_other to prove the unique lease, pending transfer or unchanged state. Show no fault path yields a lease.",
+        "Discharge the PAGE_INDEX_AND_RESIDENCY_VISIBLE_TO_AUTHORIZED_CALLER obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Out-of-range faults, duplicate loads and premature plaintext release"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "sys_mcp_call",
+      "requires": [
+        "Caller identity comes from the kernel IPC channel and caller.privilege=RING3_SANDBOX. Readable(src,0,len,1) and 0<len<=MAX_MCP_REQUEST.",
+        "Copy once under stable ownership. BoundedJSON(snapshot,MAX_MCP_REQUEST) and the decoded request is exactly a permitted tools/call with unique non-null gate-issued ID, literal tool name and typed arguments.",
+        "Permit(q) and request ID unused and reserved audit, queue and response capacity available"
+      ],
+      "ensures": [
+        "Reserve resources atomically and create exactly one QUEUED record with immutable Binding(q), trusted session, normalized typed parameters, owner and deadline. Bind any required approval exclusively to this request.",
+        "Return only a scoped status handle. No external effect occurs and no privilege changes. Invalid input is rejected before queue insertion."
+      ],
+      "proof_tactics": [
+        "Use omega on bounded single-copy decoding and structural induction on the accepted JSON syntax. Prove duplicate keys and ambiguous normalization are rejected.",
+        "Split the generated guards with elim and grind_qf. Show every queued call has a live subject-bound grant, immutable authorized arguments, a reserved audit record and zero dispatch events so far.",
+        "Discharge the BOUNDED_COPY_AND_UNIFORM_DENIAL obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Prompt-injection privilege escalation, parser ambiguity and IPC overread"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "verify_rsa_signature",
+      "requires": [
+        "Admitted(provider,VERIFY_RSA) and trusted live public RSA verification slot matches the pinned profile and identity",
+        "Message and signature are public, Readable(msg,0,n,1), 0<=n<=MAX_SIGNED_BYTES, Readable(sig,0,512,1) and actual signature length=512"
+      ],
+      "ensures": [
+        "On normal completion result.valid iff standard RSASSA-PSS verification accepts exactly msg[0,n) and the entire signature under the selected public key and pinned parameters.",
+        "Malformed encoding, mismatch or provider failure cannot yield acceptance. No private-key operation, credential grant or algorithm fallback occurs."
+      ],
+      "proof_tactics": [
+        "Use omega for the public 512-byte signature extent. Use elim on provider status and check equivalence to the pinned public verification interface under its reviewed specification.",
+        "Prove no private slot is reachable. Exercise published valid and invalid conformance vectors.",
+        "Discharge the PUBLIC_INPUT_ONLY_NO_PRIVATE_KEY_ACCESS obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "False signature acceptance and unintended private-key exposure"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "verify_ecc_signature",
+      "requires": [
+        "Admitted(provider,VERIFY_ECC) and trusted public P-256 verification slot matches the pinned identity and passes full public-key validation",
+        "Inputs are public, Readable(msg,0,n,1), 0<=n<=MAX_SIGNED_BYTES, Readable(sig,0,64,1) and actual signature length=64"
+      ],
+      "ensures": [
+        "On normal completion result.valid iff the two unsigned big-endian 32-byte components are in the standard valid range and standard ECDSA P-256 verification accepts SHA-256(msg[0,n)) under the selected public key.",
+        "Reject invalid, trailing, alternate or ambiguous encodings. A provider error cannot yield acceptance. No private slot is read."
+      ],
+      "proof_tactics": [
+        "Use omega to split the 64-byte public extent into two disjoint 32-byte components. Prove exact parsing with no trailing data.",
+        "Split invalid encodings and provider failures from acceptance. Check public verification interoperability with standard vectors.",
+        "Discharge the PUBLIC_INPUT_ONLY_NO_PRIVATE_KEY_ACCESS obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Malformed signature acceptance and unintended private-key exposure"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "frame_at",
+      "requires": [
+        "frames is a shared immutable pinned slice with length TOTAL_FRAMES and frame_idx is a machine usize with frame_idx < length frames.now",
+        "The checked index witness is bound to this table generation. The referenced slot is initialized and aligned. Returning a frame descriptor does not grant access to its data."
+      ],
+      "ensures": [
+        "get_elem? frames.now frame_idx ≡ Some result.now, where get_elem? is imported from native.List",
+        "The borrowed descriptor has the slice lifetime. Neither the frame nor its lease count changes. The total inner accessor uses direct Rattle indexing with a proved bound. Validate every untrusted index before entry."
+      ],
+      "proof_tactics": [
+        "Model the dependent index as (i : ℕ) × (i < length frames.now). Discharge the plain Rattle slice index precondition with the second projection and identify the element with get_elem?.",
+        "If implementing unsafe { &*self.buffer.as_ptr().add(index) }, prove the raw-pointer MIR steps by hand using implementing, addressing and the applicable load rule. Supply an initialized aligned read share, in-allocation address and borrow lifetime. Check generated code independently for redundant branches.",
+        "Discharge the PUBLIC_INDEX_PROVED_SLICE_ACCESS obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Out-of-bounds frame access and stale pointer dereference"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "boot_core",
+      "requires": [
+        "mode = OFF and trusted boot evidence authenticates the pinned policy, limits, monotone storage and host isolation profile",
+        "All arithmetic bounds fit the target, all frames are scrubbed, and no unresolved journal from an earlier boot exists"
+      ],
+      "ensures": [
+        "mode' = READY and every frame is FREE. All capabilities, routes, providers and sessions start empty. Only the configured control principal can bootstrap grants.",
+        "Proof target is a single Rattle Linux x86-64 userspace reference monitor. Ring 3 denotes isolated user-mode processes. Host enforcement, device workers, durable storage and transport require separate refinement or explicit trust.",
+        "Lower predicates into AnTT specs and proofs, mapping mutable state to s.old and s.new and returns to result. Check panic freedom, bounded stack, fallible allocation and I/O effects. Pin toolchain and reviewed dependencies. Reject unchecked builds and unreviewed foreign axioms.",
+        "Build references are [Rattle contracts](https://github.com/anthropics/rattle/blob/main/rattle/docs/REFERENCE.md) and [Rattle trust boundary](https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md).",
+        "All policy limits, resource dimensions and operations use closed typed domains. Bootstrapped administrative authority is bound only to trusted control identities outside agent tables. No operational grant is implicit."
+      ],
+      "proof_tactics": [
+        "Construct the initial state explicitly. Use refl on empty maps and omega on initial limits.",
+        "Prove the boot event preserves protected journal history. Check the toolchain and host evidence outside the reducer.",
+        "Discharge the PUBLIC_BOOT_PROFILE obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Untrusted initialization and overstatement of verification coverage"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "detect_backends",
+      "requires": [
+        "Caller is the supervisor. Probe replies use a bounded schema and an authenticated worker channel."
+      ],
+      "ensures": [
+        "inventory' contains exactly the workers passing freshness, device identity, feature, memory, driver policy, isolation and known-answer checks. CUDA and Metal require an isolated adapter with bounded DMA access. SIMD requires OS-enabled CPU features.",
+        "Advance inventory epoch. Remove absent or failed devices from new placements. Drain or fence outstanding work before releasing resources. If no backend passes, local candidates are empty. Cloud eligibility remains independently checked.",
+        "Refresh F with authenticated inventory, trust domains, supported partition profiles, allocation generations, permitted links and timestamped telemetry. Cloud discovery uses read-only scoped adapters. Treat conflicting observations as unavailable. Preserve active claims independently of advertised capacity."
+      ],
+      "proof_tactics": [
+        "Induct over the bounded probe vector with a processed-prefix invariant.",
+        "Use elim on each evidence verdict and prove membership iff every required check passed. Show stale epochs cannot admit a placement.",
+        "Discharge the PUBLIC_DEVICE_METADATA_ONLY obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Unsupported instructions, stale device selection and cross-tenant DMA"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "sys_route_model",
+      "requires": [
+        "Allowed(c,q,INFER) and q is an immutable bounded snapshot with authenticated source labels, input bounds and a hard output limit",
+        "All amounts use a common billing unit and each candidate's tokenizer is accounted for"
+      ],
+      "ensures": [
+        "E = {m | Eligible(q,m)}. E empty => status = NO_ROUTE and S' = S.",
+        "E nonempty => select m = argmin over E of (Score(q,m), Cost(q,m), stable_id(m)) lexicographically. Atomically reserve the corresponding rate or capacity slot. Create exactly one fresh RESERVED route r for c with hold = Cost(q,m), q's digest and labels, exact m, epochs, expiry and enforced caps. Return only r's opaque handle.",
+        "No inference or export occurs during selection."
+      ],
+      "proof_tactics": [
+        "Maintain a minimum over the feasible prefix with a deterministic tie break. Use structural induction on remaining candidates.",
+        "Use omega on escrow subtraction after proving sufficiency. Prove multiplication and rounding bounds separately before narrowing.",
+        "Discharge the POLICY_APPROVED_METADATA_ONLY obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Budget races, unintended cloud disclosure and nondeterministic routing"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "dispatch_inference",
+      "requires": [
+        "r.state = RESERVED and Allowed(c,q,INFER) and q matches r's immutable snapshot",
+        "r is unexpired, inventory, policy and tariff epochs match, and Eligible(q,r.model) still holds with r's own reservation credited back",
+        "Every local KV input has a valid matching lease. Each remote field has destination-specific export permission. Any required fresh prefill fits the reserved bounds.",
+        "Self-hosted dispatch requires a current workload writer epoch and an ACTIVE allocation for each stage. Each remote release is allowed by the data controller for the exact content and endpoint."
+      ],
+      "ensures": [
+        "r.state' = SENT. Durably bind a unique dispatch ID to r before releasing exactly one bounded invocation to the selected worker or authenticated endpoint.",
+        "Send no raw KV to a model API, no kernel handles and no ambient credentials. Remote inference uses only explicitly allowed fields. No implicit reroute or retry is permitted."
+      ],
+      "proof_tactics": [
+        "Split the selected placement by deployment type. Use grind_qf on epoch, label and immutable snapshot equalities.",
+        "Prove the release is a single append after the hold and cannot leak KV across the model boundary.",
+        "Discharge the NO_SECRET_DEPENDENT_FALLBACK obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Time-of-check races and cross-model KV disclosure"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "settle_route",
+      "requires": [
+        "Supervisor holds r and r.state in {RESERVED,SENT,UNKNOWN}",
+        "Event is cancellation or expiry of RESERVED, or a matched receipt, timeout, loss, cancellation or charge dispute for SENT or UNKNOWN"
+      ],
+      "ensures": [
+        "r.state=RESERVED and (cancelled or expired) => r.state' = CANCELLED and r.hold' = 0.",
+        "Final receipt for SENT or UNKNOWN with authenticated charge a in [0,r.hold] => spent'[r.tenant] = spent[r.tenant]+a and r.hold' = 0 and r.state' = SETTLED. Settle once even if the result must be discarded.",
+        "Missing, inconsistent or excessive charge after send => r.state' = UNKNOWN and r.hold' = r.hold. Block further use of a provider violating its bound pending reconciliation.",
+        "Only a timely, matched SENT success with valid bounded output and current authorization may return data to its owner. Label it untrusted and propagate input restrictions. All other cases release zero bytes."
+      ],
+      "proof_tactics": [
+        "Use elim on prior state and matched receipt classification.",
+        "Show spent plus outstanding holds cannot increase on settlement using omega with the charge bound. Exclude repeat settlement by constructor disjointness.",
+        "Discharge the BOUNDED_TENANT_RECEIPT obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Double billing, premature refund and stale inference delivery"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "create_context",
+      "requires": [
+        "Caller has a live CREATE grant for its tenant and quota for a fresh context",
+        "Layout is validated against the selected immutable model manifest. P>0 and 0<B(x)<=MAX_FRAME_BYTES. Policy fixes confidentiality and allowed storage locations."
+      ],
+      "ensures": [
+        "Allocate fresh x bound to the tenant, principal, generation, Layout and labels. tokens'(x)=0 and pages'[x] is empty. Return only the context handle. Ownership alone confers no new operation rights."
+      ],
+      "proof_tactics": [
+        "Use freshness to prove all previous context lookups are preserved. Discharge empty-page and zero-token obligations by refl.",
+        "Prove layout products fit using positive factor bounds and checked multiplication lemmas.",
+        "Discharge the OPAQUE_CONTEXT_HANDLE obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Context aliasing and invalid KV geometry"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "append_kv_page",
+      "requires": [
+        "Allowed(c,x,APPEND) and tokens(x) mod P = 0 and 1 <= n <= min(P,MAX_CONTEXT_TOKENS-tokens(x))",
+        "Authenticated producer binds the exact prefix and Layout. Readable(src,0,n*(B(x)/P),alignment(x)) and source length equals that extent.",
+        "A compatible FREE frame f has sufficient capacity, is exclusively reserved for the commit and fits tenant quota"
+      ],
+      "ensures": [
+        "i = tokens(x)/P. Create fresh page (x,i) in RESIDENT(f) with n valid tokens, fresh version and no backing reference. Copy exactly the input extent and zero the tail. frames'[f] = HELD((x,i)).",
+        "tokens'(x) = tokens(x)+n. All previous pages retain their identities and images. A partial final page seals the sequence against further append."
+      ],
+      "proof_tactics": [
+        "Prove the quotient and remainder decomposition at the page boundary. Apply the length and element lemmas to the extended sequence.",
+        "Prove the initialized prefix and zero suffix by induction over the copy loop. Use omega for each index and the remaining-capacity subtraction.",
+        "Discharge the ZERO_PAD_TO_PUBLIC_PAGE_SIZE obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Length overread, uninitialized tail leakage and token index overflow"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "evict_context_page",
+      "requires": [
+        "Allowed(c,x,SPILL) and p belongs to x and p.state=RESIDENT(f) and pins(f)=0 and all DMA fences have completed",
+        "Policy permits encrypted spill of x to the exact authenticated store. The object ID is fresh and tenant storage quota is reserved.",
+        "seal_context_page has produced a protected envelope bound to the unchanged page identity and fresh object ID"
+      ],
+      "ensures": [
+        "Record fresh upload t with deadline, epochs and intended object. p.state'=UPLOADING(f,t). Keep the complete resident image inaccessible to new leases until completion.",
+        "Send only the fixed-size envelope and approved opaque metadata to the store. Preserve any prior backing until the new one commits."
+      ],
+      "proof_tactics": [
+        "Split on the zero-pin check and prove exclusion of simultaneous readers. Use a path equality to preserve the image and prior backing.",
+        "Bind the sole upload intent to the protected envelope. Use an external durable receipt only at completion.",
+        "Discharge the FIXED_SIZE_AUTHENTICATED_CIPHERTEXT obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Plaintext spill, loss of the sole copy and use after eviction"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "finish_page_transfer",
+      "requires": [
+        "Supervisor matches a pending t and its exact page, frame and generation, with either a bounded completion event or a local timeout",
+        "good := timely authenticated match with current rights and epochs, and either a durable upload receipt for the exact envelope or successful open_context_page of the expected object"
+      ],
+      "ensures": [
+        "Upload and good => atomically commit the new backing reference (store,obj,k,nonce,version) without changing page identity, mark p SWAPPED and detach f. Queue retired backing for deletion. Upload and not good => restore RESIDENT(f) without changing its image or former backing.",
+        "Fetch and good => publish precisely the canonical authenticated image into f, set frames'[f]=HELD(p), p.state'=RESIDENT(f) and pins'(f)=0. Fetch and not good => restore SWAPPED with original backing and detach f.",
+        "Remove t, release temporary quota, queue orphan objects for deletion and quarantine any detached frame until fenced and scrubbed. Return OK iff good, otherwise ERROR. No caller receives staging bytes."
+      ],
+      "proof_tactics": [
+        "Use elim on transfer direction and completion status. Apply map-update lemmas to the unique matching page and frame.",
+        "Show every failure preserves the last committed image. Prove stale callbacks have no matching intent and quarantine precedes reuse.",
+        "Discharge the AUTHENTICATE_BEFORE_PUBLICATION obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Stale completion, replay, torn eviction and corrupt page publication"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "read_context_slice",
+      "requires": [
+        "Allowed(c,x,READ_KV) and c holds an unexpired matching lease on RESIDENT(f) for p in x",
+        "0 <= offset <= p.valid_bytes and 0 <= n <= p.valid_bytes-offset and Readable(f,offset,n,1) and Writable(dst,0,n,1)",
+        "Destination belongs to c, is pinned through commit and admits x's confidentiality label"
+      ],
+      "ensures": [
+        "dst'[0,n) = image(p)[offset,offset+n) and result.length = n. No other byte is written or returned. The lease and page remain unchanged."
+      ],
+      "proof_tactics": [
+        "Use omega to derive offset+i < valid_bytes and i < destination capacity for each i<n.",
+        "Use induction on the copied prefix and the native.List elements and lengths rules. Separate untouched memory by the frame rule.",
+        "Discharge the EXACT_INITIALIZED_EXTENT obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Heartbleed-class overread and destination buffer overflow"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "release_page_lease",
+      "requires": [
+        "Lease exists and caller is its owner or the supervisor. All associated reader references are stopped and device fences completed."
+      ],
+      "ensures": [
+        "Remove exactly this lease. pins'(f)=pins(f)-1. Repeated release is rejected. Expired or revoked leases are reclaimed by the supervisor under the same fence condition."
+      ],
+      "proof_tactics": [
+        "Use membership to establish positive pin count. Prove cardinality decreases by one on deletion.",
+        "Use the independent completion fence to discharge the last-reader condition. Show duplicate deletion is rejected.",
+        "Discharge the NO_PAYLOAD obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Pin underflow and device use after free"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "drop_context",
+      "requires": [
+        "Allowed(c,x,DELETE) or authenticated supervisor teardown for x",
+        "No outstanding lease, transfer or compute job references x",
+        "No retained checkpoint still needs this generation unless it is explicitly invalidated under matching authority in the same commit"
+      ],
+      "ensures": [
+        "Remove x and its page entries, tombstone its generation, retire derived handles, quarantine detached frames and durably enqueue backing references for deletion. Stale ciphertext is never accepted for another context.",
+        "No physical remote deletion is asserted before a matching receipt."
+      ],
+      "proof_tactics": [
+        "Induct on owned pages. Prove no live reference remains and unrelated tenant maps agree extensionally.",
+        "Show the generation tombstone excludes every previous handle and every retained backing remains reachable.",
+        "Discharge the GENERATION_INVALIDATION obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Stale handle reuse and residual tenant data"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "reclaim_frame",
+      "requires": [
+        "Supervisor controls QUARANTINED frame f with no mappings, outstanding transfers or leases",
+        "Completion of all device and CPU accesses is established independently of untrusted worker claims"
+      ],
+      "ensures": [
+        "Verified wipe of full capacity and successful fence => frames'[f]=FREE with fresh generation. Otherwise status=ERROR and f stays QUARANTINED."
+      ],
+      "proof_tactics": [
+        "Establish exclusive ownership from zero mappings and fences. Induct on the wiped prefix.",
+        "Use elim on confirmed completion and show the failure branch cannot introduce a FREE frame.",
+        "Discharge the FULL_CAPACITY_ERASURE obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Disclosure on frame reassignment"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "plan_fabric_placement",
+      "requires": [
+        "Caller has a live PLAN grant covering w or the authorized fresh child in its pool. w is an immutable bounded request with stage graph, resource shapes, trust labels, SLA, duration, hard spend limit and allowed regions.",
+        "Snapshot fixes F, prices, capacity, energy data, nonnegative integer policy weights and a finite search bound. Enumerate deterministically, including eligible edge, bare-metal, reserved, on-demand and interruptible placements.",
+        "An interruptible placement requires explicit permission to lose or restart work and a recovery plan independent of advance notice"
+      ],
+      "ensures": [
+        "Let Z be the feasible plans among examined candidates. Z empty => no placement or spend. Return SEARCH_LIMIT if incomplete or NO_FIT if exhausted.",
+        "Otherwise choose the lexicographic minimum over Z of (wc*max_charge + wt*estimated_us + we*energy_mWh + wg*emissions_mg + wr*restart_penalty, stable_plan_id). Weights convert to common units and at least one is positive. Optional missing metrics are permitted only for zero-weight terms.",
+        "On selection register the tenant workload descriptor if fresh and store an immutable expiring plan with stage assignments, paths, input digest, snapshot epochs, capacity claims, estimate breakdown, enforced caps and search completeness. Do not claim global optimality for bounded search. Planning provisions nothing."
+      ],
+      "proof_tactics": [
+        "Bound placement enumeration by explicit fuel. Maintain feasibility and lexicographic minimality over exactly the examined plans.",
+        "Prove each reserved dimension is within capacity and all cost conversions fit. Use induction over path edges for bottleneck and latency bounds.",
+        "Discharge the AUTHORIZED_COARSE_TELEMETRY obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Infeasible GPU placement, unnecessary transfers and uncontrolled energy or cost"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "activate_allocation",
+      "requires": [
+        "Supervisor matches a REQUESTED allocation or an UNKNOWN creation reconciled to a single live resource with no outstanding teardown to a successful authenticated provisioning receipt for its exact plan, hard end, charge cap, worker identities and resource generations",
+        "Feasible(w,z) is rechecked against actual assigned resources with this plan's claims credited back. No conflicting resource exists. Each required worker and device has current appraise_worker evidence.",
+        "Isolation is established, memory is scrubbed, destination credentials are scoped, and power and health interlocks are active"
+      ],
+      "ensures": [
+        "allocation.state'=ACTIVE. Install only the covered placement leases. On first activation of a new workload acquire its unique initial writer epoch by atomic compare-and-set from absent.",
+        "A replacement allocation starts with no writer authority. No raw device, cloud administrator or remote management credential reaches the agent."
+      ],
+      "proof_tactics": [
+        "Prove the signed resource vector equals the intended resource vector. Check the worker appraisal before issuing leases.",
+        "Split on compare-and-set. Show a replacement cannot introduce a second writer even if its resource allocation succeeds.",
+        "Discharge the ATTESTED_WORKER_BINDING obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Cross-tenant device reuse, wrong-instance launch and duplicate writers"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "transfer_kv_extent",
+      "requires": [
+        "Authorized scheduler links two stages of the same workload under its current writer epoch, with ACTIVE allocations, exact Layout and prefix match and a fresh unique flow ID",
+        "Source is a leased immutable initialized page. Destination is a disjoint private staging extent of sufficient checked capacity. Source and destination endpoints, registered ranges and direction match the plan.",
+        "Allow peer DMA only with independently enforced range isolation, bounded lifetime, required synchronization and tenant exclusivity. Crossing a trust boundary requires an authorized encrypted authenticated envelope and verification before publication. Otherwise use an approved bounded copy or reject.",
+        "Every external copy is bound to a unique transfer intent, page identity, endpoint pair and expiry. No transfer is permitted to a managed model API."
+      ],
+      "ensures": [
+        "After authenticated completion, visibility barriers, integrity and epoch recheck, publish one read-only stage replica of the exact page image under a fresh lease. Keep the canonical page mapping unchanged. A replica grants no independent write or export right.",
+        "Timeout, stale completion, poison indication or device reset => publish nothing, revoke registrations and quarantine all possibly writable destinations. Release source pins only after an independent fence.",
+        "Replica memory counts against the allocation. Lease release fences and wipes replica bytes before reuse. Late writes cannot reach a reassigned extent.",
+        "Constrain the operation to a begin event that records its intent and pins, followed by exactly one completion or timeout that consumes the intent. Intermediate images are inaccessible. Both events preserve Inv independently."
+      ],
+      "proof_tactics": [
+        "Prove source and destination byte extents with omega and separate read shares from exclusive staging ownership.",
+        "Split the trace into registration, copy and completion. Require external fence evidence before publishing or reusing physical memory.",
+        "Discharge the ISOLATED_FIXED_SIZE_TRANSFER obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Stale RDMA writes, incompatible prefill handoff and memory-pool disclosure"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "checkpoint_workload",
+      "requires": [
+        "Allowed(c,w,CHECKPOINT) with the unique current writer epoch and a consistent token boundary. Outstanding mutable compute is fenced. External effects are reconciled or listed as unresolved in the durable journal.",
+        "Every referenced page version is durable and retained under a policy-approved key for the checkpoint lifetime. Only a restorable checkpoint may be marked resumable.",
+        "Continuation state and manifest are sealed using an admitted AEAD provider with a distinct checkpoint domain, independent key purpose, fresh nonce reservations and the same authenticated-release discipline as page storage"
+      ],
+      "ensures": [
+        "After all durability receipts, atomically advance the protected checkpoint head from g to g+1 and bind its exact manifest digest and output cursor. Retain the previous valid head until commit. Interrupted publication leaves it intact.",
+        "Pin backing versions and required key lifetimes until supersession, authorized invalidation or expiry. A checkpoint cannot restore a revoked capability or decrease a counter, charge or delivered-output cursor."
+      ],
+      "proof_tactics": [
+        "Induct over page references to prove exact durable coverage of the committed prefix. Bind metadata to the authenticated manifest.",
+        "Use case analysis on every publication cut. Show either the previous or new head is complete and counters never regress.",
+        "Discharge the SEALED_VERSIONED_CHECKPOINT obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Torn snapshots, stale credentials and replayed external actions"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "migrate_workload",
+      "requires": [
+        "Allowed(c,w,MIGRATE) and destination is an ACTIVE attested replacement within approved data boundaries and budget",
+        "Use the latest committed checkpoint and verify its protected generation, manifest, continuation and page identities. Destination access is independently authorized. Pre-copy only immutable encrypted data. Pause at a consistent final boundary or select the last explicitly authorized recoverable prefix.",
+        "Source is fenced, including in-flight DMA, or its enforceable lease has expired and all effect sinks reject its epoch. Current quorum confirms old epoch e. Unresolved dependent effects block resumption."
+      ],
+      "ensures": [
+        "Atomically compare-and-set writer(w) from (source,e) to (destination,e+1). Only the winner can resume. Install fresh destination-bound grants through the gate, invalidate source grants and drain the old allocation. No authority moves inside a checkpoint.",
+        "Same layout and sampler revision => restore validated state at the committed cursor. Otherwise allow only an explicitly authorized restart from compatible application input with fresh prefill. Never reinterpret KV or silently repeat emitted output.",
+        "Failure before epoch commit leaves the prior epoch unchanged with stopped writers remaining stopped. Failure after commit leaves e invalid. Reconcile before retry and never revert fencing epochs."
+      ],
+      "proof_tactics": [
+        "Prove exclusivity by contradiction from the serialized compare-and-set and monotone fencing epochs.",
+        "Use trace induction to show stale writes and duplicate output are rejected. Check quorum and remote fencing as explicit assumptions.",
+        "Discharge the SEALED_PRECOPY_AND_FENCED_CUTOVER obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Split-brain execution, interrupted spot migration and duplicate output"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "drain_allocation",
+      "requires": [
+        "Supervisor observes lease expiry, cancellation, failed activation, interruption, trust loss, stale telemetry, unsafe thermal margin, device fault or completed work for a non-CLOSED allocation"
+      ],
+      "ensures": [
+        "For planned drain block new placements, allow the bounded cleanup below while safe, then fence writers and revoke access. For unsafe conditions immediately fence, revoke and isolate. Cancel pending dispatches. Hardware interlocks remain authoritative. Enter DRAINING unless release is ambiguous.",
+        "On planned drain, permit only previously authorized bounded checkpoint cleanup while still safe and trusted, before final fencing. On abrupt loss rely only on already committed checkpoints. No advance warning is assumed.",
+        "Require independent fences, registration revocation, wipe or quarantine and authoritative release receipts. Ambiguous release => state'=UNKNOWN with claims and cost hold intact. Never interpret a timeout as deallocation."
+      ],
+      "proof_tactics": [
+        "Split planned and emergency cases. Show invalidated admission forbids new work even before external teardown finishes.",
+        "Preserve claims and holds through every timeout. Require evidence from independent safety and device controls.",
+        "Discharge the FAIL_SAFE_RESOURCE_FENCING obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Thermal hazard, device hot-removal races and orphan cloud workloads"
+    },
+    {
+      "file": "kernel/mmu.rt",
+      "function": "settle_allocation",
+      "requires": [
+        "Supervisor matches a DRAINING or UNKNOWN allocation a to authoritative proof of noncreation or complete teardown including dependent storage and network resources",
+        "No remaining writer or DMA access. Reusable resources are scrubbed and independently fenced. Unrecoverable devices remain quarantined.",
+        "Final authenticated cumulative charge v satisfies 0<=v<=a.hold and is bound to the unique provider operation ID"
+      ],
+      "ensures": [
+        "spent'[a.tenant]=spent[a.tenant]+v and a.hold'=0 and a.state'=CLOSED. Release capacity claims exactly once and retain a tombstone. Quarantined capacity stays unavailable.",
+        "Missing or conflicting evidence cannot close an allocation, clear its hold or trigger a duplicate provisioning request."
+      ],
+      "proof_tactics": [
+        "Use omega with v bounded by the previous hold. Prove the CLOSED constructor excludes subsequent charges.",
+        "Map each released unit to a matched teardown receipt and show quarantined units remain excluded.",
+        "Discharge the BOUNDED_ACCOUNTING_RECORD obligation in kernel/proofs/Mmu.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Double allocation, stranded billing and premature hardware reuse"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "bind_mcp_server",
+      "requires": [
+        "Supervisor selects a policy-pinned server identity, endpoint, version, reviewed tool registry and schema digests",
+        "Local worker isolation is established or remote TLS peer, origin and destination are authenticated. Remote credentials are broker-held, audience-bound, scoped and unexpired. No token passthrough.",
+        "Bounded initialize exchange confirms the exact protocol version and tools capability. The initialized notification has been sent."
+      ],
+      "ensures": [
+        "Create a fresh session generation bound to tenant, server, version, allowed tool names, schema digests and authentication context. No discovered tool gains permission automatically.",
+        "Peer, registry or schema drift invalidates the binding for subsequent dispatch. A new handshake and review are required."
+      ],
+      "proof_tactics": [
+        "Use elim on handshake phase and peer identity. Prove a tools/call is impossible before the initialized state.",
+        "Show generation freshness invalidates all older advertisements and capabilities for the session.",
+        "Discharge the PUBLIC_PROTOCOL_NEGOTIATION obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Server substitution, tool poisoning and credential forwarding"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "issue_capability",
+      "requires": [
+        "Caller is trusted control principal issuing within root policy or a non-model principal with live DELEGATE on the parent grant",
+        "Subject matches the authenticated target. A root grant is bounded by root policy. For a child, tenant matches parent, rights and scope are subsets, start and expiry lie within parent lifetime and delegation depth is bounded.",
+        "Control, approval and delegation powers are excluded from model and tool grants"
+      ],
+      "ensures": [
+        "Install one fresh nonforgeable kernel handle in the recipient's private table with current epoch, parent link and requested restrictions. No other principal gains a right.",
+        "Only the recipient's trusted IPC adapter receives the opaque slot. No token is serialized into prompts or protocol messages."
+      ],
+      "proof_tactics": [
+        "Induct on the issuer path. Compose rights, object and expiry subset proofs transitively.",
+        "Use fresh slot disjointness to show the recipient gains exactly the child grant and unrelated authority is preserved.",
+        "Discharge the SUBJECT_BOUND_HANDLE obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Capability forgery and delegation amplification"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "revoke_capability",
+      "requires": [
+        "Control principal or authorized issuer identifies an existing grant in its administrative scope"
+      ],
+      "ensures": [
+        "Mark the grant revoked. Its entire descendant tree immediately fails Live. Invalidate unused dependent approvals and cancel dependent QUEUED calls, releasing their reservations.",
+        "Serialize revocation with release. A prior SENT call may have effects. Block new sends and undelivered output under that grant. Fence active leases before reclamation. Uncertain charges remain held."
+      ],
+      "proof_tactics": [
+        "Prove by induction on parent links that a revoked ancestor falsifies every descendant's Live predicate.",
+        "Analyze the two serial orders of revoke and dispatch. Preserve previous dispatch intent without allowing new release.",
+        "Discharge the NO_GRANT_ENUMERATION obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Revocation races and confused deputy reuse"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "approve_call",
+      "requires": [
+        "Trusted control UI authenticates the human approver independently of the agent. Permit(q) holds except for the approval itself.",
+        "The UI displays the exact destination, normalized arguments, resolved resources, data to be released, effects and expiry from the same immutable snapshot",
+        "Approver explicitly accepts this single unused request ID and is authorized for the tenant and effect"
+      ],
+      "ensures": [
+        "Store a single-use approval bound to Binding(q) with expiry no later than the grant and session limits. No delegation, invocation or extra right is created."
+      ],
+      "proof_tactics": [
+        "Use injectivity of canonical encoding or the explicitly assumed digest binding. Prove the approval record has a fresh ID.",
+        "Prove the model-input event constructors cannot create a trusted human approval.",
+        "Discharge the OUT_OF_BAND_APPROVAL obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Prompt-supplied consent and argument substitution"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "dispatch_mcp_call",
+      "requires": [
+        "Trusted broker holds QUEUED request d. Recompute Permit(q) against the current grant tree, pinned resources and live session. Binding(q) equals the stored binding.",
+        "Any required approval remains valid, unused and reserved exclusively for d. Audit intent and transport slot can commit.",
+        "A provisioning operation may reach this transition only inside sys_provision_plan with its additional resource checks in the same commit."
+      ],
+      "ensures": [
+        "Consume the required approval, persist the unique dispatch intent, mark d SENT and release at most one request at the same serialized authorization boundary. A crash gap after intent is treated as UNKNOWN.",
+        "Wire object contains only jsonrpc='2.0', id=d, method='tools/call' and params={name,arguments} from the immutable snapshot. Credentials are transport-only. No shell interpretation, callback authority or capability is forwarded."
+      ],
+      "proof_tactics": [
+        "Prove the recomputed Binding equals the approved snapshot. Consume the linear approval exactly once.",
+        "Induct on the journal prefix to prove a release requires a previous matching intent and that SENT cannot return to QUEUED.",
+        "Discharge the FIXED_AUTHORITY_BOUNDARY obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Check-to-use substitution, duplicate invocation and shell injection"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "complete_mcp_call",
+      "requires": [
+        "Trusted broker receives a bounded response event on the exact authenticated channel for a SENT request d or an authoritative final reconciliation for UNKNOWN d",
+        "valid := BoundedJSON(reply,MAX_MCP_RESPONSE) and exact JSON-RPC version and ID, exactly one of result or error, correct closed response schema and safe bounded content. Tool isError=true is a failure."
+      ],
+      "ensures": [
+        "Valid non-error success => d.state'=DONE. Definitive protocol or tool failure => d.state'=FAILED. Ambiguous or malformed SENT completion => d.state'=UNKNOWN. Inconclusive reconciliation leaves UNKNOWN.",
+        "Publish exactly once only for a timely SENT to DONE transition with current owner, Live grant, pinned session, permitted output labels and Writable destination of sufficient size. Copy only initialized validated bytes as UNTRUSTED_DATA. No implicit resource fetch, markup execution, credential release or further call.",
+        "Otherwise publish zero bytes. Release terminal capacity once and retain a bounded reconciliation record for UNKNOWN. A FAILED outcome does not imply remote rollback."
+      ],
+      "proof_tactics": [
+        "Case-split on channel, correlation ID, result versus error and previous state. Use omega for output bounds.",
+        "Prove only a timely successful matched response reaches the scoped output and no reply changes the grant table.",
+        "Discharge the VALIDATE_BEFORE_RELEASE obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Forged replies, reflected injection and cross-sandbox response leakage"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "cancel_or_expire",
+      "requires": [
+        "d.state in {QUEUED,SENT} and event is authenticated owner cancellation, expiry, revoked authority, invalidated binding or supervisor-detected transport loss"
+      ],
+      "ensures": [
+        "QUEUED => CANCELLED with no send. SENT => UNKNOWN with no retry. Retire any pending approval, free local queue resources once and suppress result delivery.",
+        "Preserve durable dispatch history and bounded reconciliation state. Never infer from cancellation that an external action was undone."
+      ],
+      "proof_tactics": [
+        "Use elim on QUEUED versus SENT. Establish no release for the former and no second release or output for the latter.",
+        "Prove a cancellation consumes any pending approval without reversing previously released external effects.",
+        "Discharge the NO_RESULT_AFTER_CANCEL obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Replay and post-revocation output"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "recover_core",
+      "requires": [
+        "mode=RECOVERY and trusted supervisor verifies fresh isolation, journal integrity, monotone epochs, protected transaction state and key-use high-water marks",
+        "Outstanding workers are stopped or fenced off. Unverifiable resources remain inaccessible. Any unrecoverable authority, billing or nonce history keeps the core offline."
+      ],
+      "ensures": [
+        "Advance boot epoch, void sessions, capabilities, approvals and leases. Clear inventory and crypto admissions. Require new evidence before reactivation. Retire old key material after fencing and invalidating all dependent checkpoints.",
+        "Reconstruct spent and held amounts from durable state. Cancel unsent reservations and QUEUED requests. Mark unresolved dispatch intents UNKNOWN, retain charged or reserved bounds and never replay them.",
+        "Discard volatile contexts, tombstone old identities, enqueue orphan storage for deletion and quarantine all previously allocated frames. No pre-crash handle or plaintext is returned. mode'=READY only after all invariants are re-established.",
+        "Invalidate workload writer epochs, worker attestations and plans. Preserve provider claims, move every unclosed ambiguous allocation to UNKNOWN and retain its hold. Fence remote output before recovery. Invalidate checkpoints that depend on retired keys. Full core crash recovery never assumes that live-migration keys survived.",
+        "Before returning READY ensure every recoverable outstanding intent, rate slot, replica, frame, allocation, active journal commit and retained checkpoint has been classified. Unavailable devices and uncertain remote state remain fenced. Reconstruct audit capacity before admitting requests."
+      ],
+      "proof_tactics": [
+        "Induct on the durable prefix and split each intent by presence of a terminal receipt. Maintain the nonce and billing high-water invariants.",
+        "Prove prior handles and writer epochs are invalid. Model crash at each commit cut and fail closed if anti-rollback evidence is absent.",
+        "Discharge the FAIL_CLOSED_RECOVERY obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Crash replay, rollback and stale authority resurrection"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "sys_provision_plan",
+      "requires": [
+        "Trusted infrastructure broker receives a QUEUED request created by sys_mcp_call with Live PROVISION authority for the exact tenant, provider account, pool, region and resource ceilings",
+        "The reviewed adapter maps only the approved typed plan to a dedicated bare-metal allocator, Kubernetes ResourceClaim or cloud lease. Check current feasibility, plan expiry and single-use human approval bound to its digest, hard end, maximum charge and cleanup action.",
+        "All dispatch_mcp_call guards hold. The plan is unconsumed. Tenant balance after all route and allocation holds covers the maximum charge. External claims use a unique idempotency key."
+      ],
+      "ensures": [
+        "At the same serialized release as dispatch_mcp_call, reserve all local capacity claims and maximum charge, consume the plan, record one REQUESTED allocation and send a single provision request. A partial acquisition never grants a worker access.",
+        "Bind the provider receipt to exact resource IDs and generations. Only activate_allocation admits work. Timeout, partial receipt or loss => UNKNOWN and retain claims until reconciled. A verified rejection before any provision request releases only uncommitted reservations. Cleanup can release only resources owned by this transaction.",
+        "Adapter reference is [Kubernetes dynamic resource allocation](https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/dra-features/). Require cluster capability discovery before choosing this adapter."
+      ],
+      "proof_tactics": [
+        "Compose the dispatch and reservation proofs at one linearization point. Use omega for the tenant balance and each resource claim.",
+        "Show only the pinned typed request crosses the gate and partial acquisition cannot authorize execution.",
+        "Discharge the ONE_SHOT_SCOPED_PROVISIONING obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Unbounded autoscaling, cloud privilege escalation and duplicate provisioning"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "reconcile_infrastructure",
+      "requires": [
+        "Supervisor authenticates a read-only provider inventory snapshot scoped to a pending or uncertain allocation and its exact owner, unique intent and generation",
+        "Any requested teardown is limited to the original plan's preauthorized cleanup scope, with a fresh durable action ID and current ownership check"
+      ],
+      "ensures": [
+        "Reconcile only the original IDs. A confirmed exact pending allocation may proceed to activation if still authorized. Unknown, mismatched or surplus resources cannot serve workloads.",
+        "For confirmed orphaned owned resources mark DRAINING and issue only the preauthorized bounded teardown through the trusted broker. Preserve UNKNOWN and the hold on ambiguity. Do not repeat creation. Never delete an unrelated resource by name.",
+        "Only settle_allocation can release the final hold after authoritative closure."
+      ],
+      "proof_tactics": [
+        "Prove membership of every cleanup target in the original immutable provider identity set.",
+        "Use elim on matched, mismatched and ambiguous snapshots. Show the history cannot contain a second create for this plan.",
+        "Discharge the OWNER_SCOPED_RECONCILIATION obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Orphaned instances and cross-account cleanup"
+    },
+    {
+      "file": "kernel/sys_gate.rt",
+      "function": "authorize_worker_launch",
+      "requires": [
+        "Supervisor selects a reviewed signed worker manifest by immutable digest. Tenant, tool, executable, read-only roots, network policy, lifetime and quotas are pinned.",
+        "Host has enforced the restricted user, process, filesystem, syscall and resource profiles before tool code runs. All inherited descriptors are closed except dedicated bounded IPC pipes."
+      ],
+      "ensures": [
+        "Issue a single-use launch ticket bound to the measured worker, fresh sandbox ID, policy epoch, expiry and IPC endpoint. Child receives no ambient grant. Any failed host setup or binding denies launch.",
+        "The external Rust executor consumes the ticket only for this exact worker. A verified authorization decision is conditional on separate host enforcement evidence."
+      ],
+      "proof_tactics": [
+        "Prove ticket uniqueness and equality to the reviewed manifest and sandbox identity.",
+        "Use host integration tests for namespaces, privilege drop, descriptor closure, denial of unapproved egress and whole-worker teardown. Keep these external to the Rattle theorem.",
+        "Discharge the FIXED_MANIFEST_ONLY obligation in kernel/proofs/Gate.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Unsandboxed MCP startup and inherited privilege leakage"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "admit_crypto_backend",
+      "requires": [
+        "Independent supervisor verifies provenance, immutable measurement, profile conformance, known-answer tests, isolation and reviewed foreign interface against the exact target",
+        "For secret operations, a trusted checker accepts a non-vacuous two-run proof for the full region including provider, glue, cleanup and failure paths. The proof relates all admitted secrets at the same public input and accounts for cache observations.",
+        "Timing tests and compiler inspection are supporting checks only. No required evidence is missing, stale or self-asserted by the provider."
+      ],
+      "ensures": [
+        "Record only evidenced operations and their configuration fingerprint and expiry. Configuration drift or evidence expiry immediately makes Admitted false.",
+        "Absent qualifying evidence, reject activation before touching secrets. No wall-clock equality is inferred."
+      ],
+      "proof_tactics": [
+        "Split by public and secret operation classes. Prove exact equality of measured and evidenced configuration.",
+        "Require an independent accepted two-run machine-trace theorem for each secret path. Test that a changed binary or target invalidates admission.",
+        "Discharge the RELATIONAL_PROOF_REQUIRED_FOR_SECRET_OPERATIONS obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Unsupported constant-time claims and unsafe provider fallback"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "install_key",
+      "requires": [
+        "Authenticated key manager authorizes tenant, provider, purpose, profile, lifetime and usage limits. Admitted(provider,requested_operation).",
+        "Public verification keys pass full standard validation and trusted identity binding. Secret keys originate inside the approved module with approved randomness and no export. A new AEAD key is unique with durable counter state."
+      ],
+      "ensures": [
+        "Create a fresh versioned ACTIVE slot with the specified single purpose and zero initial usage. Return an opaque owner-bound reference only. Re-registration cannot reset an existing key's usage or nonce state."
+      ],
+      "proof_tactics": [
+        "Use fresh map insertion and constructor disjointness to show tenant and purpose separation.",
+        "Prove registration cannot reset persistent usage. Bind module assurance and provenance to external evidence.",
+        "Discharge the ISOLATED_KEY_PROVISIONING obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Key substitution, cross-purpose reuse and nonce counter reset"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "sign_authorized_record",
+      "requires": [
+        "Trusted control principal has a live SIGN grant for the exact tenant, domain, key version and approved typed record. No agent-supplied raw signing oracle is exposed.",
+        "k is ACTIVE for signing and Admitted(k.provider,k.profile.sign). The record is immutable, length-bounded and canonically domain-separated. Usage budget, approved provider randomness and isolated workspace are available.",
+        "Writable(out,0,L,1) where L=512 for RSA or 64 for ECC. The approved implementation covers private-key computation and all randomness handling."
+      ],
+      "ensures": [
+        "Charge the use before starting. On success emit exactly L initialized bytes of a standard signature over the bound record that verifies with k's paired public key. Only the authorized recipient receives it.",
+        "On failure emit zero bytes and a generic error. No retry using a weaker path. CT(k.profile.sign) holds through cleanup before release."
+      ],
+      "proof_tactics": [
+        "Show that the typed digest domain, caller and key purpose match the approval. Split provider failure and success and prove only a verified signature may leave.",
+        "Require separately checked CT evidence for the admitted private operation, randomness handling and cleanup. No timing claim follows from functional correctness.",
+        "Discharge the TWO_RUN_CT_RSA_PSS_OR_ECDSA obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Private-key timing and cache disclosure during authorized signing"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "seal_context_page",
+      "requires": [
+        "Authorized MMU holds an immutable read snapshot of p for allowed spill, a fresh object ID obj and the matching tenant's ACTIVE AEAD slot k",
+        "Admitted(k.provider,SEAL) and Admitted(k.provider,OPEN) for the paired page-storage purpose. B(x) fits the profile and key usage bound. Readable(image,0,B(x),1) and Writable(out,0,B(x)+28,1).",
+        "Persistent counter next(k)<2^96 and all usage bounds admit one more seal. No other service can use this key outside the same allocator."
+      ],
+      "ensures": [
+        "Atomically reserve nonce=BE96(next(k)) and persist next'(k)=next(k)+1 and usage charge before invoking the provider. A failed invocation burns the reservation.",
+        "Success yields exactly nonce || C || T where (C,T)=AEAD.Seal(k,nonce,image(p),AAD(p,obj,k)). Hold a protected binding to p,obj,k and the envelope until commit or discard. Failure releases no envelope.",
+        "CT(SEAL) holds up to release. No plaintext, key or sensitive AAD is included in clear storage metadata."
+      ],
+      "proof_tactics": [
+        "Induct on the per-key reservation journal. Use omega to establish monotonicity and no counter wrap. Preserve burned reservations through crashes.",
+        "Use the reviewed AEAD interface contract to relate the envelope to the immutable source and trusted AAD. Require separate CT evidence.",
+        "Discharge the TWO_RUN_CT_AEAD_SEAL obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Nonce reuse and disclosure of spilled KV data"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "open_context_page",
+      "requires": [
+        "Authorized MMU holds matching FETCHING(f,t) with trusted backing reference (p,obj,k,expected_nonce) and an authorized live OPEN slot for the original key version",
+        "Admitted(k.provider,OPEN) and Readable(envelope,0,B(x)+28,1) and actual length=B(x)+28 and nonce=expected_nonce",
+        "Writable(staging,0,B(x),alignment(x)) and staging is isolated until commit. Open and authentication-failure budgets permit this attempt."
+      ],
+      "ensures": [
+        "Reconstruct AAD only from trusted records. On normal completion accept iff AEAD.Open authenticates the entire envelope with the expected key, nonce and AAD and the recovered fixed-size image has canonical padding. Validate padding without early exit on private bytes.",
+        "Success writes exactly B(x) authenticated bytes into private staging for t only. Failure charges the applicable budget, returns a generic error, erases or quarantines scratch and leaves no readable provisional plaintext.",
+        "CT(OPEN) holds up to release of the authentication decision. Only finish_page_transfer may install the page."
+      ],
+      "proof_tactics": [
+        "Use elim on authentication, identity and padding validity. Show all failure paths have empty released plaintext.",
+        "Prove only private staging is writable and publication is a separate transition. Check the independent CT verdict before release.",
+        "Discharge the TWO_RUN_CT_AUTHENTICATE_BEFORE_USE obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Unauthenticated plaintext release, object substitution and rollback"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "retire_key",
+      "requires": [
+        "Authenticated key manager controls k and serializes retirement against new uses",
+        "For destruction, no in-flight user, committed backing reference or pending transfer depends on k, or affected contexts have been explicitly invalidated and fenced",
+        "Request specifies exactly one action, ROTATE or DESTROY. Destruction also requires zero retained checkpoint references."
+      ],
+      "ensures": [
+        "Rotation disables new seals and signatures with k. A retiring AEAD slot may only open existing authorized references within policy lifetime. A replacement uses fresh independent material.",
+        "Destruction requires provider-confirmed erasure. Until then quarantine the disabled slot. Keep the version tombstone and high-water history. No stale handle can reactivate the key."
+      ],
+      "proof_tactics": [
+        "Use induction on live references and prove an empty dependent set before destruction.",
+        "Show that a retired version cannot return to ACTIVE. Distinguish provider-confirmed erasure from quarantine.",
+        "Discharge the PROVIDER_CONFIRMED_ERASURE obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Key resurrection and premature loss of backing access"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "appraise_worker",
+      "requires": [
+        "Trusted verifier issued a fresh unused nonce for the exact allocation, worker, expected device set, session public key and policy epoch",
+        "Evidence is bounded and parsed under a pinned attestation profile. Verify endorsements, signature chain, revocation status, freshness, nonce, measured image and firmware, security version, isolation and debug policy against independent reference values.",
+        "Every device and plaintext path required by the workload is covered by appropriate evidence. CPU evidence alone cannot establish accelerator confidentiality."
+      ],
+      "ensures": [
+        "Consume the challenge and bind a short-lived appraisal result to the measured configuration, devices, session key, tenant, allocation generation, policy epoch and expiry. The result conveys no standalone operation rights.",
+        "Only an authorized ACTIVE placement with a current appraisal may receive protected inputs through the bound channel. Expiry, reset, migration or drift invalidates release eligibility and requires fresh evidence.",
+        "Reference trust roles follow [RFC 9334](https://www.rfc-editor.org/rfc/rfc9334.html). Treat vendor attestation and hardware isolation as external assumptions."
+      ],
+      "proof_tactics": [
+        "Prove challenge consumption is unique and all covered devices occur in the verified evidence set.",
+        "Derive expiry and generation mismatch rejection with grind_qf. Treat hardware claims and endorsement chains as externally appraised inputs.",
+        "Discharge the FRESH_CHANNEL_BOUND_ATTESTATION obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Replayed attestation and exposure to an unmeasured accelerator"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "copy_secret_fixed",
+      "requires": [
+        "Trusted shield owns disjoint private buffers. N is the public positive profile width. Readable(src,0,N,1) and Writable(dst,0,N,1). Admitted(provider,COPY_FIXED)."
+      ],
+      "ensures": [
+        "dst'[0,N)=src[0,N) and every other destination byte is unchanged. Touch each public index in ascending order with exactly one logical read and write. Never branch on contents.",
+        "CT(COPY_FIXED) is required for the compiled routine. No publication occurs. Cleanup remains the owner's responsibility on every path."
+      ],
+      "proof_tactics": [
+        "Prove the loop invariant dst[0,i)=src[0,i) and unchanged suffix by induction, decreasing N-i with omega.",
+        "Couple two runs at the same public index and show equal observation prefixes. Require machine-level validation of the lowered loop.",
+        "Discharge the TWO_RUN_FIXED_WIDTH_COPY obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Secret-indexed memory access and partial initialization"
+    },
+    {
+      "file": "kernel/crypto_shield.rt",
+      "function": "wipe_secret_fixed",
+      "requires": [
+        "Trusted shield exclusively owns the full isolated allocation of public length N. All asynchronous accesses have been fenced. Admitted(provider,WIPE_FIXED)."
+      ],
+      "ensures": [
+        "On confirmed completion each byte in [0,N) is zero. A separate compiled-code and platform check establishes that writes are observable and cover all managed replicas. An unconfirmed wipe quarantines the allocation.",
+        "CT(WIPE_FIXED) holds through cleanup. No claim covers physical remanence outside the managed allocation."
+      ],
+      "proof_tactics": [
+        "Use induction on zeroed prefix length and omega on remaining capacity. Preserve ownership until the final fence.",
+        "Check effective stores and cleanup coverage at the compiled target. Use separate trace evidence and retain quarantine when erasure is uncertain.",
+        "Discharge the TWO_RUN_FULL_WIDTH_WIPE obligation in kernel/proofs/Shield.antt or enforce the corresponding external evidence gate before release."
+      ],
+      "hazard_prevented": "Residual key material and skipped cleanup"
+    }
+  ]
+}

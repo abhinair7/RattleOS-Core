@@ -1,0 +1,184 @@
+//! Mutable state belongs to one tenant and one control channel.
+//! Fixed limits make resource exhaustion a normal, deterministic outcome.
+use crate::{mmu, sys_gate};
+
+#[derive(Clone, Copy)]
+struct Entry {
+    generation: u64,
+    phase: u64,
+    pins: u64,
+    ticket: u64,
+}
+
+#[derive(Clone, Copy)]
+struct Grant {
+    owner: u64,
+    rights: u64,
+    start: u64,
+    expires: u64,
+    epoch: u64,
+    revoked: bool,
+}
+
+#[derive(Drop)]
+pub struct Machine {
+    epoch: u64,
+    balance: u64,
+    entries: [Entry; 256],
+    grants: [Grant; 64],
+    holds: [u64; 64],
+    last_ticket: u64,
+    calls: [crate::ipc::Invocation; 64],
+}
+
+impl Machine {
+    #[total]
+    pub fn new() -> Machine {
+        let empty = Entry { generation: 0, phase: 0, pins: 0, ticket: 0 };
+        let none = Grant { owner: 0, rights: 0, start: 0, expires: 0, epoch: 0, revoked: true };
+        let idle = crate::ipc::Invocation::empty();
+        Machine {
+            epoch: 0, balance: 0, entries: [empty; 256], grants: [none; 64],
+            holds: [0; 64], last_ticket: 0,
+            calls: [idle; 64],
+        }
+    }
+
+    /// The trusted supervisor restores a conservative unencumbered balance once.
+    #[total]
+    pub fn start(&mut self, epoch: u64, balance: u64) -> u64 {
+        if self.epoch != 0 || epoch == 0 { return 0; }
+        self.epoch = epoch;
+        self.balance = balance;
+        1
+    }
+
+    /// Reserve before dispatch. A missing receipt leaves a live hold.
+    #[total]
+    pub fn account(&mut self, slot: usize, action: u64, amount: u64) -> u64 {
+        if self.epoch == 0 || slot >= 64 { return 0; }
+        let held = self.holds[slot];
+        if action == 0 { return self.balance; }
+        if action == 1 && held == 0 && amount > 0 && amount <= self.balance {
+            self.balance = mmu::reserve(self.balance, amount);
+            self.holds[slot] = amount;
+            return 1;
+        }
+        if action == 2 && held > 0 && amount <= held {
+            let refund = held - amount;
+            if self.balance > 18446744073709551615 - refund { return 0; }
+            self.balance += refund;
+            self.holds[slot] = 0;
+            return 1;
+        }
+        0
+    }
+
+    /// Administrative installation only. Revoked slots are never reissued this boot.
+    #[total]
+    pub fn grant(&mut self, slot: usize, owner: u64, rights: u64, now: u64, expires: u64) -> u64 {
+        if self.epoch == 0 || slot >= 64 || owner == 0 || rights == 0 || now >= expires { return 0; }
+        if self.grants[slot].epoch != 0 { return 0; }
+        self.grants[slot] = Grant { owner, rights, start: now, expires, epoch: self.epoch, revoked: false };
+        1
+    }
+
+    #[total]
+    pub fn revoke(&mut self, slot: usize) -> u64 {
+        if slot >= 64 || self.grants[slot].revoked { return 0; }
+        self.grants[slot].revoked = true;
+        1
+    }
+
+    #[total]
+    pub fn permits(&self, slot: usize, owner: u64, rights: u64, now: u64) -> bool {
+        if self.epoch == 0 || slot >= 64 || rights == 0 { return false; }
+        let grant = self.grants[slot];
+        sys_gate::live(grant.owner, owner, grant.epoch, self.epoch, now, grant.start, grant.expires, grant.revoked)
+            && sys_gate::covers(grant.rights, rights)
+    }
+
+    /// Install, pin, release, begin upload, begin fetch, commit, abort or retire.
+    /// Transfer IDs increase across all slots. An old callback cannot publish a page.
+    #[total]
+    pub fn page(&mut self, slot: usize, generation: u64, event: u64, ticket: u64) -> u64 {
+        if self.epoch == 0 || slot >= 256 || generation == 0 { return 0; }
+        let mut p = self.entries[slot];
+        if event == 1 && p.phase == 0 && generation > p.generation {
+            p = Entry { generation, phase: 1, pins: 0, ticket: 0 };
+        } else if p.generation != generation || p.phase == 0 {
+            return 0;
+        } else if event == 2 && p.phase == 1 && p.pins < 65535 {
+            p.pins += 1;
+        } else if event == 3 && p.pins > 0 && p.phase == 1 {
+            p.pins -= 1;
+        } else if ((event == 4 && p.phase == 1) || (event == 5 && p.phase == 3))
+                && p.pins == 0 && ticket > self.last_ticket {
+            self.last_ticket = ticket;
+            p.ticket = ticket;
+            p.phase = if event == 4 { 2 } else { 4 };
+        } else if (event == 6 || event == 7) && (p.phase == 2 || p.phase == 4) && ticket == p.ticket {
+            let ok = if event == 6 { 1 } else { 0 };
+            p.phase = mmu::finish_page_transfer(p.phase, ticket, p.ticket, generation, p.generation, ok);
+            p.ticket = 0;
+        } else if event == 8 && p.pins == 0 && (p.phase == 1 || p.phase == 3) {
+            p.phase = 0;
+            self.entries[slot] = p;
+            return 5;
+        } else {
+            return 0;
+        }
+        self.entries[slot] = p;
+        p.phase
+    }
+
+    /// Only the pinned resident image may be read. Spill reads require a separate right.
+    #[total]
+    pub fn readable(&self, slot: usize, generation: u64, handle: usize, owner: u64, now: u64, right: u64) -> bool {
+        if slot >= 256 || !self.permits(handle, owner, right, now) { return false; }
+        let p = self.entries[slot];
+        p.generation == generation && p.phase == 1 &&
+            ((right == 2 && p.pins > 0) || (right == 4 && p.pins == 0))
+    }
+
+    #[total]
+    pub fn step(&mut self, op: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64) -> u64 {
+        match op {
+            64 => self.start(a, b),
+            65 => self.account(a as usize, b, c),
+            66 => self.grant(a as usize, b, c, d, e),
+            67 => self.revoke(a as usize),
+            68 => if self.permits(a as usize, b, c, d) { 1 } else { 0 },
+            69 => self.page(a as usize, b, c, d),
+            70 => if a <= 4294967295 && b <= 4294967295 && c <= 65535 && d <= 65535 {
+                mmu::weighted_cost(a as u32, b as u32, c as u16, d as u16)
+            } else { 18446744073709551615 },
+            71 => if mmu::prefer(a, b, c, d) { 1 } else { 0 },
+            72 => crate::fabric::price(a, b, c, d, e, f),
+            73 => crate::fabric::link_time(a, b, c),
+            74 => crate::fabric::kv_stride(a, b, c, d),
+            75 => crate::fabric::label_flow(a, b, c, d),
+            76 => crate::fabric::continuation(a, b, c, d, e, f),
+            77 => if sys_gate::covers(a, b) { 1 } else { 0 },
+            78 => if a < 64 {
+                let allowed = self.permits(a as usize, b, 8, f);
+                self.calls[a as usize].transition(c, d, e, f, g, h, allowed)
+            } else { 0 },
+            79 => crate::fabric::consider(a,b,c,d,e,f,g,h),
+            _ => crate::wire::decide(op, a, b, c, d, e, f, g, h),
+        }
+    }
+}
+
+#[test]
+fn pin_prevents_transfer() {
+    let mut m = Machine::new();
+    assert!(m.start(1, 9) == 1);
+    assert!(m.page(0, 1, 1, 0) == 1);
+    assert!(m.page(0, 1, 2, 0) == 1);
+    assert!(m.page(0, 1, 4, 5) == 0);
+    assert!(m.page(0, 1, 3, 0) == 1);
+    assert!(m.page(0, 1, 4, 5) == 2);
+    assert!(m.page(0, 1, 6, 4) == 0);
+    assert!(m.page(0, 1, 6, 5) == 3);
+}

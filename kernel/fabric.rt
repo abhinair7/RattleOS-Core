@@ -1,0 +1,68 @@
+//! Pricing, topology and scheduling decisions. MAX is reserved for an unusable quote.
+const INVALID: u64 = 18446744073709551615;
+
+#[total]
+pub fn rounded(value: u64, unit: u64) -> u64
+    requires { 0 < unit }
+    ensures { result ≡ cond (eqb value 0) 0 ((value - 1) / unit + 1) }
+{
+    if value == 0 { 0 } else { (value - 1) / unit + 1 }
+}
+
+#[total]
+pub fn price(input: u64, output: u64, in_rate: u64, out_rate: u64, unit: u64, fees: u64) -> u64 {
+    if unit == 0 { return INVALID; }
+    if input != 0 && in_rate > INVALID / input { return INVALID; }
+    if output != 0 && out_rate > INVALID / output { return INVALID; }
+    let a = input * in_rate;
+    let b = output * out_rate;
+    if b > INVALID - a { return INVALID; }
+    let base = rounded(a + b, unit);
+    if fees > INVALID - base { return INVALID; }
+    base + fees
+}
+
+#[total]
+pub fn link_time(bytes: u64, bandwidth: u64, delay: u64) -> u64 {
+    price(bytes, 0, 1000000, 0, bandwidth, delay)
+}
+
+#[total]
+pub fn kv_stride(layers: u64, heads: u64, width: u64, scalar: u64) -> u64 {
+    if layers == 0 || layers > 65535 || heads == 0 || heads > 65535 ||
+       width == 0 || width > 65535 || scalar == 0 || scalar > 8 { return 0; }
+    2 * layers * heads * width * scalar
+}
+
+#[total]
+pub fn label_flow(labels: u64, admitted: u64, remote: u64, consent: u64) -> u64 {
+    if (labels & admitted) != labels { return 0; }
+    if remote == 0 { return 1; }
+    if remote == 1 && consent == 1 && (labels & 1) == 0 { return 1; }
+    0
+}
+
+/// No cross-model continuation unless source text permits a fresh prefill.
+#[total]
+pub fn continuation(layout: u64, target: u64, pos: u64, expected: u64, remote_api: u64, prefill: u64) -> u64 {
+    if layout == target && pos == expected && remote_api == 0 { return 1; }
+    if prefill == 1 { return 2; }
+    0
+}
+
+#[test]
+fn rounding_and_overflow() {
+    assert!(price(3, 4, 5, 6, 10, 1) == 5);
+    assert!(price(18446744073709551615, 1, 1, 1, 100, 0) == INVALID);
+    assert!(label_flow(1, 1, 1, 1) == 0);
+}
+
+/// One step of the stable streaming argmin over candidates sorted by model ID.
+/// Zero means retain the existing winner, one means replace it.
+#[total]
+pub fn consider(cost: u64, latency: u64, wc: u64, wl: u64, best: u64, prior: u64, remaining: u64, deadline: u64) -> u64 {
+    if cost > remaining || latency > deadline || cost > 4294967295 || latency > 4294967295 ||
+        wc > 65535 || wl > 65535 || (wc == 0 && wl == 0) { return 0; }
+    let score = crate::mmu::weighted_cost(cost as u32, latency as u32, wc as u16, wl as u16);
+    if crate::mmu::prefer(score, cost, best, prior) { 1 } else { 0 }
+}

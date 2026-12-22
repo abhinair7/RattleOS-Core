@@ -1,0 +1,27 @@
+[package]
+name = "rattleos-host"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[lib]
+path = "bindings.rs"
+
+[[bin]]
+name = "ring3_executor"
+path = "ring3_executor.rs"
+
+[dependencies]
+cryptoki = { version = "0.10", optional = true }
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[features]
+cryptoki = ["dep:cryptoki"]
+
+[[bin]]
+name = "token_worker"
+path = "token_worker.rs"
+required-features = ["cryptoki"]

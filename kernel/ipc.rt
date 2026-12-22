@@ -1,0 +1,64 @@
+//! A single outstanding request per capability slot. The ticket is the unique
+//! monotonic ID of the immutable request in the authenticated broker journal.
+use crate::sys_gate;
+
+#[derive(Clone, Copy)]
+pub struct Invocation {
+    phase: u64,
+    ticket: u64,
+    expires: u64,
+    binding: u64,
+}
+
+impl Invocation {
+    #[total]
+    pub fn empty() -> Invocation {
+        Invocation { phase: 0, ticket: 0, expires: 0, binding: 0 }
+    }
+
+    /// event 1 queues after signature verification. 2 releases after durable intent.
+    /// 3/4 report a matched reply, 5 cancels. An uncertain call blocks its slot.
+    #[total]
+    pub fn transition(&mut self, event: u64, ticket: u64, binding: u64, now: u64, expiry: u64, evidence: u64, live: bool) -> u64 {
+        if event == 1 {
+            if self.phase == 1 || self.phase == 2 || self.phase == 6 { return 0; }
+            if !live || ticket <= self.ticket || binding == 0 || now >= expiry || evidence != 1 { return 0; }
+            self.ticket = ticket;
+            self.binding = binding;
+            self.expires = expiry;
+            self.phase = 1;
+            return 1;
+        }
+        if self.ticket != ticket || self.binding != binding || self.expires != expiry || ticket == 0 { return 0; }
+        if event == 2 && live && self.phase == 1 {
+            let phase = sys_gate::dispatch_mcp_call(self.phase, ticket, self.ticket, binding, self.binding, now, expiry, evidence);
+            if phase == 2 { self.phase = 2; }
+            return phase;
+        }
+        if event == 5 {
+            let phase = sys_gate::cancel_or_expire(self.phase, 1);
+            if phase != 0 { self.phase = phase; }
+            return phase;
+        }
+        if (event == 3 || event == 4) && (self.phase == 2 || self.phase == 6) {
+            let was_sent = self.phase == 2;
+            let outcome = if event == 3 { 1 } else { 2 };
+            self.phase = sys_gate::complete_mcp_call(self.phase, ticket, self.ticket, outcome, evidence);
+            if self.phase == 3 && (!was_sent || !live || now >= expiry) {
+                return 7;
+            }
+            return self.phase;
+        }
+        0
+    }
+}
+
+#[test]
+fn revoked_call_cannot_publish() {
+    let mut call = Invocation::empty();
+    assert!(call.transition(1, 1, 44, 1, 9, 1, true) == 1);
+    assert!(call.transition(2, 1, 45, 2, 9, 1, true) == 0);
+    assert!(call.transition(2, 1, 44, 2, 9, 1, true) == 2);
+    assert!(call.transition(2, 1, 44, 2, 9, 1, true) == 0);
+    assert!(call.transition(3, 1, 44, 3, 9, 1, false) == 7);
+}

@@ -1,0 +1,481 @@
+{
+  "boot_core": {
+    "opcode": 1,
+    "args": [
+      "mode",
+      "epoch",
+      "prior",
+      "clean",
+      "isolated"
+    ]
+  },
+  "detect_backends": {
+    "opcode": 2,
+    "args": [
+      "kind",
+      "features",
+      "required",
+      "free_bytes",
+      "reserve",
+      "measured",
+      "deadline",
+      "now"
+    ]
+  },
+  "sys_route_model": {
+    "opcode": 3,
+    "args": [
+      "cost",
+      "remaining",
+      "p95",
+      "deadline",
+      "allowed",
+      "revision",
+      "current",
+      "capacity"
+    ]
+  },
+  "dispatch_inference": {
+    "opcode": 4,
+    "args": [
+      "state",
+      "revision",
+      "current",
+      "writer",
+      "active",
+      "now",
+      "expires",
+      "export_ok"
+    ]
+  },
+  "settle_route": {
+    "opcode": 5,
+    "args": [
+      "state",
+      "event",
+      "charge",
+      "hold"
+    ]
+  },
+  "create_context": {
+    "opcode": 6,
+    "args": [
+      "layers",
+      "heads",
+      "width",
+      "scalar",
+      "page_tokens",
+      "limit",
+      "frame_bytes",
+      "stride"
+    ]
+  },
+  "append_kv_page": {
+    "opcode": 7,
+    "args": [
+      "used",
+      "count",
+      "page_tokens",
+      "limit",
+      "tail",
+      "available"
+    ]
+  },
+  "sys_context_page": {
+    "opcode": 8,
+    "args": [
+      "index",
+      "pages",
+      "state",
+      "free_slots",
+      "grant",
+      "generation",
+      "expected",
+      "store_access"
+    ]
+  },
+  "evict_context_page": {
+    "opcode": 9,
+    "args": [
+      "state",
+      "pins",
+      "fences",
+      "spill",
+      "generation",
+      "expected",
+      "sealed"
+    ]
+  },
+  "finish_page_transfer": {
+    "opcode": 10,
+    "args": [
+      "phase",
+      "ticket",
+      "pending",
+      "epoch",
+      "expected",
+      "good"
+    ]
+  },
+  "read_context_slice": {
+    "opcode": 11,
+    "args": [
+      "offset",
+      "count",
+      "initialized",
+      "capacity",
+      "lease",
+      "current"
+    ]
+  },
+  "release_page_lease": {
+    "opcode": 12,
+    "args": [
+      "pins",
+      "held",
+      "fences"
+    ]
+  },
+  "drop_context": {
+    "opcode": 13,
+    "args": [
+      "pins",
+      "transfers",
+      "jobs",
+      "snapshots",
+      "owner"
+    ]
+  },
+  "reclaim_frame": {
+    "opcode": 14,
+    "args": [
+      "quarantined",
+      "maps",
+      "pins",
+      "fences",
+      "wiped"
+    ]
+  },
+  "plan_fabric_placement": {
+    "opcode": 15,
+    "args": [
+      "memory",
+      "required",
+      "bandwidth",
+      "floor",
+      "power",
+      "cap",
+      "temperature",
+      "ceiling"
+    ]
+  },
+  "activate_allocation": {
+    "opcode": 16,
+    "args": [
+      "state",
+      "plan",
+      "receipt",
+      "attested",
+      "epoch",
+      "current",
+      "now",
+      "expires"
+    ]
+  },
+  "transfer_kv_extent": {
+    "opcode": 17,
+    "args": [
+      "source",
+      "target",
+      "layout",
+      "expected",
+      "size",
+      "capacity",
+      "fenced",
+      "allowed"
+    ]
+  },
+  "checkpoint_workload": {
+    "opcode": 18,
+    "args": [
+      "writer",
+      "claimed",
+      "head",
+      "durable",
+      "total",
+      "sealed"
+    ]
+  },
+  "migrate_workload": {
+    "opcode": 19,
+    "args": [
+      "current",
+      "expected",
+      "source_fenced",
+      "active",
+      "reconciled",
+      "generation",
+      "latest"
+    ]
+  },
+  "drain_allocation": {
+    "opcode": 20,
+    "args": [
+      "state",
+      "ambiguous"
+    ]
+  },
+  "settle_allocation": {
+    "opcode": 21,
+    "args": [
+      "state",
+      "charge",
+      "hold",
+      "fenced",
+      "receipt"
+    ]
+  },
+  "bind_mcp_server": {
+    "opcode": 22,
+    "args": [
+      "version",
+      "initialized",
+      "tools",
+      "peer",
+      "approved",
+      "expiry",
+      "now"
+    ]
+  },
+  "issue_capability": {
+    "opcode": 23,
+    "args": [
+      "issuer",
+      "tenant",
+      "parent",
+      "start",
+      "expires",
+      "parent_start",
+      "parent_end",
+      "subset"
+    ]
+  },
+  "revoke_capability": {
+    "opcode": 24,
+    "args": [
+      "generation",
+      "expected",
+      "issuer"
+    ]
+  },
+  "approve_call": {
+    "opcode": 25,
+    "args": [
+      "human",
+      "binding",
+      "shown",
+      "unused",
+      "now",
+      "deadline"
+    ]
+  },
+  "sys_mcp_call": {
+    "opcode": 26,
+    "args": [
+      "ring",
+      "subject",
+      "owner",
+      "right",
+      "active",
+      "approved",
+      "length",
+      "limit"
+    ]
+  },
+  "dispatch_mcp_call": {
+    "opcode": 27,
+    "args": [
+      "state",
+      "generation",
+      "live",
+      "bound",
+      "actual",
+      "now",
+      "expires",
+      "logged"
+    ]
+  },
+  "complete_mcp_call": {
+    "opcode": 28,
+    "args": [
+      "state",
+      "correlation",
+      "expected",
+      "outcome",
+      "valid"
+    ]
+  },
+  "cancel_or_expire": {
+    "opcode": 29,
+    "args": [
+      "state",
+      "authorized"
+    ]
+  },
+  "recover_core": {
+    "opcode": 30,
+    "args": [
+      "mode",
+      "epoch",
+      "durable",
+      "fenced",
+      "audited",
+      "counters"
+    ]
+  },
+  "sys_provision_plan": {
+    "opcode": 31,
+    "args": [
+      "state",
+      "approved",
+      "claims",
+      "charge",
+      "available",
+      "now",
+      "deadline",
+      "consumed"
+    ]
+  },
+  "reconcile_infrastructure": {
+    "opcode": 32,
+    "args": [
+      "owner",
+      "expected",
+      "operation",
+      "original",
+      "generation",
+      "actual",
+      "confirmed"
+    ]
+  },
+  "authorize_worker_launch": {
+    "opcode": 33,
+    "args": [
+      "manifest",
+      "approved",
+      "limits",
+      "sandbox",
+      "fresh",
+      "expires",
+      "now"
+    ]
+  },
+  "admit_crypto_backend": {
+    "opcode": 34,
+    "args": [
+      "binary",
+      "measured",
+      "target",
+      "actual",
+      "proven",
+      "isolated",
+      "private_op"
+    ]
+  },
+  "install_key": {
+    "opcode": 35,
+    "args": [
+      "tenant",
+      "owner",
+      "version",
+      "prior",
+      "purpose",
+      "approved",
+      "unique_key"
+    ]
+  },
+  "verify_rsa_signature": {
+    "opcode": 36,
+    "args": [
+      "bits",
+      "exponent",
+      "salt",
+      "signature_len",
+      "length",
+      "limit",
+      "valid"
+    ]
+  },
+  "verify_ecc_signature": {
+    "opcode": 37,
+    "args": [
+      "curve",
+      "signature_len",
+      "length",
+      "limit",
+      "validated",
+      "valid"
+    ]
+  },
+  "sign_authorized_record": {
+    "opcode": 38,
+    "args": [
+      "purpose",
+      "requested",
+      "uses",
+      "limit",
+      "grant",
+      "admitted",
+      "bound"
+    ]
+  },
+  "seal_context_page": {
+    "opcode": 39,
+    "args": [
+      "counter",
+      "limit",
+      "bytes",
+      "capacity",
+      "active",
+      "admitted"
+    ]
+  },
+  "open_context_page": {
+    "opcode": 40,
+    "args": [
+      "size",
+      "expected",
+      "slot",
+      "version",
+      "nonce_ok",
+      "authenticated",
+      "padding"
+    ]
+  },
+  "retire_key": {
+    "opcode": 41,
+    "args": [
+      "active",
+      "refs",
+      "users",
+      "erase"
+    ]
+  },
+  "appraise_worker": {
+    "opcode": 42,
+    "args": [
+      "nonce",
+      "issued",
+      "now",
+      "expiry",
+      "measured",
+      "expected",
+      "device",
+      "session"
+    ]
+  },
+  "admit_setup": {
+    "opcode": 43,
+    "args": ["remote", "consent", "tools", "direct", "weights", "context", "available"]
+  }
+}

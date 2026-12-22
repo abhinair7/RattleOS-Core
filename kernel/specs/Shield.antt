@@ -1,0 +1,44 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use cond, ◌&&◌
+from std.List use List
+from native.List use replicate
+
+abbrev pub admit_crypto_backend : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+admit_crypto_backend binary measured target actual proven isolated private_op =
+    cond ((eqb binary measured) && (eqb target actual) && (eqb private_op 0)) (1) (cond ((eqb binary measured) && (eqb target actual) && (eqb private_op 1) && (eqb proven 1) && (eqb isolated 1)) (1) (0))
+
+abbrev pub install_key : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+install_key tenant owner version prior purpose approved unique_key =
+    cond ((eqb tenant owner) && (ltb prior version) && (eqb purpose approved) && (eqb unique_key 1)) (version) (0)
+
+abbrev pub verify_rsa_signature : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+verify_rsa_signature bits exponent salt signature_len length limit valid =
+    cond ((eqb bits 4096) && (eqb exponent 65537) && (eqb salt 32) && (eqb signature_len 512) && (leb length limit) && (eqb valid 1)) (1) (0)
+
+abbrev pub verify_ecc_signature : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+verify_ecc_signature curve signature_len length limit validated valid =
+    cond ((eqb curve 256) && (eqb signature_len 64) && (leb length limit) && (eqb validated 1) && (eqb valid 1)) (1) (0)
+
+abbrev pub sign_authorized_record : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+sign_authorized_record purpose requested uses limit grant admitted bound =
+    cond ((eqb purpose requested) && (ltb uses limit) && (eqb grant 1) && (eqb admitted 1) && (eqb bound 1)) (uses + 1) (0)
+
+abbrev pub seal_context_page : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+seal_context_page counter limit bytes capacity active admitted =
+    cond ((ltb counter limit) && (ltb 0 bytes) && (leb bytes capacity) && (eqb active 1) && (eqb admitted 1)) (counter + 1) (0)
+
+abbrev pub open_context_page : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+open_context_page size expected slot version nonce_ok authenticated padding =
+    cond ((eqb size expected) && (eqb slot version) && (eqb nonce_ok 1) && (eqb authenticated 1) && (eqb padding 1)) (1) (0)
+
+abbrev pub retire_key : ℕ → ℕ → ℕ → ℕ → ℕ
+retire_key active refs users erase =
+    cond ((eqb active 1) && (eqb erase 0)) (2) (cond ((eqb active 2) && (eqb refs 0) && (eqb users 0) && (eqb erase 1)) (3) (0))
+
+abbrev pub appraise_worker : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+appraise_worker nonce issued now expiry measured expected device session =
+    cond ((eqb nonce issued) && (ltb now expiry) && (eqb measured expected) && (eqb device 1) && (eqb session 1)) (1) (0)
+
+abbrev pub zero_block : List ℕ
+zero_block = replicate 32 0

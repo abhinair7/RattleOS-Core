@@ -1,0 +1,25 @@
+"""Mutation controls: AnTT must reject the weakened guards at the intended theorem."""
+
+import os, subprocess, pathlib, sys
+
+for module, old, new, goal in [
+    (
+        "Mmu",
+        "(leb count (initialized - offset))",
+        "(leb count (initialized - offset + 1))",
+        "bounded_copy",
+    ),
+    ("Gate", "(eqb right 1)", "(eqb right 0)", "authorized_queue"),
+    ("Gate", "(eqb consent 1)", "(eqb consent 0)", "cloud_consent"),
+    ("Shield", "(counter + 1)", "(counter)", "advance"),
+]:
+    result = subprocess.run(
+        [sys.executable, "ci/lemmas.py"],
+        capture_output=True,
+        text=True,
+        env=dict(os.environ, ROS_MUTANT=module + "|" + old + "|" + new),
+    )
+    log = result.stdout + result.stderr
+    if result.returncode == 0 or goal not in log or "Parse:" in log or "Scope:" in log:
+        raise RuntimeError("mutation failed to exercise " + goal + "\n" + log[:3000])
+    print("Rejected mutation at", goal)

@@ -1,0 +1,28 @@
+# Separate MCP gate profile
+
+This profile starts new stdio processes. It never changes the original setup, reconnects Claude, or takes ownership of existing pipes. A running Claude process continues to use its previous connections.
+
+## Prepare and test
+
+After building the Linux Rattle runtime and standalone AnTT checker, run from the repository root on a machine with the setup and its cached servers.
+
+```sh
+python3 ci/mcp_live.py .build/erp-native --prepare "$HOME/RattleOS/messy-erp"
+python3 ci/mcp_live.py .build/erp-native
+```
+
+Choose a fresh output directory for each profile. The generator requires an exact match to the five built-in definitions and unique cached package paths. It does not install or update packages. Each profile contains machine-specific absolute paths. Regenerate on the target machine. The client reads mcp.json and starts one proxy per backend in turn. It lists each catalog, tries an unapproved argument tuple, and requests the filesystem server's allowed directories. It does not run an ERP query. The optional development flag `--host-projection` during preparation selects a Rust projection explicitly. There is no automatic fallback.
+
+## What the gate checks
+
+Each connection has its own kernel session and one-hour grant. Discovery and protocol setup are separate from tool calls. Every tools/call passes through opcode 26 and a fresh AnTT check of its numeric decision. The proxy requires both a positive decision and successful journal and invocation transitions before sending the canonical call. It correlates replies and withholds an uncertain result. The local SQLite journal records a digest and phases 1 reserved, 2 dispatched, 3 completed, 4 denied or failed, 6 uncertain.
+
+The operator policy allows only filesystem.list_allowed_directories with empty arguments. All other operations, including writes, fetches, and memory access, start denied. Route definitions are trusted local configuration. The checks validate the argument tuple against that policy. They do not authenticate a human, verify the cached package code, or isolate backend processes. The ring field represents a user process. The separate Linux snapshot sandbox does not cover these five servers. Same-user processes that can modify policy files or binaries are in the trust boundary. Do not give agents write access to the profile.
+
+This limited stdio bridge supports initialization, tools/list, tools/call and ping. Streaming, bidirectional requests, unsolicited notifications and other RPC methods are unsupported. The AnTT decision checks establish a concrete specification equality for each call. A complete kernel compiler verdict remains a separate build requirement.
+
+## Local startup and dashboard
+
+The installed messy-erp start.sh launches the original model with `--strict-mcp-config --mcp-config` and the absolute path to .local/messy-erp/mcp.json. This limits that launch to the five configured MCP servers. Direct Claude launches in the messy-erp directory use the project .mcp.json, which contains the same five proxy entries. Claude may ask for project approval. The original direct configuration is backed up in .local/messy-erp/mcp.before-gateway.json. Keep the project file and startup profile synchronized when changing proxy paths. They reference the same routes.json policy and audit database. The project configuration applies to those five servers and does not exclude unrelated MCP sources. Claude's built-in tools use a different interface. Keep the local runtime, AnTT, server caches and profile in place. The previous startup script is saved as .local/messy-erp/start.before-gateway.sh.
+
+The preview dashboard polls the local audit journal every second for the latest 32 calls. It shows names, start times and status. AnTT checks a numeric decision before it appears in the journal. The source label marks demonstration clients that set RATTLEOS_PROBE=1 as Demo. It shows Claude Code when the proxy parent process name is claude or claude.exe. Other callers appear as Gateway. It does not authenticate clients. Monitoring never forwards tool arguments or results to the browser. A cached or closed dashboard does not control the gateway. Start the dashboard with the rattleos-messy-erp-preview launch profile when needed.

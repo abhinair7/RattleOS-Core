@@ -1,0 +1,40 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from std.Path use ◌≡◌, refl
+from Rattle.rattleos_core.specs.State use Grant, authorizes
+from Rattle.rattleos_core.specs.Gate use admit_setup, sys_mcp_call, dispatch_mcp_call, cancel_or_expire
+
+pub authorized_queue : (ring caller owner rights active approval len limit : ℕ) →
+    sys_mcp_call ring caller owner rights active approval len limit ≡ 1 →
+    (ring ≡ 3) × (caller ≡ owner) × (rights ≡ 1) × (active ≡ 1) × (approval ≡ 1) × (0 < len) × (len ≤ limit)
+authorized_queue ring caller owner rights active approval len limit accepted = grind
+
+pub attenuation : (parent child : Grant) (caller now : ℕ) →
+    parent.subject ≡ child.subject → parent.start ≤ child.start → child.end ≤ parent.end →
+    authorizes child caller now → authorizes parent caller now
+attenuation p c caller now same starts ends permit =
+    (grind permit.0, omega permit.1, omega permit.2)
+
+pub no_second_dispatch : (issued live original current now expiry : ℕ) →
+    dispatch_mcp_call 2 issued live original current now expiry 1 ≡ 0
+no_second_dispatch issued live original current now expiry = refl
+
+pub intent_precedes_release : (s a b c d now expiry logged : ℕ) →
+    dispatch_mcp_call s a b c d now expiry logged ≡ 2 →
+    (s ≡ 1) × (a ≡ b) × (c ≡ d) × (now < expiry) × (logged ≡ 1)
+intent_precedes_release s a b c d now expiry logged released = grind
+
+pub ambiguous_cancel : cancel_or_expire 2 1 ≡ 6
+ambiguous_cancel = refl
+
+pub local_capacity : (consent tools direct weights context available : ℕ) →
+    admit_setup 0 consent tools direct weights context available ≡ 1 →
+    (0 < weights) × (0 < context) × (weights + context ≤ available)
+local_capacity consent tools direct weights context available accepted = grind
+
+pub cloud_consent : (consent tools direct weights context available : ℕ) →
+    admit_setup 1 consent tools direct weights context available ≡ 1 → consent ≡ 1
+cloud_consent consent tools direct weights context available accepted = grind
+
+pub tool_consent : (remote consent tools direct weights context available : ℕ) →
+    0 < tools → admit_setup remote consent tools direct weights context available ≡ 1 → direct ≡ 1
+tool_consent remote consent tools direct weights context available positive accepted = grind

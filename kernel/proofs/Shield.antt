@@ -1,0 +1,50 @@
+from std.List use List, [], ◌∷◌
+from native.List use length
+from std.Path use refl, ap
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from std.Path use ◌≡◌
+from Rattle.rattleos_core.specs.Shield use seal_context_page, open_context_page, admit_crypto_backend
+
+pub advance : (old limit size room next : ℕ) →
+    seal_context_page old limit size room 1 1 ≡ next → 0 < next →
+    (next ≡ old + 1) × (next ≤ limit)
+advance old limit size room next h positive = grind
+
+pub unique : (a b limit size room : ℕ) →
+    0 < seal_context_page a limit size room 1 1 →
+    seal_context_page a limit size room 1 1 ≤ b → a < b
+unique a b limit size room used reserved = grind
+
+pub authenticated : (size expected slot version nonce tag padding : ℕ) →
+    open_context_page size expected slot version nonce tag padding ≡ 1 →
+    (size ≡ expected) × (slot ≡ version) × (nonce ≡ 1) × (tag ≡ 1) × (padding ≡ 1)
+authenticated size expected slot version nonce tag padding release = grind
+
+pub fail_closed : (binary measured target actual isolated : ℕ) →
+    admit_crypto_backend binary measured target actual 0 isolated 1 ≡ 0
+fail_closed binary measured target actual isolated = grind
+
+-- Reference trace for sequential copies. Data values are kept out of the observation.
+-- This is an abstract memory model, not a binary-level CT certificate.
+pub data Access : Type 0 where
+  read_at : ℕ → Access
+  write_at : ℕ → Access
+
+abbrev pub access_trace : ℕ → ℕ → List ℕ → List Access
+access_trace src dst [] = []
+access_trace src dst (x ∷ xs) =
+    read_at src ∷ write_at dst ∷ access_trace (src + 1) (dst + 1) xs
+
+pub equal_addresses : (xs ys : List ℕ) (src dst : ℕ) →
+    length xs ≡ length ys → access_trace src dst xs ≡ access_trace src dst ys
+equal_addresses [] [] src dst h = refl
+equal_addresses [] (y ∷ ys) src dst h = absurd omega
+equal_addresses (x ∷ xs) [] src dst h = absurd omega
+equal_addresses (x ∷ xs) (y ∷ ys) src dst h =
+    ap (λ rest. read_at src ∷ write_at dst ∷ rest)
+       (equal_addresses xs ys (src + 1) (dst + 1) omega)
+
+pub trace_size : (xs : List ℕ) (src dst : ℕ) →
+    length (access_trace src dst xs) ≡ length xs + length xs
+trace_size [] src dst = refl
+trace_size (x ∷ xs) src dst = omega (trace_size xs (src + 1) (dst + 1))

@@ -1,0 +1,26 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
+from std.Path use ◌≡◌
+
+pub record Ledger : Type 0 where
+  pub spent : ℕ
+  pub held : ℕ
+  pub budget : ℕ
+  pub solvent : spent + held ≤ budget
+
+pub record Lease : Type 0 where
+  pub index : ℕ
+  pub frames : ℕ
+  pub bound : index < frames
+  pub epoch : ℕ
+
+pub record Grant : Type 0 where
+  pub subject : ℕ
+  pub start : ℕ
+  pub end : ℕ
+  pub ordered : start < end
+
+abbrev pub fits : ℕ → ℕ → ℕ → Type 0
+fits offset count initialized = offset + count ≤ initialized
+
+abbrev pub authorizes : Grant → ℕ → ℕ → Type 0
+authorizes g caller now = (g.subject ≡ caller) × (g.start ≤ now) × (now < g.end)

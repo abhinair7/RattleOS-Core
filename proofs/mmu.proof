@@ -1,0 +1,36 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
+from std.Path use ◌≡◌
+from Rattle.rattleos_core.specs.State use Ledger, fits
+from Rattle.rattleos_core.specs.Mmu use read_context_slice, sys_context_page, finish_page_transfer, migrate_workload
+
+pub bounded_copy : (off n available capacity tag : ℕ) →
+    read_context_slice off n available capacity tag tag ≡ 1 →
+    fits off n available × (n ≤ capacity)
+bounded_copy off n available capacity tag granted = grind
+
+pub every_byte : (off n size i : ℕ) → fits off n size → i < n → off + i < size
+every_byte off n size i range within = omega
+
+pub no_staging_lease : (i size slots gen allowed : ℕ) →
+    sys_context_page i size 4 slots 1 gen gen allowed ≡ 1 → ⊥
+no_staging_lease i size slots gen allowed h = grind
+
+pub lost_upload : (ticket generation : ℕ) →
+    finish_page_transfer 2 ticket ticket generation generation 0 ≡ 1
+lost_upload ticket generation = grind
+
+pub lost_fetch : (ticket generation : ℕ) →
+    finish_page_transfer 4 ticket ticket generation generation 0 ≡ 3
+lost_fetch ticket generation = grind
+
+pub settle : (book : Ledger) (bill hold : ℕ) → bill ≤ hold → hold ≤ book.held → Ledger
+settle b bill hold amount reserved = record {
+  spent = b.spent + bill;
+  held = b.held - hold;
+  budget = b.budget;
+  solvent = omega b.solvent;
+}
+
+pub fencing : (old expected head next : ℕ) →
+    migrate_workload old expected 1 1 1 head head ≡ next → 0 < next → old < next
+fencing old expected head next h positive = grind

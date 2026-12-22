@@ -1,0 +1,7 @@
+load("@rules_shell//shell:sh_test.bzl", "sh_test")
+sh_test(
+    name = "spec_tests",
+    srcs = ["spec.sh"],
+    data = ["spec.py", "//:specifications", "//:mirrors", "//kernel:audit_sources"],
+    visibility = ["//visibility:public"],
+)

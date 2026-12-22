@@ -1,0 +1,87 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb, leb, ltb
+from std.Bool use cond, not, ◌&&◌
+
+abbrev pub boot_core : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+boot_core mode epoch prior clean isolated =
+    cond ((eqb mode 0) && (ltb prior epoch) && (eqb clean 1) && (eqb isolated 1)) (1) (0)
+
+abbrev pub detect_backends : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+detect_backends kind features required free_bytes reserve measured deadline now =
+    cond ((ltb 0 kind) && (leb kind 3) && (leb required features) && (leb reserve free_bytes) && (eqb measured 1) && (ltb now deadline)) (kind) (0)
+
+abbrev pub sys_route_model : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+sys_route_model cost remaining p95 deadline allowed revision current capacity =
+    cond ((leb cost remaining) && (leb p95 deadline) && (eqb allowed 1) && (eqb revision current) && (ltb 0 capacity)) (1) (0)
+
+abbrev pub dispatch_inference : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+dispatch_inference state revision current writer active now expires export_ok =
+    cond ((eqb state 1) && (eqb revision current) && (eqb writer active) && (ltb 0 writer) && (ltb now expires) && (eqb export_ok 1)) (2) (0)
+
+abbrev pub settle_route : ℕ → ℕ → ℕ → ℕ → ℕ
+settle_route state event charge hold =
+    cond ((eqb state 1) && (eqb event 0)) (4) (cond ((eqb state 2) && (eqb event 1) && (leb charge hold)) (3) (cond ((eqb state 5) && (eqb event 1) && (leb charge hold)) (3) (cond ((eqb state 2)) (5) (cond ((eqb state 5)) (5) (0)))))
+
+abbrev pub create_context : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+create_context layers heads width scalar page_tokens limit frame_bytes stride =
+    cond ((ltb 0 layers) && (ltb 0 heads) && (ltb 0 width) && (ltb 0 scalar) && (ltb 0 page_tokens) && (leb page_tokens limit) && (ltb 0 stride) && (leb stride frame_bytes)) (1) (0)
+
+abbrev pub append_kv_page : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+append_kv_page used count page_tokens limit tail available =
+    cond ((leb used limit) && (ltb 0 count) && (leb count page_tokens) && (eqb tail 0) && (leb count available) && (leb available (limit - used))) (used + count) (0)
+
+abbrev pub sys_context_page : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+sys_context_page index pages state free_slots grant generation expected store_access =
+    cond ((ltb index pages) && (eqb grant 1) && (eqb generation expected) && (eqb state 1)) (1) (cond ((ltb index pages) && (eqb grant 1) && (eqb generation expected) && (eqb state 2)) (2) (cond ((ltb index pages) && (eqb grant 1) && (eqb generation expected) && (eqb state 4)) (2) (cond ((ltb index pages) && (eqb grant 1) && (eqb generation expected) && (eqb state 3) && (eqb free_slots 0)) (3) (cond ((ltb index pages) && (eqb grant 1) && (eqb generation expected) && (eqb state 3) && (ltb 0 free_slots) && (eqb store_access 1)) (4) (0)))))
+
+abbrev pub evict_context_page : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+evict_context_page state pins fences spill generation expected sealed =
+    cond ((eqb state 1) && (eqb pins 0) && (eqb fences 1) && (eqb spill 1) && (eqb generation expected) && (eqb sealed 1)) (2) (0)
+
+abbrev pub finish_page_transfer : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+finish_page_transfer phase ticket pending epoch expected good =
+    cond ((eqb phase 2) && (eqb ticket pending) && (eqb epoch expected) && (eqb good 1)) (3) (cond ((eqb phase 2) && (eqb ticket pending) && (eqb epoch expected)) (1) (cond ((eqb phase 4) && (eqb ticket pending) && (eqb epoch expected) && (eqb good 1)) (1) (cond ((eqb phase 4) && (eqb ticket pending) && (eqb epoch expected)) (3) (0))))
+
+abbrev pub read_context_slice : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+read_context_slice offset count initialized capacity lease current =
+    cond ((leb offset initialized) && (leb count (initialized - offset)) && (leb count capacity) && (eqb lease current) && (ltb 0 lease)) (1) (0)
+
+abbrev pub release_page_lease : ℕ → ℕ → ℕ → ℕ
+release_page_lease pins held fences =
+    cond ((ltb 0 pins) && (eqb held 1) && (eqb fences 1)) (pins - 1) (18446744073709551615)
+
+abbrev pub drop_context : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+drop_context pins transfers jobs snapshots owner =
+    cond ((eqb pins 0) && (eqb transfers 0) && (eqb jobs 0) && (eqb snapshots 0) && (eqb owner 1)) (1) (0)
+
+abbrev pub reclaim_frame : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+reclaim_frame quarantined maps pins fences wiped =
+    cond ((eqb quarantined 1) && (eqb maps 0) && (eqb pins 0) && (eqb fences 1) && (eqb wiped 1)) (1) (0)
+
+abbrev pub plan_fabric_placement : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+plan_fabric_placement memory required bandwidth floor power cap temperature ceiling =
+    cond ((leb required memory) && (leb floor bandwidth) && (leb power cap) && (ltb temperature ceiling)) (1) (0)
+
+abbrev pub activate_allocation : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+activate_allocation state plan receipt attested epoch current now expires =
+    cond ((eqb state 1) && (eqb plan receipt) && (eqb attested 1) && (eqb epoch current) && (ltb now expires)) (2) (0)
+
+abbrev pub transfer_kv_extent : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+transfer_kv_extent source target layout expected size capacity fenced allowed =
+    cond ((not (eqb source target)) && (eqb layout expected) && (ltb 0 size) && (leb size capacity) && (eqb fenced 1) && (eqb allowed 1)) (1) (0)
+
+abbrev pub checkpoint_workload : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+checkpoint_workload writer claimed head durable total sealed =
+    cond ((eqb writer claimed) && (ltb 0 writer) && (ltb head 18446744073709551615) && (eqb durable total) && (eqb sealed 1)) (head + 1) (0)
+
+abbrev pub migrate_workload : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+migrate_workload current expected source_fenced active reconciled generation latest =
+    cond ((eqb current expected) && (ltb 0 current) && (ltb current 18446744073709551615) && (eqb source_fenced 1) && (eqb active 1) && (eqb reconciled 1) && (eqb generation latest)) (current + 1) (0)
+
+abbrev pub drain_allocation : ℕ → ℕ → ℕ
+drain_allocation state ambiguous =
+    cond ((ltb 0 state) && (ltb state 5) && (eqb ambiguous 1)) (4) (cond ((ltb 0 state) && (ltb state 5) && (eqb ambiguous 0)) (3) (0))
+
+abbrev pub settle_allocation : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+settle_allocation state charge hold fenced receipt =
+    cond ((leb 3 state) && (leb state 4) && (leb charge hold) && (eqb fenced 1) && (eqb receipt 1)) (5) (0)

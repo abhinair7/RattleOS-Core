@@ -1,0 +1,21 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from Rattle.rattleos_core.specs.State use Ledger
+from Rattle.rattleos_core.crate.proofs.Mmu use settle
+
+pub reserve : (b : Ledger) (charge : ℕ) → b.spent + (b.held + charge) ≤ b.budget → Ledger
+reserve b charge fits = record {
+  spent = b.spent;
+  held = b.held + charge;
+  budget = b.budget;
+  solvent = fits;
+}
+
+pub data History : Ledger → Type 0 where
+  empty : (b : Ledger) → History b
+  hold : (b : Ledger) (c : ℕ) (ok : b.spent + (b.held + c) ≤ b.budget) →
+      History b → History (reserve b c ok)
+  bill : (b : Ledger) (c h : ℕ) (amount : c ≤ h) (reserved : h ≤ b.held) →
+      History b → History (settle b c h amount reserved)
+
+pub bounded : (b : Ledger) → History b → b.spent + b.held ≤ b.budget
+bounded b history = b.solvent

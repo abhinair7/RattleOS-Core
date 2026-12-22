@@ -1,0 +1,13 @@
+load("@rattle//bazel:rules.bzl", "rattle_library", "rattle_test")
+rattle_library(
+    name = "rattleos_core",
+    root = "lib.rt",
+    srcs = glob(["*.rt"]),
+    deps = ["@rattle//library/std"],
+)
+rattle_test(name = "core_test", crate = ":rattleos_core", visibility = ["//visibility:public"])
+filegroup(
+    name = "audit_sources",
+    srcs = glob(["*.rt", "proofs/*.antt", "specs/*.antt"]),
+    visibility = ["//visibility:public"],
+)

@@ -1,0 +1,18 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.rattleos_core.crate.given use mmu-copy_extent-given
+from Prim.Native.Nat use ◌+◌, ◌-◌, ◌≤◌
+from native.List use length, take, drop
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub mmu-copy_extent {𝓁} : mmu-copy_extent-given {𝓁, _}
+mmu-copy_extent = record {
+  loop-index = λ now.
+    (now.index ≤ now.count) ×
+    (now.start + now.count ≤ length now.src.now) ×
+    (now.count ≤ length now.dst.old) ×
+    (now.dst.old ≡ take now.index (drop now.start now.src.now) ++ drop now.index now.args.dst.old);
+  loop-index-measure = λ now. now.count - now.index;
+}

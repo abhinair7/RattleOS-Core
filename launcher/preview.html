@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RattleOS · Gateway activity</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1040px;padding:4vh 24px;background:#09121d;color:#ecf5ff;font:16px/1.5 system-ui}
+header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{font-weight:650;border-bottom:1px solid #2b4154;padding-bottom:16px}
+small,code,button{font:13px/1.5 ui-monospace,monospace}small,b{color:#60e4c1}
+h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.04em;margin:20px 0 0}h2{font-size:19px;margin:0 0 12px}
+p,footer{color:#abbfd1;margin:6px 0 18px}main{display:grid;grid-template-columns:1fr 1.1fr;gap:16px;margin-bottom:18px}
+article{background:#101f2e;border:1px solid #2b4154;border-radius:15px;padding:22px;min-width:0}
+code,button{color:#def0ff;background:#1c3247;border-radius:6px;padding:5px 9px;display:inline-block;margin:3px 3px 3px 0;overflow-wrap:anywhere}
+button{cursor:pointer;border:1px solid #48647a}button:hover{border-color:#60e4c1}
+label{display:block;margin:10px 0;cursor:pointer}input{width:18px;height:18px;accent-color:#60e4c1;vertical-align:middle;margin:0 9px 3px 0}
+output{display:block;margin:16px 0;color:#ffcb89;font-size:21px;font-weight:650}output.ok{color:#60e4c1}
+section{padding:7px 0;border-top:1px solid #2b4154;font-size:14px}footer{font-size:13px;margin-top:16px}
+@media(max-width:740px){main{grid-template-columns:1fr}article{padding:16px}}
+#feed{margin:16px 0}#feed h2{margin:0}#feed section{border:0;padding:0}
+#events{max-height:306px;overflow:auto;margin-top:12px}
+.event{display:grid;grid-template-columns:85px 108px 1fr auto;gap:10px;align-items:center;border-top:1px solid #2b4154;padding:11px 0;font-size:14px}
+.event span{color:#abbfd1}.event strong{overflow-wrap:anywhere}.deny{color:#ffcb89}
+@media(max-width:620px){.event{grid-template-columns:1fr auto}.event strong{grid-column:1/-1;grid-row:1}}
+</style></head><body>
+<header>RattleOS Core <small>READ-ONLY MONITOR</small></header>
+<h1 id="title">Loading setup…</h1><p id="model"></p>
+<article id="feed"><section><h2>Gateway activity</h2><small id="status">Connecting…</small></section>
+<p id="scope"></p><div id="events" aria-live="polite"></div>
+<small id="stamp"></small></article>
+<main><article><h2 id="tools"></h2><div id="names"></div><p id="match"></p>
+<h2>Local hardware</h2><div id="devices"></div><p>Cloud inference runs remotely. These devices are available for local workloads.</p></article>
+<article><h2>Separate setup simulation</h2>
+<small>admit_setup · 4 outcomes checked by AnTT</small>
+<label><input type="checkbox" id="cloud">Allow cloud inference</label>
+<label><input type="checkbox" id="direct">Allow direct MCP servers</label>
+<output id="answer" aria-live="polite"></output>
+<button id="both">Simulate both approvals</button> <button id="reset">Reset</button>
+<p>Simulation only. No permissions are saved. Claude and its tools keep running independently.</p></article></main>
+<article><h2>Core policy examples</h2><div id="cases"></div></article>
+<footer id="engine"></footer>
+<script>
+const el=id=>document.getElementById(id);
+const tag=(parent,name,text)=>{let node=document.createElement(name);node.textContent=text;parent.append(node);return node};
+fetch('/api/preview',{headers:{'X-Token':'__TOKEN__'}}).then(r=>r.json()).then(data=>{
+ const s=data.setup;
+ el('title').textContent=s.name;
+ el('model').textContent='Saved model: '+s.model+'  ·  Gateway activity covers all sessions using this profile.';
+ el('tools').textContent=s.direct_servers+' configured MCP servers';
+ for(let name of s.servers)tag(el('names'),'code',name);
+ el('match').textContent=(s.names_match?'Names match across both setup files.':'Server names differ.')+' The feed shows calls through the gateway. Existing direct sessions stay independent.';
+ for(let d of data.devices)tag(el('devices'),'div',d.label+' · '+d.note);
+ if(!data.devices.length)el('devices').textContent='No local device detected';
+ const update=()=>{let c=el('cloud').checked,d=el('direct').checked,ok=data.decisions[Number(c)+''+Number(d)];
+ el('answer').textContent=ok?'Allow setup':!c&&!d?'Deny · Both approvals missing':!c?'Deny · Cloud approval missing':'Deny · Tool approval missing';
+ el('answer').className=ok?'ok':''};
+ el('both').onclick=()=>{el('cloud').checked=el('direct').checked=true;update()};
+ el('reset').onclick=()=>{el('cloud').checked=el('direct').checked=false;update()};
+ el('cloud').onchange=el('direct').onchange=update;update();
+ for(let item of data.examples){let row=tag(el('cases'),'section',item.example);tag(row,'b',item.result?'Allow':'Deny').style.color=item.result?'#60e4c1':'#ffcb89'}
+ el('engine').textContent=data.engine+' · The four setup decisions were checked against the AnTT specification. Linux compiler verdict pending.';
+}).catch(()=>el('title').textContent='Snapshot unavailable. Reload the page.');
+let previous;
+async function refresh(){
+ try{
+   const res=await fetch('/api/activity',{headers:{'X-Token':'__TOKEN__'}, cache:'no-store'});
+   if(!res.ok) throw Error();
+   const {calls,configured}=await res.json();
+   el('status').textContent=configured?'● LIVE · 1s':'No gateway profile';
+   el('scope').textContent=configured?'Only filesystem.list_allowed_directories with empty arguments is allowed. Policy replay checks a request without connecting to the tool. Demo rows come from a separate client.':'No calls to display.';
+   const snapshot=JSON.stringify(calls);
+   if(previous!==snapshot){
+     previous=snapshot;
+     const host=el('events');host.replaceChildren();
+     if(!calls.length)tag(host,'p','Waiting for the first gateway call…');
+     for(const c of calls){
+       const row=tag(host,'div','');row.className='event';
+       tag(row,'span',new Date(c.started).toLocaleTimeString([], {hour12:false}));
+       tag(row,'span',c.source);
+       tag(row,'strong',c.server+'.'+c.tool);
+       const label=c.admitted?({1:'Queued',2:'Sent',3:'Completed',4:'Failed',6:'Unknown'}[c.phase]||'Unknown'):'Denied';
+       tag(row,'b',label).className=c.phase===3?'':'deny';
+     }
+   }
+   el('stamp').textContent='AnTT decisions · Updated '+new Date().toLocaleTimeString();
+ }catch{el('status').textContent='Offline · Last known results';}
+ finally{setTimeout(refresh,1000)}
+}
+refresh();
+</script></body></html>
