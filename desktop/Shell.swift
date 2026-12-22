@@ -1,7 +1,6 @@
 import SwiftUI
 import AppKit
 import Metal
-import CoreImage
 
 struct Call: Decodable {
     let started: Double
@@ -140,30 +139,7 @@ struct Tile:View {
             .shadow(color:.black.opacity(0.24),radius:4,y:3)
     }
 }
-private let wallpaper:NSImage? = {
-    let dir=project.appendingPathComponent("art")
-    for file in ["hall.jpg","hall.png","wallpaper.jpg","wallpaper.png","hall.webp"] {
-        if let image=NSImage(contentsOf:dir.appendingPathComponent(file)){return image}
-    }
-    guard let data = try? Data(contentsOf:dir.appendingPathComponent("lights.json")),
-          let scales = try? JSONDecoder().decode([String:Double].self,from:data) else {return nil}
-    func plate(_ name:String, _ rgb:[Double]) -> CIImage? {
-        guard let image = CIImage(contentsOf:dir.appendingPathComponent(name+".jpg"),options:[.colorSpace:NSNull()]),
-              let gain=scales[name],gain.isFinite,gain>0 else {return nil}
-        let squared=image.applyingFilter("CIMultiplyCompositing",parameters:[kCIInputBackgroundImageKey:image])
-        return squared.applyingFilter("CIColorMatrix",parameters:[
-            "inputRVector":CIVector(x:gain*rgb[0],y:0,z:0,w:0),
-            "inputGVector":CIVector(x:0,y:gain*rgb[1],z:0,w:0),
-            "inputBVector":CIVector(x:0,y:0,z:gain*rgb[2],w:0)])
-    }
-    guard let wall=plate("wall",[0.95,0.95,1]),let gate=plate("gate",[0.2,0.9,0.76]),
-          let windows=plate("windows",[0.55,0.38,0.23]) else {return nil}
-    let scene=[gate,windows].reduce(wall){base,light in
-        light.applyingFilter("CIAdditionCompositing",parameters:[kCIInputBackgroundImageKey:base])
-    }
-    guard let image=CIContext().createCGImage(scene,from:wall.extent) else {return nil}
-    return NSImage(cgImage:image,size:wall.extent.size)
-}()
+private let wallpaper = NSImage(contentsOf: project.appendingPathComponent("art/hall.jpg"))
 struct Desktop:View {
     @ObservedObject var model:Monitor
     @Environment(\.openWindow) var open

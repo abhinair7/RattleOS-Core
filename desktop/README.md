@@ -8,7 +8,7 @@ bash desktop/build.sh
 open dist/RattleOS.app
 ```
 
-Keep the ad hoc signed development app in dist. It resolves its Python bridge and local evidence relative to the checkout. SwiftUI renders the windows directly. Core Image composites the hall's light layers in art when available.
+Keep the ad hoc signed development app in dist. It resolves its Python bridge and local evidence relative to the checkout. SwiftUI renders the windows directly. The shell shares art/hall.jpg with the company desktop when available.
 
 - Gateway reads the selected setup's routes and audit journal. The bridge omits command lines, environment variables and tool arguments. Changing profiles only switches the view.
 - Gate lab evaluates the Rattle decision through the host Rust projection and asks AnTT to check the concrete result. It never calls a tool or edits a grant.
