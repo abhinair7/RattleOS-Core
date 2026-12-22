@@ -52,7 +52,10 @@ CITED = """
 The company's own documents can be searched too. Use them for procedures, specifications, certificates and terms. After each \
 sentence that rests on a passage, put that passage's number in square brackets, such as [12]. Copy figures and codes exactly. \
 If two documents or revisions differ, give both and say which is newer. \
-If the documents don't say it, say so instead of answering from memory."""
+If the documents don't say it, say so instead of answering from memory. You may not be shown every document. So speak of the \
+documents you can see, and never say that something isn't in the company's documents or that a version is the only or newest one."""
+UNSEEN = """
+You can't see the company's own documents here. If a question needs them, say that instead of answering from memory."""
 LOOKS = {"search_documents": "Search the documents", "read_page": "Read a page"}
 
 
@@ -405,8 +408,7 @@ class Desk:
             config.write_text(json.dumps({"mcpServers": servers}, indent=2) + "\n")
             today = date.today().strftime("%A %d %B %Y")
             rules = RULES.format(company=company["name"], currency=company["currency"], denied=DENIED, today=today, place="" if app == "assistant" else f"The person is working in the {app.capitalize()} app.\n")
-            if readable:
-                rules += CITED
+            rules += CITED if readable else UNSEEN
             earlier = self.earlier(told)
             env = self.surroundings(model)
             with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryFile("w+") as asked, tempfile.TemporaryFile("w+") as errors:
@@ -437,6 +439,9 @@ class Desk:
                     why = LATE if late and model["place"] == "here" else "It took longer than five minutes." if late else (errors.read().strip().splitlines() or ["It gave no reason."])[-1]
                     raise RuntimeError(f"The assistant couldn't answer. {why[-300:]}")
                 self.support(message, readable)
+                # Worth saying where documents mattered: they were searched, or nothing was looked up at all.
+                if "given" in message or not message["steps"]:
+                    message["hidden"] = self.documents.left_out(app, readable)
         except Exception as error:  # Whatever went wrong, the page has to say so.
             message.update(text=str(error)[-400:], failed=True)
         finally:

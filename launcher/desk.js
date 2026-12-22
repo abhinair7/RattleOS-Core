@@ -503,6 +503,7 @@ function sourced(t) {
   const all = t.sources || [], number = id => all.findIndex(s => s.passage === id) + 1, open1 = s => launch('documents', { passage: s.passage });
   const text = all.length ? t.text.split(/(\s*\[\d+\])/).map(p => { const m = /\[(\d+)\]/.exec(p), s = m && all[number(+m[1]) - 1]; return s ? h('button', { class: 'cite', type: 'button', title: `${s.name}, page ${s.page}`, onclick: () => open1(s) }, String(number(s.passage))) : p; }) : [t.text];
   return [...text, all.length > 0 && h('div', { class: 'cites' }, all.map((s, i) => h('button', { type: 'button', onclick: () => open1(s) }, h('b', {}, String(i + 1)), h('span', {}, s.name), h('small', {}, `Page ${s.page}`)))),
+    (t.hidden?.stays || t.hidden?.app) && h('p', { class: 'left' }, [t.hidden.stays && `${many(t.hidden.stays, 'document')} ${t.hidden.stays === 1 ? 'was' : 'were'} left out because ${t.hidden.stays === 1 ? 'it stays' : 'they stay'} on this computer.`, t.hidden.app && `${many(t.hidden.app, 'document')} ${t.hidden.app === 1 ? 'was' : 'were'} left out because this app may not read ${t.hidden.app === 1 ? 'it' : 'them'}.`].filter(Boolean).join(' '), ' ', h('button', { class: 'plain', type: 'button', onclick: () => launch('documents') }, 'Open Documents')),
     t.doubts?.length > 0 && h('div', { class: 'doubt', role: 'note' }, h('b', {}, 'Check this against the document'), t.doubts.map(d => h('p', {}, `“${d.text}” `, h('small', {}, d.why)))) ];
 }
 function documents(w) {

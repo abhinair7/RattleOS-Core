@@ -3,6 +3,7 @@
 from contextlib import closing
 import io
 import json
+import os
 from pathlib import Path
 import sqlite3
 import sys
@@ -142,6 +143,34 @@ class Rules(Case):
         for wrong in ({"apps": ["root"], "stays": True}, {"apps": [], "stays": 1}, {"apps": "stock", "stays": True}):
             with self.assertRaises(ValueError):
                 self.docs.govern({"id": ident, **wrong})
+
+    def test_a_person_hears_what_was_left_out_and_why(self):
+        self.assertEqual(self.docs.left_out("assistant", []), {})
+        open_, here, other = self.add(), self.add("b.txt", b"Second procedure"), self.add("c.txt", b"Third procedure")
+        self.docs.govern({"id": open_, "stays": False, "apps": ["assistant"]})
+        self.docs.govern({"id": other, "stays": False, "apps": ["stock"]})
+        count = lambda remote: self.docs.left_out("assistant", self.docs.readable("assistant", remote))
+        self.assertEqual((count(True), count(False)), ({"stays": 1, "app": 1}, {"app": 1}))
+
+    def test_a_whole_answer_tells_the_person_and_not_the_model(self):
+        ident, told = self.add(), []
+        model = {"id": "claude-test", "label": "Test", "remote": True, "place": "cloud"}
+
+        def ask():
+            message = {"who": "assistant", "text": "", "steps": [], "app": "assistant", "private": False}
+            self.desk.chat = [{"who": "you", "text": "What is the torque?"}, message]
+            line = json.dumps({"type": "result", "result": "I can't see that."})
+            with patch.object(self.desk, "surroundings", lambda model: dict(os.environ)), \
+                    patch.object(self.desk, "command", lambda model, config, rules, servers=(): told.append((rules, sorted(servers))) or [sys.executable, "-c", f"print({line!r})"]):
+                self.desk.answer(model, message, "assistant")
+            self.assertNotIn("failed", message, message["text"])
+            return message["hidden"]
+
+        self.assertEqual(ask(), {"stays": 1})
+        self.assertNotIn("documents", told[0][1])
+        self.docs.remove({"id": ident})
+        self.assertEqual(ask(), {})
+        self.assertEqual(told[0], told[1])  # So the model can't tell a company with a locked document from one with none.
 
     def test_the_tool_server_never_shows_or_hints_at_a_hidden_document(self):
         open_, hidden = self.add("open.txt", "The Falcon bracket is painted grey."), self.add()

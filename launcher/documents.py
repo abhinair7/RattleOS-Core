@@ -201,6 +201,14 @@ class Documents:
             released = {stays: port.call("release_data", int(stays), int(remote), 1) == 1 for stays in {s for _, s in mine}}
         return [ident for ident, stays in mine if released[stays]]
 
+    def left_out(self, app, visible):
+        """How many documents an answer couldn't use, and why. Only the person is told, never the model."""
+        if not self.file.is_file():
+            return {}
+        with closing(self.open()) as db:
+            hidden = [app in json.loads(r["apps"]) for r in db.execute("SELECT id, apps FROM documents") if r["id"] not in visible]
+        return {why: n for why, n in (("stays", sum(hidden)), ("app", len(hidden) - sum(hidden))) if n}
+
     def route(self, app, visible):
         argv = [sys.executable, str(PROJECT / "apps/library.py"), str(self.file), json.dumps(visible)]
         return {"argv": argv, "env": {}, "allow": [{"name": name, "arguments": "*"} for name in ("search_documents", "read_page")],
