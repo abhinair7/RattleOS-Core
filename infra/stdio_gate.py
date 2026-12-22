@@ -140,8 +140,10 @@ def now():
 
 
 def pin(tool):
-    """Changes whenever what a tool says about itself does. Its description is something that a model obeys."""
-    return hashlib.sha256(canonical({k: tool.get(k) for k in ("name", "description", "inputSchema")})).hexdigest()
+    """Changes whenever what a tool says about itself does. Its description is something that a model obeys, and its hints say
+    whether it only reads."""
+    said = {k: tool.get(k) for k in ("name", "description", "inputSchema")}
+    return hashlib.sha256(canonical({**said, "annotations": tool["annotations"]} if tool.get("annotations") else said)).hexdigest()
 
 
 class Gate:

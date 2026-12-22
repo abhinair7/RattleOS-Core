@@ -437,7 +437,7 @@ class Desk:
             # Anyone may have written what a window shows, so it counts as records and as outside text.
             message["seen"] = sorted({kind for turn in told for kind in turn.get("seen", ())} | ({"records", "outside"} if screen else set()))
             # What an answer is told of, it can repeat. So it rests on the same documents, and stays wherever those turns had to.
-            message["from"] = sorted({ident for turn in told for ident in turn.get("from", ())})
+            message["from"] = sorted({*self.shows(screen), *(ident for turn in told for ident in turn.get("from", ()))})
             message["private"] = message["private"] or any(turn.get("private") for turn in told)
             talk = ["--run", talking, *(["--seen", *message["seen"]] if message["seen"] else [])]
             command, *args = self.gate(self.profile / "routes.json", talk)
@@ -502,14 +502,20 @@ class Desk:
                 pass  # An answer never fails because its trace couldn't be kept.
             self.busy = False
 
+    def shows(self, screen):
+        """The documents that a window may show. Once one is removed, what was said about the window goes too."""
+        return [d["id"] for d in self.documents.view()["rows"]] if screen and screen["window"] in ("documents", "traces", "agents") else []
+
     def glance(self, model, message, screen, company, trace):
         """Answer from what a window shows and nothing else. It gets no tools, so a model on this computer needs seconds, not minutes."""
-        # These windows can show any document, so once one is removed, what was said about them goes too.
-        rests = screen["window"] in ("documents", "traces", "agents")
-        message["seen"], message["from"] = ["outside", "records"], [d["id"] for d in self.documents.view()["rows"]] if rests else []
+        message["seen"], message["from"] = ["outside", "records"], self.shows(screen)
         mark = secrets.token_hex(4)  # So that text in the window can't end it early.
         shown = f"[window {mark}]\n{screen['text']}\n[end of window {mark}]" + (f"\n\nThe person selected this in it:\n{screen['picked']}" if screen["picked"] else "")
-        mine = [t for t in self.chat[:-2] if t["text"] and t.get("window") == screen["window"] and not t.get("failed") and t["who"] in ("person", "assistant")][-4:]
+        told = self.told(model["remote"], self.documents.readable("assistant", model["remote"]))
+        mine = [t for t in told if t is not self.chat[-2] and t.get("window") == screen["window"] and not t.get("failed") and t["who"] in ("person", "assistant")][-4:]
+        # An answer built on an earlier one keeps that one's documents and stays as private.
+        message["from"] = sorted({*message["from"], *(i for t in mine for i in t.get("from", ()))})
+        message["private"] = message["private"] or any(t.get("private") for t in mine)
         earlier = "".join(f"{t['who']}: {t['text'][:1500]}\n" for t in mine)
         job = {"name": "Assistant", "subject": APPS["assistant"], "rules": GLANCE.format(company=company["name"], name=screen["name"]), "limits": {"steps": 0, "seconds": LONGEST},
                "ask": f"{shown}\n\n{'Earlier in this talk:' + chr(10) + earlier + chr(10) if earlier else ''}Question: {self.chat[-2]['text']}",

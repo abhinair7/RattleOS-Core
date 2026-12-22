@@ -72,7 +72,7 @@ struct Run<'a> {
     sources: Vec<Value>, // Passages that the model was given. Their place here is their number.
     outside: bool,       // It has read text that anyone could have written, so changes wait for a person.
     records: bool,       // It has read the company's own data, so whatever leaves this computer waits for a person.
-    reads: BTreeSet<String>, // Tools of connections that say they only read.
+    reads: BTreeSet<String>, // Tools of connections that a person allowed as only reading.
     input: std::io::Lines<std::io::StdinLock<'static>>,
     waited: Duration,
 }
@@ -117,7 +117,6 @@ impl Run<'_> {
         for (id, server) in &mut self.servers {
             let listed = server.ask("tools/list", json!({}))?;
             for t in listed["tools"].as_array().into_iter().flatten() {
-                if t["annotations"]["readOnlyHint"] == json!(true) { self.reads.insert(format!("{id}__{}", t["name"].as_str().unwrap_or(""))); }
                 out.push(json!({"name": format!("{id}__{}", t["name"].as_str().unwrap_or("")), "about": t["description"], "input": t["inputSchema"]}));
             }
         }
@@ -180,7 +179,7 @@ impl Run<'_> {
     fn once(&mut self, id: &str, name: &str, input: &Value) -> Result<Done, String> {
         let word = self.person(id, name, input)?;
         if word["yes"] != json!(true) { return Ok(Done::Refused("A person declined this.".into())) }
-        self.outside = true;
+        (self.outside, self.records) = (true, true);
         let text = word["said"].as_str().ok_or("Nothing was sent.")?.to_string();
         if word["failed"] == json!(true) { Err(text) } else { Ok(Done::Text(text)) }
     }
@@ -192,7 +191,7 @@ impl Run<'_> {
             // What it read may have told it to do this.
             if self.outside && !self.reads.contains(name) { return self.once(id, name, input) }
             let held = self.servers.get_mut(server).ok_or("There is no such tool.")?;
-            self.outside = true;
+            (self.outside, self.records) = (true, true); // A connection holds the company's own data, written by anyone.
             let packet = json!({"name": tool, "arguments": input});
             let said = match held.ask("tools/call", packet) { Ok(said) => said, Err(why) => json!({"isError": true, "content": [{"type": "text", "text": why}]}) };
             let text = |v: &Value| v["content"].as_array().into_iter().flatten().filter_map(|p| p["text"].as_str()).collect::<Vec<_>>().join("\n");
@@ -268,6 +267,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
     if job["knowledge"].is_object() { run.index = Some(Index::open(Path::new(word(&job["knowledge"], "index")?))?) }
     for s in job["servers"].as_array().into_iter().flatten() {
         let words: Vec<String> = s["words"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
+        for t in s["reads"].as_array().into_iter().flatten().filter_map(Value::as_str) { run.reads.insert(format!("{}__{t}", word(s, "id")?)); }
         run.servers.insert(word(s, "id")?.into(), Server::start(&words).map_err(|why| format!("{}: {why}", s["name"].as_str().unwrap_or("A connection")))?);
     }
     let mut model = Model { set: &job["model"], plain: false };

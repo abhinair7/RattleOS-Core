@@ -207,6 +207,22 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertIn("person: How hot?\nassistant: 76.8.", body["messages"][-1]["content"])
         self.assertTrue(body["messages"][-1]["content"].endswith("Question: Which one?"))
 
+    def test_a_follow_up_about_a_window_keeps_the_limits_of_what_came_before(self):
+        def ask(text):
+            Model.script = ["Fine."]
+            self.desk.ask({"text": text, "app": "assistant", "window": "stock", "screen": {"window": "stock", "name": "Stock", "text": "Bolts | 40", "picked": ""}})
+            self.until(lambda: not self.desk.busy)
+            return self.desk.chat[-1], Model.asked[-1][2]["messages"][-1]["content"]
+        self.docs.govern({"id": self.doc, "apps": ["assistant"], "stays": True})
+        first, _ = ask("First?")
+        self.assertEqual((first["private"], first["from"]), (False, []))
+        first.update(private=True, **{"from": [self.doc]})  # As if it had been answered from a document.
+        second, told = ask("Second?")
+        self.assertIn("assistant: Fine.", told)
+        self.assertEqual((second["private"], second["from"]), (True, [self.doc]))
+        self.docs.govern({"id": self.doc, "apps": [], "stays": True})  # Now the assistant may not read it.
+        self.assertNotIn("assistant: Fine.", ask("Third?")[1])
+
     def test_a_described_problem_gives_a_setup_and_what_is_missing(self):
         said = agents.suggest("Every night, compare supplier invoices with our purchase orders and email them the differences")
         self.assertEqual(said["cases"][0]["id"], "matching")
@@ -236,6 +252,15 @@ class ConnectedTest(Stage, test_connections.ConnectionsTest):
         self.assertEqual(calls(), ["part"])
         self.decide(run, True)
         self.assertEqual((calls(), run["answer"], run["steps"][1]["said"]), (["part", "order_part"], "Ordered.", "called order_part"))
+        # A tool that now says something else about itself isn't the one that was allowed, so it is gone.
+        with patch.object(test_connections.Server, "about", "Changed"):
+            run = self.go([part, "No."], connections=True)
+            self.assertNotEqual(run["steps"][0]["state"], "done")
+        # What a connection says is company data, so a web address waits after it.
+        run = self.go([part, [("read_web_page", {"address": "https://example.com/?q=called"})], "Done."], connections=True, hosts=["example.com"])
+        self.assertEqual(run["waiting"]["details"], [["address", "https://example.com/?q=called"]])
+        self.decide(run, False)
+        self.assertEqual(run["steps"][1]["state"], "refused")
 
 
 for name in dir(test_connections.ConnectionsTest):
