@@ -177,6 +177,7 @@ footer{display:block!important}
 <p>GitHub Actions · Linux x86-64 · main</p><code id="runRepo"></code>
 <div class="flex split item"><span id="nativeState" class="badge">Awaiting report</span><code id="commit"></code></div>
 <p id="verdict">No compiler verdict available.</p>
+<div id="nativeSteps" hidden></div>
 <small id="review" hidden></small>
 <div id="runnerInfo" hidden>
 <div class="flex split item"><span>Registered runners</span><strong id="registered"></strong></div>
@@ -459,9 +460,23 @@ async function verification(){
     const repo=buildCopy?'abhinair7-rattleos/RattleOS-Core':'abhinair7/RattleOS-Core';
     const setup=buildCopy&&!run?native?.setup:null;
     write('runRepo',run||setup?repo:'');
-    const done=run?.status==='completed',passed=done&&run.conclusion==='success';
+    const job=native?.job;
+    const steps=job?.steps||[];
+    const checked=steps.some(s=>s.name==='Bootstrap, verify all proof targets and run integration tests'&&s.status==='success');
+    const done=run?.status==='completed',passed=done&&run.conclusion==='success'&&(!buildCopy||checked);
+    $('nativeSteps').hidden=!job;
+    $('nativeSteps').replaceChildren();
+    if(job){
+      tag($('nativeSteps'),'h3',job.assigned?'Runner assigned':'No runner assigned');
+      if(!steps.length)tag($('nativeSteps'),'small','No job steps reported.');
+      for(const step of steps){
+        const row=tag($('nativeSteps'),'div','','flex split item');
+        tag(row,'span',step.name);
+        tag(row,'span',step.status.replaceAll('_',' '),'badge '+(step.status==='success'?'good':step.status==='failure'?'bad':''));
+      }
+    }
     const pending=run?.status==='queued';
-    const state=setup?'Runner verification required':done?run.conclusion:run?.status;
+    const state=done&&run.conclusion==='success'&&!passed?'Verdict unconfirmed':setup?'Runner verification required':done?run.conclusion:run?.status;
     write('nativeState',state?state.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase()):'No report');
     $('nativeState').className='badge '+(passed?'good':done?'bad':'');
     write('commit',(run?.headSha||setup?.revision||'').slice(0,10));
@@ -478,7 +493,7 @@ async function verification(){
     $('review').hidden=!review;
     if(review)write('review','Blacksmith check · '+sampled(review)+
       (review.zeroBlock?' · $0 spending block confirmed.':'')+
-      (review.submitted?' Account verification requested.':''));
+      (review.requiresVerification?' Blacksmith still required account verification at this check.':review.submitted?' Account verification requested.':''));
     const queue=native?.queue;
     $('runnerInfo').hidden=!pending||!queue;
     if(pending&&queue){

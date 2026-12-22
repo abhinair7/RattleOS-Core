@@ -104,6 +104,24 @@ def queue_info(run_id, repo=REPO):
     )
 
 
+def proof_job(repo, run):
+    raw = subprocess.check_output(
+        ["gh", "api", f"repos/{repo}/actions/runs/{int(run)}/jobs"],
+        text=True,
+        timeout=20,
+        cwd=ROOT,
+    )
+    for job in json.loads(raw)["jobs"]:
+        if job.get("name") == "proof":
+            return dict(
+                assigned=bool(job.get("runner_id")),
+                steps=[
+                    dict(name=s["name"], status=s["conclusion"] or s["status"])
+                    for s in job.get("steps", [])
+                ],
+            )
+
+
 def github(repo=REPO):
     output = subprocess.check_output(
         [
@@ -128,7 +146,12 @@ def github(repo=REPO):
     runs = json.loads(output)
     current = runs[0] if runs else None
     queue = None
-    if current and current["status"] == "queued" and current.get("databaseId"):
+    if (
+        repo != BUILD_REPO
+        and current
+        and current["status"] == "queued"
+        and current.get("databaseId")
+    ):
         try:
             queue = queue_info(current["databaseId"], repo)
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
@@ -136,10 +159,18 @@ def github(repo=REPO):
     report = dict(run=current, queue=queue, repo=repo)
     if repo == BUILD_REPO and current:
         try:
+            job = proof_job(repo, current["databaseId"])
+            if job:
+                report["job"] = job
+        except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            print("No native job details available", flush=True)
+        try:
             note = json.loads((OUT / "runner-review.json").read_text())
             if note["run"] == current["databaseId"] and type(note["sampled"]) is int:
                 report["review"] = dict(
                     sampled=note["sampled"],
+                    requiresVerification=current["status"] == "queued"
+                    and note.get("requiresVerification") is True,
                     submitted=note["submitted"] is True,
                     zeroBlock=note["zeroBlock"] is True,
                 )

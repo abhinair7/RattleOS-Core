@@ -38,7 +38,9 @@ class VerificationTests(TestCase):
             self.assertEqual(reports.verification()["native"]["run"], run)
 
     def test_org_run_uses_its_own_repository(self):
-        collector.publish("runner-review", dict(run=123, submitted=True, zeroBlock=True))
+        collector.publish(
+            "runner-review", dict(run=123, submitted=True, zeroBlock=True)
+        )
         run = dict(status="queued", databaseId=123)
         jobs = {
             "jobs": [dict(status="queued", labels=["blacksmith-8vcpu-ubuntu-2404"])]
@@ -56,6 +58,28 @@ class VerificationTests(TestCase):
         self.assertTrue(report["review"]["submitted"])
         self.assertTrue(report["review"]["zeroBlock"])
         self.assertIsNone(report["queue"])
+
+    def test_runner_transition_clears_pending_warning(self):
+        collector.publish(
+            "runner-review",
+            dict(run=42, requiresVerification=True, submitted=True, zeroBlock=True),
+        )
+        for status, assigned in [("queued", False), ("in_progress", True)]:
+            run = dict(status=status, databaseId=42)
+            steps = (
+                [dict(name="Build", status=status, conclusion=None)] if assigned else []
+            )
+            jobs = dict(jobs=[dict(name="proof", runner_id=int(assigned), steps=steps)])
+            with patch.object(
+                collector.subprocess,
+                "check_output",
+                side_effect=[json.dumps([run]), json.dumps(jobs)],
+            ):
+                collector.github(collector.BUILD_REPO)
+            report = reports.verification()["native"]
+            self.assertEqual(report["review"]["requiresVerification"], not assigned)
+            self.assertEqual(report["job"]["assigned"], assigned)
+            self.assertEqual(len(report["job"]["steps"]), int(assigned))
 
     def test_queue_counts_only_idle_matching_hosts(self):
         labels = ["self-hosted", "linux", "X64", "rattle-avx2"]
