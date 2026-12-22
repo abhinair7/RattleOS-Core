@@ -14,13 +14,47 @@ python3 -m launcher --host-projection --home "$(mktemp -d)" --port 4181
 
 Use `make launcher-linux` to require the Bazel Rattle build. The server never switches engines automatically. The setup UI displays the selected engine. The inspector runs five fixed requests against it. The browser cannot provide an opcode.
 
+## Tools go through the gate
+
+Every MCP server that runs on this computer starts behind `mcp_gate.py`, the stdio gate in STDIO_GATE.md. This includes servers that the user adds as a command. Setup installs the built-in servers once into `.local/<name>/`, starts each one through the gate and asks for its tools. The page then shows each tool as a window. A lit window is allowed. The color and the word beside each switch come from the policy engine's answer to `sys_mcp_call`, not from the switch.
+
+At first a tool is allowed only if it is in `launcher.gateway.DEFAULTS`. Those only read, fetch a page, or add to the setup's own memory file. Every other tool, and every tool of a server that the user added, starts blocked. A change is saved to `.local/<name>/routes.json` at once. The gate reads that file when Claude Code starts it. The page can change a setup only while the launcher that made it is running.
+
+`start.sh` passes `--strict-mcp-config`, so Claude Code ignores MCP servers from anywhere else. The gate doesn't cover these:
+
+- Servers at an https address. They have no local process to stand in front of. The page asks for separate consent.
+- Claude Code's built-in tools, such as its terminal and file editor. Claude Code asks the user about those itself.
+- What a server's own process does. The gate decides about calls. It isn't a sandbox.
+
+A setup needs this folder. If it moves, `start.sh` says so and stops.
+
+## The desktop
+
+The launcher opens a desktop at `/` with apps for customers, orders, stock and invoices, an assistant and its permissions. The setup page is one of its windows, at `/setup`.
+
+- `apps/business.py` holds every operation. The page calls them for the person at the screen. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
+- Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
+- The assistant may read at first. A change that the gate refuses becomes a card. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy.
+- With a model in Ollama, the records stay on this computer. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
+- On a 16 GB M4, Claude Haiku answered in about 8 seconds. Qwen 3.5 4B took 10 to 14 seconds with little else running, and didn't finish in four minutes while other apps used the graphics chip. So the page lists Claude first on computers with little graphics memory.
+- Anyone who can open the launcher's link can do everything that the page does. There are no separate users yet.
+- Creating an invoice doesn't send it, and marking one as paid moves no money.
+
+## The model guide
+
+The setup page asks what the job is, and suggests a model that fits this computer and one in the cloud. `launcher/advice.py` holds the suggestions, the reasons and the links to the research. Two of the papers are from Princeton. The others are from Stanford and Fraunhofer, and the scores for Qwen are its maker's own. No paper tested the exact models on offer, and the page says so. Check the numbers again when the models change.
+
+## The film
+
+`art/film.swift`, `art/film.metal` and `art/hall.metal` are a path tracer for the opening film and the wallpaper. They need macOS 26 on Apple silicon, for MetalFX, and ffmpeg. Build `film.swift` with `swiftc -O` next to the two `.metal` files. The first lines of `film.swift` explain how to run it.
+
 ## What was integrated
 
 | Original launcher or prototype | Merged implementation | Scope |
 |---|---|---|
 | Local model catalog and GPU picker | launcher/index.html, launcher/policy.py, infra/fabric | Use Core discovery and the selected device's memory estimate. Only local setups store an accelerator. |
 | Claude cloud profile | launcher/__main__.py, kernel/sys_gate.rt | Require explicit cloud consent. Claude Code handles credentials, model availability and charges. |
-| Repository, MCP and skill setup | launcher/__main__.py | Keep the original folder format. Require a separate decision for direct MCP servers. |
+| Repository, MCP and skill setup | launcher/__main__.py | Keep the original folder format. Put local MCP servers behind the gate. Require a separate decision for the others. |
 | Overflow-safe window check | kernel/sys_gate.rt and kernel/specs/Gate.antt | Apply the prototype's subtraction check to model weights and context. AnTT expresses the bound as a sum over natural numbers. |
 | JavaScript kernel demo | Inspect Core decisions in the UI | Exercise the actual selected policy process with fixed examples. |
 | Earlier 64-page pager, 32-entry boolean permissions and tag demo | Existing Core MMU, grant table, protected provider operations | Keep the stateful Core design. The earlier crate and its untested proof scripts remain separate in the original checkout. |
@@ -30,8 +64,8 @@ The original launcher and existing setups stay in place. Start the merged entry 
 ## Decision boundary
 
 1. Python obtains the selected model, explicit user choices, tool count and device measurement. Catalog weights and a 4 GiB context allowance are estimates. They cannot reserve device memory.
-2. The broker calls ROS1 operation 43. Local placement requires positive weights and context that fit together. Cloud placement requires explicit consent. Both paths require separate consent when the tool count is positive.
+2. The broker calls ROS1 operation 43. Local placement requires positive weights and context that fit together. Cloud placement requires explicit consent. Both paths require separate consent when a server would run without the gate.
 3. A rejection stops setup before directory creation. Approval permits creating a new private folder, including the requested repository clone and optional model preparation. It grants no kernel capabilities.
-4. The generated start.sh invokes Claude Code or Ollama. Running the script directly bypasses the launcher's second check. Built-in Claude tools, installed skills, custom servers and downloaded packages can act with the user's privileges. Review them separately.
+4. The generated start.sh invokes Claude Code or Ollama. Running the script directly bypasses the launcher's second check. Built-in Claude tools, installed skills, servers' own processes and downloaded packages can act with the user's privileges. Review them separately.
 
-Core's snapshot MCP gate, KV pager, model budget and cryptographic worker operate only on requests routed through their broker APIs. The launcher does not intercept Claude Code's network traffic, access its KV cache, meter its billing, or put direct MCP processes inside Bubblewrap. A local model can still use networked tools. Keep credentials out of saved server arguments and skill files.
+Core's snapshot MCP gate, KV pager, model budget and cryptographic worker operate only on requests routed through their broker APIs. The launcher does not intercept Claude Code's network traffic, access its KV cache, meter its billing, or put MCP processes inside Bubblewrap. A local model can still use networked tools. Keep credentials out of saved server arguments and skill files.

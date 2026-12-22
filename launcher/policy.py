@@ -7,6 +7,7 @@ import secrets
 from pathlib import Path
 from infra.core import Port, decode
 from infra.fabric import discover
+from infra.stdio_gate import LIMIT
 
 PROJECT = Path(__file__).resolve().parents[1]
 HOST = PROJECT / ".build/host/policy-host"
@@ -32,6 +33,8 @@ def inspect_setup(folder, include_names=False):
     provider = plan["provider"]
     if provider not in ("cloud", "local"):
         raise ValueError("Unknown setup provider")
+    gate = str(PROJECT / "mcp_gate.py")
+    gated = sum(gate in spec.get("args", [])[:1] for spec in servers.values())
     declared = [*plan["mcps"], *(m["name"] for m in plan["custom"])]
     return dict(
         **({"servers": sorted(servers)} if include_names else {}),
@@ -40,6 +43,7 @@ def inspect_setup(folder, include_names=False):
         model=plan["model"],
         device=None if provider == "cloud" else plan["accelerator"],
         direct_servers=len(servers),
+        gated_servers=gated,
         names_match=sorted(servers) == sorted(declared),
         recorded_consent=plan.get("core", {}).get("approval") is True,
     )
@@ -69,6 +73,7 @@ def overview(home):
 class Policy:
     def __init__(self, host):
         self.binary = HOST if host else RUNTIME
+        self.projection = host
         self.mode = "Local Rust projection" if host else "Linux Rattle runtime"
 
     def port(self):
@@ -112,6 +117,22 @@ class Policy:
                 output.append(dict(example=label, function=name, result=value))
         return output
 
+    def rule(self):
+        """The source of the rule that decides every tool call, as the kernel has it."""
+        source = (PROJECT / "kernel/sys_gate.rt").read_text()
+        return re.search(r"pub fn sys_mcp_call\(.*?\n\}", source, re.S)[0]
+
+    def decide(self, offered, allowed):
+        """The kernel's own answer for a short call to each tool."""
+        with self.port() as port:
+            return {
+                server: {
+                    name: port.call("sys_mcp_call", 3, 1, 1, 1, 1, int(name in allowed.get(server, [])), 64, LIMIT)
+                    for name in names
+                }
+                for server, names in offered.items()
+            }
+
     def devices(self):
         result = []
         with self.port() as port:
@@ -146,7 +167,7 @@ class Policy:
             if not device:
                 raise ValueError("The requested device is unavailable")
             available = device["available"]
-        tools = len(plan["mcps"]) + len(plan["custom"])
+        tools = plan["direct"]  # Those that no gate stands in front of.
         with self.port() as port:
             ok = port.call(
                 "admit_setup",

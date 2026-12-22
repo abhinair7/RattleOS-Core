@@ -1,13 +1,16 @@
 """Gate regressions using a recording worker, never a live tool."""
 
+import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from infra.core import Journal, Port
+from infra import stdio_gate
 from infra.stdio_gate import Gate, check_antt, SERVERS
 
 
@@ -67,3 +70,57 @@ class GateTests(unittest.TestCase):
         ), self.assertRaises(TimeoutError):
             gate.handle(None, self.req)
         self.exchange.assert_not_called()
+
+    def test_any_arguments_only_where_the_policy_says_so(self):
+        gate = self.gate("jira", [dict(name=self.call["name"], arguments="*")])
+        for arguments in ({}, {"path": "a"}, {"size": 0.5}):
+            self.assertIn("result", gate.handle(None, dict(self.req, params=dict(self.call, arguments=arguments))))
+        gate.tools.add("other")
+        self.assertIn("error", gate.handle(None, dict(self.req, params=dict(name="other", arguments={}))))
+
+    def test_kernel_denies_a_long_request(self):
+        gate = self.gate("filesystem", [dict(name=self.call["name"], arguments="*")])
+        long = dict(self.call, arguments=dict(text="x" * stdio_gate.LIMIT))
+        self.assertIn("error", gate.handle(None, dict(self.req, params=long)))
+        self.exchange.assert_not_called()
+
+    def test_grant_is_renewed_but_not_after_a_revocation(self):
+        gate = self.gate("filesystem", [self.call])
+        start = stdio_gate.now()
+        with patch.object(stdio_gate, "now", return_value=start + 3700):
+            self.assertIn("result", gate.handle(None, self.req))
+            self.port.call(67, gate.slot)
+            self.assertIn("error", gate.handle(None, self.req))
+        with patch.object(stdio_gate, "now", return_value=start + 9000):
+            self.assertIn("error", gate.handle(None, self.req))
+
+    def test_late_cancellation_is_ignored(self):
+        self.assertIsNone(self.gate("git", []).handle(None, dict(jsonrpc="2.0", method="notifications/cancelled")))
+
+    def test_real_process_end_to_end(self):
+        if not (stdio_gate.ROOT / ".build/host/policy-host").is_file():
+            self.skipTest("Needs the host projection")
+        with tempfile.TemporaryDirectory() as tmp:
+            routes = Path(tmp) / "routes.json"
+            argv = [sys.executable, str(Path(__file__).with_name("echo_server.py"))]
+            allow = [dict(name="add", arguments="*")]
+            routes.write_text(json.dumps(dict(yes=dict(argv=argv, allow=allow), no=dict(argv=argv, allow=[]))))
+            lines = [
+                dict(id=1, method="initialize", params={}),
+                dict(method="notifications/initialized"),
+                dict(id=2, method="tools/list"),
+                dict(id=3, method="tools/call", params=dict(name="add", arguments=dict(a=1.5, b=2))),
+            ]
+            answers = {}
+            for server in ("yes", "no"):
+                done = subprocess.run(
+                    [sys.executable, str(stdio_gate.ROOT / "mcp_gate.py"), str(routes), server, "--host-projection"],
+                    input="".join(json.dumps(dict(line, jsonrpc="2.0")) + "\n" for line in lines),
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(done.returncode, 0, done.stderr)
+                answers[server] = json.loads(done.stdout.splitlines()[-1])
+        self.assertEqual(answers["yes"]["result"]["content"][0]["text"], "3.5")
+        self.assertIn("denied", answers["no"]["error"]["message"])

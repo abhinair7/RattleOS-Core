@@ -267,8 +267,11 @@ function icon(parent,name){
   return svg;
 }
 const clock=t=>new Date(t).toLocaleTimeString([], {hour12:false});
+// The link carries the token after its #. This tab keeps it for reloads.
+if(location.hash.length>1){sessionStorage.setItem('token',location.hash.slice(1));history.replaceState(null,'',location.pathname)}
+const token=sessionStorage.getItem('token')||'';
 async function api(route){
-  const response=await fetch('/api/'+route,{headers:{'X-Token':'__TOKEN__'},cache:'no-store'});
+  const response=await fetch('/api/'+route,{headers:{'X-Token':token},cache:'no-store'});
   if(!response.ok)throw Error();
   return response.json();
 }
@@ -447,7 +450,7 @@ function setup(data){
   }
   write('engine',engine+' · AnTT checked all four setup outcomes. See Proofs for Linux results.');
 }
-api('preview').then(setup).catch(()=>write('profile','Setup unavailable · Reload to retry'));
+api('preview').then(setup).catch(()=>write('profile',token?'Setup unavailable · Reload to retry':'Open the link that the launcher printed when it started'));
 let latestEvidence;
 const sampled=report=>new Date(report.sampled*1000).toLocaleString();
 async function verification(){

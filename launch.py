@@ -15,6 +15,7 @@ import sys
 ROOT = Path(__file__).resolve().parent
 PREBUILT = ROOT / "prebuilt"
 PLATFORM = sys.platform + "-" + platform.machine().lower()
+CHECKER = ".build/cargo/release/antt"  # The gate asks it about every tool call. The download has it.
 INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal"}
 
 
@@ -82,6 +83,8 @@ def main():
                 targets.append("metal")
         if any(x.split("=")[0] == "--preview-cloud" for x in args):
             targets.append("models")
+        if not (ROOT / CHECKER).is_file() and has_rust():
+            targets += ["refs", "models"]
         if targets and not has_rust():
             sys.exit(
                 f"There is no prebuilt RattleOS for this computer ({PLATFORM}) and these sources, "

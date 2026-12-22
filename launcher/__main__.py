@@ -2,6 +2,9 @@
 """Local setup UI. Run python3 -m launcher from the project root."""
 from .policy import NAME, Policy, overview
 from .activity import activity
+from .advice import GUIDE
+from . import gateway
+from .desk import Desk
 import sqlite3
 from infra.core import decode
 
@@ -12,16 +15,24 @@ import re
 import secrets
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(24)
+# The page's own script and pictures. They hold nothing private, so they need no token.
+PUBLIC = {
+    "/desk.js": (HERE / "desk.js", "text/javascript"),
+    "/art/hall.jpg": (HERE.parent / "art/hall.jpg", "image/jpeg"),
+    "/art/film.mp4": (HERE.parent / "art/film.mp4", "video/mp4"),
+}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
@@ -85,13 +96,13 @@ MCPS = [
     {
         "id": "filesystem",
         "label": "Files",
-        "note": "Read and write files in this setup's folder",
+        "note": "Read files in this setup's folder, and change them if you allow it",
         "needs": "npx",
     },
     {
         "id": "git",
         "label": "Git",
-        "note": "History, diffs and commits of the repository",
+        "note": "The repository's history and diffs, and commits if you allow them",
         "needs": "uvx",
         "repo": True,
     },
@@ -176,12 +187,14 @@ def scan():
         "system": "macOS" if sys.platform == "darwin" else sys.platform,
         "policy": POLICY.mode,
         "examples": POLICY.examples(),
+        "rule": POLICY.rule(),
         "reviews": list(overview(ROOT)),
         "home": str(ROOT),
         "tools": tools,
         "accelerators": POLICY.devices(),
         "local": local_models(),
         "cloud": CLOUD,
+        "guide": GUIDE,
         "context_gb": CONTEXT_GB,
         "mcps": MCPS,
         "repos": github_repos() if tools["gh"] else None,
@@ -224,17 +237,27 @@ def servers(folder, chosen, custom, has_repo):
     return out
 
 
-def start_script(plan):
+def direct_servers(custom):
+    return sum(item["target"].startswith("https://") for item in custom)
+
+
+def start_script(plan, config):
+    tools = f"--strict-mcp-config --mcp-config {shlex.quote(str(config))}"
     lines = [
         "#!/bin/bash",
         "# Starts Claude Code with this setup's model, MCP servers and skills.",
+        "# It uses only the MCP servers in that file, which run behind the RattleOS gate.",
         "set -euo pipefail",
         'cd "$(dirname "$0")"',
+        f"if [ ! -f {shlex.quote(str(config))} ]; then",
+        '  echo "The RattleOS folder has moved or was deleted. Put it back, or make this setup again." >&2',
+        "  exit 1",
+        "fi",
         "",
     ]
     if plan["provider"] == "cloud":
         return "\n".join(
-            lines + [f"exec claude --model {shlex.quote(plan['model'])}", ""]
+            lines + [f"exec claude --model {shlex.quote(plan['model'])} {tools}", ""]
         )
     if plan["accelerator"].startswith("cuda:"):
         # A server of its own, since one that is already running keeps the GPUs that it started with.
@@ -249,7 +272,7 @@ def start_script(plan):
         "  for _ in $(seq 30); do ollama list >/dev/null 2>&1 && break; sleep 1; done",
         "fi",
         f"ollama show {alias} >/dev/null 2>&1 || ollama create {alias} -f Modelfile",
-        f"exec ollama launch claude --model {alias}",
+        f"exec ollama launch claude --model {alias} -- {tools}",
         "",
     ]
     return "\n".join(lines)
@@ -271,7 +294,8 @@ def checked(body):
         "Name the setup with lowercase letters, digits and dashes.",
     )
     need(
-        not (ROOT / plan["name"]).exists(),
+        not (ROOT / plan["name"]).exists()
+        and not (gateway.PROFILES / plan["name"]).exists(),
         f"There is already a setup called {plan['name']}. Pick another name.",
     )
     if plan["provider"] == "cloud":
@@ -350,6 +374,11 @@ def checked(body):
         len({m["name"] for m in plan["custom"]}) == len(plan["custom"]),
         "Duplicate custom server",
     )
+    need(
+        gateway.available() or len(plan["custom"]) + len(plan["mcps"]) == direct_servers(plan["custom"]),
+        "Tools need the AnTT checker, which is missing. Run make models, then try again.",
+    )
+    plan["direct"] = direct_servers(plan["custom"])
     for key in ("direct_consent", "cloud_consent"):
         plan[key] = body.get(key) is True
     plan["core"] = POLICY.check(
@@ -363,10 +392,17 @@ class Job:
 
     def __init__(self, plan):
         self.plan, self.folder = plan, ROOT / plan["name"]
+        self.profile = gateway.Profile(plan["name"], POLICY.projection)
+        self.direct = servers(self.folder, plan["mcps"], plan["custom"], bool(plan["repo"]))
+        self.tools, self.allowed, self.decisions = {}, {}, {}
         self.steps = []
         if plan["repo"]:
             self.steps.append(["Clone " + plan["repo"], self.clone])
         self.steps.append(["Write MCP servers, skills and start script", self.write])
+        if plan["mcps"]:
+            self.steps.append(["Install tools", self.install])
+        if len(self.direct) > plan["direct"]:
+            self.steps.append(["Connect tools through the RattleOS gate", self.connect])
         if plan["provider"] == "local":
             self.steps.append([f"Download and prepare {plan['model']}", self.prepare])
         self.states = [
@@ -382,11 +418,15 @@ class Job:
             "steps": self.states,
             "done": self.done,
             "failed": self.failed,
+            "tools": self.tools,
+            "allowed": self.allowed,
+            "decisions": self.decisions,
         }
 
     def run(self):
         try:
             self.folder.mkdir(mode=0o700, parents=True, exist_ok=False)
+            self.profile.folder.mkdir(mode=0o700, parents=True, exist_ok=False)
         except OSError as error:
             self.states[0].update(state="failed", detail=str(error))
             self.failed = True
@@ -402,9 +442,40 @@ class Job:
             state.update(state="done", detail="")
         self.done = True
 
-    def command(self, state, *words):
+    def install(self, state):
+        for name in self.plan["mcps"]:
+            words, env = self.profile.install(name)
+            self.command(state, *words, env=env)
+
+    def connect(self, state):
+        for name, spec in self.direct.items():
+            if not gateway.is_direct(spec):
+                state["detail"] = name
+                self.tools[name] = self.profile.tools(name)
+                self.allowed[name] = gateway.defaults(name, self.tools[name])
+        self.save_routes()
+
+    def allow(self, server, names):
+        """Replace what a server may do. The gate reads this when the setup next starts."""
+        if not self.done or server not in self.tools:
+            raise ValueError("Only a finished setup's tools can be changed")
+        offered = [tool["name"] for tool in self.tools[server]]
+        if not isinstance(names, list) or not all(name in offered for name in names):
+            raise ValueError("Unknown tool")
+        self.allowed[server] = sorted(set(names))
+        self.save_routes()
+
+    def save_routes(self):
+        path, content = list(self.profile.files(self.direct, self.allowed))[1]
+        fresh = path.with_suffix(".new")
+        fresh.write_text(content)
+        os.replace(fresh, path)
+        offered = {server: [tool["name"] for tool in tools] for server, tools in self.tools.items()}
+        self.decisions = POLICY.decide(offered, self.allowed)
+
+    def command(self, state, *words, env=None):
         """Runs a command, and shows its last line as it goes."""
-        env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1")
+        env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GH_PROMPT_DISABLED="1", **(env or {}))
         child = subprocess.Popen(
             words,
             cwd=self.folder,
@@ -443,12 +514,10 @@ class Job:
 
     def files(self):
         plan, folder = self.plan, self.folder
-        config = {
-            "mcpServers": servers(
-                folder, plan["mcps"], plan["custom"], bool(plan["repo"])
-            )
-        }
-        yield folder / ".mcp.json", json.dumps(config, indent=2) + "\n"
+        profile = list(self.profile.files(self.direct, self.allowed))
+        yield from profile
+        # The same servers, for whoever runs claude in this folder without start.sh.
+        yield folder / ".mcp.json", profile[0][1]
         for skill in plan["skills"]:
             place = folder / ".claude" / "skills" / skill["name"]
             yield place / "SKILL.md", skill_file(skill["name"], skill["text"])
@@ -472,7 +541,7 @@ class Job:
         }
         kept["skills"] = [skill["name"] for skill in plan["skills"]]
         yield folder / "setup.json", json.dumps(kept, indent=2) + "\n"
-        yield folder / "start.sh", start_script(plan)
+        yield folder / "start.sh", start_script(plan, self.profile.mcp)
 
     def write(self, _state):
         if not self.plan["repo"]:
@@ -537,6 +606,38 @@ def check_claude(model):
     raise ValueError(f"Claude couldn't answer: {text[-300:] or 'no reason given'}")
 
 
+def own_approvals(path):
+    """Whether this holds only what Claude Code saves there itself, when its user approves something."""
+    try:
+        if path.is_symlink() or not path.is_file():
+            return False
+        saved = decode(path.read_bytes())
+    except (OSError, ValueError, PermissionError):
+        return False
+    lists = {"allow", "deny", "ask"}
+    return (
+        isinstance(saved, dict)
+        and set(saved) <= {"permissions", "enabledMcpjsonServers", "disabledMcpjsonServers"}
+        and isinstance(saved.get("permissions", {}), dict)
+        and set(saved.get("permissions", {})) <= lists
+    )
+
+
+def added_configuration(folder, expected):
+    """Files that change what Claude Code does and that this setup didn't write, whatever case they are in."""
+    for path in folder.iterdir():
+        name = path.name.lower()
+        if name == ".claude":
+            inside = [path] if path.is_symlink() else path.rglob("*")
+            for item in inside:
+                if item.is_dir() and not item.is_symlink() or item in expected:
+                    continue
+                if item != folder / ".claude/settings.local.json" or not own_approvals(item):
+                    yield item
+        elif re.fullmatch(r"claude.*\.md|\.mcp\.json", name) and path not in expected:
+            yield path
+
+
 def open_terminal(name):
     job = Handler.job
     if not job or not job.done or name != job.plan["name"]:
@@ -550,12 +651,7 @@ def open_terminal(name):
         check_claude(job.plan["model"])
     # Last, so that nothing slow comes between checking the files and running them.
     script = ROOT / name / "start.sh"
-    expected_files = {path for path, _ in job.files()}
-    # Claude Code writes settings.local.json itself, when its user approves something.
-    expected_files.add(job.folder / ".claude/settings.local.json")
-    settings = [p for p in (job.folder / ".claude").rglob("*") if not p.is_dir() or p.is_symlink()]
-    settings += job.folder.glob("CLAUDE*.md")
-    if not expected_files.issuperset(settings):
+    if any(added_configuration(job.folder, {path for path, _ in job.files()})):
         raise ValueError("Setup files have been added since approval")
     for path, expected in job.files():
         if (
@@ -588,8 +684,38 @@ def open_page(link):
     webbrowser.open(page.as_uri())
 
 
+def assistant_models():
+    """What the assistant can think with. The page asks often, so this keeps the answer for a while."""
+    kept = getattr(assistant_models, "kept", (0, []))
+    if time.monotonic() - kept[0] > 20:
+        kept = assistant_models.kept = (time.monotonic(), list_assistant_models())
+    return kept[1]
+
+
+def list_assistant_models():
+    """Models that are already on this computer and Claude's, with what suits this computer first."""
+    if not shutil.which("claude"):
+        return []
+    device = POLICY.devices()[0]
+    # Measured on a 16 GB M4: a small model needs 10 seconds to several minutes, depending on what else is open.
+    slow = device["id"] == "cpu" or device["gb"] < 20
+    here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow) for m in local_models() if m.get("installed")]
+    # The quickest first, which suits short questions.
+    away = [dict(id=m["id"], label=m["label"], cloud=True) for m in reversed(CLOUD)]
+    return away + here if slow else here + away
+
+
+def admit_assistant(model, consent):
+    """The kernel's decision on whether the assistant may use a model."""
+    plan = {"provider": "cloud" if model["cloud"] else "local", "model": model["id"], "direct": 0, "cloud_consent": consent}
+    if not model["cloud"]:
+        plan["accelerator"] = POLICY.devices()[0]["id"]
+    POLICY.check(plan, CLOUD if model["cloud"] else local_models(), CONTEXT_GB)
+
+
 class Handler(BaseHTTPRequestHandler):
     job, lock = None, threading.Lock()
+    desk = None
     preview = None
 
     def log_message(self, *_):
@@ -601,14 +727,45 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Frame-Options", "SAMEORIGIN")  # The desktop shows the setup page in a window.
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'",
         )
         self.end_headers()
         self.wfile.write(data)
+
+    def send_public(self, file, kind):
+        """A picture, a script or the film, which some browsers only play when they can ask for a part of it."""
+        if not file.is_file():
+            return self.reply(404, {"error": "Not found."})
+        size = file.stat().st_size
+        part = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", self.headers.get("Range", ""))
+        first = int(part[1]) if part else 0
+        last = min(int(part[2]), size - 1) if part and part[2] else size - 1
+        if first > last:
+            return self.reply(416, {"error": "No such part."})
+        self.send_response(206 if part else 200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(last - first + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if part:
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        try:
+            with file.open("rb") as source:
+                source.seek(first)
+                left = last - first + 1
+                while left > 0:
+                    piece = source.read(min(left, 262144))
+                    if not piece:
+                        break
+                    self.wfile.write(piece)
+                    left -= len(piece)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # The browser has enough of it.
 
     def is_ours(self, needs_token):
         """Other websites and users of this computer can reach this port too.
@@ -627,11 +784,12 @@ class Handler(BaseHTTPRequestHandler):
         if not self.is_ours(path.startswith("/api/")):
             return self.reply(403, {"error": "Not allowed."})
         if path == "/":
-            view = "preview.html" if self.preview is not None else "index.html"
-            page = (HERE / view).read_text()
-            if self.preview is not None:  # That token only reads the preview.
-                page = page.replace("__TOKEN__", TOKEN)
-            return self.reply(200, page.encode(), "text/html")
+            view = "preview.html" if self.preview is not None else "desk.html"
+            return self.reply(200, (HERE / view).read_bytes(), "text/html")
+        if path == "/setup" and self.preview is None:
+            return self.reply(200, (HERE / "index.html").read_bytes(), "text/html")
+        if path in PUBLIC:
+            return self.send_public(*PUBLIC[path])
         if self.preview is not None:
             if path == "/api/verification":
                 from .verification import verification
@@ -645,6 +803,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/preview":
                 return self.reply(200, self.preview)
             return self.reply(404, {})
+        if path in ("/api/desk", "/api/desk/assistant", "/api/desk/history"):
+            try:
+                return self.reply(200, self.desk.get(path))
+            except (OSError, ValueError, RuntimeError, EOFError, sqlite3.Error) as error:
+                return self.reply(503, {"error": f"The desktop couldn't read its records. {error}"})
         if path == "/api/scan":
             try:
                 return self.reply(200, scan())
@@ -666,6 +829,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4_000_000:
                 return self.reply(413, {"error": "Invalid request size"})
             body = decode(self.rfile.read(size), 4_000_000)
+            if self.path.startswith("/api/desk/"):
+                return self.reply(200, self.desk.post(self.path, body))
             if self.path == "/api/setup":
                 with Handler.lock:
                     running = Handler.job and not (
@@ -676,6 +841,13 @@ class Handler(BaseHTTPRequestHandler):
                     Handler.job = Job(checked(body))
                 threading.Thread(target=Handler.job.run, daemon=True).start()
                 return self.reply(200, Handler.job.view())
+            if self.path == "/api/allow":
+                job = Handler.job
+                if not job or body.get("name") != job.plan["name"]:
+                    raise ValueError("Only a setup created in this session can be changed")
+                with Handler.lock:
+                    job.allow(body.get("server"), body.get("tools"))
+                return self.reply(200, job.view())
             if self.path == "/api/open":
                 open_terminal(str(body.get("name", "")))
                 return self.reply(200, {})
@@ -687,6 +859,7 @@ class Handler(BaseHTTPRequestHandler):
             OSError,
             RuntimeError,
             EOFError,
+            sqlite3.Error,
         ) as error:
             return self.reply(400, {"error": str(error)})
         self.reply(404, {"error": "Not found."})
@@ -733,12 +906,15 @@ if __name__ == "__main__":
         if not NAME.fullmatch(options.preview_cloud):
             parser.error("Invalid setup name")
         Handler.preview = snapshot(ROOT / options.preview_cloud, POLICY)
+    Handler.desk = Desk(ROOT, POLICY, assistant_models, admit_assistant)
     server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
     address = f"http://127.0.0.1:{server.server_port}"
-    link = address if options.preview_cloud is not None else f"{address}/#{TOKEN}"
+    link = f"{address}/#{TOKEN}"
     print(f"RattleOS is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
     if not options.no_open:
         open_page(link)
+    # So that being asked to quit also ends an assistant that is still working.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         server.serve_forever()
     except KeyboardInterrupt:

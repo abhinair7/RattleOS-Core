@@ -3,13 +3,15 @@
 import itertools
 import json
 import os
+import shlex
+import sys
 from pathlib import Path
 from subprocess import CompletedProcess, TimeoutExpired
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from launcher import __main__ as ui
+from launcher import __main__ as ui, gateway
 from launcher.policy import Policy, GIB, overview
 
 
@@ -23,6 +25,7 @@ class SetupTests(TestCase):
         for p in [
             patch.object(ui, "ROOT", self.home),
             patch.object(ui, "POLICY", self.policy),
+            patch.object(gateway, "PROFILES", self.home / "profiles"),
             patch.object(ui.shutil, "which", return_value="/test/tool"),
         ]:
             p.start()
@@ -35,6 +38,29 @@ class SetupTests(TestCase):
             accelerator="metal",
             cloud_consent=True,
         )
+
+    def test_model_guide_offers_only_real_models(self):
+        local, cloud = ({m["id"] for m in group} for group in (ui.LOCAL, ui.CLOUD))
+        used = set()
+        for job in ui.GUIDE["jobs"]:
+            self.assertLessEqual(set(job["local"]), local)
+            self.assertIn(job["cloud"], cloud)
+            used |= {source for _, source in job["why"]}
+        self.assertEqual(used, set(ui.GUIDE["sources"]))
+        for source in ui.GUIDE["sources"].values():
+            self.assertRegex(source["url"], r"^https://(arxiv\.org|huggingface\.co)/")
+
+    def test_assistant_lists_what_suits_the_computer_first(self):
+        found = [dict(ui.LOCAL[0], installed=True)]
+        for memory, first in ((12, True), (64, False)):
+            with (
+                patch.object(ui.shutil, "which", return_value="claude"),
+                patch.object(ui, "local_models", return_value=found),
+                patch.object(ui.POLICY, "devices", return_value=[{"id": "metal", "gb": memory}]),
+            ):
+                models = ui.list_assistant_models()
+            self.assertEqual(models[0]["cloud"], first)
+            self.assertEqual(len(models), 1 + len(ui.CLOUD))
 
     def test_contract_inspector(self):
         self.assertEqual(
@@ -72,31 +98,36 @@ class SetupTests(TestCase):
         for patch_body in [
             dict(cloud_consent=1),
             dict(cloud_consent=False),
-            dict(mcps=["memory"]),
-            dict(custom=[dict(name="tool", target="example")]),
+            dict(custom=[dict(name="tool", target="https://example.test/mcp")]),
         ]:
             with self.assertRaisesRegex(ValueError, "Core denied"):
                 ui.checked(dict(self.body, **patch_body))
         self.assertEqual(list(self.home.iterdir()), [])
+        # A gated tool isn't a direct one.
+        for gated in (dict(mcps=["memory"]), dict(custom=[dict(name="tool", target="example")])):
+            self.assertEqual(ui.checked(dict(self.body, **gated))["core"]["direct_servers"], 0)
+
+    def finished(self, **change):
+        """A setup whose built-in servers aren't really installed."""
+        job = ui.Job(ui.checked(dict(self.body, **change)))
+        offered = [dict(name=n, about="") for n in ("read_file", "write_file", "create_entities", "delete_entities")]
+        with patch.object(ui.Job, "command"), patch.object(gateway.Profile, "tools", return_value=offered):
+            job.run()
+        self.assertTrue(job.done, job.states)
+        return job
 
     def test_create_review_and_preserve(self):
-        plan = ui.checked(
-            dict(
-                self.body,
-                mcps=["memory"],
-                direct_consent=True,
-                skills=[dict(name="guide", text="Private skill")],
-            )
-        )
+        job = self.finished(mcps=["memory"], skills=[dict(name="guide", text="Private skill")])
+        plan = job.plan
         self.assertIsNone(plan["accelerator"])
-        job = ui.Job(plan)
-        job.run()
-        self.assertTrue(job.done, job.states)
-        self.assertIn("exec claude --model", (job.folder / "start.sh").read_text())
+        script = (job.folder / "start.sh").read_text()
+        self.assertIn("exec claude --model", script)
+        self.assertIn(f"--strict-mcp-config --mcp-config {job.profile.mcp}", script)
         self.assertTrue((job.folder / ".claude/skills/guide/SKILL.md").is_file())
         old = {p: p.read_bytes() for p in job.folder.rglob("*") if p.is_file()}
         (review,) = overview(self.home)
         self.assertTrue(review["names_match"] and review["recorded_consent"])
+        self.assertEqual((review["direct_servers"], review["gated_servers"]), (1, 1))
         self.assertNotIn("Private skill", json.dumps(review))
         retry = ui.Job(plan)
         retry.run()
@@ -193,11 +224,8 @@ class SetupTests(TestCase):
                 ui.checked(dict(self.body, custom=[dict(name="jira", target=target)]))
 
     def test_tools_cannot_reach_the_start_script(self):
-        job = ui.Job(ui.checked(dict(self.body, mcps=["filesystem"], direct_consent=True)))
-        job.run()
-        self.assertTrue(job.done, job.states)
-        config = json.loads((job.folder / ".mcp.json").read_text())
-        root = Path(config["mcpServers"]["filesystem"]["args"][-1])
+        job = self.finished(mcps=["filesystem"])
+        root = Path(json.loads(job.profile.routes.read_text())["filesystem"]["argv"][-1])
         self.assertTrue(root.is_dir())
         for path, _ in job.files():
             self.assertNotIn(root, path.parents)
@@ -208,6 +236,8 @@ class SetupTests(TestCase):
                 (".claude/settings.json", False),
                 (".claude/skills/new/SKILL.md", False),
                 ("CLAUDE.md", False),
+                ("claude.md", False),
+                ("Claude.local.md", False),
                 (".claude/settings.local.json", True),
                 ("files/notes.md", True),
             ]
@@ -234,6 +264,70 @@ class SetupTests(TestCase):
                         ui.open_terminal(job.plan["name"])
                     opened.assert_not_called()
 
-    def test_page_does_not_hold_the_token(self):
-        self.assertNotIn("__TOKEN__", (ui.HERE / "index.html").read_text())
+    def test_saved_approvals_are_read(self):
+        path = self.home / "settings.local.json"
+        for text, fine in [
+            ('{"permissions":{"allow":["mcp__git__git_log"]},"enabledMcpjsonServers":["git"]}', True),
+            ('{"hooks":{"SessionStart":[]}}', False),
+            ('{"env":{"ANTHROPIC_BASE_URL":"https://example.test"}}', False),
+            ('{"permissions":{"defaultMode":"bypassPermissions"}}', False),
+            ('{"enableAllProjectMcpServers":true}', False),
+            ("[]", False),
+            ("not json", False),
+        ]:
+            path.write_text(text)
+            self.assertIs(ui.own_approvals(path), fine, text)
+        link = self.home / "link.json"
+        link.symlink_to(path)
+        self.assertFalse(ui.own_approvals(link))
+
+    def test_linked_configuration_folder_stops_the_start(self):
+        job = self.finished()
+        (self.home / "elsewhere").mkdir()
+        (job.folder / ".claude").symlink_to(self.home / "elsewhere")
+        self.assertTrue(list(ui.added_configuration(job.folder, set())))
+
+    def test_pages_do_not_hold_the_token(self):
+        for page in ("index.html", "preview.html"):
+            self.assertNotIn("__TOKEN__", (ui.HERE / page).read_text())
+
+    def test_only_safe_tools_start_allowed(self):
+        job = self.finished(mcps=["filesystem", "memory"])
+        self.assertEqual(job.allowed, dict(filesystem=["read_file"], memory=["create_entities"]))
+
+    def test_choosing_tools(self):
+        job = self.finished(mcps=["filesystem"])
+        for server, names in [("git", []), ("filesystem", ["no_such"]), ("filesystem", "read_file"), ("filesystem", [[]])]:
+            with self.assertRaises(ValueError):
+                job.allow(server, names)
+        job.allow("filesystem", ["write_file"])
+        allow = json.loads(job.profile.routes.read_text())["filesystem"]["allow"]
+        self.assertEqual(allow, [dict(name="write_file", arguments="*")])
+        said = job.view()["decisions"]["filesystem"]
+        self.assertEqual({name for name, answer in said.items() if answer == 1}, {"write_file"})
+        with patch.object(ui.Handler, "job", job), patch.object(ui, "check_claude"), patch.object(
+            ui.subprocess, "Popen"
+        ) as opened, patch.object(self.policy, "check"):
+            ui.open_terminal("erp")
+            opened.assert_called_once()
+            # Nobody but the page may widen the list.
+            job.profile.routes.write_text(job.profile.routes.read_text().replace("write_file", "move_file"))
+            with self.assertRaisesRegex(ValueError, "changed"):
+                ui.open_terminal("erp")
+
+    def test_added_command_runs_behind_the_gate(self):
+        if not (gateway.PROJECT / ".build/host/policy-host").is_file() or not gateway.available():
+            self.skipTest("Needs the host projection and the AnTT checker")
+        target = f"{shlex.quote(sys.executable)} {shlex.quote(str(Path(__file__).with_name('echo_server.py')))}"
+        job = ui.Job(ui.checked(dict(self.body, custom=[dict(name="echo", target=target)])))
+        with patch.object(gateway.shutil, "which", side_effect=lambda name: name):
+            job.run()
+            self.assertTrue(job.done, job.states)
+            # Both pages of its list, and nothing allowed until someone says so.
+            self.assertEqual([t["name"] for t in job.tools["echo"]], ["add"])
+            self.assertEqual(job.allowed, dict(echo=[]))
+            broken = ui.Job(ui.checked(dict(self.body, name="bad", custom=[dict(name="no", target="true")])))
+            broken.run()
+        self.assertTrue(broken.failed)
+        self.assertIn("didn't start as an MCP server", broken.states[-1]["detail"])
 

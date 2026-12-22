@@ -8,7 +8,7 @@ The completed local runs used an ARM64 Mac. No Linux Rattle executable or produc
 | Standalone AnTT | 75 declarations across nine modules accepted with no holes. Includes definitions and proof terms. |
 | Negative controls | A one-byte overread, a missing right, inverted cloud consent and a reused counter each caused its intended theorem to fail. |
 | Native kernel behavior | Seven tests on the Rust-compatible projection of the Rattle source. |
-| Host integration | Forty-five tests including thirteen launcher tests, three prebuilt program tests, a 256 KiB page, invalid tags, signed authorization changes, pricing, correlated IPC, migration and provider fixtures. |
+| Host integration | Unit tests for the launcher, its gate and the choice of tools, the prebuilt programs, a 256 KiB page, invalid tags, signed authorization changes, pricing, correlated IPC, migration and provider fixtures. |
 | Rust | Three tests and Linux x86-64 target checking with all features. No physical token was contacted. |
 | Bazel | Dependency analysis for the library, binary and test suite. The standalone specification test passed. |
 | Hardware | ARM SIMD and an Apple M4 Metal blit/readback probe. |

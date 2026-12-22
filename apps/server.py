@@ -1,0 +1,49 @@
+"""The business operations as a stdio MCP server: python3 apps/server.py COMPANY.sqlite
+
+It trusts whoever starts it, so only the gate should. The assistant never reaches it directly.
+"""
+
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from apps import business  # noqa: E402
+
+MONEY = {"price", "total", "tax", "owes", "unpaid", "overdue"}
+
+
+def readable(value):
+    """Amounts as people write them, so that a model doesn't have to know about cents."""
+    if isinstance(value, list):
+        return [readable(item) for item in value]
+    if isinstance(value, dict):
+        return {k: f"{v / 100:.2f}" if k in MONEY and type(v) is int else readable(v) for k, v in value.items()}
+    return value
+
+
+def tools():
+    for name, (_, _, _, about, fields, needed) in business.OPERATIONS.items():
+        schema = {"type": "object", "properties": fields, "required": needed, "additionalProperties": False}
+        yield {"name": name, "description": about, "inputSchema": schema}
+
+
+def answer(path, method, params):
+    if method == "initialize":
+        info = {"name": "RattleOS business apps", "version": "1"}
+        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": info}
+    if method == "tools/list":
+        return {"tools": list(tools())}
+    try:
+        result, failed = json.dumps(readable(business.run(path, params["name"], params.get("arguments", {})))), False
+    except business.Refused as error:
+        result, failed = str(error), True
+    return {"content": [{"type": "text", "text": result}], "isError": failed}
+
+
+if __name__ == "__main__":
+    for line in sys.stdin:
+        request = json.loads(line)
+        if "id" in request:
+            reply = answer(sys.argv[1], request["method"], request.get("params", {}))
+            print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": reply}), flush=True)

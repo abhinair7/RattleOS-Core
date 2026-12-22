@@ -5,27 +5,28 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RattleOS setup</title>
 <style>
-:root{--bg:#f6f7fb;--panel:#fff;--raise:#f7f8fd;--line:#dfe3ec;--edge:#bfc5d6;--cyan:#5045d9;--amber:#995800;--red:#b82748;
---text:#191e35;--dim:#626b80;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace}
+:root{color-scheme:dark;--bg:#0b0e12;--panel:#12171c;--raise:#1d242c;--line:#232b33;--edge:#3d4852;--cyan:#a3d0ee;--amber:#f5b45c;--red:#ff9377;--go:#76dcb9;
+--text:#f1f4f6;--dim:#9ba8b3;--ui:system-ui,"Segoe UI Variable Text","Segoe UI",Roboto,sans-serif;--wide:system-ui,"Segoe UI Variable Display","Segoe UI",Roboto,sans-serif;--mono:ui-monospace,"Cascadia Mono",Menlo,monospace}
+h1,h2{font-family:var(--wide);font-stretch:125%}
 *{box-sizing:border-box}
-body{margin:0;color:var(--text);font:15px/1.5 var(--ui);background:var(--bg)}
-.brand{display:flex;align-items:center;gap:9px;font-size:21px;font-weight:730;letter-spacing:-.8px;margin-bottom:26px}
-.brand span{font-size:14px;font-weight:500;letter-spacing:0;color:var(--dim);border-left:1px solid var(--line);padding-left:12px;margin-left:5px}
+body{margin:0;color:var(--text);font:15px/22px var(--ui);-webkit-font-smoothing:antialiased;background:var(--bg)}
 button,input,textarea{font:inherit;color:inherit}
 .wrap{max-width:1200px;margin:0 auto;padding:36px 24px 60px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:18px 40px;margin-bottom:30px}
-h1{font-size:36px;line-height:1.15;letter-spacing:-.02em;margin:0 0 6px;font-weight:650;text-wrap:balance}
+h1{font-size:32px;line-height:40px;letter-spacing:-.018em;margin:0 0 8px;font-weight:600;text-wrap:balance}
 header p{margin:0;color:var(--dim);max-width:56ch}
+.stay{display:flex;gap:10px;align-items:center;margin-top:14px;cursor:pointer}.stay input{accent-color:var(--cyan);width:16px;height:16px;margin:0}
+#advice .btn{margin:0 10px 6px 0}#advice .best{border-color:var(--cyan)}#advice h3{margin-top:18px}#advice p{margin:10px 0 0}#advice ul{margin:0;padding-left:18px}#advice li{margin-bottom:9px}#advice small{display:block;font-size:13px;color:var(--dim)}#advice a{color:var(--cyan)}
 .presets{display:flex;flex-wrap:wrap;gap:10px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
-section{padding:20px;border:1px solid var(--line);background:var(--panel);border-radius:16px;margin-bottom:16px}
+section{padding:28px;background:var(--panel);border-radius:14px;margin-bottom:16px}
 .opt>div{min-width:0}
-h2{font-size:20px;margin:0;font-weight:620}
-.why{margin:2px 0 14px;color:var(--dim);font-size:15px}
+h2{font-size:18px;line-height:26px;margin:0;font-weight:600}
+.why{max-width:68ch;margin:4px 0 18px;color:var(--dim);font-size:15px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,236px),1fr));gap:10px}
-.opt{display:flex;gap:11px;padding:13px 14px;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;min-width:0}
+.opt{display:flex;gap:12px;padding:14px 16px;background:#171d23;border:1px solid transparent;border-radius:10px;cursor:pointer;min-width:0}
 .opt:hover{border-color:var(--edge)}
-.opt:has(:checked){border-color:var(--cyan);background:#eeedff}
+.opt:has(:checked){border-color:var(--cyan);background:#1c2a35}
 .opt:has(:focus-visible){outline:2px solid var(--amber);outline-offset:2px}
 .opt.off{cursor:not-allowed;opacity:.62}
 .opt input{accent-color:var(--cyan);margin:4px 0 0;width:16px;height:16px;flex:none}
@@ -37,9 +38,23 @@ h3:first-of-type{margin-top:0}
 .btn{min-height:42px;padding:8px 16px;border-radius:10px;border:1px solid var(--edge);background:var(--raise);cursor:pointer;font-weight:560}
 .btn:hover{border-color:var(--cyan)}
 .btn[aria-pressed=true]{border-color:var(--cyan);color:var(--cyan)}
-.btn.go{width:100%;min-height:50px;background:var(--cyan);border-color:var(--cyan);color:white;font-weight:680;font-size:17px;box-shadow:0 3px 9px #5045d922}
-.btn.go:hover{background:#4135c1}
+.btn.go{width:100%;min-height:50px;background:var(--cyan);border-color:var(--cyan);color:#06131c;font-weight:600;font-size:16px}
+.btn.go:hover{background:#b9e2ff}
 .btn.go:disabled{background:var(--raise);border-color:var(--line);color:var(--dim);box-shadow:none;cursor:not-allowed}
+#servers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:12px;align-items:start;margin-top:16px}
+.server{border:1px solid var(--line);border-radius:12px;background:var(--raise);overflow:hidden}
+.server summary{padding:13px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;list-style:none;cursor:pointer;font-weight:600}.server summary::-webkit-details-marker{display:none}
+.server summary:hover{background:#212932}.server summary span{font-weight:400;color:var(--dim);font-size:14px}.server summary span::after{content:"";display:inline-block;width:7px;height:7px;margin:0 2px 2px 10px;border:solid var(--dim);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.server[open] summary span::after{transform:rotate(225deg);margin-bottom:-1px}.server summary small{grid-column:1/-1;font-weight:400;color:var(--red);font-size:13px;overflow-wrap:anywhere}
+.tool{display:flex;gap:11px;align-items:center;padding:8px 14px;border-top:1px solid var(--line);cursor:pointer}
+.tool:hover{background:#212932}.tool>div{flex:1;min-width:0;overflow-wrap:anywhere;font-size:14px;font-weight:560}
+.tool small{display:block;font-weight:400;color:var(--dim);font-size:13px}
+.tool b{font-size:13px;flex:none;width:58px;text-align:right;color:var(--red)}.tool.ok b{color:var(--go)}
+.tool input{appearance:none;flex:none;width:36px;height:21px;margin:0;border-radius:11px;background:#56636f;cursor:pointer;position:relative;transition:background .15s}
+.tool input::after{content:"";position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:left .15s}
+.tool input:checked{background:#1f9d78}.tool input:checked::after{left:18px}.tool input:disabled{opacity:.6}
+#rule{margin:10px 0 0;padding:13px 15px;background:#06080a;color:#dbe6ee;border:1px solid var(--line);border-radius:10px;font:13px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}#rule mark{background:var(--amber);color:#1a1206;border-radius:3px;padding:0 3px}
+#map>details>summary{cursor:pointer;font-weight:600;margin-top:16px}
 .link{background:none;border:0;padding:4px;color:var(--cyan);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 input[type=text],input[type=search],textarea{width:100%;min-height:42px;padding:9px 12px;background:var(--raise);border:1px solid var(--edge);border-radius:10px}
@@ -57,13 +72,13 @@ input[type=text],input[type=search],textarea{width:100%;min-height:42px;padding:
 .items li{display:flex;gap:12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)}
 .items span{min-width:0;overflow-wrap:anywhere}
 .items small{color:var(--dim);display:block;font-size:14px}
-aside{position:sticky;top:24px;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:20px}
+aside{position:sticky;top:24px;background:var(--panel);border-radius:14px;padding:28px 24px}
 dl{margin:14px 0 16px}
 dl div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;padding:7px 0;border-top:1px solid var(--line)}
 dt{color:var(--dim);font-size:15px}dd{margin:0;overflow-wrap:anywhere}
 label.name{display:block;font-size:15px;color:var(--dim);margin-bottom:14px}
 label.name input{margin-top:5px;color:var(--text)}
-.msg{margin:12px 0 0;font-size:15px;color:var(--dim)}.msg:empty{display:none}
+.msg{overflow-wrap:anywhere;margin:12px 0 0;font-size:15px;color:var(--dim)}.msg:empty{display:none}
 .bad{color:var(--red)!important}
 .steps{list-style:none;margin:14px 0;padding:0}
 .steps li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;padding:7px 0}
@@ -74,7 +89,7 @@ label.name input{margin-top:5px;color:var(--text)}
 @keyframes spin{to{transform:rotate(1turn)}}
 code{font:14px var(--mono);overflow-wrap:anywhere}
 footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan)}
-#offline{max-width:620px;background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:24px}
+#offline{max-width:620px;background:var(--panel);border:1px solid var(--edge);border-radius:12px;padding:24px}
 #offline pre{background:var(--raise);padding:12px 14px;border-radius:10px;font:15px var(--mono);overflow:auto}
 [hidden]{display:none!important}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}aside{position:static}h1{font-size:29px}.wrap{padding:24px 16px 48px}}
@@ -83,7 +98,6 @@ footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#5a50e9"/><path d="M6 18h4l3-10 5 16 3-10h5" stroke="white" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" fill="none"/></svg>RattleOS<span>Workspace setup</span></div>
   <header>
     <div><h1>Configure your AI workspace</h1><p id="found">Checking what this computer has…</p></div>
     <div class="presets" id="presets" hidden>
@@ -100,7 +114,18 @@ footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan
   </div>
 
   <div class="layout" id="app" hidden>
+    <section id="map" aria-labelledby="mapTitle" hidden>
+      <h2 id="mapTitle">What your AI may do</h2><p class="why">Switch a tool on or off, and the Rattle rule gives a new answer. Tools that change files or commits start blocked.</p>
+      <div id="servers"></div>
+      <p class="msg bad" id="terr" role="alert"></p>
+      <p class="msg">Changes save at once and apply the next time you start this setup. The gate covers these tools. Claude Code’s built-in ones, such as its terminal, ask you themselves.</p>
+      <details><summary>See the rule that decides</summary><pre id="rule"></pre><p class="msg">Your switch sets the highlighted condition. The proof checker confirms the answer to every real call before it goes through.</p></details>
+    </section>
     <main>
+      <section id="guide"><h2>Which model should I start with?</h2><p class="why">Pick the job. The suggestion depends on this computer and on published research.</p>
+        <div class="grid" id="jobs"></div>
+        <label class="stay"><input type="checkbox" id="stay"> This data must stay on this computer</label>
+        <div id="advice" aria-live="polite"></div></section>
       <section><h2>Model</h2><p class="why">A model on this computer thinks here, though tools you add may still use the internet. A Claude model sends your work to Anthropic and bills by use.</p>
         <h3>On this computer</h3><div class="grid" id="local"></div>
         <h3>In the cloud</h3><div class="grid" id="cloud"></div></section>
@@ -108,7 +133,7 @@ footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan
       <section><h2>GitHub repository</h2><p class="why" id="repowhy"></p>
         <input type="search" id="repo" placeholder="Search yours, or type owner/name" aria-label="GitHub repository" autocomplete="off" spellcheck="false">
         <div id="repos" role="radiogroup" aria-label="Your repositories"></div></section>
-      <section><h2>Tools (MCP servers)</h2><p class="why">What the model can use besides talking. Claude Code asks you to approve these when it first starts.</p>
+      <section><h2>Tools (MCP servers)</h2><p class="why">What the model can use besides talking. Every call goes through the RattleOS gate, and after setup you choose which ones are allowed.</p>
         <div class="grid" id="mcps"></div>
         <form class="row" id="addmcp"><input type="text" id="mname" placeholder="Name, such as jira" aria-label="MCP server name"><input type="text" id="mtarget" placeholder="Command, or https address" aria-label="MCP server command or address"><button class="btn">Add server</button></form>
         <p class="msg bad" id="merr" role="alert"></p><ul class="items" id="customs"></ul></section>
@@ -126,7 +151,7 @@ footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan
       <div id="review"><dl id="summary"></dl>
         <label class="name">Setup name<input type="text" id="name" value="my-ai" spellcheck="false" autocomplete="off"></label>
         <label class="name" id="cloudLabel" hidden><input type="checkbox" id="cloudConsent"> I approve sending work to Anthropic with this model. Usage may incur charges.</label>
-        <label class="name" id="directLabel" hidden><input type="checkbox" id="directConsent"> I trust these MCP servers to run directly, outside the Core sandbox.</label>
+        <label class="name" id="directLabel" hidden><input type="checkbox" id="directConsent"> I trust <span id="directNames"></span> without the RattleOS gate. It can’t check servers at web addresses.</label>
         <button class="btn go" id="go">Set up</button><p class="msg" id="note"></p></div>
       <div id="progress" hidden><ul class="steps" id="steps" aria-live="polite"></ul>
         <button class="btn go" id="open" hidden>Start it</button><p class="msg" id="after"></p>
@@ -165,8 +190,8 @@ function fill(id, items) {
 const place = () => sys.accelerators.find(a => a.id === pick.accelerator) || {label:'No local device', gb:0};
 const room = m => m.gb === null ? null : place().gb - m.gb - sys.context_gb;
 const missing = tool => !sys.tools[tool];
-const choose = (provider, model) => { $('cloudConsent').checked = false; pick.provider = provider; pick.model = model; };
-const slow = () => place().id === 'cpu' || place().gb < 20;   // Measured on a 16 GB M4: minutes to the first answer.
+const choose = (provider, model) => { $('cloudConsent').checked = false; pick.provider = provider; pick.model = model; if (provider === 'cloud') $('stay').checked = false; };
+const slow = () => place().id === 'cpu' || place().gb < 20;   // Measured on a 16 GB M4: up to minutes for the first answer.
 const bestLocal = () => { const fit = sys.local.filter(m => m.gb !== null && room(m) >= 0); return fit[fit.length - 1]; };
 
 function render() {
@@ -185,7 +210,7 @@ function render() {
   fill('accelerators', sys.accelerators.map(a => option('radio', 'acc', a.label, [[a.note]], pick.accelerator === a.id, () => {
     pick.accelerator = a.id; const m = sys.local.find(x => x.id === pick.model); if (m && room(m) !== null && room(m) < 0) { const b = bestLocal(); choose(b ? 'local' : null, b ? b.id : null); }
   })));
-  repos();
+  advise(); repos();
   fill('mcps', sys.mcps.map(m => {
     const lacks = missing(m.needs), wait = m.repo && !pick.repo; if (lacks || wait) pick.mcps.delete(m.id);
     return option('checkbox', m.id, m.label, [[m.note], ...(lacks ? [[`Needs ${m.needs}`, 'warn']] : wait ? [['Pick a repository first', 'warn']] : [])], pick.mcps.has(m.id), on => on ? pick.mcps.add(m.id) : pick.mcps.delete(m.id), lacks || wait);
@@ -196,7 +221,8 @@ function render() {
   $('summary').replaceChildren(...rows.map(([k, v]) => { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v)); return d; }));
   document.querySelectorAll('[data-preset]').forEach(b => b.setAttribute('aria-pressed', b.dataset.preset === 'local' ? pick.provider === 'local' : pick.model === sys.cloud[0].id));
   $('cloudLabel').hidden = pick.provider !== 'cloud';
-  $('directLabel').hidden = !tools.length;
+  const direct = pick.custom.filter(c => c.target.startsWith('https://')).map(c => c.name);
+  $('directNames').textContent = direct.join(', '); $('directLabel').hidden = !direct.length;
   ready(); note();
 }
 function ready() {
@@ -208,6 +234,22 @@ function note(error) {
   const m = sys.local.find(x => x.id === pick.model), n = $('note'); n.classList.toggle('bad', !!error);
   n.textContent = error || (m && slow() ? 'On this computer a local model can take minutes to give its first answer. ' : '') + (m && !m.installed ? `Downloads about ${m.gb} GiB, then saves to ${sys.home}.` : `Saves to ${sys.home}.`);
 }
+// The first suggestion that this computer can run, and a cloud one unless the data has to stay here.
+function advise() {
+  fill('jobs', sys.guide.jobs.map(j => option('radio', 'job', j.label, [[j.note]], pick.job === j.id, () => { pick.job = j.id; })));
+  const job = sys.guide.jobs.find(j => j.id === pick.job), stay = $('stay').checked, out = $('advice'); if (!job) return out.replaceChildren();
+  const here = missing('claude') || missing('ollama') ? null : job.local.map(id => sys.local.find(m => m.id === id)).find(m => m && room(m) !== null && room(m) >= 0);
+  const cloud = stay || missing('claude') ? null : sys.cloud.find(m => m.id === job.cloud), first = here && !slow() || !cloud ? 'local' : 'cloud';
+  const use = (kind, m) => { const b = el('button', 'btn' + (kind === first ? ' best' : ''), `Use ${m.label}`); b.setAttribute('aria-pressed', pick.model === m.id); b.onclick = () => { choose(kind, m.id); render(); $('advice').querySelector('[aria-pressed=true]')?.focus(); }; return b; };
+  const choices = [here && ['local', here], cloud && ['cloud', cloud]].filter(Boolean).sort((a, b) => (b[0] === first) - (a[0] === first)), words = el('p');
+  words.textContent = !choices.length ? (missing('claude') ? 'Install Claude Code first, then this page can suggest a model.' : missing('ollama') ? 'Install Ollama to run a model here.' : 'None of the suggested models fits this computer.')
+    : !here ? 'None of the suggested local models can run here yet, so this one runs in the cloud.' : !cloud ? `${here.label} runs here.${slow() ? ' Its first answer can take minutes on this computer.' : ''}`
+    : first === 'cloud' ? `Start with ${cloud.label}, because a local model is slow on this computer. ${here.label} keeps the work here.` : `Start with ${here.label}, which keeps the work here. ${cloud.label} is the cloud choice.`;
+  const list = el('ul'); list.append(...job.why.map(([text, id]) => { const s = sys.guide.sources[id], li = el('li', '', text), by = el('small'), a = el('a', '', s.title); a.href = s.url; a.target = '_blank'; a.rel = 'noreferrer noopener'; by.append(a, `. ${s.by}.`); li.append(by); return li; }));
+  const row = el('p'); row.append(...choices.map(c => use(...c)));
+  out.replaceChildren(words, row, el('p', '', job.tip), el('h3', '', 'What the research shows'), list, el('p', 'msg', sys.guide.limits));
+}
+$('stay').onchange = () => { if ($('stay').checked && pick.provider === 'cloud') choose(null, null); render(); };
 function repos() {
   const typed = $('repo').value.trim(), q = typed.toLowerCase(), all = sys.repos || [], notes = r => [[(r.isPrivate ? 'Private. ' : '') + (r.description || 'No description')]];
   $('repowhy').textContent = sys.repos ? 'Optional. It is copied into the setup, so your other copies aren’t touched.' : 'Optional. Type a public one, or run “gh auth login” to list yours here.';
@@ -244,15 +286,44 @@ document.querySelectorAll('[data-preset]').forEach(b => { b.onclick = () => { if
 
 $('go').onclick = async () => {
   $('go').disabled = true;
-  try { await api('/api/setup', { ...pick, cloud_consent: $('cloudConsent').checked, direct_consent: $('directConsent').checked, mcps: [...pick.mcps], name: $('name').value.trim() }); $('review').hidden = true; $('progress').hidden = false; $('open').hidden = $('again').hidden = true; $('after').textContent = ''; $('after').classList.remove('bad'); watch(); }
+  try { await api('/api/setup', { ...pick, cloud_consent: $('cloudConsent').checked, direct_consent: $('directConsent').checked, mcps: [...pick.mcps], name: $('name').value.trim() }); $('review').hidden = true; $('progress').hidden = false; $('open').hidden = $('again').hidden = $('map').hidden = true; $('after').textContent = ''; $('after').classList.remove('bad'); watch(); }
   catch (e) { note(e.message); $('go').disabled = false; }
 };
 async function watch() {
   let job; try { job = await api('/api/job'); } catch { $('after').textContent = 'The launcher stopped. Start it again to continue.'; $('after').classList.add('bad'); return; }
   $('steps').replaceChildren(...job.steps.map(s => { const li = el('li', s.state), d = el('div', '', s.label); if (s.detail) d.append(el('small', s.state === 'failed' ? 'bad' : '', s.detail)); li.append(el('i'), d); return li; }));
   if (!job.done && !job.failed) return setTimeout(watch, 500);
+  if (job.done) showTools(job);
   $('again').hidden = false; $('open').hidden = !job.done; $('open').dataset.name = job.name;
   $('after').textContent = job.done ? `Ready. This opens a terminal and runs ${job.folder}/start.sh.` : `Setup stopped. What it made so far is in ${job.folder}.`;
+}
+function showTools(job) {
+  const names = Object.keys(job.tools); if (!names.length) return;
+  $('map').hidden = false; document.querySelector('main').hidden = true; $('terr').textContent = '';
+  $('servers').replaceChildren(...names.map(server => {
+    const box = el('details', 'server'), head = el('summary', '', sys.mcps.find(m => m.id === server)?.label || server), count = el('span'), shut = el('small'); head.append(count, shut); box.append(head);
+    const rows = job.tools[server].map(tool => {
+      const row = el('label', 'tool'), tick = el('input'), text = el('div', '', tool.name), answer = el('b'); tick.type = 'checkbox'; tick.setAttribute('role', 'switch'); tick.value = tool.name; tick.dataset.server = server;
+      if (tool.about) text.append(el('small', '', tool.about)); row.append(tick, text, answer); box.append(row); return { row, tick, answer };
+    });
+    // The words and colors are the kernel's answers, not the switches.
+    const paint = () => {
+      const said = job.decisions[server], open = Object.values(said).filter(v => v === 1).length;
+      for (const { row, tick, answer } of rows) { const ok = said[tick.value] === 1; tick.checked = job.allowed[server].includes(tick.value); row.classList.toggle('ok', ok); answer.textContent = ok ? 'Allowed' : 'Blocked'; }
+      count.textContent = `${open} of ${rows.length} allowed`;
+      const no = Object.keys(said).filter(n => said[n] !== 1); shut.textContent = no.length ? `Blocked: ${no.slice(0, 3).join(', ')}${no.length > 3 ? ` and ${no.length - 3} more` : ''}` : ''; 
+    };
+    // One change at a time, so that two quick clicks can't be saved in the wrong order.
+    for (const { tick } of rows) tick.onchange = async () => {
+      const all = document.querySelectorAll('.tool input'), tools = rows.filter(r => r.tick.checked).map(r => r.tick.value); for (const i of all) i.disabled = true; $('terr').textContent = '';
+      try { const now = await api('/api/allow', { name: job.name, server, tools }); job.allowed = now.allowed; job.decisions = now.decisions; }
+      catch (e) { $('terr').textContent = `Not saved: ${e.message}`; }
+      for (const i of all) i.disabled = false; paint(); tick.focus();
+    };
+    box.paint = paint; return box;
+  }));
+  for (const box of $('servers').children) box.paint();
+  scrollTo({ top: 0, behavior: 'smooth' });
 }
 $('open').onclick = async () => {
   const after = $('after'), say = (text, bad) => { after.textContent = text; after.classList.toggle('bad', !!bad); };
@@ -260,13 +331,14 @@ $('open').onclick = async () => {
   try { await api('/api/open', { name: $('open').dataset.name }); say('Opened in a new terminal window.'); } catch (e) { say(e.message, true); }
   $('open').disabled = false;
 };
-$('again').onclick = () => { $('progress').hidden = true; $('review').hidden = false; $('go').disabled = false; const n = $('name'); n.value = slug(n.value).replace(/-\d+$/, '') + '-' + (2 + Math.floor(Math.random() * 97)); render(); };
+$('again').onclick = () => { $('map').hidden = true; document.querySelector('main').hidden = false; $('progress').hidden = true; $('review').hidden = false; $('go').disabled = false; const n = $('name'); n.value = slug(n.value).replace(/-\d+$/, '') + '-' + (2 + Math.floor(Math.random() * 97)); render(); };
 
 (async () => {
   try { if (location.protocol === 'file:') throw 0; if (!token) throw new Error(needsLink); sys = await api('/api/scan'); }
   catch (e) { $('found').textContent = e.message || 'The launcher isn’t running yet.'; $('offline').hidden = false; return; }
   pick.accelerator = sys.accelerators[0]?.id || null;
-  $('policy').textContent = sys.policy + ' · setup preflight only. Linux proof verdict pending.';
+  $('policy').textContent = `Rule engine: ${sys.policy}. It checks this setup. The full proof check on Linux hasn’t passed yet.`;
+  $('rule').append(...sys.rule.split(/(approved == 1)/).map(t => t === 'approved == 1' ? el('mark', '', t) : t));
   $('examples').replaceChildren(...sys.examples.map(r => {
     const item = el('li'), title = el('span', '', r.example);
     title.append(el('small','', r.function));
@@ -276,7 +348,7 @@ $('again').onclick = () => { $('progress').hidden = true; $('review').hidden = f
     const item = el('li'), title = el('span','', r.name);
     const target = r.provider === 'cloud' ? 'Cloud' : r.device;
     const record = r.recorded_consent ? 'Core preflight recorded' : 'No Core record';
-    title.append(el('small','', r.error || [target, r.model, r.direct_servers + ' configured MCP servers', record, r.names_match ? 'Server names match' : 'Server names differ'].join(' · ')));
+    title.append(el('small','', r.error || [target, r.model, r.direct_servers + ' MCP servers, ' + r.gated_servers + ' behind the gate', record, r.names_match ? 'Server names match' : 'Server names differ'].join(' · ')));
     item.append(title); return item;
   }));
   if (!sys.reviews.length) $('foot').querySelector('p').textContent = 'No setups found in ' + sys.home;

@@ -1,0 +1,172 @@
+"""The business records, and the desktop's assistant with its approval cards. No model runs here."""
+
+from datetime import date
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from apps import business, server
+from launcher import desk, gateway
+from launcher.policy import HOST, Policy
+
+
+class Records(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.path = Path(folder.name) / "company.sqlite"
+        business.start(self.path, "Orion", "EUR", "19")
+        self.do("add_customer", name="Meridian Satellites")
+        self.do("add_product", name="Star tracker", price="100.05", stock=5, reorder_at=2)
+
+    def do(self, operation, **arguments):
+        return business.run(self.path, operation, arguments)
+
+    def refused(self, words, operation, **arguments):
+        with self.assertRaisesRegex(business.Refused, words):
+            self.do(operation, **arguments)
+
+    def test_an_order_from_start_to_payment(self):
+        order = self.do("create_order", customer="meridian", lines=[{"product": "star", "quantity": 4}])
+        self.assertEqual(order["total"], 40020)
+        self.do("ship_order", order=order["id"])
+        self.assertEqual(self.do("products")[0]["stock"], 1)
+        self.assertEqual(len(self.do("summary")["low_stock"]), 1)
+        bill = self.do("create_invoice", order=order["id"])
+        self.assertEqual(bill["total"], 40020 + 7604)  # 19 percent of 400.20 is 76.038.
+        self.assertEqual(self.do("customers")[0]["owes"], bill["total"])
+        self.do("mark_paid", invoice=bill["id"])
+        self.assertEqual(self.do("invoices", status="unpaid"), [])
+        for operation, arguments in (("ship_order", {"order": 1}), ("create_invoice", {"order": 1}), ("mark_paid", {"invoice": 1})):
+            self.refused("already", operation, **arguments)
+
+    def test_a_refused_change_leaves_nothing_behind(self):
+        self.refused("no product", "create_order", customer="Meridian", lines=[{"product": "star", "quantity": 1}, {"product": "x", "quantity": 1}])
+        self.assertEqual(self.do("orders"), [])
+        order = self.do("create_order", customer="Meridian", lines=[{"product": "star", "quantity": 3}] * 2)["id"]
+        self.refused("needs 6, has 5", "ship_order", order=order)
+        self.assertEqual(self.do("products")[0]["stock"], 5)
+
+    def test_bad_values(self):
+        for price in ("1.234", "-1", "nan", "1e99", True, None, ""):
+            self.refused("Price", "add_product", name="Bolt", price=price)
+        for quantity in (0, -1, 1.5, "two", True, None):
+            self.refused("Quantity", "create_order", customer="Meridian", lines=[{"product": "star", "quantity": quantity}])
+        self.refused("already a customer", "add_customer", name="MERIDIAN  satellites")
+        self.refused("accepts", "customers", sql="1")
+        self.refused("no customer", "create_order", customer="' OR 1=1 --", lines=[{"product": "star", "quantity": 1}])
+
+    def test_import_is_all_or_nothing(self):
+        with self.assertRaisesRegex(business.Refused, "Row 3"):
+            business.load(self.path, "products", "Name,Price\nBolt,1\nNut,x\n")
+        self.assertEqual(len(self.do("products")), 1)
+        business.load(self.path, "products", "\ufeffProduct name,Unit price,Price,Qty\nBolt,9,1.50,7\n\n")
+        self.assertEqual([(p["price"], p["stock"]) for p in self.do("products", search="bolt")], [(150, 7)])
+
+    def test_example_records_add_up(self):
+        path = self.path.with_name("example.sqlite")
+        business.start(path, "Example", sample=True)
+        summary = business.run(path, "summary", {})
+        self.assertTrue(summary["overdue_invoices"] and summary["to_ship"] and summary["low_stock"])
+        self.assertTrue(all(i["due"] < date.today().isoformat() for i in summary["overdue_invoices"]))
+        with self.assertRaisesRegex(business.Refused, "already set up"):
+            business.start(path, "Again")
+
+    def test_server_speaks_in_whole_amounts(self):
+        reply = server.answer(self.path, "tools/call", {"name": "products", "arguments": {}})
+        self.assertEqual(json.loads(reply["content"][0]["text"])[0]["price"], "100.05")
+        self.assertTrue(server.answer(self.path, "tools/call", {"name": "drop", "arguments": {}})["isError"])
+
+
+@unittest.skipUnless(HOST.is_file() and gateway.available(), "needs make host models")
+class Assistant(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        base = Path(folder.name).resolve()
+        patcher = patch.object(gateway, "PROFILES", base / "profiles")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        models = [{"id": "here", "label": "Here", "cloud": False}, {"id": "away", "label": "Away", "cloud": True}]
+        self.desk = desk.Desk(base, Policy(True), lambda: models, lambda model, consent: None)
+        self.desk.start({"name": "Orion", "sample": True})
+
+    def events(self, *calls):
+        """What Claude Code prints when it makes these calls and the gate refuses them."""
+        for number, (name, arguments) in enumerate(calls):
+            yield json.dumps({"type": "assistant", "message": {"content": [
+                {"type": "tool_use", "id": str(number), "name": f"mcp__business__{name}", "input": arguments}]}})
+            yield json.dumps({"type": "user", "message": {"content": [
+                {"type": "tool_result", "tool_use_id": str(number), "is_error": True, "content": f"{desk.DENIED}. This setup"}]}})
+        yield "not JSON"
+        yield json.dumps({"type": "result", "result": "<think>hm</think>It is waiting for you."})
+
+    def waiting(self, *calls):
+        message = {"text": "", "steps": []}
+        self.desk.follow(self.events(*calls), message)
+        self.assertEqual(message["text"], "It is waiting for you.")
+        return self.desk.view()["cards"]
+
+    def test_the_kernel_starts_with_reading_only(self):
+        self.assertEqual({p["name"] for p in self.desk.permissions() if p["allowed"]}, set(business.OPERATIONS) - desk.WRITES)
+        changed = self.desk.allow(["customers", "add_customer"])
+        self.assertEqual({p["name"] for p in changed if p["allowed"]}, {"customers", "add_customer"})
+        with self.assertRaises(ValueError):
+            self.desk.allow(["shell"])
+
+    def test_a_card_does_exactly_what_it_shows_once(self):
+        call = {"name": "Bolt", "price": 12.5}
+        card, = self.waiting(("add_product", call), ("add_product", dict(call)))
+        self.assertEqual((card["arguments"], card["state"]), (call, "waiting"))
+        view = self.desk.decide({"id": card["id"], "approve": True, "arguments": {"name": "Other", "price": 1}})
+        self.assertEqual(view["cards"][0]["state"], "done", view["cards"][0])
+        self.assertEqual(business.run(self.desk.file, "products", {"search": "Bolt"})[0]["price"], 1250)
+        with self.assertRaisesRegex(ValueError, "already been decided"):
+            self.desk.decide({"id": card["id"], "approve": True})
+        self.assertEqual(list(self.desk.profile.glob("once-*")), [])
+        self.assertFalse(next(p for p in self.desk.permissions() if p["name"] == "add_product")["allowed"])
+
+    def test_declined_and_impossible_cards_change_nothing(self):
+        before = business.run(self.desk.file, "orders", {})
+        first, second = self.waiting(("cancel_order", {"order": 50}), ("ship_order", {"order": 1}))
+        self.assertRegex(first["about"], r"^[A-Z].*: \d+ × .* Before tax [\d,]+\.\d\d USD\.$")
+        self.desk.decide({"id": first["id"], "approve": "yes"})  # Only true approves.
+        view = self.desk.decide({"id": second["id"], "approve": True})
+        self.assertEqual([card["state"] for card in view["cards"]], ["declined", "failed"])
+        self.assertEqual(business.run(self.desk.file, "orders", {}), before)
+
+    def test_the_gate_refuses_other_arguments(self):
+        routes = self.desk.profile / "routes.json"
+        self.desk.write_routes(routes, [{"name": "ship_order", "arguments": {"order": 50}}])
+        lines = [
+            {"id": 1, "method": "initialize", "params": {"protocolVersion": desk.VERSION, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+            {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list", "params": {}},
+            {"id": 3, "method": "tools/call", "params": {"name": "ship_order", "arguments": {"order": 49}}},
+        ]
+        done = subprocess.run(self.desk.gate(routes), input="".join(json.dumps(dict(l, jsonrpc="2.0")) + "\n" for l in lines), capture_output=True, text=True, timeout=60)
+        self.assertIn(desk.DENIED, json.loads(done.stdout.splitlines()[-1])["error"]["message"])
+
+    def test_cloud_needs_consent_and_stopping_ends_everything(self):
+        with self.assertRaisesRegex(ValueError, "Anthropic"):
+            self.desk.ask({"text": "hi", "model": "away"})
+        with self.assertRaisesRegex(ValueError, "Pick a model"):
+            self.desk.ask({"text": "hi", "model": "other"})
+        shell = subprocess.Popen(["sh", "-c", "sleep 60 & echo $!; wait"], stdout=subprocess.PIPE, text=True, start_new_session=True)
+        inner = int(shell.stdout.readline())
+        self.desk.child = shell
+        self.desk.stop()
+        shell.wait(5)
+        shell.stdout.close()
+        with self.assertRaises(ProcessLookupError):
+            for _ in range(200):
+                os.kill(inner, 0)
+                time.sleep(0.01)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,9 +2,15 @@
 
 RattleOS Core implements a single-tenant userspace reference monitor for autonomous model workloads. It is a research implementation with an outstanding Linux Rattle verdict. Do not use it as the sole isolation boundary for untrusted workloads.
 
-## Claude Code launcher
+## The desktop
 
-Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. Apple silicon Macs with macOS 13 or later use the programs in `prebuilt/`, so they need Python 3.9 and no compiler. Other computers build them, which needs Rust. After changing the kernel run `make prebuilt`, and `make package` zips a copy to share into `dist/`. Run `make review` to inspect existing setups without executing them. The [integration guide](docs/LAUNCHER.md) describes the shared policy, the original prototypes and the limits of setup approval. The local UI uses the Rust projection. Direct Claude tools operate outside Core's MCP sandbox.
+Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop opens in the browser with apps for customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
+
+Records stay in one file on the computer. With a Claude model, the records that a question needs go to Anthropic, after consent.
+
+Apple silicon Macs with macOS 13 or later use the programs in `prebuilt/`, so they need Python 3.9 and no compiler. Other computers build them, which needs Rust. The [integration guide](docs/LAUNCHER.md) describes the apps, the shared policy and the limits of approval. Local MCP servers run behind the [stdio gate](docs/STDIO_GATE.md). Claude Code's built-in tools stay outside it.
+
+After changing the kernel run `make prebuilt`. `make package` zips a copy to share into `dist/`. Run `make review` to inspect existing setups without executing them. [AGENTS.md](AGENTS.md) says who works on what.
 
 ## Run locally
 
