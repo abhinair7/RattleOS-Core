@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>RattleOS · Agent activity</title>
 <style>
+:root{--small:12px;--small-line:16px;--body:14px;--body-line:20px;--lead:17px;--lead-line:24px;--title:26px;--title-line:32px}
 :root{--ink:#191e35;--muted:#626b80;--edge:#dfe3ec;--paper:white;--bg:#f6f7fb;--blue:#5045d9;--selected:#eeedff;--green:#087653;--mint:#e0f7ed;--red:#b82748;--pink:#ffeaee;--dot:#d9ddea;--orange:#d85a2e}
 :root.dark{color-scheme:dark;--ink:#eff0fc;--muted:#adb4cb;--edge:#35394d;--paper:#1d2030;--bg:#141623;--blue:#b2abff;--selected:#302f54;--green:#69e3ba;--mint:#133e38;--red:#ff93aa;--pink:#4b2437;--dot:#373b51;--orange:#ff9366}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:var(--body)/var(--body-line) -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
 button,input,select{color:inherit;font:inherit}
 button,select{cursor:pointer}
-button{border:0;background:none;padding:0;font-weight:530}
+button{border:0;background:none;padding:0;font-weight:500}
 button:hover{color:var(--blue)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:1px}
 svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle;flex:none}
@@ -20,26 +21,26 @@ header{background:var(--paper);border-bottom:1px solid var(--edge)}
 .wrap{width:min(1160px,92%);margin:auto}
 .flex,.btn,nav,nav button,.brand,.badge,.row,.node,.actions{display:flex;align-items:center;gap:10px}
 .split{justify-content:space-between}
-.brand{font-size:21px;letter-spacing:-.8px;font-weight:730;gap:8px}
+.brand{font-size:var(--title);font-weight:400;gap:8px}
 .brand svg{width:32px;height:32px;color:#5a50e9}
 nav{gap:26px;margin-left:38px}
 nav button{height:68px;color:var(--muted);border-bottom:3px solid transparent;padding-top:3px;gap:7px}
 nav button[aria-pressed=true]{color:var(--blue);border-color:currentColor}
 .end{margin-left:auto}
-.btn,input,select{background:var(--paper);border:1px solid var(--edge);border-radius:9px;min-height:36px;padding:7px 12px;font-size:13px;gap:7px}
+.btn,input,select{background:var(--paper);border:1px solid var(--edge);border-radius:9px;min-height:36px;padding:7px 12px;font-size:var(--body);gap:7px}
 .btn:hover,select:hover{border-color:var(--blue)}
 .icon{padding:8px}
 h1,h2,h3,p{margin:0}
-h1{font-size:clamp(25px,3vw,32px);letter-spacing:-1.15px;line-height:1.2}
-h2{font-size:19px;letter-spacing:-.55px;line-height:1.3}
-h3{font-size:15px;letter-spacing:-.25px}
+h1{font-size:var(--title);line-height:1.2}
+h2{font-size:var(--title);line-height:1.3}
+h3{font-size:var(--lead)}
 p,small,.dim,time{color:var(--muted)}
-small{font-size:12px}
-code,time{font:12px/1.5 ui-monospace,"SF Mono",Menlo,monospace}
+small{font-size:var(--small)}
+code,time{font:var(--small)/var(--body-line) ui-monospace,"SF Mono",Menlo,monospace}
 code,h2,h3,.node,small{overflow-wrap:anywhere}
 .title{margin:30px 0 22px}
-.title p{margin-top:5px;font-size:13px}
-#status{font-size:13px;font-weight:550;color:var(--muted)}
+.title p{margin-top:5px;font-size:var(--body)}
+#status{font-size:var(--body);font-weight:500;color:var(--muted)}
 #status.live{color:var(--green)}
 #status:before{content:'';display:inline-block;width:7px;height:7px;border-radius:100%;background:currentColor;margin:0 8px 2px 0;box-shadow:0 0 0 4px var(--mint)}
 dialog.panel{overflow:auto}dialog::backdrop{background:#13133370;backdrop-filter:blur(3px)}
@@ -47,13 +48,13 @@ dialog.panel{overflow:auto}dialog::backdrop{background:#13133370;backdrop-filter
 .trace{display:grid;grid-template-columns:minmax(0,1.78fr) minmax(318px,1fr)}
 .map{padding:22px 24px;background-image:radial-gradient(var(--dot) .8px,transparent .85px);background-size:15px 15px;background-position:0 3px;display:flex;flex-direction:column;justify-content:space-between}
 .map h2,.map code{background:var(--paper)}
-.badge{display:inline-flex;gap:5px;border-radius:7px;font-size:12px;font-weight:600;padding:4px 9px;background:var(--selected);color:var(--blue);white-space:nowrap}
+.badge{display:inline-flex;gap:5px;border-radius:7px;font-size:var(--small);font-weight:500;padding:4px 9px;background:var(--selected);color:var(--blue);white-space:nowrap}
 .badge svg{width:14px;height:14px;stroke-width:2.3}
 .good{color:var(--green);background:var(--mint)}
 .bad{color:var(--red);background:var(--pink)}
 .path{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:34px -12px 20px}
-.node{position:relative;flex-direction:column;text-align:center;gap:0;font-weight:610}
-.node small{font-weight:440;margin-top:2px}
+.node{position:relative;flex-direction:column;text-align:center;gap:0;font-weight:500}
+.node small{font-weight:400;margin-top:2px}
 .tile{display:grid;place-items:center;border:1px solid var(--edge);border-radius:17px;width:62px;height:62px;background:var(--paper);margin-bottom:13px;box-shadow:0 3px 6px #1822520c;z-index:1;color:var(--orange)}
 .tile svg{height:33px;width:33px}
 .gate{background:#584ae3;color:white;border-color:#5044d0;box-shadow:0 0 0 6px var(--selected),0 6px 16px #5044d02e}
@@ -64,13 +65,13 @@ dialog.panel{overflow:auto}dialog::backdrop{background:#13133370;backdrop-filter
 #backend.idle{color:var(--muted);background:var(--bg);box-shadow:none}
 aside{padding:22px 24px;border-left:1px solid var(--edge);display:flex;flex-direction:column;gap:12px}
 aside h3 svg{color:var(--blue);margin-right:7px}
-aside p{font-size:14px}
+aside p{font-size:var(--body)}
 .compare{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:auto}
 .compare button{padding:10px;border:1px solid var(--edge);border-radius:10px;text-align:left;display:grid;gap:6px;justify-items:start}
 .compare button:disabled{opacity:.55;cursor:default}
 .compare button:enabled:hover,.compare button[aria-pressed=true]{border-color:var(--blue);background:var(--selected)}
 .actions{flex-wrap:wrap;gap:6px}
-.text{color:var(--blue);font-size:13px}
+.text{color:var(--blue);font-size:var(--body)}
 .feed{margin-top:22px}
 .toolbar{padding:17px 21px;flex-wrap:wrap;gap:12px}
 .filters{display:flex;flex-wrap:wrap;gap:8px}
@@ -78,22 +79,22 @@ aside p{font-size:14px}
 .search input{border:0;padding:0;min-width:0;width:135px;color:var(--ink)}
 .search:focus-within{outline:2px solid var(--blue)}
 .search input:focus{outline:none}
-#count{background:var(--bg);font-size:12px;color:var(--muted);padding:2px 7px;border-radius:6px}
-.row{display:grid;grid-template-columns:105px 1fr minmax(0,2fr) 122px 16px;text-align:left;width:100%;padding:13px 22px;border-top:1px solid var(--edge);gap:14px;font-size:13px;justify-items:start}
+#count{background:var(--bg);font-size:var(--small);color:var(--muted);padding:2px 7px;border-radius:6px}
+.row{display:grid;grid-template-columns:105px 1fr minmax(0,2fr) 122px 16px;text-align:left;width:100%;padding:13px 22px;border-top:1px solid var(--edge);gap:14px;font-size:var(--body);justify-items:start}
 .row .flex{min-width:0;gap:9px}
 .row code{white-space:normal;min-width:0}
 .row:hover{background:var(--bg)}
 .row[aria-pressed=true]{background:var(--selected);box-shadow:inset 3px 0 var(--blue)}
 .row[aria-pressed=true]>svg{color:var(--blue)}
-.head{background:var(--bg);color:var(--muted);font-size:12px;padding-block:9px;font-weight:550}
+.head{background:var(--bg);color:var(--muted);font-size:var(--small);padding-block:9px;font-weight:500}
 #events{max-height:425px;overflow:auto}
 #events p{padding:26px}
-footer{margin:16px 0 35px;font-size:12px;color:var(--muted)}
+footer{margin:16px 0 35px;font-size:var(--small);color:var(--muted)}
 .pad{padding:24px;display:grid;gap:14px;align-content:start}
 .columns{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 .item{border-top:1px solid var(--edge);padding-top:12px}
 label{cursor:pointer}input[type=checkbox]{accent-color:var(--blue);vertical-align:middle;min-height:0}
-output{font-weight:650}
+output{font-weight:500}
 @media(max-width:940px){
 .trace{grid-template-columns:1fr}
 aside{border:0;border-top:1px solid var(--edge);display:grid;grid-template-columns:1fr 260px;gap:6px 16px}
@@ -105,9 +106,9 @@ nav{margin-left:15px;gap:18px}
 .wrap{width:94%}
 header .wrap{flex-wrap:wrap;padding-top:10px;gap:4px}
 nav{order:3;margin:0;justify-content:space-around;width:100%;gap:5px}
-nav button{height:46px;font-size:13px;gap:4px}nav button svg{width:15px}
+nav button{height:46px;font-size:var(--body);gap:4px}nav button svg{width:15px}
 .title{margin:19px 0 14px}
-.title p{font-size:12px}
+.title p{font-size:var(--small)}
 .title .btn{padding:7px}
 .columns,aside{grid-template-columns:1fr}
 .map,aside,.toolbar,.pad{padding:16px}
@@ -117,24 +118,24 @@ nav button{height:46px;font-size:13px;gap:4px}nav button svg{width:15px}
 .tile svg{width:26px;height:26px}
 .link{top:23px}
 .path{margin:26px -14px 8px}
-.node{font-size:13px}
-.node small{font-size:11px}
-h2{font-size:17px}
+.node{font-size:var(--body)}
+.node small{font-size:var(--small)}
+h2{font-size:var(--lead)}
 .feed{margin-top:14px}
 .filters{width:100%;display:grid;grid-template-columns:1fr 1fr}
 select{min-width:0;width:100%}
 .search{grid-column:1/-1}.search input{width:100%}
 .head{display:none}
 .row{grid-template-columns:1fr auto;gap:4px 6px}
-.row time{grid-column:2;grid-row:1;justify-self:end;font-size:11px}
+.row time{grid-column:2;grid-row:1;justify-self:end;font-size:var(--small)}
 .row .badge{justify-self:end}
 .row>svg,.row code+svg{display:none}
-.row code{font-size:11px}
+.row code{font-size:var(--small)}
 footer{display:block!important}
 }
 
 @media(max-width:790px){nav button svg{display:none}}
-@media(max-width:380px){nav button{font-size:12px}}
+@media(max-width:380px){nav button{font-size:var(--small)}}
 #nativeLink{color:var(--blue);overflow-wrap:anywhere}
 #checks{display:grid;gap:12px}
 #checks small{display:block;margin-top:4px}
@@ -235,7 +236,7 @@ footer{display:block!important}
 <div class="pad"><div class="flex split"><h2>Rattle contract</h2><button class="btn" onclick="this.closest('dialog').close()">Close</button></div>
 <code id="record"></code>
 <p>Rattle admits a request only when the caller is in ring 3, owns the capability, has an active right and approval, and submits a valid length.</p>
-<pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:10px;margin:0;font:12px/1.65 ui-monospace,monospace"><code id="contract">#[total]
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:10px;margin:0;font:var(--small)/var(--body-line) ui-monospace,monospace"><code id="contract">#[total]
 pub fn sys_mcp_call(ring: u64, subject: u64, owner: u64, right: u64, active: u64, approved: u64, length: u64, limit: u64) -&gt; u64
     requires { 0 &lt; length × length ≤ limit }
     ensures { result ≡ specs.gate.sys_mcp_call ring subject owner right active approved length limit }

@@ -49,6 +49,7 @@ pub fn within95(free: f64) -> f64 {
 }
 
 const Z95: f64 = 1.959_963_984_540_054;
+const Z80: f64 = 0.841_621_233_572_914;
 
 /// Wilson's 95% interval for a share, from independent yes-or-no results.
 pub fn wilson(right: f64, all: f64) -> (f64, f64) {
@@ -65,6 +66,29 @@ pub fn mcnemar(a: usize, b: usize) -> f64 {
     let tail: f64 = (0..=few).map(|k| (ln_gamma(n + 1.0) - ln_gamma(k as f64 + 1.0) - ln_gamma(n - k as f64 + 1.0) + halves).exp()).sum();
     (2.0 * tail).min(1.0)
 }
+
+/// An exact test of whole-number differences between two methods on the same questions. If neither were better, each total could as
+/// well have had the other sign (Fisher's sign flips), so every way of giving signs is counted. Totals of one question each, scored
+/// 0 or 1, give McNemar's exact test. Questions about the same document go into one total, since they are right or wrong together.
+pub fn flips(totals: &[i64]) -> f64 {
+    let sizes: Vec<usize> = totals.iter().filter(|t| **t != 0).map(|t| t.unsigned_abs() as usize).collect();
+    let (all, seen) = (sizes.iter().sum::<usize>(), totals.iter().sum::<i64>().unsigned_abs() as usize);
+    let mut ways = vec![0.0f64; 2 * all + 1]; // The chance of each sum, from -all to all.
+    ways[all] = 1.0;
+    let mut reach = 0;
+    for size in sizes {
+        let mut next = vec![0.0; ways.len()];
+        for at in all - reach..=all + reach { let half = ways[at] / 2.0; if half > 0.0 { next[at - size] += half; next[at + size] += half } }
+        (ways, reach) = (next, reach + size);
+    }
+    ways.iter().enumerate().filter(|(at, _)| at.abs_diff(all) >= seen).map(|(_, p)| p).sum::<f64>().min(1.0)
+}
+
+/// Planning a comparison (Miller, "Adding Error Bars to Evals", 2024, equations 9 and 10): `spread` is the variance of the difference
+/// on one question. The first gives the smallest gap that `n` questions show in 4 of 5 tries, at a level of 5%. The second gives how
+/// many questions show a gap.
+pub fn visible(spread: f64, n: f64) -> f64 { (Z95 + Z80) * (spread / n).sqrt() }
+pub fn enough(spread: f64, gap: f64) -> f64 { ((Z95 + Z80) / gap).powi(2) * spread }
 
 /// Which test rows count as separate evidence.
 pub struct Units {
@@ -174,6 +198,35 @@ mod tests {
 
     fn near(a: f64, b: f64) {
         assert!((a - b).abs() <= 1e-9 * b.abs().max(1e-3), "{a} isn't {b}");
+    }
+
+    #[test]
+    fn sign_flips_are_mcnemars_test_and_more() {
+        for (a, b) in [(3usize, 14usize), (5, 5), (0, 8), (1, 0), (40, 21)] {
+            let one: Vec<i64> = std::iter::repeat_n(1, a).chain(std::iter::repeat_n(-1, b)).chain([0; 7]).collect();
+            assert!((flips(&one) - mcnemar(a, b)).abs() < 1e-12, "{a} and {b}");
+        }
+        // Counted by hand, over all 8 ways: 1+3+9 = 13 and -13. With one sign turned, only 9+3-1 = 11 reaches 11.
+        assert_eq!((flips(&[1, 3, 9]), flips(&[-1, 3, 9]), flips(&[]), flips(&[0, 0])), (0.25, 0.5, 1.0, 1.0));
+        // If there is no difference, it cries wolf at most 5 times in 100, also when questions of one document go together.
+        let mut seed = 7u64;
+        let mut roll = || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; seed >> 40 };
+        let (mut apart, mut together) = (0, 0);
+        for _ in 0..2000 {
+            let totals: Vec<i64> = (0..12).map(|_| [0, 1, -1, 3, -3][(roll() % 5) as usize] * 4).collect(); // Four questions each, all alike.
+            together += usize::from(flips(&totals) < 0.05);
+            apart += usize::from(flips(&totals.iter().flat_map(|t| [t / 4; 4]).collect::<Vec<_>>()) < 0.05);
+        }
+        assert!(together <= 100 && apart > 400, "{together} and {apart} of 2,000");
+    }
+
+    #[test]
+    fn a_comparison_is_planned_as_in_the_paper() {
+        // Miller's own examples in section 5: 969 questions, and gaps of 13.2% and 7.5% (rounded there).
+        assert_eq!(enough(1.0 / 9.0, 0.03).round(), 969.0);
+        let gap = |k: f64| visible(1.0 / 9.0 + 2.0 / (6.0 * k), 198.0);
+        assert!((gap(1.0) - 0.132).abs() < 0.001 && (gap(10.0) - 0.075).abs() < 0.001, "{} {}", gap(1.0), gap(10.0));
+        assert!((visible(0.2, enough(0.2, 0.1)) - 0.1).abs() < 1e-12);
     }
 
     #[test]

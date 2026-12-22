@@ -4,6 +4,10 @@
 //! step reads comes from a step that is sure to have run by then, and every sum can be read. So a workflow always ends, and
 //! the most models and tools that it can use is known beforehand. A model fills in a form and nothing else: it can't pick the
 //! next step or call a tool, whatever the text that it reads tells it. The Rattle kernel decides each use of a tool.
+//!
+//! Every value also carries where it came from, and what decided that it was made. This is the idea of CaMeL (Debenedetti and
+//! others, Google DeepMind, 2025) in its strict form, worked out from the plan before anything runs. It never lets something
+//! through: a change still waits for a person, who now sees which of its values someone else could have written.
 
 use crate::agent::{Done, Run, tell};
 use crate::model::Model;
@@ -23,18 +27,19 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str { v[k].as_str().unwrap_or("") }
 fn all<'a>(v: &'a Value, k: &str) -> impl Iterator<Item = &'a Value> { v[k].as_array().into_iter().flatten() }
 fn simple(id: &str) -> bool { id.len() <= 40 && id.starts_with(|c: char| c.is_ascii_lowercase()) && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') && !["item", "yes", "no", "and", "or", "not", "input"].contains(&id) }
 
+fn within(v: &Value, out: &mut Vec<(Vec<String>, bool)>) -> Result<(), String> {
+    match v {
+        // In a text, a value that isn't there is left empty only if the person said so with either(…).
+        Value::String(s) => for p in sums::parts(s)? { if let Err(sum) = p { sum.reads(false, out) } },
+        Value::Array(a) => for x in a { within(x, out)? },
+        Value::Object(o) => for x in o.values() { within(x, out)? },
+        _ => {}
+    }
+    Ok(())
+}
+
 /// Everything in a step that is filled in, with what a person calls it.
 fn blanks(step: &Value) -> Result<Vec<(Vec<String>, bool)>, String> {
-    fn within(v: &Value, out: &mut Vec<(Vec<String>, bool)>) -> Result<(), String> {
-        match v {
-            // In a text, a value that isn't there is left empty only if the person said so with either(…).
-            Value::String(s) => for p in sums::parts(s)? { if let Err(sum) = p { sum.reads(false, out) } },
-            Value::Array(a) => for x in a { within(x, out)? },
-            Value::Object(o) => for x in o.values() { within(x, out)? },
-            _ => {}
-        }
-        Ok(())
-    }
     let mut out = Vec::new();
     match text(step, "kind") {
         "sum" => for f in all(step, "fields") { sums::read(text(f, "sum")).map_err(|e| format!("{}: {e}", text(f, "name")))?.reads(false, &mut out) },
@@ -60,7 +65,70 @@ fn gives(step: &Value) -> Option<Vec<String>> {
     }
 }
 
-struct Plan { order: Vec<usize>, uses: Value }
+/// Where something came from: the sources that it was made of, and those that decided whether it was made.
+#[derive(Clone, Default, Debug)]
+struct From { data: BTreeSet<String>, choice: BTreeSet<String> }
+
+impl From {
+    fn show(&self) -> Value { json!({"data": self.data, "choice": self.choice}) }
+    fn join(&mut self, other: &From) { self.data.extend(other.data.iter().cloned()); self.choice.extend(other.choice.iter().cloned()) }
+}
+
+/// What these reads bring along. `each` is where the items come from that a step goes through.
+fn brought(reads: &[(Vec<String>, bool)], place: &HashMap<&str, usize>, from: &[From], each: Option<&From>) -> From {
+    let mut out = From::default();
+    for (path, _) in reads {
+        match path[0].as_str() {
+            "input" => { out.data.insert(format!("input:{}", path.get(1).map_or("", String::as_str))); }
+            "item" => if let Some(e) = each { out.join(e) },
+            step => if let Some(&k) = place.get(step) { out.join(&from[k]) },
+        }
+    }
+    out
+}
+
+/// Where the items of a step come from.
+fn items(s: &Value, place: &HashMap<&str, usize>, from: &[From]) -> Option<From> {
+    let mut reads = Vec::new();
+    sums::read(s["each"].as_str().filter(|e| !e.is_empty())?).ok()?.reads(false, &mut reads);
+    Some(brought(&reads, place, from, None))
+}
+
+/// The sources of everything that each step gives. A value that a step made depends on all that the step read, and on every yes or
+/// no that let the step run. Only a person's own answer starts afresh.
+fn origins(steps: &[&Value], order: &[usize], before: &[Vec<(usize, &str)>], place: &HashMap<&str, usize>) -> Vec<From> {
+    let mut from = vec![From::default(); steps.len()];
+    for &i in order {
+        let s = steps[i];
+        let each = items(s, place, &from);
+        let mut mine = brought(&blanks(s).unwrap_or_default(), place, &from, each.as_ref());
+        if let Some(e) = &each { mine.join(e) }
+        for (k, when) in &before[i] {
+            let k = &from[*k];
+            mine.choice.extend(k.choice.iter().cloned());
+            if !when.is_empty() { mine.choice.extend(k.data.iter().cloned()) }
+        }
+        let own = match text(s, "kind") {
+            "rows" => Some(match s["with"]["table"].as_str() { Some(t) if !t.contains("{{") => format!("table:{t}"), _ => "table:".into() }),
+            "search" => Some("documents".into()), "page" => Some("web".into()), "ask" => Some("ai".into()), "tool" => Some(format!("tool:{}", text(s, "tool"))),
+            "person" => { mine.data.clear(); Some("person".into()) }
+            _ => None,
+        };
+        mine.data.extend(own);
+        from[i] = mine;
+    }
+    from
+}
+
+/// For each thing that a step sends or writes, where it comes from.
+fn parted(s: &Value, place: &HashMap<&str, usize>, from: &[From]) -> Value {
+    let each = items(s, place, from);
+    let of = |v: &Value| { let mut reads = Vec::new(); let _ = within(v, &mut reads); brought(&reads, place, from, each.as_ref()).show() };
+    let with = s["with"].as_object().into_iter().flatten();
+    with.flat_map(|(k, v)| match v { Value::Object(o) if k == "values" => o.iter().map(|(k, v)| (k.clone(), of(v))).collect::<Vec<_>>(), v => vec![(k.clone(), of(v))] }).collect::<Map<_, _>>().into()
+}
+
+struct Plan { order: Vec<usize>, uses: Value, from: Vec<From>, parts: Vec<Value> }
 
 /// Read a plan and find everything that is wrong with it, not just the first thing.
 fn plan(flow: &Value) -> Result<Plan, Vec<Value>> {
@@ -138,11 +206,13 @@ fn plan(flow: &Value) -> Result<Plan, Vec<Value>> {
         let times = if each { s["most"].as_u64().unwrap_or(50).clamp(1, MOST) } else { 1 };
         match text(s, "kind") { "ask" => models += times * s["tries"].as_u64().unwrap_or(2).clamp(1, 3), "person" => people += 1, "sum" | "check" => {} "add" | "change" => { tools += times; people += times } _ => tools += times }
     }
-    if wrong.is_empty() { Ok(Plan { order, uses: json!({"models": models, "tools": tools, "people": people, "steps": steps.len()}) }) } else { Err(wrong) }
+    let from = origins(&steps, &order, &before, &place);
+    let parts = steps.iter().map(|s| parted(s, &place, &from)).collect();
+    if wrong.is_empty() { Ok(Plan { from, parts, order, uses: json!({"models": models, "tools": tools, "people": people, "steps": steps.len()}) }) } else { Err(wrong) }
 }
 
 pub fn check(flow: &Value) -> Result<Value, String> {
-    Ok(match plan(flow) { Ok(p) => json!({"ok": true, "uses": p.uses, "order": p.order.iter().map(|i| flow["steps"][*i]["id"].clone()).collect::<Vec<_>>()}), Err(wrong) => json!({"ok": false, "wrong": wrong}) })
+    Ok(match plan(flow) { Ok(p) => json!({"ok": true, "uses": p.uses, "order": p.order.iter().map(|i| flow["steps"][*i]["id"].clone()).collect::<Vec<_>>(), "from": p.from.iter().enumerate().map(|(i, f)| (text(&flow["steps"][i], "id").to_string(), f.show())).collect::<Map<_, _>>()}), Err(wrong) => json!({"ok": false, "wrong": wrong}) })
 }
 
 /// The form that a model fills in.
@@ -184,6 +254,11 @@ fn filled(got: &Value, fields: &Value, source: &str) -> Result<(), String> {
 }
 
 struct Used { read: u64, wrote: u64 }
+
+/// Does a step run, now that those before it have?
+fn goes(after: &[&Value], done: impl Fn(&str) -> bool, known: &Map<String, Value>) -> bool {
+    after.is_empty() || after.iter().any(|a| done(text(a, "step")) && (text(a, "when").is_empty() || known[text(a, "step")]["yes"] == json!(text(a, "when") == "yes")))
+}
 
 /// One step, once.
 fn step(run: &mut Run, model: &mut Model, s: &Value, id: &str, known: &Map<String, Value>, used: &mut Used, rules: &str) -> Result<Value, String> {
@@ -249,13 +324,13 @@ pub fn run(program: &Path) -> Result<Value, String> {
     for &i in &ready.order {
         let (s, id) = (steps[i], text(steps[i], "id"));
         let after: Vec<&Value> = all(s, "after").collect();
-        let goes = after.is_empty() || after.iter().any(|a| state.get(text(a, "step")) == Some(&"done") && (text(a, "when").is_empty() || known[text(a, "step")]["yes"] == json!(text(a, "when") == "yes")));
-        if !goes { state.insert(id.into(), "skipped"); tell(json!({"at": {"id": id, "state": "skipped"}})); continue }
+        if !goes(&after, |id| state.get(id) == Some(&"done"), &known) { state.insert(id.into(), "skipped"); tell(json!({"at": {"id": id, "state": "skipped"}})); continue }
         // What it reads and how it is set up decide what it gives. The same again needn't be done again.
         let reads: Vec<Value> = blanks(s)?.iter().map(|(p, _)| known.get(&p[0]).cloned().unwrap_or_default()).collect();
         let key: String = Sha256::digest(json!([s["kind"], s["with"], s["fields"], s["sum"], s["tool"], s["each"], s["most"], reads]).to_string()).iter().take(12).map(|b| format!("{b:02x}")).collect();
         let held = &job["held"][id];
         if held["key"] == json!(key) { known.insert(id.into(), held["out"].clone()); state.insert(id.into(), "done"); tell(json!({"at": {"id": id, "state": "done", "out": held["out"], "key": key, "kept": true}})); continue }
+        run.from = ready.parts[i].clone();
         tell(json!({"at": {"id": id, "state": "running"}}));
         let (from, was) = (Instant::now(), (used.read, used.wrote, run.waited));
         let each = s["each"].as_str().filter(|e| !e.is_empty());
@@ -318,6 +393,73 @@ mod tests {
             (json!([sum("a", "1", json!([])), sum("b", "1", json!([{"step": "a", "when": "yes"}]))]), "no yes or no"),
             (json!([{"id": "a", "name": "a", "kind": "shell"}]), "doesn't exist"),
         ] { assert!(wrong(steps.clone()).contains(says), "{says}: {}", wrong(steps)) }
+    }
+
+    #[test]
+    fn every_value_says_where_it_came_from() {
+        let steps = json!([
+            {"id": "read", "name": "r", "kind": "ask", "with": {"prompt": "{{input.text}}"}, "fields": [{"name": "who", "kind": "text"}], "after": [{"step": "rows"}]},
+            {"id": "rows", "name": "t", "kind": "rows", "with": {"table": "Prices"}, "after": []},
+            {"id": "ok", "name": "c", "kind": "check", "sum": "read.who = \"Kestrel\"", "after": [{"step": "read"}]},
+            {"id": "okay", "name": "p", "kind": "person", "with": {"question": "Is {{read.who}} right?"}, "after": [{"step": "ok", "when": "yes"}]},
+            {"id": "put", "name": "a", "kind": "add", "base": "b", "with": {"table": "Orders", "values": {"Who": "{{read.who}}", "Price": "{{rows.first.price}}", "Kind": "New"}}, "after": [{"step": "okay", "when": "yes"}]}
+        ]);
+        let p = plan(&flow(steps)).unwrap();
+        let set = |s: &BTreeSet<String>| s.iter().cloned().collect::<Vec<_>>().join(" ");
+        assert_eq!((set(&p.from[0].data), set(&p.from[3].data), set(&p.from[3].choice)), ("ai input:text".into(), "person".into(), "ai input:text".into()));
+        assert_eq!(p.parts[4]["Who"]["data"], json!(["ai", "input:text"]));
+        assert_eq!(p.parts[4]["Price"]["data"], json!(["table:Prices"]));
+        assert_eq!(p.parts[4]["Kind"], json!({"data": [], "choice": []}));
+        assert_eq!(set(&p.from[4].choice), "ai input:text person"); // Whether it is written at all hangs on what the text said.
+    }
+
+    #[test]
+    fn whatever_can_change_a_value_is_among_its_sources() {
+        // Plans made by chance, of sums and checks. Each input is changed in turn. A step whose outcome changes has to name that input.
+        let mut seed = 11u64;
+        let mut roll = move |n: usize| { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 33) as usize % n };
+        let work = |steps: &[Value], order: &[usize], given: &Value| {
+            let (mut known, mut done) = (Map::new(), BTreeSet::new());
+            known.insert("input".into(), given.clone());
+            for &i in order {
+                let (s, id) = (&steps[i], text(&steps[i], "id"));
+                if !goes(&all(s, "after").collect::<Vec<_>>(), |k| done.contains(k), &known) { continue }
+                let out = if text(s, "kind") == "check" { json!({"yes": sums::read(text(s, "sum")).unwrap().work(&known, "2026-12-22").unwrap()}) } else { json!({"v": sums::read(text(&s["fields"][0], "sum")).unwrap().work(&known, "2026-12-22").unwrap()}) };
+                known.insert(id.into(), out);
+                done.insert(id.to_string());
+            }
+            known
+        };
+        let (mut moved, mut named) = (0, 0);
+        for _ in 0..1500 {
+            let count = 3 + roll(6);
+            let mut steps: Vec<Value> = Vec::new();
+            for i in 0..count {
+                let mut after: Vec<Value> = Vec::new();
+                for k in 0..i { if roll(2) == 0 { let id = format!("s{k}"); after.push(if text(&steps[k], "kind") == "check" { json!({"step": id, "when": if roll(2) == 0 { "yes" } else { "no" }}) } else { json!({"step": id}) }) } }
+                // It may read any input, and what the steps that it follows give.
+                let mut reads: Vec<String> = (0..4).filter(|_| roll(4) == 0).map(|n| format!("input.x{n}")).collect();
+                for a in &after { let k = text(a, "step"); if text(&steps[k[1..].parse::<usize>().unwrap()], "kind") == "sum" && roll(2) == 0 { reads.push(format!("either({k}.v, 0)")) } }
+                let sum = if reads.is_empty() { roll(9).to_string() } else { reads.join(" + ") };
+                steps.push(if roll(3) == 0 { json!({"id": format!("s{i}"), "name": "c", "kind": "check", "sum": format!("{sum} > {}", roll(20)), "after": after}) } else { json!({"id": format!("s{i}"), "name": "s", "kind": "sum", "fields": [{"name": "v", "sum": sum}], "after": after}) });
+            }
+            let made = json!({"input": (0..4).map(|n| json!({"name": format!("x{n}")})).collect::<Vec<_>>(), "steps": steps});
+            let p = match plan(&made) { Ok(p) => p, Err(w) => panic!("{w:?}") };
+            let given = json!({"x0": roll(20), "x1": roll(20), "x2": roll(20), "x3": roll(20)});
+            let first = work(&steps, &p.order, &given);
+            for n in 0..4 {
+                let mut other = given.clone();
+                other[format!("x{n}")] = json!(roll(40));
+                let second = work(&steps, &p.order, &other);
+                let label = format!("input:x{n}");
+                for (i, f) in p.from.iter().enumerate() {
+                    let (id, told) = (format!("s{i}"), f.data.contains(&label) || f.choice.contains(&label));
+                    named += usize::from(told);
+                    if first.get(&id) != second.get(&id) { moved += 1; assert!(told, "{id} changed with x{n}: {made}") }
+                }
+            }
+        }
+        assert!(moved > 1000 && named >= moved, "{moved} of {named}");
     }
 
     #[test]

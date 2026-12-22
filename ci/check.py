@@ -33,6 +33,16 @@ def page(_):
     return done.returncode == 0, f"{len(order)} scripts", done.stderr
 
 
+def type(_):
+    """The desktop is set in five sizes and two weights, and leaves the spacing of letters to the typeface."""
+    found = []
+    for file in (ROOT / "launcher/desk.html", ROOT / "launcher/desk.js", ROOT / "launcher/index.html", ROOT / "launcher/preview.html", *(ROOT / "launcher/page").glob("*.js")):
+        for n, line in enumerate(file.read_text().splitlines(), 1):
+            for odd in re.findall(r"letter-spacing[^;}]*|font-size: ?(?!var\(--(?:small|body|lead|title|hero)\)|inherit)[^;}]*|font-weight: ?(?!400|500|inherit)[^;}]*|font: ?(?!inherit|(?:500 )?var\()[^;}]*", line):
+                found.append(f"{file.relative_to(ROOT)}:{n}: {odd}")
+    return not found, "one scale", "\n".join(found)
+
+
 def leaks(_):
     """Keys, and paths from someone's own computer, in what Git holds or would add."""
     names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, cwd=ROOT, check=True).stdout.split(b"\0")
@@ -47,7 +57,7 @@ def main(wanted):
         import launch
         launch.install_prebuilt()
     os.environ.setdefault("RATTLEOS_TEST_BINARY", str(binary))
-    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("leaks", leaks)]
+    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("leaks", leaks)]
     jobs = [j for j in jobs if not wanted or j[0].split(".")[-1] in wanted]
     began, bad = time.time(), 0
     with ThreadPoolExecutor(min(5, os.cpu_count() or 1)) as pool:

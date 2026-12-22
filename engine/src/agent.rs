@@ -73,6 +73,7 @@ pub struct Run<'a> {
     servers: BTreeMap<String, Server>,
     pub sources: Vec<Value>, // Passages that the model was given. Their place here is their number.
     pub outside: bool,       // It has read text that anyone could have written, so changes wait for a person.
+    pub from: Value,         // In a workflow, where each thing that the step at hand sends or writes came from.
     records: BTreeSet<String>, // Where the company's own data that it has read came from. Whatever takes it elsewhere waits for a person.
     remote: BTreeSet<String>,  // Connections on other computers.
     reads: BTreeSet<String>, // Tools of connections that a person allowed as only reading.
@@ -96,7 +97,7 @@ impl<'a> Run<'a> {
     pub fn open(job: &'a Value, program: &Path, input: std::io::Lines<std::io::StdinLock<'static>>) -> Result<Run<'a>, String> {
         // Earlier turns may hold anything that was read in them, and so may rows that were dropped into the task.
         let again = job["holds"] == json!(true) || job["history"].as_array().is_some_and(|h| !h.is_empty());
-        let mut run = Run { job, kernel: Kernel::start(program)?, index: None, servers: BTreeMap::new(), sources: Vec::new(), outside: again, records: again.then(|| HERE.into()).into_iter().collect(), remote: BTreeSet::new(), reads: BTreeSet::new(), input, waited: Duration::ZERO };
+        let mut run = Run { job, kernel: Kernel::start(program)?, index: None, servers: BTreeMap::new(), sources: Vec::new(), from: Value::Null, outside: again, records: again.then(|| HERE.into()).into_iter().collect(), remote: BTreeSet::new(), reads: BTreeSet::new(), input, waited: Duration::ZERO };
         if job["knowledge"].is_object() { run.index = Some(Index::open(Path::new(word(&job["knowledge"], "index")?))?) }
         for s in job["servers"].as_array().into_iter().flatten() {
             let words: Vec<String> = s["words"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
@@ -160,7 +161,7 @@ impl<'a> Run<'a> {
     /// Put something to a person and wait. The clock of the run stands still.
     pub fn person(&mut self, id: &str, name: &str, input: &Value) -> Result<Value, String> {
         let from = Instant::now();
-        tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input)}}));
+        tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input), "from": self.from}}));
         let line = self.input.next().ok_or("RattleOS stopped.")?.map_err(|e| e.to_string())?;
         self.waited += from.elapsed();
         let said: Value = serde_json::from_str(&line).map_err(|_| "The decision can't be read.")?;

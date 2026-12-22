@@ -24,6 +24,9 @@ from .agents import APP, BASE, USUAL, between
 from .bases import ENGINE
 
 FEWEST, MOST = 12, 400
+# A wrong answer costs this many points where a right one gives 1, so an answer pays only if the model is surer than this.
+COSTS = {0: 0, 1: 50, 3: 75, 9: 90}
+REACH = (1.959964 + 0.841621) ** 2  # 4 of 5 tries, at a level of 5%
 KNOBS = ("size", "way", "count", "rerank", "temperature")
 RULE = "Answer from the documents. If they don't say it, answer only: The documents don't say."
 DRAFT = {"type": "object", "required": ["questions"], "properties": {"questions": {"type": "array", "items": {"type": "object", "required": ["question", "answer", "quote"],
@@ -146,9 +149,16 @@ class Tune:
         now, run = self.setting(), self.run or self.load("result.json", None)
         if now:
             now = {**now, "old": now["documents"] != self.mark(self.desk.documents.readable(APP, False))}
-        return {"questions": self.questions(), "run": run, "now": now, "back": bool(self.load("use.json", {"before": []})["before"]), "fewest": FEWEST, "stopped": self.desk.halted(), "usual": {k: USUAL[k] for k in KNOBS},
+        questions = self.questions()
+        return {"questions": questions, "sees": self.sees(sum(q["checked"] for q in questions)), "run": run, "now": now, "back": bool(self.load("use.json", {"before": []})["before"]), "fewest": FEWEST, "stopped": self.desk.halted(), "usual": {k: USUAL[k] for k in KNOBS},
                 "models": [{k: m[k] for k in ("id", "label", "place", "remote")} for m in self.desk.agents.models()], "embedders": self.desk.agents.embedders(),
                 "documents": [{"id": d["id"], "name": d["name"], "stays": bool(d["stays"]), "may": APP in d["apps"]} for d in self.desk.documents.view()["rows"]]}
+
+    @staticmethod
+    def sees(count):
+        """The smallest gap that a test on so many questions shows, if two setups differ on one question in four (Miller, 2024)."""
+        kept = max(count * 2 // 5, FEWEST // 2)
+        return (REACH * 0.25 / (kept + REACH)) ** 0.5
 
     def mark(self, wanted):
         """Changes when a document does, so that a result is never shown as if it still held."""
@@ -186,6 +196,14 @@ class Tune:
         most = body.get("most") or 0
         if type(most) not in (int, float) or not 0 <= most <= 3600:
             raise ValueError("Give the slowest answer in seconds, up to an hour.")
+        cost = body.get("cost") or 0
+        if type(cost) is not int or cost not in COSTS:
+            raise ValueError("Pick what a wrong answer costs.")
+        # What the model is told now goes in as well, so that telling it more has to prove itself.
+        tells = [now.get("tell") or ""]
+        if cost:
+            told = f"Answer only if you are more than {COSTS[cost]}% sure. A right answer gives 1 point, a wrong one costs {cost}, and “The documents don't say.” gives 0."
+            tells += [told] if told not in tells else []
         ids = [m["id"] for m in chosen]
         if now.get("model") in ids:  # The settings in use are what a new winner has to beat, with their own model.
             ids.sort(key=lambda i: i != now["model"])
@@ -198,7 +216,7 @@ class Tune:
             "documents": documents, "embed": {"place": "ollama", "address": self.desk.agents.ollama, "model": embed} if embed else None, "rules": f"{BASE.format(company=company['name'])}\n{RULE}",
             "questions": [{"ask": q["ask"], **({"none": True} if q["none"] else {"expect": self.expect(q), **({"found": q["found"]} if q["found"] else {})})} for q in questions],
             "models": [{**self.desk.agents.model(m, {**USUAL, "temperature": 0, "max_tokens": 400}), "think": False} for m in chosen],
-            "start": {"model": 0, **{k: usual[k] for k in KNOBS}}, "seconds": seconds, "most": most, "seed": between(body, "seed", 0, 2**32) if "seed" in body else 1,
+            "cost": cost, "tells": tells, "start": {"model": 0, "tell": 0, **{k: usual[k] for k in KNOBS}}, "seconds": seconds, "most": most, "seed": between(body, "seed", 0, 2**32) if "seed" in body else 1,
             "space": {"size": [400, 800, 1600], "way": ["words", "meaning", "both"], "count": [2, 4, 6, 12], "rerank": body.get("rerank") is True, "temperature": [0, 0.3, 0.7] if body.get("temperature") is True else [0]},
         }
         with self.lock:
@@ -208,7 +226,7 @@ class Tune:
                 raise ValueError("An agent is working, which would slow the test and spoil its times. Wait for it or stop it.")
             self.why = None
             self.job = job
-            run = self.run = {"id": secrets.token_hex(8), "at": datetime.now().isoformat(timespec="minutes"), "busy": True, "models": [m["label"] for m in chosen], "ids": [m["id"] for m in chosen], "embed": embed, "documents": self.mark(wanted),
+            run = self.run = {"id": secrets.token_hex(8), "at": datetime.now().isoformat(timespec="minutes"), "busy": True, "models": [m["label"] for m in chosen], "ids": [m["id"] for m in chosen], "embed": embed, "tells": tells, "documents": self.mark(wanted),
                               "count": len(questions), "limit": seconds, "began": time.time(), "stage": "read", "search": None, "plan": None, "rounds": [], "done": 0, "result": None, "failed": None}
         threading.Thread(target=self.work, args=(job, run, wanted, any(m["remote"] for m in chosen)), daemon=True).start()
         return {"run": run}
@@ -254,7 +272,7 @@ class Tune:
         elif stage == "try":
             if len(run["rounds"]) < event["round"]:
                 run["rounds"].append({"questions": event["questions"], "of": event["of"], "arms": []})
-            run["rounds"][event["round"] - 1]["arms"].append({**event["arm"], "right": event["right"], "seconds": event["seconds"]})
+            run["rounds"][event["round"] - 1]["arms"].append({**event["arm"], "right": event["right"], "points": event["points"], "seconds": event["seconds"]})
         elif stage == "confirm":
             run["done"] += 1
         elif "best" in event:
@@ -297,7 +315,8 @@ class Tune:
         if not run or not run.get("result"):
             raise ValueError("Test first.")
         held, best = self.load("use.json", {"now": None, "before": []}), run["result"]["best"]
-        now = {**{k: best[k] for k in KNOBS}, "model": run["ids"][best["model"]], "label": run["models"][best["model"]], "rules": RULE, "embed": run["embed"], "context": run["result"].get("context"), "at": run["at"], "run": run["id"], "documents": run["documents"],
+        tell = run.get("tells", [""])[best.get("tell", 0)]
+        now = {**{k: best[k] for k in KNOBS}, "model": run["ids"][best["model"]], "label": run["models"][best["model"]], "rules": f"{RULE} {tell}".strip(), "tell": tell, "embed": run["embed"], "context": run["result"].get("context"), "at": run["at"], "run": run["id"], "documents": run["documents"],
                "right": run["result"]["new"]["right"], "of": run["result"]["new"]["of"], "low": run["result"]["new"]["low"], "high": run["result"]["new"]["high"], "verdict": run["result"]["verdict"]}
         self.home.mkdir(parents=True, exist_ok=True)
         write(self.home / "use.json", {"now": now, "before": ([held["now"]] + held["before"])[:20]})

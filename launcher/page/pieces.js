@@ -17,7 +17,7 @@ function sheet(w, title, fields, go, text, extra) {
   const error = h('p', { class: 'error', role: 'alert', hidden: true }), inputs = {};
   const form = h('form', { onsubmit: async e => { e.preventDefault(); const b = form.querySelector('.main'); b.disabled = true; error.hidden = true; try { const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]).filter(([, v]) => v)); const done = await go(values, extra); box.remove(); await refresh(); if (done?.done) toast(done.done); } catch (x) { error.textContent = x.message; error.hidden = false; b.disabled = false; } } },
     h('h3', {}, title), fields.map(([key, label, props = {}]) => h('label', {}, label, inputs[key] = props.choices ? h('select', {}, props.choices.map(c => h('option', { value: c }, c))) : h('input', { ...props, autocomplete: 'off' }))), extra?.show, error,
-    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: () => box.remove() }, 'Cancel'), h('button', { class: 'do main' }, text)));
+    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: () => box.remove() }, extra?.keep || 'Cancel'), h('button', { class: 'do main' }, text)));
   const box = h('div', { class: 'sheet', onkeydown: e => e.key === 'Escape' && box.remove() }, form); w.el.append(box); form.querySelector('input,select')?.focus();
 }
 const call = (name, args) => api('/api/desk/do', { name, arguments: args });

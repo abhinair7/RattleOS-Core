@@ -297,7 +297,17 @@ class Flows:
         with self.lock:
             run["card"] = card
             run["steps"].setdefault(step, {})["state"] = "waiting"
-            run["waiting"] = {**waiting, "details": details}
+            run["waiting"] = {**waiting, "details": details, "from": self.beside(details, given, asked.get("from") or {})}
+
+    @staticmethod
+    def beside(details, given, origins):
+        """The records call a field by another name than the plan does, so its source goes to the line that shows the same value, if only one does."""
+        out = dict(origins)
+        for name in [n for n in origins if n not in {k for k, _ in details}]:
+            lines = [k for k, v in details if v == str(given.get(name))]
+            if len(lines) == 1 and sum(str(given.get(n)) == str(given.get(name)) for n in origins) == 1:
+                out[lines[0]] = out.pop(name)
+        return out
 
     def tell(self, said):
         try:

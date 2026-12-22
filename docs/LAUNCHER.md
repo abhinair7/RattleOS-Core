@@ -54,6 +54,24 @@ The Builder takes a problem in plain words, says what is worth building and what
 
 It isn't part of the Rattle kernel or its proofs. The kernel decides before anything is built from your data, and again on every step that runs.
 
+### What comes from the labs' papers
+
+Each method went into the part it fixes, in Rust, and works without a model. A method stays only if it measures better here.
+
+| Paper | What RattleOS does with it |
+| --- | --- |
+| OpenAI, [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664) | In Best setup you say what a wrong answer costs. Right gives 1 point, “I don't know” gives 0, wrong costs what you said. The model is told so, and whether telling it helps is tested like any other setting. |
+| Anthropic, [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) | Best setup says before a test how small a gap it can show. Questions about one document count together, with an exact sign-flip test, once they come from 8 documents or more. |
+| Google DeepMind, [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813) | Every value in a workflow carries where it came from and what decided that it was made. A person who approves a change sees which values came from outside. Nothing that asked before stops asking. |
+| Meta, [Agents Rule of Two](https://ai.meta.com/blog/practical-ai-agent-security/) | The gate already asks a person once outside text, private records and a change or a message come together. |
+| Anthropic, [Contextual Retrieval](https://www.anthropic.com/engineering/contextual-retrieval) | Tried and left out. With each passage's heading added, the page was found within six passages exactly as often on our 40 field questions, and came first slightly less often. |
+
+xAI publishes model cards with results, and we found no method in them to build.
+
+### Type
+
+The desktop is set in five sizes and two weights, in the system's own typeface, and never spaces letters by hand. The sizes are at the top of `launcher/desk.html`. `python3 ci/check.py type` refuses anything else.
+
 ### Wi-Fi, sound and accounts
 
 `launcher/controls.py` reads and switches what the system lets a program switch, with fixed commands. The rest opens the system's own settings. macOS lets a program read Bluetooth but not switch it. Accounts open their makers' own sign-in pages, and RattleOS never receives a password.

@@ -24,7 +24,7 @@ class Bench(test_agents.Stage):
         self.docs.govern({"id": self.doc, "apps": ["agents"], "stays": True})
         self.tune = self.desk.tune
         self.addCleanup(self.tune.stop)
-        self.wrong = lambda body, n: False
+        self.wrong, self.words = lambda body, n: False, None
         stage = self
 
         def reply(handler, body):
@@ -32,7 +32,8 @@ class Bench(test_agents.Stage):
             name = asked.rsplit("Question: ", 1)[-1].split(" bolts")[0].removeprefix("How tight are the ")
             torque = dict(PARTS).get(name)
             good = torque and torque in asked and not stage.wrong(body, int(name.split()[-1]))
-            handler.reply({"message": {"role": "assistant", "content": f"{torque} [1]." if good else tune_silent}, "prompt_eval_count": len(asked) // 4, "eval_count": 5})
+            said = stage.words and torque and stage.words(body, int(name.split()[-1]))
+            handler.reply({"message": {"role": "assistant", "content": said or (f"{torque} [1]." if good else tune_silent)}, "prompt_eval_count": len(asked) // 4, "eval_count": 5})
         tune_silent = "The documents don't say."
 
         def post(handler):
@@ -85,6 +86,25 @@ class TuneTest(Bench, test_documents.Case):
         self.assertIsNone(self.tune.do({"do": "back"})["now"])
         with self.assertRaises(ValueError):
             self.tune.do({"do": "back"})
+
+    def test_saying_what_a_mistake_costs_is_tested_and_used(self):
+        """A model that guesses unless it is told what a guess costs. By right answers alone, telling it makes no difference."""
+        self.tune.keep(self.questions())
+        self.words = lambda body, n: None if n % 4 == 0 else "The documents don't say." if "% sure" in body["messages"][0]["content"] else "It is 1 Nm."
+        r = self.run_tuning(("small",), cost=3)["result"]
+        self.assertEqual((r["verdict"], r["best"]["tell"], r["cost"]), ("better", 1, 3))
+        self.assertEqual((r["new"]["right"], r["new"]["silent"], r["now"]["silent"]), (r["now"]["right"], r["kept"] - r["new"]["right"], 0))
+        self.assertEqual(r["now"]["points"], r["now"]["right"] - 3 * (r["kept"] - r["now"]["right"]))
+        self.assertIn("more than 75% sure", self.tune.do({"do": "use"})["now"]["rules"])
+        # Without a cost nothing is said to the model, and there is nothing to win.
+        self.tune.do({"do": "back"})
+        r = self.run_tuning(("small",))["result"]
+        self.assertNotEqual(r["verdict"], "better")
+        with self.assertRaisesRegex(ValueError, "Pick what"):
+            self.run_tuning(("small",), cost=2)
+
+    def test_more_questions_show_smaller_gaps(self):
+        self.assertEqual([round(self.tune.sees(n), 2) for n in (12, 40, 200)], [0.38, 0.29, 0.15])
 
     def test_equal_models_are_not_told_apart(self):
         self.tune.keep(self.questions())

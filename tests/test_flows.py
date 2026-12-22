@@ -122,6 +122,13 @@ class Flow(test_agents.Stage, test_documents.Case):
         run, asked = self.go(flow, {"a": "secret"}, yes=False)
         self.assertEqual((run["end"], len(asked)), ("failed", 1), run["said"])
         self.assertIn("secret", json.dumps(asked[0]["details"]))
+        self.assertEqual(asked[0]["from"], {"address": {"data": ["input:a"], "choice": []}})  # The person sees that it carries what came in.
+
+    def test_a_source_stands_beside_the_value_that_it_gave(self):
+        mail, own = {"data": ["input:mail"], "choice": []}, {"data": [], "choice": []}
+        lines = [["Name", "Halden"], ["Person", "Sales"], ["Phone", "7"], ["Fax", "7"]]
+        self.assertEqual(self.flows.beside(lines, {"name": "Halden", "contact": "Sales", "a": 7, "b": 7}, {"name": mail, "contact": own, "a": mail, "b": own}),
+                         {"Name": mail, "Person": own, "a": mail, "b": own})  # Two lines show 7, so nobody can say which is which.
 
     def test_going_on_needs_the_same_model_place_and_documents(self):
         run, _ = self.go(self.starts["What to reorder"])

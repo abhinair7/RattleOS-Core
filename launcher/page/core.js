@@ -31,7 +31,7 @@ function toast(text, bad) { $('toast').textContent = text; $('toast').className 
 const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: S.company.currency }).format(v / 100);
 const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.slice(0, 4) == new Date().getFullYear() ? undefined : 'numeric' });
 const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
-async function refresh() { S = await api('/api/desk'); if (S.company) { for (const w of open.values()) w.update(); tray(); } return S; }
+async function refresh() { S = await api('/api/desk'); if (S.company) { if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); } return S; }
 // Do one thing to the records, say what happened and show it everywhere.
 async function act(name, args) { try { const r = await api('/api/desk/do', { name, arguments: args }); await refresh(); toast(r.done); return true; } catch (e) { toast(e.message, true); return false; } }
 // A name that opens the app it belongs to, at that record.
@@ -43,6 +43,7 @@ const open = new Map();
 const LINES = { min: 'M5 13h14', max: 'M6 6h12v12H6z', close: 'M6 6l12 12M18 6L6 18' };
 function launch(id, go) {
   $('menu').hidden = true; $('start').setAttribute('aria-expanded', 'false'); spread(false);
+  if (!S.company && id !== 'setup') { launch.wants = [id, go]; return; } // Opened before the records are here. It opens as soon as they are.
   let w = open.get(id); const app = APPS[id]; seekShut(); if (w && w.room !== room) enter(w.room);
   if (!w) {
     const el = h('section', { class: 'win', 'aria-label': app.name, tabIndex: -1 }), stage = $('windows').getBoundingClientRect(), n = open.size % 5;

@@ -13,7 +13,7 @@ function agents(w) {
 
   // First screen: one question
   function start() {
-    set = null; const text = h('textarea', { rows: 3, maxLength: 4000, 'aria-label': 'The problem', placeholder: 'Such as: compare supplier invoices with our purchase orders and list the differences', style: 'width:100%;font-size:15px;line-height:22px' });
+    set = null; const text = h('textarea', { rows: 3, maxLength: 4000, 'aria-label': 'The problem', placeholder: 'Such as: compare supplier invoices with our purchase orders and list the differences', style: 'width:100%;font-size:var(--lead);line-height:var(--lead-line)' });
     const go = oops(async e => { e?.preventDefault(); if (!text.value.trim()) return text.focus(); const said = await askAgents('suggest', { text: text.value }); gaps = said.gaps; use(said.cases[0], said.text, said.cases); });
     text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) go(e); };
     root.replaceChildren(h('form', { class: 'lean', onsubmit: go }, h('h1', {}, 'What should the agent do?'), text, h('div', { class: 'ends', style: 'justify-content:start' }, h('button', { class: 'do main' }, 'Set it up'), run && button('Back to the last one', () => { use(shown?.case || data.cases[0], run.ask); }, '')), h('h2', {}, 'Or start from one of these'),

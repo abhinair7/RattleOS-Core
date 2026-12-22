@@ -5,14 +5,18 @@
 //! 3. The best ways of searching are joined with every model and setting. All start on a few questions. After each round the
 //!    better half goes on to twice as many (successive halving, Jamieson and Talwalkar, 2016). The settings in use now always go on.
 //! 4. The winner meets the settings in use now on the questions that were kept. Since they had no part in the choice, the exact
-//!    test there (McNemar) needs no correction for how many were tried, and a lucky winner is found out.
+//!    test there needs no correction for how many were tried, and a lucky winner is found out. Where the questions come from
+//!    enough documents, those about one document count as one piece of evidence (Miller, Anthropic, 2024).
 //! 5. Each wrong answer gets its cause: the documents don't hold it, the search missed it, or the model had it and still failed.
+//!
+//! A person says what a mistake costs. A right answer counts 1 point, "I don't know" 0 and a wrong answer -cost, so guessing pays
+//! only above a certain confidence, and the model is told so (Kalai and others, OpenAI, 2025). If telling it helps is tested as well.
 
 use crate::agent::{listed, posed};
 use crate::base::word;
 use crate::find::{self, Index};
 use crate::model::Model;
-use crate::stats::{Units, mcnemar, wilson};
+use crate::stats::{Units, enough, flips, visible, wilson, within95};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
@@ -21,6 +25,7 @@ use std::time::Instant;
 
 const FEWEST: usize = 12;
 const ARMS: usize = 48;
+const SOURCES: usize = 8; // With fewer documents, no gap between them could count as more than chance.
 
 fn tell(event: Value) {
     let mut out = std::io::stdout().lock();
@@ -97,26 +102,29 @@ fn difference(both: usize, first: usize, second: usize, neither: usize) -> (f64,
     (p - q, p - q - part(p - l1, u2 - q), p - q + part(u1 - p, q - l2))
 }
 
-/// How many questions it takes to see a difference like this one in 4 of 5 tries (Connor, 1987).
-fn needed(first: usize, second: usize, n: usize) -> Option<usize> {
-    let (n, d) = (n as f64, first.abs_diff(second) as f64);
-    if d == 0.0 { return None }
-    let (gap, split) = (d / n, (first + second) as f64 / n);
-    Some(((1.959964 * split.sqrt() + 0.841621 * (split - gap * gap).max(0.0).sqrt()).powi(2) / (gap * gap)).ceil() as usize)
+/// The variance of the difference on one question.
+fn spread(gaps: &[f64]) -> f64 {
+    let n = gaps.len() as f64;
+    let mean = gaps.iter().sum::<f64>() / n;
+    gaps.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)
 }
 
 #[derive(Clone, PartialEq, Debug)]
-struct Arm { model: usize, size: u64, way: String, count: u64, rerank: bool, temperature: f64 }
+struct Arm { model: usize, size: u64, way: String, count: u64, rerank: bool, temperature: f64, tell: usize }
 
 impl Arm {
     fn read(v: &Value) -> Result<Arm, String> {
-        Ok(Arm { model: v["model"].as_u64().unwrap_or(0) as usize, size: v["size"].as_u64().unwrap_or(1200), way: word(v, "way")?.into(), count: v["count"].as_u64().unwrap_or(6), rerank: v["rerank"] == json!(true), temperature: v["temperature"].as_f64().unwrap_or(0.0) })
+        Ok(Arm { model: v["model"].as_u64().unwrap_or(0) as usize, size: v["size"].as_u64().unwrap_or(1200), way: word(v, "way")?.into(), count: v["count"].as_u64().unwrap_or(6), rerank: v["rerank"] == json!(true), temperature: v["temperature"].as_f64().unwrap_or(0.0), tell: v["tell"].as_u64().unwrap_or(0) as usize })
     }
-    fn show(&self) -> Value { json!({"model": self.model, "size": self.size, "way": self.way, "count": self.count, "rerank": self.rerank, "temperature": self.temperature}) }
+    fn show(&self) -> Value { json!({"model": self.model, "size": self.size, "way": self.way, "count": self.count, "rerank": self.rerank, "temperature": self.temperature, "tell": self.tell}) }
 }
 
 #[derive(Clone)]
-struct Tried { right: bool, had: bool, seconds: f64, tokens: u64, answer: String }
+struct Tried { right: bool, silent: bool, had: bool, seconds: f64, tokens: u64, answer: String }
+
+impl Tried {
+    fn points(&self, cost: i64) -> i64 { if self.right { 1 } else if self.silent { 0 } else { -cost } }
+}
 
 struct Bench<'a> {
     job: &'a Value,
@@ -137,6 +145,11 @@ impl Bench<'_> {
         for p in passages { pages.entry((p["document"].as_i64().unwrap_or(0), p["page"].as_i64().unwrap_or(0))).or_default().push(plain(p["text"].as_str().unwrap_or(""))) }
         pages.values().flatten().any(|t| t.contains(&source))
     }
+    /// The document that holds the answer to a question.
+    fn home(&self, at: usize) -> Option<i64> {
+        let source = plain(self.questions[at]["found"].as_str()?);
+        self.job["documents"].as_array()?.iter().find(|d| d["pages"].as_array().into_iter().flatten().any(|p| plain(p["text"].as_str().unwrap_or("")).contains(&source))).and_then(|d| d["id"].as_i64())
+    }
     fn look(&self, arm: &Arm, q: &Value, model: Option<&mut Model>) -> Result<Vec<Value>, String> {
         let set = json!({"way": arm.way, "count": arm.count, "rerank": arm.rerank, "only": self.all, "embed": self.job["embed"]});
         self.indexes[&arm.size].find(word(q, "ask")?, &set, model)
@@ -151,13 +164,13 @@ impl Bench<'_> {
         let mut model = Model { set: &set, plain: false };
         let found = self.look(arm, q, Some(&mut model))?;
         let had = self.holds(&found, q);
-        let out = self.said(&mut model, &found, q, started, had)?;
+        let out = self.said(&mut model, arm.tell, &found, q, started, had)?;
         self.done.insert(key, out.clone());
         Ok(out)
     }
-    fn said(&self, model: &mut Model, found: &[Value], q: &Value, started: Instant, had: bool) -> Result<Tried, String> {
-        let said = model.ask(&posed(word(self.job, "rules")?), &[json!({"role": "user", "text": format!("Passages from the documents:\n\n{}\n\nQuestion: {}", listed(found, 0), word(q, "ask")?)})], &[], None)?;
-        Ok(Tried { right: right(&said.text, q), had, seconds: started.elapsed().as_secs_f64(), tokens: said.read + said.wrote, answer: said.text })
+    fn said(&self, model: &mut Model, tell: usize, found: &[Value], q: &Value, started: Instant, had: bool) -> Result<Tried, String> {
+        let said = model.ask(&posed(&format!("{} {}", word(self.job, "rules")?, self.job["tells"][tell].as_str().unwrap_or("")).trim().to_string()), &[json!({"role": "user", "text": format!("Passages from the documents:\n\n{}\n\nQuestion: {}", listed(found, 0), word(q, "ask")?)})], &[], None)?;
+        Ok(Tried { right: right(&said.text, q), silent: silent(&said.text), had, seconds: started.elapsed().as_secs_f64(), tokens: said.read + said.wrote, answer: said.text })
     }
     /// The model's settings. The room for text is worked out and not tried: too little cuts the passages off without a word, and too much is slow.
     fn model(&self, arm: &Arm) -> Result<Value, String> {
@@ -216,7 +229,7 @@ pub fn run() -> Result<Value, String> {
     for &size in bench.indexes.keys() {
         for way in &ways {
             for count in numbers_of("count") {
-                let arm = Arm { model: 0, size, way: way.clone(), count, rerank: false, temperature: 0.0 };
+                let arm = Arm { model: 0, size, way: way.clone(), count, rerank: false, temperature: 0.0, tell: 0 };
                 let mut hits = 0;
                 for &i in &sourced { hits += usize::from(bench.holds(&bench.look(&arm, bench.questions[i], None)?, bench.questions[i])) }
                 looks.push((arm, hits, size * count));
@@ -240,9 +253,11 @@ pub fn run() -> Result<Value, String> {
     for &temperature in &heats {
         for &rerank in reranks {
             for look in &good {
-                for model in 0..job["models"].as_array().map_or(0, Vec::len) {
-                    let arm = Arm { model, rerank, temperature, ..look.clone() };
-                    if !arms.contains(&arm) && arms.len() < ARMS { arms.push(arm) }
+                for tell in (0..job["tells"].as_array().map_or(1, |t| t.len().max(1))).rev() {
+                    for model in 0..job["models"].as_array().map_or(0, Vec::len) {
+                        let arm = Arm { model, rerank, temperature, tell, ..look.clone() };
+                        if !arms.contains(&arm) && arms.len() < ARMS { arms.push(arm) }
+                    }
                 }
             }
         }
@@ -267,21 +282,23 @@ pub fn run() -> Result<Value, String> {
 
     // Rounds. A model is loaded once for each round, since loading takes longer than answering.
     let (mut round, mut early) = (0, false);
+    let cost = job["cost"].as_i64().unwrap_or(0).clamp(0, 99);
     let most = job["most"].as_f64().filter(|s| *s > 0.0).unwrap_or(f64::INFINITY);
     loop {
         round += 1;
         arms.sort_by_key(|a| a.model);
-        let mut scores: Vec<(Arm, usize, f64)> = Vec::new();
+        let mut scores: Vec<(Arm, i64, f64)> = Vec::new();
         for (at, arm) in arms.clone().iter().enumerate() {
-            let (mut got, mut took) = (0, Vec::new());
+            let (mut got, mut points, mut took) = (0, 0, Vec::new());
             for &i in &choose[..asked] {
                 let t = bench.ask(arm, i)?;
                 got += usize::from(t.right);
+                points += t.points(cost);
                 took.push(t.seconds);
                 pace = pace * 0.9 + t.seconds * 0.1;
             }
-            scores.push((arm.clone(), got, middle(took)));
-            tell(json!({"stage": "try", "round": round, "at": at + 1, "of": arms.len(), "questions": asked, "arm": arm.show(), "right": got, "seconds": scores.last().map(|s| s.2), "left": bench.left()}));
+            scores.push((arm.clone(), points, middle(took)));
+            tell(json!({"stage": "try", "round": round, "at": at + 1, "of": arms.len(), "questions": asked, "arm": arm.show(), "right": got, "points": points, "seconds": scores.last().map(|s| s.2), "left": bench.left()}));
             // Time for the last part is set aside: it is the only part that tests anything.
             if bench.left() < pace * 2.2 * kept as f64 && at + 1 < arms.len() { early = true; break }
         }
@@ -315,10 +332,20 @@ pub fn run() -> Result<Value, String> {
         ours.push(a);
         theirs.push(b);
     }
-    let share = |all: &[Tried]| { let n = all.len() as f64; let got = all.iter().filter(|t| t.right).count(); let (low, high) = wilson(got as f64, n); json!({"right": got, "of": all.len(), "low": low, "high": high, "seconds": middle(all.iter().map(|t| t.seconds).collect()), "tokens": middle(all.iter().map(|t| t.tokens as f64).collect())}) };
+    let share = |all: &[Tried]| { let n = all.len() as f64; let got = all.iter().filter(|t| t.right).count(); let (low, high) = wilson(got as f64, n); json!({"right": got, "silent": all.iter().filter(|t| !t.right && t.silent).count(), "points": all.iter().map(|t| t.points(cost)).sum::<i64>(), "of": all.len(), "low": low, "high": high, "seconds": middle(all.iter().map(|t| t.seconds).collect()), "tokens": middle(all.iter().map(|t| t.tokens as f64).collect())}) };
     let same = best == start;
-    let p = mcnemar(table[1], table[2]);
-    let (gap, low, high) = difference(table[0], table[1], table[2], table[3]);
+    let gaps: Vec<i64> = ours.iter().zip(&theirs).map(|(a, b)| a.points(cost) - b.points(cost)).collect();
+    // How many documents the questions come from is known before any answer is, so it may decide on the test.
+    let mut stacks: BTreeMap<(bool, i64), Vec<f64>> = BTreeMap::new();
+    for (n, (&i, g)) in last.iter().zip(&gaps).enumerate() { stacks.entry(bench.home(i).map_or((false, n as i64), |d| (true, d))).or_default().push(*g as f64) }
+    let sources = stacks.keys().filter(|k| k.0).count();
+    let grouped = sources >= SOURCES && stacks.values().any(|s| s.len() > 1);
+    let (units, laid) = if grouped { (Units { sizes: stacks.values().map(Vec::len).collect() }, stacks.values().flatten().copied().collect()) } else { (Units::alone(gaps.len()), gaps.iter().map(|g| *g as f64).collect::<Vec<_>>()) };
+    let p = if grouped { flips(&stacks.values().map(|s| s.iter().sum::<f64>() as i64).collect::<Vec<_>>()) } else { flips(&gaps) };
+    let said = units.mean(&laid);
+    let (gap, low, high) = if cost == 0 && !grouped { difference(table[0], table[1], table[2], table[3]) } else { (said.mean, said.low, said.high) };
+    // What one question adds. Questions that go together add less, which shows in the wider interval.
+    let vary = if grouped && said.high.is_finite() { ((said.high - said.low) / 2.0 / within95(units.sizes.len() as f64 - 1.0)).powi(2) * laid.len() as f64 } else { spread(&laid) };
     let logs: Vec<f64> = ours.iter().zip(&theirs).map(|(a, b)| (a.seconds.max(1e-3) / b.seconds.max(1e-3)).ln()).collect();
     let pace_of = Units::alone(logs.len()).mean(&logs);
     let verdict = if same { "same" } else if p < 0.05 && gap > 0.0 { "better" } else if p < 0.05 { "worse" } else { "unclear" };
@@ -331,7 +358,7 @@ pub fn run() -> Result<Value, String> {
         let cause = if q["none"] == json!(true) { "invented" } else if absent.contains(&i) { "data" } else if q["found"].is_null() { "unknown" } else if t.had { "model" } else {
             let source = plain(q["found"].as_str().unwrap_or(""));
             let page: Vec<Value> = documents.as_array().into_iter().flatten().flat_map(|d| d["pages"].as_array().into_iter().flatten().map(move |p| (d, p))).filter(|(_, p)| plain(p["text"].as_str().unwrap_or("")).contains(&source)).take(1).map(|(d, p)| json!({"name": d["name"], "page": p["page"], "text": p["text"]})).collect();
-            if bench.said(&mut Model { set: &set, plain: false }, &page, q, Instant::now(), true)?.right { "search" } else { "both" }
+            if bench.said(&mut Model { set: &set, plain: false }, best.tell, &page, q, Instant::now(), true)?.right { "search" } else { "both" }
         };
         causes.push(json!({"question": q["ask"], "cause": cause, "answer": t.answer.chars().take(600).collect::<String>(), "found": q["found"], "expect": q["expect"]}));
     }
@@ -339,7 +366,7 @@ pub fn run() -> Result<Value, String> {
         "best": best.show(), "start": start.show(), "same": same, "verdict": verdict, "p": p, "gap": gap, "low": low, "high": high, "won": table[1], "lost": table[2],
         "now": share(&theirs), "new": share(&ours), "context": set["context"], "causes": causes, "absent": absent.iter().map(|i| bench.questions[*i]["ask"].clone()).collect::<Vec<_>>(),
         // Time differs by a factor and not by an amount, so its logarithm is tested, question by question.
-        "pace": json!({"times": pace_of.mean.exp(), "p": pace_of.p}), "needed": if verdict == "unclear" { needed(table[1], table[2], last.len()) } else { None }, "tried": tried, "possible": possible, "rounds": round, "early": early, "chose": choose.len(), "kept": last.len(), "answers": bench.done.len(), "seconds": bench.began.elapsed().as_secs_f64(), "seed": job["seed"],
+        "pace": json!({"times": pace_of.mean.exp(), "p": pace_of.p}), "cost": cost, "grouped": grouped, "sources": sources, "sees": visible(vary, last.len() as f64), "needed": if verdict == "unclear" && gap != 0.0 { Some(enough(vary, gap).ceil().min(1e9) as u64) } else { None }, "tried": tried, "possible": possible, "rounds": round, "early": early, "chose": choose.len(), "kept": last.len(), "answers": bench.done.len(), "seconds": bench.began.elapsed().as_secs_f64(), "seed": job["seed"],
     }))
 }
 
@@ -383,7 +410,15 @@ mod tests {
 
     #[test]
     fn small_gaps_need_many_questions() {
-        assert_eq!(needed(3, 3, 20), None);
-        assert!(needed(4, 2, 40).unwrap() > 400 && needed(10, 0, 20).unwrap() < 20);
+        let few = |a: usize, b: usize, n: usize| { let g: Vec<f64> = (0..n).map(|i| if i < a { 1.0 } else if i < a + b { -1.0 } else { 0.0 }).collect(); enough(spread(&g), (a as f64 - b as f64) / n as f64) };
+        assert!(few(4, 2, 40) > 400.0 && few(10, 0, 20) < 20.0);
+    }
+
+    #[test]
+    fn a_mistake_costs_what_a_person_says() {
+        let t = |right, silent| Tried { right, silent, had: true, seconds: 1.0, tokens: 1, answer: String::new() };
+        assert_eq!([t(true, false), t(false, true), t(false, false), t(true, true)].map(|t| (t.points(0), t.points(9))), [(1, 1), (0, 0), (0, -9), (1, 1)]);
+        // Guessing pays only for someone who is surer than cost / (1 + cost).
+        for cost in [1i64, 3, 9] { let at = cost as f64 / (1.0 + cost as f64); let worth = |p: f64| p - (1.0 - p) * cost as f64; assert!(worth(at + 0.01) > 0.0 && worth(at - 0.01) < 0.0 && worth(at).abs() < 1e-12) }
     }
 }
