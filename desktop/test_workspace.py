@@ -45,7 +45,25 @@ def check():
                 state["company"]["name"] == "Test records"
                 and state["assistant"]["models"] == []
             )
-            for endpoint in ("desk/ask", "desk/allow", "desk/decide", "setup"):
+            problem = {
+                "text": "Every shift, report machines that stopped on the factory floor"
+            }
+            solved = request("/api/desk/solve", 200, problem)
+            assert json.loads(solved)["ranked"][0]["fit"] == 100
+            assert solved == request("/api/desk/solve", 200, problem)
+            request("/api/desk/controls", 403, {"what": "invalid"}, token="")
+            request("/api/desk/controls", 400, {"what": "invalid"})
+            request("/api/desk/accounts", 200)
+            request("/setup", 200)
+            request("/api/scan", 200)
+            for endpoint in (
+                "desk/ask",
+                "desk/plan",
+                "desk/signin",
+                "desk/allow",
+                "desk/decide",
+                "setup",
+            ):
                 request("/api/" + endpoint, 403, {})
         finally:
             child.stdin.close()

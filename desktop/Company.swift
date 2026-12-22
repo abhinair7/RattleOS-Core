@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-// Only the optional business apps use WebKit. No bridge from JavaScript to the shell.
+// Only the business apps use WebKit. No bridge from JavaScript to the shell.
 @MainActor final class CompanySession: ObservableObject {
     @Published var url: URL?
     @Published var failed = false
@@ -13,7 +13,7 @@ import WebKit
         failed = false
         let process = Process(), output = Pipe(), input = Pipe()
         process.currentDirectoryURL = project
-        process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin"]
+        process.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
         process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
         process.arguments = ["-I", project.appendingPathComponent("desktop/workspace.py").path]
         process.standardOutput = output
@@ -60,6 +60,8 @@ struct CompanyView: NSViewRepresentable {
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.addUserScript(WKUserScript(
+            source: "window.rattleManualOnly = true", injectionTime: .atDocumentStart, forMainFrameOnly: false))
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.load(URLRequest(url: url))
@@ -69,6 +71,7 @@ struct CompanyView: NSViewRepresentable {
 }
 
 struct CompanyWindow: View {
+    @Environment(\.openWindow) private var open
     @StateObject private var session = CompanySession()
     var body: some View {
         VStack(spacing: 0) {
@@ -79,8 +82,16 @@ struct CompanyWindow: View {
             } else {
                 ProgressView()
             }
-            Text("Local records   ·   Manual controls   ·   Models and setup changes disabled")
-                .font(.caption).padding(8)
+        }.toolbar {
+            ToolbarItem(placement:.navigation) {
+                Label("Local · Models off · Setup read-only",systemImage:"lock.shield")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ToolbarItem(placement:.primaryAction) {
+                Button {open(id:"workspace")} label: {
+                    Label("System",systemImage:"cpu").labelStyle(.titleAndIcon)
+                }.keyboardShortcut(",",modifiers:.command)
+            }
         }.frame(minWidth: 960, minHeight: 680)
             .task { await session.start() }
             .onDisappear { session.stop() }

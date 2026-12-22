@@ -359,14 +359,14 @@ extension Tool:Codable {}
     @StateObject private var monitor=Monitor()
     private let timer = Timer.publish(every:4,on:.main,in:.common).autoconnect()
     var body:some Scene {
-        Window("RattleOS",id:"workspace"){
+        Window("RattleOS",id:"company") {
+            CompanyWindow().preferredColorScheme(.dark)
+        }.defaultSize(width:1200,height:800)
+        Window("System",id:"workspace"){
             Desktop(model:monitor).preferredColorScheme(.dark).task {await monitor.refresh()}
                 .onReceive(timer){_ in Task {await monitor.refresh()}}
 
         }.defaultSize(width:1160,height:800)
-        Window("Company apps",id:"company") {
-            CompanyWindow().preferredColorScheme(.dark)
-        }.defaultSize(width:1200,height:800)
         WindowGroup("RattleOS",for:Tool.self){ $tool in
             if let tool {Pane(tool:tool,model:monitor).frame(minWidth:580,minHeight:420).navigationTitle(tool.rawValue).preferredColorScheme(.dark).onReceive(timer){_ in Task {await monitor.refresh()}}}
         }.defaultSize(width:720,height:600)

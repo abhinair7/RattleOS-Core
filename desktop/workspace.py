@@ -1,4 +1,4 @@
-"""Private loopback service for the optional company window. No model providers."""
+"""Private loopback service for the company desktop. No model providers."""
 
 from pathlib import Path
 import sys
@@ -10,16 +10,36 @@ from launcher import __main__ as launcher
 
 class CompanyHandler(launcher.Handler):
     def do_POST(self):
-        if self.path not in {"/api/desk/start", "/api/desk/do", "/api/desk/load"}:
+        if self.path not in {
+            "/api/desk/start",
+            "/api/desk/do",
+            "/api/desk/load",
+            "/api/desk/solve",
+            "/api/desk/controls",
+        }:
             return self.reply(
-                403, {"error": "Use manual record controls in this window."}
+                403,
+                {
+                    "error": "Manual mode. Model execution, sign-in and permission changes are disabled."
+                },
             )
         super().do_POST()
 
     def do_GET(self):
         path = self.path.partition("?")[0]
         if (
-            path not in {"/", "/api/desk", "/api/desk/history", "/api/desk/assistant"}
+            path
+            not in {
+                "/",
+                "/api/desk",
+                "/api/desk/history",
+                "/api/desk/assistant",
+                "/api/desk/controls",
+                "/api/desk/accounts",
+                "/setup",
+                "/api/scan",
+                "/api/job",
+            }
             and path not in launcher.PUBLIC
         ):
             return self.reply(404, {})
@@ -27,7 +47,8 @@ class CompanyHandler(launcher.Handler):
 
 
 def serve(home):
-    policy = launcher.Policy(True)
+    launcher.ROOT = home
+    launcher.POLICY = policy = launcher.Policy(True)
     CompanyHandler.desk = launcher.Desk(home, policy, lambda: [], lambda *_: False)
     with launcher.ThreadingHTTPServer(("127.0.0.1", 0), CompanyHandler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
