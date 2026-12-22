@@ -1,6 +1,6 @@
 # RattleOS Core
 
-RattleOS Core implements a single-tenant userspace reference monitor for autonomous model workloads. It is a research implementation with an outstanding Linux Rattle verdict. Do not use it as the sole isolation boundary for untrusted workloads.
+RattleOS Core implements a single-tenant userspace reference monitor for autonomous model workloads. The [Linux Rattle proof build](docs/EVIDENCE.md) passed for the recorded kernel and runtime snapshot. The surrounding host applications remain research software. Do not use it as the sole isolation boundary for untrusted workloads.
 
 ## Native hardware studio
 

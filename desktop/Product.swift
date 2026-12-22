@@ -8,10 +8,12 @@ struct ProductStudio: View {
   @Binding var tab: Lab
   let result: Output?
   let busy: Bool
+  var review: (String) -> Void
   let submit: ([String: Any]) -> Void
   @State private var kit = "Assembly"
   @State private var angle = 33.0
   @State private var spread = 16.0
+  @State private var specialists = false
   @State private var inspect = false
   private let kits = ["Assembly", "PCB", "Faceplate", "Print prep"]
   private var tools: [String] {
@@ -37,7 +39,12 @@ struct ProductStudio: View {
             copper)
           Spacer()
           Label("Local files", systemImage: "lock.shield").foregroundStyle(mintInk)
-          Button("Draft with AI", systemImage: "sparkles") { tab = .design }.controlSize(.large)
+          Button("Draft CAD") { tab = .design }
+          Button("Hardware AI", systemImage: "sparkles") { specialists = true }.controlSize(.large)
+            .sheet(isPresented: $specialists) {
+              SpecialistPanel(
+                kit: kit, dims: dims, local: review, selected: kits.firstIndex(of: kit) ?? 0)
+            }
         }
         HStack(alignment: .firstTextBaseline) {
           Text("Hardware studio").font(.system(size: 34, weight: .semibold, design: .rounded))
@@ -234,5 +241,105 @@ private struct Drawing: View {
         Text("\(d.formatted())").font(.callout.monospaced()),
         at: CGPoint(x: side.x + 26, y: side.y + 10))
     }.frame(minHeight: 275).accessibilityLabel("Product dimensions in millimeters")
+  }
+}
+
+private struct Specialist: Identifiable {
+  let id, area, icon, task, site: String
+  static let choices = [
+    Specialist(
+      id: "CELUS", area: "System architecture", icon: "point.3.connected.trianglepath.dotted",
+      task:
+        "Map the required functions to electronic blocks. List missing power, I/O and environmental requirements. Separate candidate parts from verified BOM entries.",
+      site: "https://www.celus.io/"),
+    Specialist(
+      id: "Flux", area: "PCB & sourcing", icon: "cpu",
+      task:
+        "Review the PCB floorplan and sourcing risks. Ask for the schematic, component heights, connector datums, current limits and keepouts before suggesting routing. Flag unverified lifecycle or stock claims.",
+      site: "https://www.flux.ai/"),
+    Specialist(
+      id: "Zoo", area: "Parametric CAD", icon: "cube.transparent",
+      task:
+        "Propose a constrained, editable CAD feature tree with datums and dimensions. Identify unconstrained features. Give a dimensional acceptance check for each interface.",
+      site: "https://zoo.dev/"),
+    Specialist(
+      id: "Backflip", area: "Drawing to CAD", icon: "viewfinder",
+      task:
+        "Prepare a drawing-to-CAD inspection checklist. Identify missing views, dimensions, tolerances and scale references. Include a mesh-to-solid comparison before print preparation.",
+      site: "https://www.backflip.ai/"),
+    Specialist(
+      id: "Trace.Space", area: "Requirements & test", icon: "checklist",
+      task:
+        "Create a requirements matrix linking each dimension to a test, instrument, acceptance criterion and unresolved assumption. Leave unknown tolerances open.",
+      site: "https://www.trace.space/trinity"),
+  ]
+}
+private struct SpecialistPanel: View {
+  @Environment(\.dismiss) var close
+  let kit: String
+  let dims: [Double]
+  let local: (String) -> Void
+  @State var selected: Int
+  @State private var intent = ""
+  var choice: Specialist { Specialist.choices[selected] }
+  var brief: String {
+    var shape = "\(kit), footprint \(dims[0]) × \(dims[1]) mm."
+    if kit != "PCB" {
+      shape += " Plate thickness \(dims[2]) mm. Centered opening \(dims[3]) × \(dims[4]) mm."
+    }
+    if kit == "Assembly" || kit == "PCB" {
+      shape += " Board outline only, nominal thickness 1.6 mm."
+    }
+    return [
+      intent, shape, choice.task,
+      "Do not invent measurements or order parts. State what needs human review.",
+    ].filter { !$0.isEmpty }.joined(separator: "\n\n")
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 20) {
+      HStack {
+        Text("Hardware AI").font(.largeTitle.bold())
+        Spacer()
+        Button("Done") { close() }.keyboardShortcut(.cancelAction)
+      }
+      TextField("Product goal, e.g. battery-powered vibration monitor", text: $intent).controlSize(
+        .large)
+      HStack(alignment: .top, spacing: 20) {
+        VStack(alignment: .leading, spacing: 6) {
+          ForEach(Specialist.choices.indices, id: \.self) { i in
+            let s = Specialist.choices[i]
+            Button {
+              selected = i
+            } label: {
+              HStack(spacing: 14) {
+                Image(systemName: s.icon).font(.title2).frame(width: 24).foregroundStyle(copper)
+                VStack(alignment: .leading, spacing: 4) {
+                  Text(s.id).font(.headline)
+                  Text(s.area).foregroundStyle(.secondary)
+                }
+              }.frame(width: 200, alignment: .leading).padding(12).background(
+                selected == i ? mintInk.opacity(0.12) : .clear,
+                in: RoundedRectangle(cornerRadius: 12))
+            }.buttonStyle(.plain)
+          }
+        }
+        VStack(alignment: .leading, spacing: 14) {
+          Text("DESIGN BRIEF").tracking(2).foregroundStyle(mintInk)
+          ScrollView {
+            Text(brief).lineSpacing(3).textSelection(.enabled).frame(
+              maxWidth: .infinity, alignment: .leading)
+          }.frame(height: 235)
+          Button("Review in local Playground", systemImage: "sparkles") {
+            local(brief)
+            close()
+          }.controlSize(.large)
+          Link("Visit " + choice.id + " ↗", destination: URL(string: choice.site)!)
+        }.padding(18).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
+      }
+      Label(
+        "The link opens a vendor website. No brief or files are sent. External usage may cost money.",
+        systemImage: "lock.shield"
+      ).foregroundStyle(.secondary)
+    }.padding(28).frame(width: 760).background(Color(red: 0.045, green: 0.059, blue: 0.082))
   }
 }

@@ -19,6 +19,7 @@ struct Check: Decodable {
 struct Report: Decodable {
   let profiles: [String], profile: String
   let calls: [Call], policy: [String: [String]], steps: [Step], local: [Check]
+  let receipt: String?
   let status, runner, revision: String
   let sampled: Double
   let run: Int
@@ -328,6 +329,11 @@ struct Pane: View {
     }
     Text(r.runner + "   /   " + r.revision).font(.system(.body, design: .monospaced))
       .foregroundStyle(.secondary)
+    if let receipt = r.receipt {
+      Label(receipt, systemImage: "checkmark.shield").foregroundStyle(.mint).fixedSize(
+        horizontal: false, vertical: true
+      ).padding(12).background(.mint.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
+    }
     if r.run > 0 {
       HStack {
         Link(

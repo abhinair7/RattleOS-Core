@@ -34,3 +34,17 @@ The local journal and per-run files under .local/studio are plaintext, including
 A private directory, fixed filenames, isolated Python, explicit application paths, bundle identifier checks, code signature verification and macOS assessment reduce exposure. They do not pin developer teams, isolate a compromised user account, prevent substitution races or prevent an external application from networking. Trust the local model daemon separately. Do not type private material into public search. Peer review involves manual sharing with external services. No application installation, payment, slicing job, firmware flash or printer submission occurs through Build hardware.
 
 Extend a kit by specifying its fixed files, expected app identity, trust checks and bounded inputs. Add success, refusal, substitution and proof-failure cases to tests/test_studio.py. Run make local and the native build, then test import in the signed app before declaring a new kit supported.
+
+## Hardware AI specialists
+
+Choose **Hardware AI** to build a task brief with the current dimensions. Review it locally in Playground or open the vendor website. External links share no prompt or geometry. The host does not verify external services, enroll accounts or call their APIs. Do not upload proprietary designs without checking project visibility, retention, export controls and commercial terms.
+
+| Design decision | Specialist and rationale | Acceptance evidence |
+|---|---|---|
+| Which functional blocks and parts fit the brief? | [CELUS](https://www.celus.io/news/celus-brings-ai-agents-to-architecture-and-component-decisions-in-electronics-design) describes architecture and component planning before schematic capture. | Block diagram, interface table and manufacturer data sheets |
+| How should electronics be captured and routed? | [Flux](https://www.flux.ai/p/pcb-design-software/schematic-capture) combines electronics design and AI assistance. [Trial details](https://www.flux.ai/p/pricing) | ERC, DRC, approved BOM and review of every power net |
+| How can I edit a model using language? | [Zoo Zookeeper](https://zoo.dev/docs/faq) can propose KCL and parametric changes. [Usage terms](https://zoo.dev/zoo-pricing) | Regenerate the model and measure features in an independent viewer |
+| How can I recover editable geometry? | [Backflip](https://www.backflip.ai/) targets drawings, images and scans. [Plan limits](https://www.backflip.ai/pricing) | Drawing revision, scale check, tolerance stack and measured sample |
+| Which requirements changed with this revision? | [Trace.Space Trinity](https://www.trace.space/trinity) connects engineering parameters, tests and requirements. | Requirement-to-test links and signed review of gaps |
+
+These are task-specific candidates selected from vendor documentation. No comparative benchmark or ranking is implied.

@@ -1,0 +1,42 @@
+{
+  "run": 51008272505,
+  "commit": "8476b301b35fe5c767adfb0d938b01b9dd6402b4",
+  "hashes": {
+    "kernel/BUILD.bazel": "d709680953e2aeead935ead1542c6f4f62c2752d7ca64f34290580853903fd70",
+    "kernel/crypto_shield.rt": "0d8dc01065e429d3c23db79ae2a5e62d9d4875d0bf370ac0064c18dc747586f5",
+    "kernel/fabric.rt": "6de3ccdbeaec7ae7676fe9d34c65be201961adca7b9a810aabfc290148e5cbf7",
+    "kernel/ipc.rt": "62ee06f7eee7396d3d95f49ba970d52cdb6108b09d3dda85fd4e520d54daec67",
+    "kernel/lib.rt": "d679f1bad1b4da8b7610782361d1e1bd213565a0b797a85005ce17f6c3931961",
+    "kernel/machine.rt": "14f53f632532d8cd3d354321fa3fe6fc56c83a342f88113defc627de14becbea",
+    "kernel/mmu.rt": "9d33bcc9bb3a32222c26766cbd3af6bb007586f45b5a5b9fb944795bb28f8216",
+    "kernel/proofs/Gate.antt": "523a9dd0e5b99c330731cb771a5a1150c62b98bec0216d541a3fd4da914602bc",
+    "kernel/proofs/Lib.antt": "1f8c1ea924c910a35c3fe639fb0ed6299a0fc714aec638fd18d3d766df9e3d87",
+    "kernel/proofs/Mmu.antt": "d5d76e49590dbb7f12714bff99da766601fbcbc95d77db079ce3d19e38008d7f",
+    "kernel/proofs/Refinement.antt": "489560ce2c4289ff94c956ca9cc97636e2053230467659a2c733d27639d7132e",
+    "kernel/proofs/Shield.antt": "55b182c4d28be3151e7762b46b17a1b121409ca028ed24ab7fc0d8a113a2daa4",
+    "kernel/specs/Gate.antt": "46681453c0b2eb181b218dc22cc97ae1e3772c0a83b0d5ea8f6d2cc88030dba2",
+    "kernel/specs/Lib.antt": "7401df111114e99fafd21ca7bd22196f48ec1058a7a938bf7cfce4b89fc5c4fd",
+    "kernel/specs/Mmu.antt": "c9bb2b06fec25a2c4c18fe76b652cd522059ac5132be57551d5b9db51cacd6e0",
+    "kernel/specs/Shield.antt": "c49633e06201c4ebc56b7657f244822bbd53c05bc50f41be77252cf3d443a078",
+    "kernel/specs/State.antt": "ca7c832c1c22db636fee039b8465b2eacfa238338f38c9a9900b8b1cc88d50ce",
+    "kernel/sys_gate.rt": "ebde31ef5a561a612b02478873ccb8302feca5a94b5d07c961b602f1df4fe5b8",
+    "kernel/wire.rt": "92e9ee047892b139897658ea15d51f7089f0fde119ddf8ba8c80aa294d42ebfa",
+    "proofs/mmu.proof": "d5d76e49590dbb7f12714bff99da766601fbcbc95d77db079ce3d19e38008d7f",
+    "proofs/sys_gate.proof": "523a9dd0e5b99c330731cb771a5a1150c62b98bec0216d541a3fd4da914602bc",
+    "runtime/BUILD.bazel": "43d5a55d9298365e03a2f7386dd7c383472875a05b731d43f416add4f91ce018",
+    "runtime/proofs/Lib.antt": "2424b0c1ff7beb7598c10cd1ad5c12ba502e3e56764f34bdae0fcb9377bf81a4",
+    "runtime/src/main.rt": "8f4b874ad4995b0fe445cc564e74cc601d5d985881bd47cd3a2210c21d8707c1",
+    "rattle_contract_spec.json": "4c0c5279779c0e69db5b598a4233dc3eef6f69363d8d4103714860e214ab651a",
+    "rattle_repo_architecture.json": "2775139c5366d79248168c91b392d2185581e158fee3a04809b15f4abf1c7bcf"
+  },
+  "outputs": [
+    "f33002fbf311d44a0c1d4df229dbcbed5bdb06e401a992fb12f615fdc35747e0  references/rattle/rattle/build/rattle",
+    "7526533aef7a2b11770dbdc0d017dfedeb89583c4f8a320f69b3e5491a29e649  bazel-bin/runtime/rattleos_runtime"
+  ],
+  "tests": {
+    "bazel": 2,
+    "python": 179,
+    "rust": 3
+  },
+  "upstream_exclusions": 12
+}

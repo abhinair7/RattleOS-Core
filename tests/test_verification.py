@@ -144,3 +144,24 @@ class VerificationTests(TestCase):
         self.assertEqual(
             reports.verification()["native"]["run"]["status"], "in_progress"
         )
+
+
+class ReceiptTests(TestCase):
+    def test_changes_invalidate_receipt(self):
+        import shutil
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            receipt = "docs/linux-verdict.json"
+            names = list(json.loads((reports.PROJECT / receipt).read_text())["hashes"])
+            for name in names + [receipt]:
+                (root / name).parent.mkdir(exist_ok=True, parents=True)
+                shutil.copyfile(reports.PROJECT / name, root / name)
+            with patch.object(reports, "PROJECT", root):
+                self.assertIn("51008272505", reports.linux_receipt())
+                extra = root / "kernel/unreviewed.rt"
+                extra.write_text("change")
+                self.assertIsNone(reports.linux_receipt())
+                extra.unlink()
+                (root / "kernel/mmu.rt").write_text("change")
+                self.assertIsNone(reports.linux_receipt())

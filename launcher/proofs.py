@@ -16,6 +16,7 @@ import time
 from apps import store
 from infra.stdio_gate import CHECKER, LIMIT
 from .policy import PROJECT
+from .verification import linux_receipt
 
 # What each theorem means. One that isn't here is still checked, and is shown by its own name.
 MEANS = {
@@ -132,6 +133,7 @@ def health(policy, records):
 def assurance(policy, records):
     native = PROJECT / "bazel-bin/runtime/rattleos_runtime"
     return {
+        "receipt": linux_receipt(),
         "proof": prove(), "health": health(policy, records), "checked": time.strftime("%Y-%m-%dT%H:%M:%S"),
         # The theorems are about the rules as specified. Only the Linux build ties the machine code to them.
         "compiled": "linked" if not policy.projection and native.is_file() else "translated",

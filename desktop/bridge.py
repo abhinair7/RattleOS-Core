@@ -11,7 +11,7 @@ from infra.core import Port
 from infra.stdio_gate import check_antt
 from launcher.activity import activity
 from launcher.policy import NAME
-from launcher.verification import verification
+from launcher.verification import verification, linux_receipt
 
 
 def probe(flags):
@@ -68,6 +68,7 @@ def snapshot(name="messy-erp"):
         profile=name,
         calls=calls,
         policy=policy,
+        receipt=linux_receipt(),
         runner=job.get("runner") or "Unassigned",
         status=run.get("conclusion") or run.get("status") or "unknown",
         revision=run.get("headSha", "")[:10],

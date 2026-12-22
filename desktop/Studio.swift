@@ -163,7 +163,14 @@ struct Studio: View {
         Text("Models run on request").font(.caption).foregroundStyle(.secondary)
       }.padding(20).frame(width: 208).background(.ultraThinMaterial)
       if tab == .build {
-        ProductStudio(dims: $dims, tab: $tab, result: results[.build], busy: busy) {
+        ProductStudio(
+          dims: $dims, tab: $tab, result: results[.build], busy: busy,
+          review: { brief in
+            prompt = brief
+            rag = false
+            tab = .ask
+          }
+        ) {
           execute($0, .build, false)
         }
       } else {

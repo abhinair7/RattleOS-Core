@@ -248,7 +248,8 @@ function proof(w) {
     body.replaceChildren(h('h3', { class: 'part' }, 'Health'), grid([['Check', x => x.name, 'main'], ['Now', x => mark(x.state === 'ok' ? 'ok' : 'bad', { ok: 'Good', warn: 'Look at this', bad: 'Failed' }[x.state])], ['Detail', x => x.detail, 'dim']], seen.health),
       h('h3', { class: 'part' }, p.ok ? `Proofs: all ${n} hold` : 'Proofs: not established'),
       p.ok ? h('p', { class: 'why' }, 'Each line is a theorem about the kernel’s rules. The proof checker accepts it for every possible input, not only for ones that were tried.') : h('p', { class: 'why bad', role: 'alert' }, p.why),
-      h('div', { class: 'note' + (seen.compiled === 'linked' ? '' : ' bad') }, seen.compiled === 'linked' ? 'The running kernel is the one that the Rattle compiler built against these rules.' : 'Not proven yet: that the kernel program on this computer matches these rules exactly. Here it is a translation to Rust, and each tool call’s answer is checked against the rule instead. The Rattle compiler makes that link on Linux.'),
+      h('div', { class: 'note' }, seen.receipt || 'No matching Linux proof receipt for these sources.'),
+      h('div', { class: 'note' }, seen.compiled === 'linked' ? 'Local Rattle binary selected. Check its digest against the Linux receipt.' : 'This host runs the Rust projection. AnTT can check individual decisions against the specifications.'),
       ...areas.flatMap(a => [h('h3', { class: 'part' }, a), grid([['What is proven', t => t.means || t.name, 'main'], ['Theorem', t => t.name, 'id'], ['', t => h('button', { class: 'do small', onclick: () => sheet(w, t.means || t.name, [], () => copy(t.stated), 'Copy', { show: h('div', {}, h('p', { class: 'dim' }, t.file), h('pre', { class: 'stated' }, `${t.name} : ${t.stated}`)) }) }, 'Statement'), 'acts']], p.theorems.filter(t => t.area === a))]));
   }
   check(); return { show: [h('div', { class: 'tools' }, note, again), body] };
