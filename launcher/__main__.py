@@ -609,6 +609,10 @@ class Handler(BaseHTTPRequestHandler):
             page = (HERE / view).read_text().replace("__TOKEN__", TOKEN)
             return self.reply(200, page.encode(), "text/html")
         if self.preview is not None:
+            if path == "/api/verification":
+                from .verification import verification
+
+                return self.reply(200, verification())
             if path == "/api/activity":
                 try:
                     return self.reply(200, activity(self.preview["setup"]["name"]))

@@ -105,7 +105,7 @@ nav{margin-left:15px;gap:18px}
 .wrap{width:94%}
 header .wrap{flex-wrap:wrap;padding-top:10px;gap:4px}
 nav{order:3;margin:0;justify-content:space-around;width:100%;gap:5px}
-nav button{height:46px;font-size:13px}
+nav button{height:46px;font-size:13px;gap:4px}nav button svg{width:15px}
 .title{margin:19px 0 14px}
 .title p{font-size:12px}
 .title .btn{padding:7px}
@@ -132,6 +132,13 @@ select{min-width:0;width:100%}
 .row code{font-size:11px}
 footer{display:block!important}
 }
+
+@media(max-width:790px){nav button svg{display:none}}
+@media(max-width:380px){nav button{font-size:12px}}
+#nativeLink{color:var(--blue);overflow-wrap:anywhere}
+#checks{display:grid;gap:12px}
+#checks small{display:block;margin-top:4px}
+#nativeState{justify-self:start}
 </style>
 </head>
 <body>
@@ -157,6 +164,7 @@ footer{display:block!important}
 <button aria-pressed="true" data-page="activity"><svg><use href="#pulse"/></svg>Activity</button>
 <button aria-pressed="false" data-page="runtime"><svg><use href="#chip"/></svg>Runtime</button>
 <button aria-pressed="false" data-page="policy"><svg><use href="#shield"/></svg>Policy lab</button>
+<button aria-pressed="false" data-page="verification"><svg><use href="#check"/></svg>Proofs</button>
 </nav>
 <div class="flex end"><span id="status" role="status">Connecting</span>
 <button class="btn icon" id="theme" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode"><svg><use href="#moon"/></svg></button></div>
@@ -164,6 +172,17 @@ footer{display:block!important}
 <main class="wrap">
 <div class="title flex split"><div><h1 id="heading">Agent activity</h1><p id="profile">Loading workspace…</p></div>
 <button class="btn" id="freeze"><svg><use href="#pause"/></svg>Pause feed</button></div>
+<section class="columns" id="verification" hidden>
+<article class="panel pad"><h2>Native Rattle build</h2>
+<p>GitHub Actions · Linux x86-64 · main</p>
+<div class="flex split item"><span id="nativeState" class="badge">Awaiting report</span><code id="commit"></code></div>
+<p id="verdict">No compiler verdict available.</p>
+<a id="nativeLink" target="_blank" rel="noopener noreferrer" hidden></a>
+<small id="sync"></small>
+</article>
+<article class="panel pad"><h2>Local checks</h2><p id="host">No local report available.</p><div id="checks"></div>
+<small>Standalone AnTT checks the specification modules. Only the full Linux build can confirm the compiler-generated obligations.</small></article>
+</section>
 <section id="activity">
 <div class="trace panel" id="trace" hidden>
 <div class="map">
@@ -245,7 +264,7 @@ async function api(route){
   if(!response.ok)throw Error();
   return response.json();
 }
-const pages={activity:'Agent activity',runtime:'Runtime',policy:'Policy lab'};
+const pages={activity:'Agent activity',runtime:'Runtime',policy:'Policy lab',verification:'Proofs'};
 function show(page){
   for(const b of document.querySelectorAll('nav button')){
     b.setAttribute('aria-pressed',b.dataset.page===page);
@@ -341,7 +360,7 @@ function inspect(c){
   };
   $('openProof').onclick=()=>{
     write('record',nameOf(c)+' · '+new Date(c.started).toLocaleString()+' · sys_mcp_call → '+c.admitted+' · phase '+c.phase);
-    write('proof',engine+' · The full Linux compiler verdict is pending.');
+    write('proof',engine+' · See Proofs for the latest Linux build report.');
     $('inspector').showModal();
   };
 }
@@ -418,9 +437,49 @@ function setup(data){
     if(item.function)tag(entry,'div',item.function,'dim');
     tag(row,'span',item.result?'Allow':'Deny','badge '+(item.result?'good':'bad'));
   }
-  write('engine',engine+' · AnTT checked all four setup outcomes. Linux compiler verdict pending.');
+  write('engine',engine+' · AnTT checked all four setup outcomes. See Proofs for Linux results.');
 }
 api('preview').then(setup).catch(()=>write('profile','Setup unavailable · Reload to retry'));
+let latestEvidence;
+const sampled=report=>new Date(report.sampled*1000).toLocaleString();
+async function verification(){
+  try{
+    const evidence=await api('verification');
+    const snapshot=JSON.stringify(evidence);
+    if(snapshot===latestEvidence)return;
+    const {local,native}=evidence,run=native?.run;
+    const done=run?.status==='completed',passed=done&&run.conclusion==='success';
+    const pending=run?.status==='queued';
+    const state=done?run.conclusion:run?.status;
+    write('nativeState',state?state.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase()):'No report');
+    $('nativeState').className='badge '+(passed?'good':done?'bad':'');
+    write('commit',run?.headSha?.slice(0,10)||'');
+    write('verdict',passed?'The native proof workflow passed for this revision.':
+      pending?'Waiting for a self-hosted Linux x64 runner with AVX2 and 32 GiB RAM. Compilation and generated proof checks have not started.':
+      done?'The workflow ended without a passing verdict. Check the job log for the last completed stage.':
+      run?'The workflow has no final verdict yet.':'No GitHub Actions snapshot available.');
+    $('nativeLink').hidden=!Number.isSafeInteger(run?.databaseId);
+    if(!$('nativeLink').hidden){
+      $('nativeLink').href='https://github.com/abhinair7/RattleOS-Core/actions/runs/'+run.databaseId;
+      write('nativeLink','View run #'+run.databaseId+' ↗');
+    }
+    write('sync',native?'GitHub snapshot · '+sampled(native):'');
+    write('host',local?local.host+' · '+sampled(local):'No local report available.');
+    $('checks').replaceChildren();
+    for(const check of local?.checks||[]){
+      const row=tag($('checks'),'div','','item');
+      const line=tag(row,'div','','flex split');
+      tag(line,'span',check.label);
+      tag(line,'span',check.ok?'Passed':'Failed','badge '+(check.ok?'good':'bad'));
+      if(check.detail)tag(row,'small',check.detail);
+    }
+    latestEvidence=snapshot;
+  }catch{
+    latestEvidence=null;
+    write('sync','Cannot refresh evidence. Displaying the last available snapshot.');
+  }finally{setTimeout(verification,15000)}
+}
+verification();
 let timer,revision=0;
 $('freeze').onclick=()=>{
   paused=!paused;revision++;clearTimeout(timer);

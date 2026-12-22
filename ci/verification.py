@@ -1,0 +1,112 @@
+"""Collect local checks and GitHub Actions metadata outside the HTTP process."""
+
+import argparse
+import json
+from pathlib import Path
+import platform
+import re
+import subprocess
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+OUT = ROOT / ".build/evidence"
+REPO = "abhinair7/RattleOS-Core"
+
+
+def publish(name, data):
+    OUT.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=OUT, delete=False) as f:
+        json.dump(dict(data, sampled=int(time.time())), f)
+    Path(f.name).replace(OUT / (name + ".json"))
+
+
+def local():
+    data = dict(host=platform.system() + " " + platform.machine(), checks=[])
+    publish("local-checks", data)
+    failed = False
+    for target, label in [
+        ("check-contracts", "Contract mappings and IPC layout"),
+        ("check-models", "Rattle grammar and standalone AnTT"),
+        ("proof-plan", "Bazel proof graph only"),
+        ("check-linux", "Rust Linux cross-check"),
+        ("elf-layout", "ELF layout fixture"),
+    ]:
+        run = subprocess.run(
+            ["make", target],
+            cwd=ROOT,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+        )
+        (OUT / (target + ".log")).write_text(run.stdout)
+        ok = run.returncode == 0
+        failed |= not ok
+        details = []
+        if ok and target == "check-models":
+            details = re.findall(r"Rattle grammar accepted [^\n]+", run.stdout)
+            proof = re.search(
+                r"1 library checked together: (\d+) module\(s\), (\d+) declaration\(s\) admitted, 0 not",
+                run.stdout,
+            )
+            if proof:
+                details.append(
+                    f"{proof[2]} declarations across {proof[1]} modules accepted."
+                )
+            details.append(
+                f"{run.stdout.count('Rejected mutation at ')} weakened guards rejected."
+            )
+        if ok and target == "proof-plan":
+            details.append(
+                f"{run.stdout.count('Upstream module excluded')} upstream module exclusions. No native proof executed by this check."
+            )
+        data["checks"].append(dict(label=label, ok=ok, detail=" ".join(details)))
+        publish("local-checks", data)
+        print(label, ok, *details, flush=True)
+    return failed
+
+
+def github():
+    output = subprocess.check_output(
+        [
+            "gh",
+            "run",
+            "list",
+            "--repo",
+            REPO,
+            "--workflow",
+            "proofs.yml",
+            "--branch",
+            "main",
+            "--limit",
+            "1",
+            "--json",
+            "databaseId,headSha,status,conclusion,updatedAt",
+        ],
+        text=True,
+        timeout=30,
+        cwd=ROOT,
+    )
+    runs = json.loads(output)
+    current = runs[0] if runs else None
+    publish("native-run", dict(run=current))
+    print(current, flush=True)
+    return current and current["status"] != "completed"
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--local", action="store_true", help="run local checks")
+    parser.add_argument(
+        "--github", action="store_true", help="read latest main proof run"
+    )
+    parser.add_argument("--watch", action="store_true", help="poll until the run ends")
+    args = parser.parse_args()
+    if not (args.local or args.github) or (args.watch and not args.github):
+        parser.error("choose --local or --github, with --github required for --watch")
+    failed = local() if args.local else False
+    if args.github:
+        while github() and args.watch:
+            time.sleep(90)
+    raise SystemExit(int(failed))
