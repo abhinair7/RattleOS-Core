@@ -3,7 +3,9 @@ function assistant(w) {
   const chat = h('div', { class: 'chat', 'aria-live': 'polite' }), box = h('input', { placeholder: 'Ask about your records or documents, or ask for something to be done', 'aria-label': 'Your question' }), model = h('select', { 'aria-label': 'Model', onchange: () => { localStorage.setItem('model', model.value); update(); } });
   const agree = h('input', { type: 'checkbox' }), consent = h('label', {}, agree, 'Send the records it needs to Anthropic. This can cost money.'), where = h('span'), send = h('button', { class: 'do main' }, 'Ask'); let seen = '', timer, began; const stop = button('Stop', async () => { try { S.assistant = await api('/api/desk/quit', {}); update(); } catch (e) { toast(e.message, true); } }, '');
   const models = () => S.assistant.models;
-  async function ask(text) { try { S.assistant = await api('/api/desk/ask', { text, model: model.value, consent: agree.checked }); box.value = ''; update(); watch(); } catch (e) { toast(e.message, true); } }
+  let held; const holds = h('div', { class: 'holds', hidden: true });
+  function hold(d) { held = d; holds.hidden = !d; holds.replaceChildren(...d ? [h('b', {}, d.name), h('span', { class: 'dim' }, d.columns.join(', ')), h('button', { class: 'plain', type: 'button', onclick: () => hold(null) }, 'Take away')] : []); box.placeholder = d ? 'What do you want to know about it?' : 'Ask about your records or documents, or ask for something to be done'; if (d) box.focus(); }
+  async function ask(text) { try { S.assistant = await api('/api/desk/ask', { text, model: model.value, consent: agree.checked, ...(held && { screen: { window: held.from, name: APPS[held.from].name, text: tabbed(held), picked: '' } }) }); hold(null); box.value = ''; update(); watch(); } catch (e) { toast(e.message, true); } }
   async function decide(id, approve) { try { S.assistant = await api('/api/desk/decide', { id, approve }); await refresh(); } catch (e) { toast(e.message, true); } }
   async function watch() { clearTimeout(timer); if (!open.has('assistant')) return; try { S.assistant = await api('/api/desk/assistant'); } catch (e) { return toast(e.message, true); } update(); tray(); if (S.assistant.busy) timer = setTimeout(watch, 700); }
   function update() {
@@ -20,7 +22,7 @@ function assistant(w) {
     if (!a.chat.length) chat.append(h('div', { class: 'idle' }, h('h3', {}, 'Ask about your records and documents'), h('p', { class: 'dim' }, 'It can look things up by itself. Anything that changes your records waits for your approval.'), h('div', { class: 'ideas' }, ['Who owes us money?', 'What should we reorder?', 'What do our documents say about late delivery?', 'Invoice the newest order that has none'].map(q => h('button', { class: 'do small', onclick: () => ask(q) }, q)))));
     tick(); chat.scrollTop = chat.scrollHeight;
   }
-  watch(); return { update, go: text => { box.value = text; box.focus(); if (text && (!models().find(m => m.id === model.value)?.remote || agree.checked)) ask(text); }, show: [chat, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) ask(box.value); } }, box, send, stop, h('div', { class: 'more' }, model, consent, where))] };
+  watch(); return { update, go: text => { if (text.take) return hold(text.take); box.value = text; box.focus(); if (text && (!models().find(m => m.id === model.value)?.remote || agree.checked)) ask(text); }, show: [chat, holds, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) ask(box.value); } }, box, send, stop, h('div', { class: 'more' }, model, consent, where))] };
 }
 function permissions(w) {
   const body = h('div', { class: 'body' }), past = h('div', { class: 'past' });

@@ -69,6 +69,8 @@ class Flows:
     def __init__(self, desk):
         self.desk = desk
         self.lock, self.child, self.run, self.why = threading.RLock(), None, None, None
+        self.reach = None  # Which documents and which model that run had. Another reach may not use what it gave.
+        self.gone = None  # A run that has to leave nothing behind.
         self.held = {}  # What each step of the last run gave, so that a run can go on from where it stopped.
 
     # What a step can use
@@ -141,6 +143,7 @@ class Flows:
                 raise ValueError("Pick a model on this computer or on your own server.")
             job["model"] = self.desk.agents.model(chosen, {**USUAL, "temperature": 0, "max_tokens": 2000, "context": 8192})
         remote = bool(chosen and chosen["remote"])
+        self.desk.carried(body, remote)
         wanted = body.get("documents")
         readable = self.desk.documents.readable(APP, remote)
         wanted = sorted(readable if wanted is None else wanted) if "search" in kinds else []
@@ -151,13 +154,16 @@ class Flows:
         with self.lock:
             if self.run and self.run["busy"]:
                 raise ValueError("A workflow is still running. Stop it first.")
-            again = body.get("on") is True and self.held
+            again, reach = body.get("on") is True and self.held, (wanted, chosen["id"] if remote else None)
+            if again and reach != self.reach:
+                raise ValueError("The model or the documents changed since that run, so it can't go on from there. Run it from the start.")
             job["held"] = {k: v for k, v in self.held.items() if k != body.get("from")} if again else {}
             if isinstance(body.get("until"), str):
                 job["until"] = body["until"]
-            self.why, self.held = None, dict(job["held"])
+            self.why, self.reach = None, reach
+            held = self.held = {k: dict(v) for k, v in job["held"].items()}
             run = self.run = {"id": secrets.token_hex(8), "name": job["name"], "model": chosen["label"] if chosen else None, "busy": True, "steps": {}, "waiting": None, "end": None, "said": "", "result": None, "sources": [], "began": time.time(), "uses": said["uses"], "note": None}
-        threading.Thread(target=self.work, args=(job, run, chosen, wanted, remote), daemon=True).start()
+        threading.Thread(target=self.work, args=(job, run, held, wanted, remote), daemon=True).start()
         return {"run": run}
 
     def tables(self, flow):
@@ -171,7 +177,7 @@ class Flows:
             raise ValueError("Two databases in this workflow have a table with the same name. Rename one of them.")
         return self.desk.agents.tables({b: {t: sorted(may) for t, may in tables.items()} for b, tables in want.items()})
 
-    def work(self, job, run, chosen, wanted, remote):
+    def work(self, job, run, held, wanted, remote):
         routes = self.desk.profile / f"flow-{run['id']}.json"
         try:
             if wanted:
@@ -197,7 +203,7 @@ class Flows:
             child.stdin.write(json.dumps(job) + "\n")
             child.stdin.flush()
             for line in child.stdout:
-                self.see(json.loads(line), run, wanted)
+                self.see(json.loads(line), run, wanted, held)
             child.wait()
             if self.why or not run["end"]:
                 raise RuntimeError(self.why or "The engine ended without a result.")
@@ -218,6 +224,10 @@ class Flows:
                         step["state"] = "failed"
                 run.pop("card", None)
                 run.update(busy=False, waiting=None, note=None, took=time.time() - run["began"])
+                if self.gone is run:
+                    self.empty(run)
+                    self.run = None if self.run is run else self.run
+                    self.gone = None
 
     def search(self):
         """How documents are searched: the way that did best on the person's own questions, if it was tested."""
@@ -225,16 +235,27 @@ class Flows:
         embed = best.get("embed") if best.get("embed") in self.desk.agents.embedders() else None
         return {**USUAL, **{k: best[k] for k in ("size", "count") if k in best}, "way": best.get("way", "words") if embed else "words", "embed": embed, "search": False, "rerank": False}
 
-    def see(self, event, run, wanted):
+    @staticmethod
+    def empty(run):
+        run.pop("card", None)
+        run.update(steps={}, waiting=None, result=None, sources=[], said="It was cleared, because what it had read was removed.")
+
+    def see(self, event, run, wanted, held):
+        with self.lock:
+            if self.gone is not run:
+                self.note(event, run, wanted, held)
+
+    def note(self, event, run, wanted, held):
+        """Each run writes into what is held for itself, so one that was cleared or replaced can't bring anything back."""
         if "at" in event:
             at = event["at"]
             step = run["steps"].setdefault(at["id"], {"state": "running", "since": time.time()})
             if "got" in at:  # One item of a list is done. It is kept, so that going on never does it twice.
-                self.held.setdefault(at["id"], {}).setdefault("items", {})[at["key"]] = at["got"]
+                held.setdefault(at["id"], {}).setdefault("items", {})[at["key"]] = at["got"]
                 return
             step.update({k: v for k, v in at.items() if k not in ("id", "key")})
             if at["state"] == "done":
-                self.held[at["id"]] = {"key": at["key"], "out": at["out"]}
+                held[at["id"]] = {"key": at["key"], "out": at["out"]}
         elif "ask" in event:
             self.wait(event["ask"], run, wanted)
         elif "end" in event:
@@ -282,7 +303,7 @@ class Flows:
         """A person's yes or no to exactly what was shown."""
         with self.lock:
             run = self.run
-            if not run or not run["waiting"] or run["waiting"]["id"] != body.get("id") or run["id"] != body.get("run") or not self.child:
+            if not run or run is self.gone or not run["waiting"] or run["waiting"]["id"] != body.get("id") or run["id"] != body.get("run") or not self.child:
                 raise ValueError("That has already been decided.")
             yes, said, card, asked = body.get("approve") is True, {}, run.pop("card", None), run["waiting"]
             run["steps"][asked["step"]]["state"] = "running"
@@ -414,7 +435,11 @@ class Flows:
     def forgotten(self):
         self.forget()
         with self.lock:
-            if self.run and not self.run["busy"]:
+            if self.run and self.run["busy"]:
+                self.gone = self.run
+                self.stop("It was stopped, because what it had read was removed.")
+                self.empty(self.run)
+            else:
                 self.run = None
 
     def do(self, body):

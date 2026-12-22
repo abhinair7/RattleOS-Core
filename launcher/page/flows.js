@@ -12,7 +12,7 @@ const NODE = [260, 64], STRIDE = [292, 116];
 let flowNow = null, flowGiven = {};
 
 function flows(w) {
-  let data, flow, run, said = { wrong: [] }, at = null, timer, checking, undo = [], redo = [], view = { x: 0, y: 0, k: 1 }, asked, consent = false, model, documents, talked = '', open_ = false;
+  let data, flow, run, said = { wrong: [] }, at = null, timer, checking, undo = [], redo = [], view = { x: 0, y: 0, k: 1 }, asked, consent = false, model, documents, talked = '', open_ = false, from = [], dropped;
   const root = h('div', { style: 'display:contents' }), lines = document.createElementNS(SVG, 'svg'), space = h('div', { class: 'space' }), board = h('div', { class: 'board', tabIndex: 0, 'aria-label': 'The steps. Drag the background to move it' }, space), side = h('div', { class: 'flowside' }), bar = h('div', { class: 'flowbar' });
   lines.setAttribute('class', 'wires'); space.append(lines);
   const size = new ResizeObserver(() => flow && fit()); size.observe(board);
@@ -169,6 +169,7 @@ function flows(w) {
     const decide = yes => oops(async () => { ({ run } = await askFlows('decide', { run: run.id, id: q.id, approve: yes, note: note.value })); await watch(); })();
     const tokens = (run.read || 0) + (run.wrote || 0);
     return [
+      flow.sites?.length && flow.steps.some(s => s.kind === 'page') && h('p', { class: 'dim' }, `It may read ${flow.sites.join(', ')}. Each page waits for your yes.`),
       q && h('div', { class: 'asks' }, h('b', {}, q.label), h('dl', {}, q.details.flatMap(([k, v]) => k ? [h('dt', {}, k), h('dd', {}, v)] : [h('dd', { style: 'grid-column:1/-1;white-space:pre-wrap' }, v)])), q.kind === 'person' && note, h('div', { class: 'ends', style: 'justify-content:start' }, button({ change: 'Make this change', person: 'Yes' }[q.kind] || 'Allow this once', () => decide(true), 'main'), button(q.kind === 'person' ? 'No' : 'Decline', () => decide(false), ''))),
       busy() && !q && h('p', { class: 'dim', role: 'status' }, run.note || 'Working…'),
       run.end && h('section', { 'aria-live': 'polite' }, h('h2', {}, { done: 'Result', failed: 'It stopped' }[run.end] || 'So far'), run.end === 'done' ? run.result && typeof run.result === 'object' && Object.keys(run.result).join() !== 'text' ? shown(run.result) : h('div', { class: 'verdict' }, run.result?.text ?? run.said) : h('p', {}, run.said), run.end === 'done' && h('p', { class: 'dim', style: 'margin-top:8px' }, `${Math.round(run.took || 0) > 1 ? `${Math.round(run.took)} seconds` : 'About a second'}${tokens ? `, ${tokens.toLocaleString()} tokens` : ', no AI used'}`),
@@ -183,15 +184,23 @@ function flows(w) {
   }
 
   /* Running it */
-  const go = oops(async (more = {}) => { ({ run } = await askFlows('start', { flow, given: flowGiven, model, consent, documents, ...more })); at = null; asked = null; await watch(); });
+  const go = oops(async (more = {}) => { ({ run } = await askFlows('start', { flow, given: flowGiven, model, consent, documents, from, ...more })); at = null; asked = null; await watch(); });
   async function watch() {
     clearTimeout(timer); if (!w.el.isConnected) return; const was = JSON.stringify(run); try { ({ run } = await askFlows('run')); } catch (e) { toast(e.message, true); }
     flowWaits = run?.waiting ? 1 : 0; tray(); if (JSON.stringify(run) !== was || !talked) { talked = 'yes'; bars(); draw(); if (!at || run?.waiting?.id !== asked || !busy()) { if (run?.waiting && run.waiting.id !== asked) { at = null; show(run.waiting.step); } asked = run?.waiting?.id; if (!side.contains(document.activeElement) || !busy() || run?.waiting) aside(); } } if (busy()) timer = setTimeout(watch, 350);
   }
   function paint() { bars(); draw(); aside(); }
   function use(f, keepRun) {
-    flow = JSON.parse(JSON.stringify(f)); flow.input ||= []; for (const s of flow.steps) s.after ||= []; if (flow.steps.some(s => typeof s.x !== 'number' || typeof s.y !== 'number')) tidy(); at = null; undo = []; redo = []; said = { wrong: [] }; if (!keepRun) { run = null; flowGiven = {}; }
+    flow = JSON.parse(JSON.stringify(f)); flow.input ||= []; for (const s of flow.steps) s.after ||= []; if (flow.steps.some(s => typeof s.x !== 'number' || typeof s.y !== 'number')) tidy(); at = null; undo = []; redo = []; said = { wrong: [] }; if (!keepRun) { run = null; flowGiven = {}; from = []; }
     model ||= data.best || data.models[0]?.id; documents = data.documents.filter(d => d.may).map(d => d.id); root.replaceChildren(h('div', { class: 'flow' }, bar, board, side)); changed(); paint(); requestAnimationFrame(fit);
+  }
+
+  /* Rows that were dropped here are something that the workflow starts with */
+  function take(d) {
+    if (busy()) return toast('Stop it first.', true); const label = `${d.name.replace(/^./, c => c.toUpperCase())}, from ${APPS[d.from].name}`;
+    if (!flow || !root.contains(board)) use({ name: `Work with ${APPS[d.from].name.toLowerCase()}`, input: [{ name: 'data', kind: 'long', label }], steps: [{ id: 'read', name: 'Read the data', kind: 'ask', after: [], with: { prompt: 'What stands out here? Say it in three sentences.\n\n{{input.data}}' }, fields: [{ name: 'text', kind: 'text' }] }] });
+    else edit(() => { let n = 1; while (flow.input.some(f => f.name === (n > 1 ? `data_${n}` : 'data'))) n++; flow.input.push({ name: n > 1 ? `data_${n}` : 'data', kind: 'long', label }); at = null; });
+    flowGiven[flow.input[flow.input.length - 1].name] = tabbed(d); from = [...new Set([...from, d.from])]; aside();
   }
 
   /* First screen: say it, or start from one */
@@ -202,6 +211,6 @@ function flows(w) {
     const card = f => h('button', { class: 'startflow', onclick: () => use(f) }, h('span', { class: 'strip' }, f.steps.slice(0, 5).map(s => h('img', { src: picture(s), alt: '' }))), h('b', {}, f.name), h('small', {}, f.about));
     root.replaceChildren(h('div', { class: 'body' }, h('form', { class: 'lean', onsubmit: write }, h('h1', {}, 'What should happen, step by step?'), words, h('div', { class: 'ends', style: 'justify-content:start' }, h('button', { class: 'do main', disabled: manual || !data.models.some(m => m.place === 'here') }, 'Lay it out'), button('Start empty', () => use({ name: 'New workflow', input: [], steps: [] }), ''), button('Open a file', () => file.click(), ''), flowNow?.steps.length > 0 && button(`Back to ${flowNow.name}`, () => use(flowNow, true), ''), file), note), h('h2', { style: 'margin:20px 0 8px' }, 'Or start from one of these'), h('div', { class: 'startflows' }, data.starts.map(card))));
   }
-  oops(async () => { data = await api('/api/desk/flows'); run = data.run; if (!flowNow) try { flowNow = JSON.parse(localStorage.getItem('flow')); } catch { flowNow = null; } if (run?.busy && flowNow) { use(flowNow, true); watch(); } else begin(); })();
-  return { show: [root], update: () => {}, go: g => { const to = typeof g === 'string' ? g : g.at; if (data && to === 'new' && !busy()) begin(); } };
+  oops(async () => { data = await api('/api/desk/flows'); run = data.run; if (!flowNow) try { flowNow = JSON.parse(localStorage.getItem('flow')); } catch { flowNow = null; } if (run?.busy && flowNow) { use(flowNow, true); watch(); } else { begin(); if (dropped) take(dropped); } dropped = null; })();
+  return { show: [root], update: () => {}, go: g => { if (g.take) { if (data) take(g.take); else dropped = g.take; return; } const to = typeof g === 'string' ? g : g.at; if (data && to === 'new' && !busy()) begin(); } };
 }

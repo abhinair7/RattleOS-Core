@@ -117,6 +117,32 @@ class Flow(test_agents.Stage, test_documents.Case):
         self.assertEqual(flow["steps"][1]["with"], {"search": "{{read_the_message.customer}}"})
         self.assertEqual(self.flows.do({"do": "check", "flow": flow})["wrong"], [])
 
+    def test_a_page_waits_for_a_yes_from_the_first_step(self):
+        flow = {"name": "x", "input": [{"name": "a"}], "sites": ["example.com"], "steps": [{"id": "p", "name": "p", "kind": "page", "after": [], "with": {"address": "https://example.com/?q={{input.a}}"}}]}
+        run, asked = self.go(flow, {"a": "secret"}, yes=False)
+        self.assertEqual((run["end"], len(asked)), ("failed", 1), run["said"])
+        self.assertIn("secret", json.dumps(asked[0]["details"]))
+
+    def test_going_on_needs_the_same_model_place_and_documents(self):
+        run, _ = self.go(self.starts["What to reorder"])
+        self.assertEqual(run["end"], "done")
+        for reach in ((["d1"], None), ([], "away")):
+            self.flows.reach = reach
+            with self.assertRaisesRegex(ValueError, "Run it from the start"):
+                self.go(self.starts["What to reorder"], on=True)
+
+    def test_a_cleared_run_leaves_nothing_even_while_it_stops(self):
+        flow = {"name": "x", "input": [], "steps": [{"id": "s", "name": "s", "kind": "sum", "after": [], "fields": [{"name": "v", "kind": "text", "sum": "'KEEP-OUT'"}]}, {"id": "w", "name": "w", "kind": "person", "after": [{"step": "s"}], "with": {"question": "Go on?", "shown": "{{s.v}}"}}]}
+        run = self.flows.do({"do": "start", "flow": flow, "given": {}})["run"]
+        self.until(lambda: run["waiting"])
+        old = self.flows.held
+        self.assertIn("KEEP-OUT", json.dumps([run, old]))
+        self.flows.forgotten()
+        self.flows.see({"at": {"id": "s", "state": "done", "key": "k", "out": "KEEP-OUT"}}, run, [], old)
+        self.assertNotIn("KEEP-OUT", json.dumps([run, self.flows.held]))
+        self.until(lambda: self.flows.run is None)
+        self.assertNotIn("KEEP-OUT", json.dumps([run, self.flows.held]))
+
     def test_the_terminal_checks_a_file(self):
         file = self.desk.home / "flow.json"
         file.write_text(json.dumps(self.starts["Chase overdue invoices"]))

@@ -325,6 +325,36 @@ class Desk:
         threading.Thread(target=self.answer, args=(chosen, self.chat[-1], app, screen), daemon=True).start()
         return self.view()
 
+    def carry(self, body):
+        """Where rows from a window may be dropped. The kernel decides, and each place that uses them asks it again."""
+        window = body.get("from")
+        if not isinstance(window, str) or not window:
+            raise ValueError("Say which window it comes from.")
+        models, private = self.choices(), window not in OPEN
+        picked = next((m for m in models if m["id"] == body.get("model")), None)
+        near = next((m for m in models if m["place"] == "here"), None)
+        out = {}
+        with self.policy.port() as port:
+            for app, model in (("assistant", (near or picked) if private else picked or near), ("flows", near), ("agents", near), ("bases", None)):
+                rule = self.links.rule("assistant" if app == "assistant" else "agents")
+                away = bool(model and model["remote"])
+                if app != "bases" and not model:
+                    out[app] = {"ok": False, "why": "Download a model first"}
+                elif port.call("release_data", int(private or rule["private"]), int(away), 1) != 1:
+                    out[app] = {"ok": False, "why": "Private, so it stays here"}
+                else:
+                    out[app] = {"ok": True, "why": f"{model['label']} may read it, once you agree" if away else "Stays on this computer"}
+        return out
+
+    @staticmethod
+    def carried(body, remote):
+        """Rows that were dropped into a task came from these windows. Private ones never go to a model somewhere else."""
+        windows = body.get("from") or []
+        if not isinstance(windows, list) or not all(isinstance(w, str) for w in windows):
+            raise ValueError("What was dropped in can't be read.")
+        if remote and not set(windows) <= OPEN:
+            raise ValueError("What you dropped in stays on this computer. Pick a model here.")
+
     @staticmethod
     def screen(given):
         """What the page says that a window shows. It is used for one question and not kept."""
@@ -814,7 +844,7 @@ class Desk:
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

@@ -90,6 +90,9 @@ fn schema(fields: &[(&str, &str, &str)], needed: &[&str]) -> Value {
 }
 
 impl<'a> Run<'a> {
+    /// It starts with data of the company. A web page or another connection then waits for a person from the first step.
+    pub fn holds_records(&mut self) { self.records.insert(HERE.into()); }
+
     pub fn open(job: &'a Value, program: &Path, input: std::io::Lines<std::io::StdinLock<'static>>) -> Result<Run<'a>, String> {
         // Earlier turns may hold anything that was read in them.
         let again = job["history"].as_array().is_some_and(|h| !h.is_empty());

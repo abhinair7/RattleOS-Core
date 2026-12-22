@@ -4,7 +4,7 @@ const askAgents = (what, body = {}) => api('/api/desk/agents', { do: what, ...bo
 const DEED = { running: ['warn', 'Working'], waiting: ['warn', 'Waits for you'], done: ['ok', 'Done'], failed: ['bad', 'Failed'], refused: ['bad', 'Refused'] };
 
 function agents(w) {
-  const root = h('div', { class: 'body' }), stage = h('div', { style: 'display:contents' }); let data, set, gaps = [], run, timer, shown;
+  const root = h('div', { class: 'body' }), stage = h('div', { style: 'display:contents' }); let data, set, gaps = [], run, timer, shown, dropped;
   w.closed = () => clearTimeout(timer);
   const look = async () => { data = await api('/api/desk/agents'); run = data.run; };
 
@@ -94,7 +94,9 @@ function agents(w) {
   }
   function paint() { const left = form(), old = stage.querySelector('.crew>:first-child'), y = old?.scrollTop || 0; stage.replaceChildren(h('div', { class: 'crew' }, left, work)); left.scrollTop = y; paintWork(); }
 
-  oops(async () => { await look(); if (run && (run.busy || run.waiting)) { use(data.cases[0], run.ask); watch(); } else start(); })();
+  // Rows that were dropped here become part of the task. Where they came from is told along, so that private ones stay here.
+  function take(d) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); gaps = []; use(data.cases[0], `\n\nData, ${d.name}:\n${tabbed(d)}`); set.from = [d.from]; const t = stage.querySelector('textarea[aria-label="Its task"]'); t?.focus(); t?.setSelectionRange(0, 0); if (t) t.scrollTop = 0; }
+  oops(async () => { await look(); if (dropped) { take(dropped); dropped = null; } else if (run && (run.busy || run.waiting)) { use(data.cases[0], run.ask); watch(); } else start(); })();
   // Documents, tables or models may have changed in another window.
-  return { show: [stage], update: () => { if (data && !run?.busy) oops(async () => { const was = JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]); await look(); if (set && was !== JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]) && !stage.contains(document.activeElement)) paint(); })(); }, go: g => { if (g.at === 'new' && !run?.busy && data) start(); } };
+  return { show: [stage], update: () => { if (data && !run?.busy) oops(async () => { const was = JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]); await look(); if (set && was !== JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]) && !stage.contains(document.activeElement)) paint(); })(); }, go: g => { if (g.take) { if (data) take(g.take); else dropped = g.take; } else if (g.at === 'new' && !run?.busy && data) start(); } };
 }

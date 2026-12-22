@@ -243,6 +243,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let mut known = Map::new();
     known.insert("input".into(), job["given"].clone());
     run.outside = true; // What it starts with may come from anyone, so every change waits for a person.
+    run.holds_records();
     let (mut state, mut used, began): (BTreeMap<String, &str>, Used, _) = (BTreeMap::new(), Used { read: 0, wrote: 0 }, Instant::now());
     let rules = text(&job, "rules").to_string();
     for &i in &ready.order {
