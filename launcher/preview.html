@@ -177,6 +177,7 @@ footer{display:block!important}
 <p>GitHub Actions · Linux x86-64 · main</p><code id="runRepo"></code>
 <div class="flex split item"><span id="nativeState" class="badge">Awaiting report</span><code id="commit"></code></div>
 <p id="verdict">No compiler verdict available.</p>
+<small id="review" hidden></small>
 <div id="runnerInfo" hidden>
 <div class="flex split item"><span>Registered runners</span><strong id="registered"></strong></div>
 <div class="flex split"><span>Matching labels</span><strong id="matching"></strong></div>
@@ -473,6 +474,11 @@ async function verification(){
       pending?'Waiting for a self-hosted Linux x64 runner with AVX2 and 32 GiB RAM. Compilation and generated proof checks have not started.':
       done?'The workflow ended without a passing verdict. Check the job log for the last completed stage.':
       run?'The workflow has no final verdict yet.':'No GitHub Actions snapshot available.');
+    const review=buildCopy&&native?.review;
+    $('review').hidden=!review;
+    if(review)write('review','Blacksmith check · '+sampled(review)+
+      (review.zeroBlock?' · $0 spending block confirmed.':'')+
+      (review.submitted?' Account verification requested.':''));
     const queue=native?.queue;
     $('runnerInfo').hidden=!pending||!queue;
     if(pending&&queue){

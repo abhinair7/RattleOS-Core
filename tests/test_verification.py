@@ -38,6 +38,7 @@ class VerificationTests(TestCase):
             self.assertEqual(reports.verification()["native"]["run"], run)
 
     def test_org_run_uses_its_own_repository(self):
+        collector.publish("runner-review", dict(run=123, submitted=True, zeroBlock=True))
         run = dict(status="queued", databaseId=123)
         jobs = {
             "jobs": [dict(status="queued", labels=["blacksmith-8vcpu-ubuntu-2404"])]
@@ -52,6 +53,8 @@ class VerificationTests(TestCase):
             self.assertIn(collector.BUILD_REPO, " ".join(call.args[0]))
         report = reports.verification()["native"]
         self.assertEqual(report["repo"], collector.BUILD_REPO)
+        self.assertTrue(report["review"]["submitted"])
+        self.assertTrue(report["review"]["zeroBlock"])
         self.assertIsNone(report["queue"])
 
     def test_queue_counts_only_idle_matching_hosts(self):

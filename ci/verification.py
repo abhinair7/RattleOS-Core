@@ -133,7 +133,19 @@ def github(repo=REPO):
             queue = queue_info(current["databaseId"], repo)
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
             print("No runner inventory available", flush=True)
-    publish("native-run", dict(run=current, queue=queue, repo=repo))
+    report = dict(run=current, queue=queue, repo=repo)
+    if repo == BUILD_REPO and current:
+        try:
+            note = json.loads((OUT / "runner-review.json").read_text())
+            if note["run"] == current["databaseId"] and type(note["sampled"]) is int:
+                report["review"] = dict(
+                    sampled=note["sampled"],
+                    submitted=note["submitted"] is True,
+                    zeroBlock=note["zeroBlock"] is True,
+                )
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+    publish("native-run", report)
     print(current, flush=True)
     return current and current["status"] != "completed"
 
