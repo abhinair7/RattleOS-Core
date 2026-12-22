@@ -241,7 +241,7 @@ class Connections:
             held = {**empty, **held}
             seen = set()
             for c in held["connections"]:
-                assert SLUG.fullmatch(c["id"]) and c["id"] not in seen and c["id"] != "business" and c["kind"] in KINDS, f"connection {c.get('id')}"
+                assert SLUG.fullmatch(c["id"]) and c["id"] not in seen and c["id"] not in ("business", "documents") and c["kind"] in KINDS, f"connection {c.get('id')}"
                 seen.add(c["id"])
                 assert set(c["apps"]) <= set(APPS) and all(t["mode"] in MODES for t in c["tools"].values()), f"what {c['id']} may do"
                 if c["kind"] in ("remote", "api"):
@@ -442,7 +442,7 @@ class Connections:
                 raise ValueError("Pick what to connect.")
             if body.get("name") or "name" not in c:
                 c["name"] = text(body.get("name"), "A name", 60)
-            taken = {x["id"] for x in held["connections"]} | {r["what"]["id"] for r in held["removed"]} | {"business"}
+            taken = {x["id"] for x in held["connections"]} | {r["what"]["id"] for r in held["removed"]} | {"business", "documents"}
             c["id"] = c["id"] or slug(c["name"], taken)
             if c["kind"] == "ready":
                 if not old:

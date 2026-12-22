@@ -60,6 +60,7 @@ async function finish() {
 
 /* From words to an action. Typed commands (>) take the same way, without the microphone. */
 async function understand(text, voice) {
+  const named = text.toLowerCase().replace(/[.,!?]/g, '').replace(/^(please )?(open|show|start|go to|launch)( me)?( the)? /, '').trim(), t = !hear.pending && Object.values(TOOLS).find(t => t.name.toLowerCase() === named); if (t) { leave(); return t.go(); }
   const w = last(), cards = S.assistant?.cards.filter(c => c.state === 'waiting') || [], card = !hear.pending && w?.id === 'assistant' && cards.length === 1 ? cards[0] : null, before = hear.before, options = hear.options; hear.before = hear.options = null;
   const context = { app: w?.id, waiting: !!(hear.pending || card), options }, ask = (words, into) => api('/api/desk/say', { text: words, context, into }); if (!hear.pending) show(text);
   try {

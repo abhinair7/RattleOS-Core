@@ -1,0 +1,388 @@
+"""Local passage search and literal citation checks for the document library."""
+
+from collections import Counter
+import json
+import math
+import re
+import sqlite3
+import unicodedata
+
+__all__ = ["SCHEMA", "index", "forget", "search", "passage", "check"]
+
+# Never reuse a citation after a document is replaced.
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS passages(
+    id INTEGER PRIMARY KEY AUTOINCREMENT, document INTEGER NOT NULL, page INTEGER NOT NULL,
+    start INTEGER NOT NULL, end INTEGER NOT NULL, heading TEXT NOT NULL, quality REAL NOT NULL
+);
+CREATE INDEX IF NOT EXISTS passage_document ON passages(document);
+CREATE VIRTUAL TABLE IF NOT EXISTS passage_words USING fts5(title, body);
+"""
+_secure = sqlite3.sqlite_version_info >= (3, 42)
+if _secure:
+    SCHEMA += "INSERT INTO passage_words(passage_words,rank) VALUES('secure-delete',1);\n"
+
+
+def forget(db, document):
+    removed = db.execute("DELETE FROM passage_words WHERE rowid IN (SELECT id FROM passages WHERE document=?)",
+                         (document,))
+    db.execute("DELETE FROM passages WHERE document=?", (document,))
+    # Older FTS5 keeps deleted terms in shadow tables until a rebuild.
+    if removed.rowcount and not _secure:
+        db.execute("INSERT INTO passage_words(passage_words) VALUES('rebuild')")
+
+
+def _heading(line, first, before_table):
+    if len(line) > 120 or len(line.split()) > 14 or line.endswith((".", "?", "!", ";")):
+        return False
+    if line.startswith("#") or line.endswith(":") or re.match(r"^\d+(?:\.\d+)*[.)]?\s+[A-Z]", line):
+        return True
+    return not before_table and (line.isupper() or line.istitle()
+                                 or first and line[0].isupper() and len(line.split()) <= 7)
+
+
+def _row(line):
+    if re.search(r"\||\t|[^.!?\s] {2,}\S", line):
+        return True
+    # PDF extraction may leave only single spaces between measured values.
+    return (not line.endswith((".", "?", "!")) and
+            bool(re.search(r"(?<!\S)[+-]?\d\S*\s+.*?(?<!\S)[+-]?\d", line)))
+
+
+def _blocks(text):
+    """Prefer a paragraph break. A row with columns stays intact even if unusually long."""
+    paragraph = []
+    first = True
+    lines = re.finditer(r"[^\r\n]*(?:\r\n?|\n|$)", text)
+    line = next(lines)
+    row = _row(line[0].strip())
+    while line:
+        raw = line[0]
+        value = raw.strip()
+        following = next(lines, None)
+        next_row = bool(following and _row(following[0].strip()))
+        # A title-cased column header belongs with the rows and the preceding context.
+        title = value and not row and _heading(value, first, next_row and line.start() > 0)
+        first = not value
+        if (not value or row or title) and paragraph:
+            yield paragraph[0], paragraph[-1], "", False
+            paragraph.clear()
+        if value:
+            start = line.start() + len(raw) - len(raw.lstrip())
+            end = start + len(value)
+            if row or title:
+                yield start, end, value if title else "", bool(row)
+            else:
+                paragraph.extend((start, end))
+        line, row = following, next_row
+
+
+def _passages(text):
+    heading = ""
+    size = 0
+    for left, right, title, row in _blocks(text):
+        words = list(re.finditer(r"\S+", text[left:right]))
+        if size and (title or (row or size >= 80) and size + len(words) > 220):
+            yield start, end, heading
+            size = 0
+        if title:
+            heading = title
+        if not size:
+            start = left
+        offset = 0
+        while not row and size + len(words) - offset > 220:
+            remaining = size + len(words) - offset
+            cut = offset + min(180, remaining // 2) - size
+            for i in range(cut, max(offset, cut - 34), -1):
+                if words[i - 1][0].endswith((".", "?", "!")) and size + i - offset >= 80:
+                    cut = i
+                    break
+            yield start, left + words[cut - 1].end(), heading
+            offset, start, size = cut, left + words[cut].start(), 0
+        size += len(words) - offset
+        end = right
+    if size:
+        yield start, end, heading
+
+
+_stop = set("""a an the and or for on of in at with from this that there those about after before by
+              to do does did is was are were be been can could may must should would how when where
+              what which why who i we you me my our it its them they us please find show tell get
+              have has had if into per as much many often long under any these their your then than
+              up out off so just still now here got need want like also really""".split())
+_dash = str.maketrans("‐‑‒–—−", "------")
+_token = re.compile(r"[^\W_]+(?:\.\d+)?(?:-[^\W_]+(?:\.\d+)?)*")
+_standard = re.compile(r"\b(ams|iso|astm|din|sae|ansi|en|jis)\s+(?=\d)", re.I)
+
+
+def _stem(word):
+    if len(word) > 4 and word.endswith(("ies", "ied")):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "xes", "sses")):
+        return word[:-2]
+    if len(word) > 3 and word.endswith("s") and not word.endswith(("ss", "us", "is")):
+        word = word[:-1]
+    if (len(word) > 5 and word.endswith("ing") or
+            len(word) > 4 and word.endswith("ed") and not word.endswith("eed")):
+        word = word[:-3] if word.endswith("ing") else word[:-2]
+        if word[-1] == word[-2] and word[-1] in "bdgmnprt":
+            word = word[:-1]
+    if len(word) > 3 and word.endswith("e"):
+        word = word[:-1]
+    return word
+
+
+def _terms(text):
+    text = unicodedata.normalize("NFKC", text).translate(_dash).casefold()
+    text = re.sub(r"(?<=[a-z])-[ \t]*[\r\n]+\s*(?=[a-z])", "", text)
+    text = re.sub(r"['’](?:s|re|ve|ll|d|m|t)\b", "", text)
+    for token in _token.findall(_standard.sub(r"\1", text)):
+        if any(c.isdigit() for c in token):
+            yield token.replace("-", "").replace(".", "decimal")
+        else:
+            for word in token.split("-"):
+                if word not in _stop:
+                    stem = _stem(word)
+                    if stem not in _stop:
+                        yield stem
+
+
+# Query only. Keep the index, observed word frequencies and phrase matches literal.
+_related = {}
+for _group in (
+    "late delay overdue", "penalty deduction deduct", "ship shipment delivery deliver",
+    "price cost", "contract agreement", "warranty guarantee", "cancel terminate termination",
+    "batch lot", "jig fixture", "inspect inspection check", "calibrate calibration",
+    "reject rejection", "tight tighten torque", "vibrate vibration shake",
+    "glue adhesive epoxy", "temperature temp hot", "wood wooden timber",
+    "drawing print blueprint", "quality qa", "gauge gage indicator",
+):
+    _family = tuple(_terms(_group))
+    for _word in _family:
+        _related[_word] = tuple(t for t in _family if t != _word)
+
+
+def _code(term):
+    return any(c.isdigit() for c in term) and not term.replace("decimal", "").isdigit()
+
+
+def _quality(words):
+    if len(words) < 6:
+        return 1.0
+    peak = max(Counter(words).values())
+    pairs = set(zip(words, words[1:]))
+    return min(1.0, (2 + len(words) * .12) / peak, 1.4 * len(pairs) / (len(words) - 1))
+
+
+def index(db, document):
+    forget(db, document)
+    for page, text in db.execute("SELECT page,text FROM pages WHERE document=? ORDER BY page", (document,)):
+        for start, end, heading in _passages(text):
+            words = list(_terms(text[start:end]))
+            ident = db.execute("INSERT INTO passages(document,page,start,end,heading,quality) VALUES(?,?,?,?,?,?)",
+                               (document, page, start, end, heading, _quality(words))).lastrowid
+            db.execute("INSERT INTO passage_words(rowid,title,body) VALUES(?,?,?)",
+                       (ident, " ".join(_terms(heading)), " ".join(words)))
+
+
+def passage(db, ident, documents):
+    row = db.execute("""
+        SELECT p.id,p.document,p.page,p.start,p.end,p.heading,s.text FROM passages p
+        JOIN pages s ON s.document=p.document AND s.page=p.page
+        WHERE p.id=? AND p.document IN (SELECT value FROM json_each(?))
+    """, (ident, json.dumps(documents))).fetchone()
+    if row:
+        ident, document, page, start, end, heading, text = row
+        return dict(passage=ident, document=document, page=page, start=start, end=end,
+                    heading=heading, text=text[start:end], score=0.0)
+
+
+def search(db, query, documents, limit=6):
+    if not documents or limit <= 0:
+        return []
+    terms = list(dict.fromkeys(_terms(query[:8192])))[:48]
+    if not terms:
+        return []
+    codes = {term for term in terms if _code(term)}
+    # A generic instruction can help, but don't substitute SP-070 for SP-007.
+    prefixes = {re.match(r"[a-z]+", t)[0] for t in codes if t[0].isalpha() and t.isascii()}
+    conflicts = re.compile(r"\b(?:" + "|".join(sorted(prefixes)) + r")\d") if prefixes else None
+    related = {t: _related[t] for t in terms if t in _related}
+    needles = set(terms).union(*related.values())
+    # FTS only supplies candidates. Its built-in rank would count private rows.
+    match = " OR ".join('"' + term + '"' for term in sorted(needles))
+    rows = db.execute("""
+        SELECT p.id,p.document,p.quality,w.title,w.body FROM passage_words w
+        JOIN passages p ON p.id=w.rowid
+        WHERE passage_words MATCH ? AND p.document IN (SELECT value FROM json_each(?))
+    """, (match, json.dumps(documents)))
+    candidates = []
+    frequency = Counter()
+    for ident, document, quality, title, body in rows:
+        words = " " + title + " " + body + " "
+        hits = [t for t in terms if " " + t + " " in words]
+        code_hits = len(codes.intersection(hits))
+        if not code_hits and conflicts and conflicts.search(words):
+            continue
+        weak = sum(t not in hits and any(" " + alt + " " in words for alt in family)
+                   for t, family in related.items())
+        if not hits and not weak:
+            continue
+        frequency.update(hits)
+        candidates.append((ident, document, quality, title, body, hits, weak, code_hits))
+
+    weights = {t: 1 + math.log((1 + len(candidates)) / (1 + n)) for t, n in frequency.items()}
+    pairs = [" " + a + " " + b + " " for a, b in zip(terms, terms[1:])]
+    # More than the maximum possible heading, phrase and expansion score combined.
+    code_bonus = 1.4 * sum(weights.values()) + .6 * len(pairs) + 1
+    ranked = []
+    for ident, document, quality, title, body, hits, weak, code_hits in candidates:
+        headings = set(title.split())
+        score = sum(weights[t] * (1 + .4 * (t in headings)) for t in hits)
+        padded = " " + body + " "
+        score += .6 * sum(pair in padded for pair in pairs)
+        # All expansions together are worth less than one literal match.
+        score += min(.8, .6 * weak)
+        ranked.append((code_bonus * code_hits + score * quality, ident, document))
+
+    results, seen = [], set()
+    for score, ident, document in sorted(ranked, key=lambda r: (-r[0], r[1])):
+        # Scope each lookup to the visible document that produced this candidate.
+        item = passage(db, ident, [document])
+        if item:
+            # Even identical token sets can swap two readings or differ in unit case.
+            key = item["heading"], item["text"]
+            if key in seen:
+                continue
+            seen.add(key)
+            item["score"] = score
+            results.append(item)
+            if len(results) >= limit:
+                break
+    return results
+
+
+_citation = re.compile(r"\[(\d{1,19})\]")
+_item = re.compile(r"^\s*(?:\d+[.)]|\(\d+\))\s+(?=[^\s\[])")
+_end = re.compile(r"""[.?!]+[”"’']?(?=\s|\[|$)(?:\s*\[\d+\][.,;]?)*""")
+_quote = re.compile(r'''"([^"]+)"|“([^”]+)”|‘([^’]+)’|(?<!\w)'([^']+)'(?!\w)''')
+_months = "january february march april may june july august september october november december".split()
+_month = r"(?:" + "|".join(_months + [m[:3] for m in _months] + ["sept"]) + r")\.?"
+_day = r"\d{1,2}(?:st|nd|rd|th)?"
+_date = rf"\b(?:\d{{4}}-\d{{2}}-\d{{2}}|(?:{_month} +{_day}|{_day} +{_month}),? +\d{{4}})\b"
+_number = r"[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)"
+_unit = (r"(?:N\s*[·⋅.-]?\s*m|k?N/mm[²2]|[cmkµμ]?m(?:/[sh]²?|[²³])?|[kMG]?Pa|bar|psi|PSI|rpm|RPM|"
+         r"[kM]?Hz|dB|°\s*[CF]|°|%|ppm|[mkµμ]?g(?:/[cm]?m[²³23])?|[mk]?L(?:/min)?|VDC|VAC|[mk]?[WVA]|"
+         r"kWh|k?N|ft[·-]lbs?|lbf[·-]ft|ft|lbs?|oz|inches|inch|ms|s|secs?|seconds?|min(?:ute)?s?|"
+         r"h|hrs?|hours?|days?|weeks?|months?|years?|cycles?)(?!\w)")
+_measure = (rf"(?P<first>{_number})(?:\s*(?P<unit>{_unit}))?"
+            rf"(?:\s*(?:-|to\b)\s*(?P<last>{_number})(?:\s*(?P<final>{_unit}))?)?(?!\w|-+[A-Za-z])")
+_part = (r"(?:(?i:ams|iso|astm|din|sae|ansi|en|jis) +\d+|(?:[A-Za-z]+-)*[A-Za-z]+-?\d+|\d+-?[A-Za-z]+)"
+         r"(?:[A-Za-z0-9]|\.\d|[-/][A-Za-z0-9])*(?!\w)")
+_literal = re.compile(rf"(?<!\w)(?:(?P<date>(?i:{_date}))|{_measure}|(?P<part>{_part})|{_unit})")
+
+
+def _sentences(answer):
+    for line in answer.splitlines():
+        start = 0
+        quotes = iter(_quote.finditer(line))
+        quote = next(quotes, None)
+        for end in _end.finditer(line):
+            while quote and quote.end() <= end.start():
+                quote = next(quotes, None)
+            if quote and quote.start() < end.start() and end.end() < quote.end():
+                continue
+            text = line[start:end.end()].strip()
+            if re.fullmatch(r"\d+\.", text) or re.search(rf"\b{_month}\.$", text, re.I):
+                continue
+            if text:
+                yield text
+            start = end.end()
+        if line[start:].strip():
+            yield line[start:].strip()
+
+
+def _value(number):
+    number = number.replace(",", "").lstrip("+")
+    if "." in number:
+        number = number.rstrip("0").rstrip(".")
+    return re.sub(r"^(-?)\.", r"\g<1>0.", number) or "0"
+
+
+def _units(unit):
+    return re.sub(r"[ ·⋅.-]", "", unit or "")
+
+
+def _phrase(text):
+    text = " ".join(text.translate(_dash).split())
+    text = re.sub(r"(?<=\d),(?=\d{3}\b)", "", text)
+    text = re.sub(r"(?<![\w.])\.(?=\d)", "0.", text)
+    return re.sub(r"N\s*[·⋅.-]?\s*m\b", "Nm", text)
+
+
+def _facts(text):
+    text = " ".join(_citation.sub(" ", text).translate(_dash).split())
+    for quote in _quote.finditer(text):
+        value = next(group for group in quote.groups() if group is not None)
+        yield ("quote", _phrase(value)), quote[0]
+
+    for match in _literal.finditer(text):
+        literal = match[0]
+        if match["date"]:
+            numbers = re.findall(r"\d+", literal)
+            if len(numbers) == 3:
+                key = literal
+            else:
+                month = re.search(_month, literal, re.I)[0][:3].lower()
+                n = [m[:3] for m in _months].index(month) + 1
+                key = f"{numbers[1]}-{n:02}-{int(numbers[0]):02}"
+            yield ("date", key), literal
+        elif match["first"]:
+            first, unit, last, final = match.group("first", "unit", "last", "final")
+            if last:
+                yield ("range", _value(first), _units(unit or final), _value(last), _units(final)), literal
+            else:
+                yield ("number", _value(first), _units(unit)), literal
+        elif match["part"]:
+            yield ("part", literal.replace(" ", "").upper()), literal
+        elif len(literal) > 1:
+            yield ("unit", _units(literal)), literal
+
+
+def _evidence(item):
+    text = item.get("heading", "") + "\n" + item["text"]
+    keys = {key for key, _ in _facts(text)}
+    for key in list(keys):
+        if key[0] in ("number", "range"):
+            for value, unit in zip(key[1::2], key[2::2]):
+                keys.add(("number", value, ""))
+                keys.add(("number", value, unit))
+                keys.add(("unit", unit))
+    return _phrase(text), keys
+
+
+def check(answer, passages):
+    """Check literal evidence only. Cannot detect negation, a wrong subject or other changes of meaning."""
+    evidence = {item["passage"]: _evidence(item) for item in passages}
+    sentences, unknown = [], []
+    for text in _sentences(answer):
+        cited = list(dict.fromkeys(map(int, _citation.findall(text))))
+        unknown.extend(i for i in cited if i not in evidence and i not in unknown)
+        facts = list(_facts(_item.sub("", text)))
+        sources = [evidence[i] for i in cited if i in evidence]
+        state, why = "plain", ""
+        if facts and not cited:
+            state, why = "uncited", "No citation for " + facts[0][1]
+        elif facts:
+            state = "found"
+            for key, literal in facts:
+                if key[0] == "quote":
+                    pattern = r"(?<!\w)" + re.escape(key[1]) + r"(?!\w)"
+                    found = any(re.search(pattern, source) for source, _ in sources)
+                else:
+                    found = any(key in keys for _, keys in sources)
+                if not found:
+                    state, why = "missing", literal + " was not found in the cited passages."
+                    break
+        sentences.append(dict(text=text, cited=cited, state=state, why=why))
+    return dict(sentences=sentences, unknown=unknown)

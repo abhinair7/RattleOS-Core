@@ -40,6 +40,9 @@ if sys.platform == "darwin":
     subprocess.run([*swift, "-parse-as-library", "infra/voice/hear.swift", "-o", folder / "hear"], cwd=ROOT, check=True)
     subprocess.run(["strip", folder / "hear"], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", folder / "hear"], check=True)
+    subprocess.run([*swift, "infra/documents/read.swift", "-o", folder / "read"], cwd=ROOT, check=True)
+    subprocess.run(["strip", folder / "read"], check=True)
+    subprocess.run(["codesign", "--force", "--sign", "-", folder / "read"], check=True)
 for path in folder.iterdir():
     if str(Path.home()).encode() in path.read_bytes():
         raise RuntimeError(f"{path.name} holds this computer's home folder")

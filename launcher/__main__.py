@@ -21,6 +21,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import unquote
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -852,6 +853,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Not allowed."})
         try:
             size = int(self.headers.get("Content-Length") or 0)
+            if self.path == "/api/desk/documents":  # The file itself. Its name is in a header, since an address may be kept in logs.
+                self.close_connection = True
+                return self.reply(200, self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size))
             if not 0 < size <= 4_000_000:
                 return self.reply(413, {"error": "Invalid request size"})
             body = decode(self.rfile.read(size), 4_000_000, fractions=self.path in FRACTIONS)

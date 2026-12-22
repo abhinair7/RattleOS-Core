@@ -1,7 +1,9 @@
 // The RattleOS desktop: windows, and the business apps in them. Records reach the page only as text, never as HTML.
 'use strict';
-if (location.hash.length > 1) { sessionStorage.setItem('token', location.hash.slice(1)); history.replaceState(null, '', location.pathname); }
-const token = sessionStorage.getItem('token') || '', $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// The key works only while this RattleOS runs, and only this address can read it. Kept so that a tab opened again still works.
+if (location.hash.length > 1) { localStorage.setItem('token', location.hash.slice(1)); history.replaceState(null, '', location.pathname); }
+const token = localStorage.getItem('token') || ''; sessionStorage.setItem('token', token); // AI setup and the monitor read it there.
+const  $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let S = {}, layer = 10, room = 1;
 
 function h(tag, props, ...inside) {
@@ -21,7 +23,7 @@ const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe
 const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.jpg` : null; };
 async function api(path, body) {
   const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Error('RattleOS isn\'t running any more. Start it again, then reload this page.'); });
-  if (r.status === 403) throw Error('Open the link that RattleOS printed when it started.');
+  if (r.status === 403) { locked(); throw Error('This page needs the link that RattleOS printed when it started.'); }
   const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
 }
 let toastTimer;
@@ -46,7 +48,7 @@ function launch(id, go) {
     const el = h('section', { class: 'win', 'aria-label': app.name, tabIndex: -1 }), stage = $('windows').getBoundingClientRect(), n = open.size % 5;
     const width = Math.min(app.size[0], stage.width - 24), height = Math.min(app.size[1], stage.height - 24);
     Object.assign(el.style, { width: width + 'px', height: height + 'px', left: Math.max(12, Math.min((stage.width - width) / 2 + n * 24, stage.width - width - 12)) + 'px', top: Math.max(12, Math.min((stage.height - height) / 3 + n * 24, stage.height - height - 12)) + 'px' });
-    const head = h('header', {}, h('h2', {}, app.name), TOLD.includes(id) && id !== 'assistant' && h('button', { class: 'ai', title: 'AI and connections for this app', onclick: () => manual ? launch('connections') : beside(w) }, manual ? 'Connections' : 'AI'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
+    const head = h('header', {}, h('h2', {}, app.bare ? '' : app.name), TOLD.includes(id) && id !== 'assistant' && h('button', { class: 'ai', title: 'AI and connections for this app', onclick: () => manual ? launch('connections') : beside(w) }, manual ? 'Connections' : 'AI'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
     el.append(head, h('div', { class: 'grip' })); w = { el, id, room, update: () => {} }; open.set(id, w);
     const parts = app.make(w); el.insertBefore(h('div', { class: 'parts' }, parts.show), el.lastChild); w.update = parts.update || w.update; w.go = parts.go;
     drag(head, el, false); drag(el.lastChild, el, true); head.ondblclick = e => e.target.closest('button') || fill(el);
@@ -157,6 +159,9 @@ const APPS = {
   proof: { name: 'Proof', size: [900, 680], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: proof },
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
   data: { name: 'Data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
+  ...Object.fromEntries([['learning', 'Machine learning'], ['inference', 'Inference'], ['field', 'Forward deployed'], ['security', 'Security']].map(([id, name]) => [id, { name, size: [820, 480], bare: true, icon: 'M4 5h16v14H4z', make: () => work(id) }])),
+  documents: { name: 'Documents', size: [1180, 760], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', make: documents },
+  traces: { name: 'Answer traces', size: [1120, 700], icon: 'M3 6h8M7 12h9M12 18h9', make: traces },
   accounts: { name: 'Accounts', size: [820, 660], icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.5-4 3.500-6 7.500-6s7 2 7.500 6', make: accounts },
   setup: { name: 'AI setup', size: [1180, 760], icon: 'M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100', make: () => ({ show: h('iframe', { src: '/setup', title: 'AI setup', onload: wear }) }) },
 };
@@ -399,6 +404,7 @@ function find(text) {
   const words = text.toLowerCase().trim(), all = []; if (!words) return all; const has = s => words.split(/\s+/).every(w => s.toLowerCase().includes(w));
   const add = (sign, name, note, go) => all.push({ sign, name, note, go });
   for (const [id, app] of Object.entries(APPS)) if (has(app.name)) add(id, app.name, 'App', () => launch(id));
+  for (const t of Object.values(TOOLS)) if (has(`${t.name} ${t.about} ${t.words}`) || GROUPS.some(([g, l]) => l.includes(t) && has(`${g} engineer tools`))) add(t, t.name, t.about, t.go);
   for (const [name, app, act] of [['New order', 'orders', () => orderForm(open.get('orders'))], ['Report parts made', 'production'], ['Record a machine stop', 'production'], ['Add a customer', 'customers'], ['Add a product', 'stock']]) if (has(name)) add(app, name, 'Action', () => { launch(app); act?.(); });
   for (const [name, id] of [['Wi-Fi settings wifi internet network', 'wifi'], ['Bluetooth settings headphones', 'bluetooth'], ['Sound settings volume speaker', 'sound'], ['Display settings screen brightness', 'display'], ['Battery settings power', 'battery'], ['Printer settings print scanner', 'printers']]) if (has(name)) add(SIGNS.plug, name.split(' settings')[0] + ' settings', 'This computer', () => control({ what: 'settings', value: id }));
   for (const c of S.customers.filter(c => has(`${c.name} ${c.contact}`)).slice(0, 3)) add('customers', c.name, `Customer, ${c.orders} orders`, () => launch('customers', { find: c.name }));
@@ -413,7 +419,7 @@ function seek() {
   const box = h('input', { placeholder: 'Search, ask or describe a problem', 'aria-label': 'Search, ask or describe a problem', role: 'combobox', 'aria-controls': 'found', 'aria-expanded': 'false', autocomplete: 'off', maxLength: 4000, oninput: () => { picked = 0; show(); }, onkeydown: e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (results.length) { e.preventDefault(); picked = (picked + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length; show(); } } else if (e.key === 'Enter') { e.preventDefault(); run(results[picked]); } else if (e.key === 'Escape') { e.stopPropagation(); if (box.value) { box.value = ''; show(); } else { seekShut(); box.blur(); } } } });
   const list = h('div', { id: 'found', role: 'listbox', hidden: true, onpointerdown: e => e.preventDefault() }); box.onblur = () => { list.hidden = true; }; box.onfocus = () => show(); const run = r => { if (!r) return; box.value = ''; show(); seekShut(); r.go(); };
-  function show() { results = S.company ? find(box.value) : []; list.hidden = !results.length; box.setAttribute('aria-expanded', String(!list.hidden)); list.replaceChildren(...results.map((r, i) => h('button', { role: 'option', id: 'r' + i, tabIndex: -1, 'aria-selected': String(i === picked), onpointermove: () => { if (picked !== i) { picked = i; list.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-selected', String(n === i))); } }, onclick: () => run(r) }, APPS[r.sign] ? tile(APPS[r.sign]) : h('span', { class: 'tile' }, icon(r.sign)), h('span', {}, h('b', {}, r.name), h('small', {}, r.note)), i === picked ? h('kbd', {}, 'Enter') : ''))); if (results.length) box.setAttribute('aria-activedescendant', 'r' + picked); else box.removeAttribute('aria-activedescendant'); list.children[picked]?.scrollIntoView({ block: 'nearest' }); }
+  function show() { results = S.company ? find(box.value) : []; list.hidden = !results.length; box.setAttribute('aria-expanded', String(!list.hidden)); list.replaceChildren(...results.map((r, i) => h('button', { role: 'option', id: 'r' + i, tabIndex: -1, 'aria-selected': String(i === picked), onpointermove: () => { if (picked !== i) { picked = i; list.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-selected', String(n === i))); } }, onclick: () => run(r) }, r.sign.id ? h('img', { class: 'thing', src: `/art/icons/${r.sign.id}.jpg`, alt: '' }) : APPS[r.sign] ? tile(APPS[r.sign]) : h('span', { class: 'tile' }, icon(r.sign)), h('span', {}, h('b', {}, r.name), h('small', {}, r.note)), i === picked ? h('kbd', {}, 'Enter') : ''))); if (results.length) box.setAttribute('aria-activedescendant', 'r' + picked); else box.removeAttribute('aria-activedescendant'); list.children[picked]?.scrollIntoView({ block: 'nearest' }); }
   $('ask').replaceChildren(h('div', { class: 'field' }, icon('M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500'), box, h('kbd', {}, cmd + 'K')), list); $('ask').hidden = false;
 }
 function seekOpen() { if (!S.company) return; $('menu').hidden = $('panel').hidden = true; const box = $('ask').querySelector('input'); box.focus(); box.select(); }
@@ -437,7 +443,7 @@ function panel() {
 const panelShut = () => { $('panel').hidden = true; $('quick').setAttribute('aria-expanded', 'false'); };
 
 function assistant(w) {
-  const chat = h('div', { class: 'chat', 'aria-live': 'polite' }), box = h('input', { placeholder: 'Ask about your business, or ask for something to be done', 'aria-label': 'Your question' }), model = h('select', { 'aria-label': 'Model', onchange: () => { localStorage.setItem('model', model.value); update(); } });
+  const chat = h('div', { class: 'chat', 'aria-live': 'polite' }), box = h('input', { placeholder: 'Ask about your records or documents, or ask for something to be done', 'aria-label': 'Your question' }), model = h('select', { 'aria-label': 'Model', onchange: () => { localStorage.setItem('model', model.value); update(); } });
   const agree = h('input', { type: 'checkbox' }), consent = h('label', {}, agree, 'Send the records it needs to Anthropic. This can cost money.'), where = h('span'), send = h('button', { class: 'do main' }, 'Ask'); let seen = '', timer, began; const stop = button('Stop', async () => { try { S.assistant = await api('/api/desk/quit', {}); update(); } catch (e) { toast(e.message, true); } }, '');
   const models = () => S.assistant.models;
   async function ask(text) { try { S.assistant = await api('/api/desk/ask', { text, model: model.value, consent: agree.checked }); box.value = ''; update(); watch(); } catch (e) { toast(e.message, true); } }
@@ -446,18 +452,18 @@ function assistant(w) {
   function update() {
     const a = S.assistant, state = JSON.stringify([a.chat, a.cards, a.busy]);
     if (model.options.length !== a.models.length) { model.replaceChildren(...a.models.map(m => h('option', { value: m.id }, m.cloud ? m.label : `${m.label}, on this computer`))); const kept = localStorage.getItem('model'); if (a.models.some(m => m.id === kept)) model.value = kept; }
-    const chosen = a.models.find(m => m.id === model.value); consent.hidden = !chosen?.remote; consent.lastChild.textContent = `Send the records it needs to ${chosen?.cloud ? 'Anthropic' : 'that server'}. This can cost money.`; where.hidden = !chosen || chosen.remote; where.textContent = `Your records stay on this computer.${chosen?.slow ? ' An answer can take minutes here.' : ''}`; send.disabled = manual || a.busy || !chosen; send.hidden = a.busy; stop.hidden = !a.busy;
+    const chosen = a.models.find(m => m.id === model.value); consent.hidden = !chosen?.remote; consent.lastChild.textContent = `Send the records it needs to ${chosen?.cloud ? 'Anthropic' : 'that server'}. This can cost money. Documents that stay here are left out.`; where.hidden = !chosen || chosen.remote; where.textContent = `Your records stay on this computer.${chosen?.slow ? ' An answer can take minutes here.' : ''}`; send.disabled = manual || a.busy || !chosen; send.hidden = a.busy; stop.hidden = !a.busy;
     if (!chosen) { where.hidden = false; where.textContent = 'The assistant needs Claude Code, and a model in Ollama or a Claude account.'; }
     if (manual) { consent.hidden = true; where.hidden = false; where.textContent = 'Unavailable here: this Mac app keeps models off. Open RattleOS in a browser to ask.'; }
     began = a.busy ? began || Date.now() : 0; const passed = Math.round((Date.now() - began) / 1000), slow = passed >= 45 && a.models.find(m => m.id === model.value)?.place === 'here'; const tick = () => { const e = chat.querySelector('.said:last-of-type .pulse'); if (a.busy && e && passed > 4) e.textContent = `Working… ${passed} s${slow ? '. A model runs slowly when this computer’s memory is full. Close some apps, or stop and pick a smaller model.' : ''}`; };
     if (state === seen) return tick(); seen = state;
     const step = { running: ['warn', 'pulse'], waiting: ['warn', ''], failed: ['bad', ''], done: ['ok', ''] };
-    chat.replaceChildren(...a.chat.map(t => h('div', { class: `said ${t.who} ${t.failed ? 'error' : ''}` }, t.steps?.length ? h('div', { class: 'steps' }, t.steps.map(s => mark(step[s.state][0], s.state === 'waiting' ? `${s.label}: needs you` : s.label, step[s.state][1]))) : null, t.text || (t.who === 'assistant' ? mark('warn', 'Working…', 'pulse') : ''))),
+    chat.replaceChildren(...a.chat.map(t => h('div', { class: `said ${t.who} ${t.failed ? 'error' : ''}` }, t.steps?.length ? h('div', { class: 'steps' }, t.steps.map(s => mark(step[s.state][0], s.state === 'waiting' ? `${s.label}: needs you` : s.label, step[s.state][1]))) : null, t.text ? sourced(t) : (t.who === 'assistant' ? mark('warn', 'Working…', 'pulse') : ''), t.trace && h('button', { class: 'took', type: 'button', title: 'See where the time went', onclick: () => launch('traces', { id: t.trace.id }) }, took(t.trace)))),
       ...a.cards.filter(c => c.state === 'waiting' || c.state === 'running').map(c => h('div', { class: 'card', role: 'group', 'aria-label': c.label }, h('b', {}, `${c.label}?`), h('dl', {}, c.details.flatMap(([k, v], i) => [h('dt', {}, i && c.details[i - 1][0] === k ? '' : k), h('dd', {}, v)])), h('p', { class: 'dim' }, 'Rattle blocked this until you decide. Approving allows exactly this, once.'), h('div', { class: 'ends' }, button('Decline', () => decide(c.id, false), ''), button('Approve', () => decide(c.id, true), 'main')))));
-    if (!a.chat.length) chat.append(h('div', { class: 'idle' }, h('h3', {}, 'Ask about your records'), h('p', { class: 'dim' }, 'It can look things up by itself. Anything that changes your records waits for your approval.'), h('div', { class: 'ideas' }, ['Who owes us money?', 'What should we reorder?', 'Invoice the newest order that has none'].map(q => h('button', { class: 'do small', onclick: () => ask(q) }, q)))));
+    if (!a.chat.length) chat.append(h('div', { class: 'idle' }, h('h3', {}, 'Ask about your records and documents'), h('p', { class: 'dim' }, 'It can look things up by itself. Anything that changes your records waits for your approval.'), h('div', { class: 'ideas' }, ['Who owes us money?', 'What should we reorder?', 'What do our documents say about late delivery?', 'Invoice the newest order that has none'].map(q => h('button', { class: 'do small', onclick: () => ask(q) }, q)))));
     tick(); chat.scrollTop = chat.scrollHeight;
   }
-  watch(); return { update, go: text => { box.value = text; box.focus(); if (!models().find(m => m.id === model.value)?.remote || agree.checked) ask(text); }, show: [chat, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) ask(box.value); } }, box, send, stop, h('div', { class: 'more' }, model, consent, where))] };
+  watch(); return { update, go: text => { box.value = text; box.focus(); if (text && (!models().find(m => m.id === model.value)?.remote || agree.checked)) ask(text); }, show: [chat, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) ask(box.value); } }, box, send, stop, h('div', { class: 'more' }, model, consent, where))] };
 }
 function permissions(w) {
   const body = h('div', { class: 'body' }), past = h('div', { class: 'past' });
@@ -491,13 +497,115 @@ let changes, warned; async function follow() {
   if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify(news); if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
+/* The company's private documents */
+// An answer with its sources: [12] becomes a button that opens that page with the passage marked.
+function sourced(t) {
+  const all = t.sources || [], number = id => all.findIndex(s => s.passage === id) + 1, open1 = s => launch('documents', { passage: s.passage });
+  const text = all.length ? t.text.split(/(\s*\[\d+\])/).map(p => { const m = /\[(\d+)\]/.exec(p), s = m && all[number(+m[1]) - 1]; return s ? h('button', { class: 'cite', type: 'button', title: `${s.name}, page ${s.page}`, onclick: () => open1(s) }, String(number(s.passage))) : p; }) : [t.text];
+  return [...text, all.length > 0 && h('div', { class: 'cites' }, all.map((s, i) => h('button', { type: 'button', onclick: () => open1(s) }, h('b', {}, String(i + 1)), h('span', {}, s.name), h('small', {}, `Page ${s.page}`)))),
+    t.doubts?.length > 0 && h('div', { class: 'doubt', role: 'note' }, h('b', {}, 'Check this against the document'), t.doubts.map(d => h('p', {}, `“${d.text}” `, h('small', {}, d.why)))) ];
+}
+function documents(w) {
+  const pickFile = h('input', { type: 'file', multiple: true, hidden: true, onchange: () => { add([...pickFile.files]); pickFile.value = ''; } }), box = h('input', { type: 'search', placeholder: 'Search every page', 'aria-label': 'Search every page', maxLength: 1000, oninput: () => { clearTimeout(wait); wait = setTimeout(look, 180); } });
+  const nav = h('nav', { 'aria-label': 'Documents' }), side = h('div', { class: 'reader' }), root = h('div', { class: 'split pairs' }, nav, side); let all = { rows: [], reading: [], kinds: [] }, at, page, hits, wait, turn = 0, loaded;
+  const size = b => b < 1e6 ? `${Math.max(1, Math.round(b / 1000))} KB` : `${(b / 1e6).toFixed(1)} MB`, doc = () => all.rows.find(r => r.id === at);
+  async function add(files) {
+    for (const f of files) { all.reading = [...all.reading, f.name]; list();
+      try { const r = await fetch('/api/desk/documents', { method: 'POST', headers: { 'X-Token': token, 'X-Name': encodeURIComponent(f.name), 'Content-Type': 'application/octet-stream' }, body: f }), d = await r.json(); if (!r.ok) throw Error(d.error); all = d; await go(d.added, 1); }
+      catch (e) { all.reading = all.reading.filter(n => n !== f.name); toast(`${f.name}: ${e.message}`, true); } list(); }
+  }
+  async function go(id, number) { return show({ document: id, page: number }); }
+  async function show(what) { const mine = ++turn; try { const got = await api('/api/desk/source', what); if (mine !== turn) return; page = got; at = got.document; list(); paint(); } catch (e) { toast(e.message, true); } }
+  async function look() { const mine = ++turn, text = box.value.trim(); if (!text) { hits = null; return list(); } try { const got = await api('/api/desk/find', { text }); if (mine !== turn) return; hits = got; } catch (e) { return toast(e.message, true); } list(); if (hits[0]) show({ passage: hits[0].passage }); }
+  const rule = async change => { const d = doc(); try { all = await api('/api/desk/document', { id: d.id, apps: d.apps, stays: !!d.stays, ...change }); list(); paint(); } catch (e) { toast(e.message, true); paint(); } };
+  function list() {
+    const y = nav.scrollTop; nav.replaceChildren(...all.reading.map(n => h('div', { class: 'wait' }, h('b', {}, n), mark('warn', 'Reading…', 'pulse'))),
+      ...hits ? hits.length ? hits.map(p => h('button', { 'aria-current': page?.document === p.document && page.start === p.start && page.page === p.page ? 'page' : null, onclick: () => show({ passage: p.passage }) }, h('b', {}, p.heading || p.name), h('small', { class: 'two-lines' }, p.text), h('small', {}, `${p.name}, page ${p.page}`))) : [h('p', { class: 'none' }, 'No page has this. Try other words, or a code.')]
+        : all.rows.map(d => h('button', { 'aria-current': d.id === at ? 'page' : null, onclick: () => go(d.id, 1) }, h('b', {}, d.name.replace(/\.[a-z]+$/i, '')), h('small', {}, `${many(d.pages, ['.docx', '.txt', '.md', '.csv'].includes(d.kind) ? 'part' : 'page')}, ${size(d.bytes)}${d.scanned ? ', scanned' : ''}`)))); nav.scrollTop = y;
+  }
+  function paint() {
+    const d = doc(); if (!d) return side.replaceChildren(h('div', { class: 'body' }, h('div', { class: 'empty' }, h('h1', {}, 'Ask your own documents'), h('p', { class: 'dim' }, 'Add procedures, manuals, certificates or contracts. They are read and kept on this computer. Scans work too.'), h('p', { class: 'dim' }, 'Drop files here, or choose them. PDF, Word, pictures and text.'), button('Choose files', () => pickFile.click(), 'main'))));
+    const parts = page.pages, turnTo = n => go(d.id, n);
+    side.replaceChildren(h('header', {}, h('div', {}, h('h1', {}, d.name), h('small', { class: 'dim' }, `Added ${new Date(d.added).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}`)), h('span', { class: 'gap' }), h('button', { class: 'do small', disabled: page.page <= 1, onclick: () => turnTo(page.page - 1) }, 'Back'), h('span', { class: 'dim' }, `${page.page} of ${parts}`), h('button', { class: 'do small', disabled: page.page >= parts, onclick: () => turnTo(page.page + 1) }, 'Next')),
+      h('div', { class: 'leaf' }, page.image ? h('img', { src: `data:image/jpeg;base64,${page.image}`, alt: page.text }) : h('div', { class: 'typed' }, page.text.slice(0, page.start), page.end > page.start && h('mark', {}, page.text.slice(page.start, page.end)), page.text.slice(page.end || 0))),
+      h('footer', {}, h('label', { class: 'tick' }, h('input', { type: 'checkbox', class: 'switch', checked: !!d.stays, onchange: e => rule({ stays: e.target.checked }) }), h('span', {}, 'Stays on this computer')), h('span', { class: 'dim gap' }, d.stays ? 'Only a model that runs here can read it.' : 'A Claude model may read it when you agree to send records.'),
+        button(d.apps.length ? `Read by ${d.apps.length === 1 ? APPS[d.apps[0]].name : many(d.apps.length, 'app')}` : 'Read by no app', readers, ''), button('Remove', () => sheet(w, `Remove ${d.name}?`, [], async () => { all = await api('/api/desk/remove-document', { id: d.id }); at = page = null; hits = null; box.value = ''; list(); if (all.rows[0]) go(all.rows[0].id, 1); else paint(); }, 'Remove', { show: h('p', {}, 'The file, its text and the answers that came from it are deleted here. This can’t be undone.') }), '')));
+    const leaf = side.querySelector('.leaf'), seen = leaf.querySelector('mark'); if (seen) seen.scrollIntoView({ block: 'center' });
+  }
+  function readers() { const d = doc(), ticks = TOLD.map(a => h('label', { class: 'tick' }, h('input', { type: 'checkbox', value: a, checked: d.apps.includes(a) }), APPS[a].name)), show1 = h('div', { class: 'ticks' }, ticks); sheet(w, `Which assistants may read ${d.name}?`, [], async () => { all = await api('/api/desk/document', { id: d.id, stays: !!d.stays, apps: [...show1.querySelectorAll('input:checked')].map(i => i.value) }); list(); paint(); }, 'Save', { show: show1 }); }
+  root.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); root.classList.add('drop'); } }); root.addEventListener('dragleave', e => { if (!root.contains(e.relatedTarget)) root.classList.remove('drop'); }); root.addEventListener('drop', e => { e.preventDefault(); root.classList.remove('drop'); add([...e.dataTransfer.files]); });
+  async function load(then) { try { all = await api('/api/desk/documents'); pickFile.accept = all.kinds.join(); list(); if (then) await show(then); else if (all.rows[0] && !page) await go(all.rows[0].id, 1); else paint(); } catch (e) { toast(e.message, true); } }
+  const first = setTimeout(() => load(), 0); return { show: [h('div', { class: 'tools' }, box, h('span', { class: 'gap' }), button('Ask the assistant', () => launch('assistant', box.value.trim()), ''), button('Add files', () => pickFile.click(), 'main'), pickFile), root], go: to => { clearTimeout(first); hits = null; box.value = to.find || ''; if (to.find) return load().then(look); load(to.passage ? { passage: to.passage } : null); } };
+}
+/* What each answer took */
+const secs = ms => ms == null ? '–' : ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`, dollars = v => v == null ? '–' : v && v < .01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`, count = v => v == null ? '–' : v.toLocaleString();
+const took = t => [secs(t.total), t.input != null && `${count(t.input + (t.output || 0))} tokens`, t.cost != null && dollars(t.cost)].filter(Boolean).join(', ');
+function traces(w) {
+  const tabs = h('div', { class: 'tabs', role: 'tablist' }), stage = h('div', { style: 'display:contents' }); let at = 'answers', all, one, was;
+  const ENDS = { done: ['ok', 'Answered'], failed: ['bad', 'Failed'], stopped: ['warn', 'Stopped'] }, STEP = { done: '', failed: 'Failed', waiting: 'Refused by the gate', stopped: 'Stopped', running: '' };
+  let turn = 0; async function pick(id) { const mine = ++turn; try { const got = await api('/api/desk/trace', { id }); if (mine !== turn) return; one = got; paint(); } catch (e) { toast(e.message, true); } }
+  async function rate(good) { try { all = await api('/api/desk/rate', { id: one.id, good: one.good === +good ? null : good }); one.good = all.rows.find(r => r.id === one.id)?.good; paint(); } catch (e) { toast(e.message, true); } }
+  function detail() {
+    if (!one) return h('div', { class: 'body' }, h('p', { class: 'none' }, 'Pick an answer.'));
+    const end = Math.max(one.total, 1), share = ms => `${(ms / end * 100).toFixed(2)}%`, step = [1, 2, 5].flatMap(n => [100, 1000, 10000, 100000].map(m => n * m)).sort((a, b) => a - b).find(v => end / v <= 6) || end;
+    const ticks = Array.from({ length: Math.floor(end / step) + 1 }, (_, i) => i * step);
+    return h('div', { class: 'body trace' }, h('h1', {}, one.question), h('p', { class: 'dim' }, `${one.model}, ${{ cloud: 'at Anthropic', here: 'on this computer', server: 'on your server' }[one.place]}, ${new Date(one.at).toLocaleString()}`),
+      h('dl', { class: 'took' }, [['Whole answer', secs(one.total)], ['First word', secs(one.first)], ['Tokens read', count(one.input)], ['From cache', count(one.cached)], ['Tokens written', count(one.output)], ['Cost', one.place === 'here' ? 'None' : one.cost == null ? 'Not known' : dollars(one.cost)]].map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, v)))),
+      h('div', { class: 'fall', role: 'list' }, h('div', { class: 'scale' }, h('span'), h('div', {}, ticks.map(t => h('i', { style: `left:${share(t)}` }, t ? secs(t).replace(/\.0+ /, ' ') : '0'))), h('span')), one.spans.map(s => h('details', { role: 'listitem' },
+        h('summary', {}, h('span', {}, s.kind === 'model' ? 'Model' : s.label, STEP[s.state] && h('small', { class: s.state === 'failed' ? 'bad' : '' }, STEP[s.state])), h('div', { class: 'run' }, s.first != null && h('i', { class: 'wait', style: `left:${share(s.start)};width:${share(s.first - s.start)}` }), h('i', { class: s.kind === 'model' ? 'ran' : ['failed', 'waiting'].includes(s.state) ? 'refused' : 'used', style: `left:${share(s.first ?? s.start)};width:${share(s.end - (s.first ?? s.start))}` })), h('span', { class: 'num' }, secs(s.end - s.start))),
+        h('div', { class: 'more' }, s.kind === 'model' ? `Waited ${s.first == null ? '–' : secs(s.first - s.start)} for the first token, then wrote ${count(s.output)} tokens${s.first != null && s.output > 1 && s.end > s.first ? ` at about ${Math.round((s.output - 1) / (s.end - s.first) * 1000)} a second` : ''}. Read ${count(s.input)} tokens${s.cached ? `, ${count(s.cached)} of them from cache` : ''}.` : [h('code', {}, `${s.server}.${s.name} ${JSON.stringify(s.arguments, null, 1)}`), s.size != null && h('p', {}, `It returned ${count(s.size)} characters.`)]))),
+        one.spans.length ? h('p', { class: 'dim' }, 'The pale part of a model’s bar is the wait for its first token. Select a row for its details.') : h('p', { class: 'dim' }, 'Nothing was recorded before this answer ended.')),
+      h('h3', { class: 'part' }, 'Answer'), h('p', { class: 'draft' }, one.answer || 'None'),
+      h('div', { class: 'foot' }, h('span', { class: 'dim' }, 'Was it right?'), ...[[true, 'Right'], [false, 'Wrong']].map(([v, t]) => h('button', { class: 'do', 'aria-pressed': String(one.good === +v), onclick: () => rate(v) }, t)), h('span', { class: 'gap' }), button('Save for OpenTelemetry', async () => save(`trace-${one.id}.json`, JSON.stringify((await api('/api/desk/trace', { id: one.id, otlp: true })).otlp, null, 2)), '')));
+  }
+  const answers = () => h('div', { class: 'split pairs' }, h('nav', { 'aria-label': 'Answers' }, all.rows.map(r => h('button', { 'aria-current': r.id === one?.id ? 'page' : null, onclick: () => pick(r.id) }, h('b', {}, r.question), h('small', {}, `${new Date(r.at).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}, ${secs(r.total)}`, r.state !== 'done' && mark(...ENDS[r.state], 'gapped'))))), h('div', {}, detail()));
+  const models = () => h('div', { class: 'body' }, h('p', { class: 'intro' }, 'Times are from finished answers, and the wait for a model to start counts too. Right counts only the answers that a person marked.'), h('div', { class: 'wide' }, grid([['Model', m => [m.model, h('small', {}, { cloud: 'Anthropic', here: 'This computer', server: 'Your server' }[m.place])], 'main'], ['Answers', m => count(m.answers), 'num'], ['Failed', m => m.failed || '–', 'num'], ['First word, typical', m => secs(m.first), 'num'], ['Whole answer, typical', m => secs(m.half), 'num'], ['95% within', m => m.finished < 20 ? h('span', { class: 'dim' }, 'After 20 answers') : secs(m.most), 'num'], ['Tokens read', m => count(m.input), 'num'], ['Written', m => count(m.output), 'num'], ['Cost', m => m.place === 'here' ? 'None' : dollars(m.cost), 'num'], ['Right', m => m.rated ? `${m.right} of ${m.rated}` : '–', 'num']], all.models)));
+  function paint() {
+    tabs.replaceChildren(...[['answers', 'Answers'], ['models', 'By model']].map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === at), onclick: () => { at = k; paint(); } }, t)), h('span', { class: 'gap' }), all?.rows.length ? button('Delete all', () => sheet(w, 'Delete every trace?', [], async () => { all = await api('/api/desk/traces', { yes: true }); one = null; turn++; paint(); }, 'Delete', { show: h('p', {}, 'The questions, answers and times are removed from this computer. This can’t be undone.') }), 'small') : '');
+    const y = stage.querySelector('nav')?.scrollTop; stage.replaceChildren(!all ? h('p', { class: 'none' }, 'Loading…') : !all.rows.length ? h('div', { class: 'body' }, h('div', { class: 'empty' }, h('h3', {}, 'No answers yet'), h('p', { class: 'dim' }, 'Ask the assistant something. Its answer shows up here, with every step it took.'), button('Open the assistant', () => launch('assistant'), 'main'))) : at === 'models' ? models() : answers()); if (y) stage.querySelector('nav').scrollTop = y;
+  }
+  async function load() { try { all = await api('/api/desk/traces'); if (!one && all.rows[0]) return pick(all.rows[0].id); paint(); } catch (e) { toast(e.message, true); } }
+  paint(); load(); return { show: [tabs, stage], update: () => { const now = S.assistant.busy; if (was && !now) load(); was = now; }, go: to => { if (to.id) { at = 'answers'; one = null; api('/api/desk/traces').then(d => { all = d; return pick(to.id); }).catch(e => toast(e.message, true)); } } };
+}
+/* One page for each kind of engineer */
+function work(id) {
+  const [name, line, tools] = WORK[id];
+  return { show: h('div', { class: 'body work' }, h('header', {}, h('h1', {}, name), h('p', {}, line)), h('div', { class: 'kit' }, tools.map(x => {
+    const t = typeof x === 'string' ? { id: x, name: APPS[x].name, about: ABOUT[x], go: () => launch(x) } : x; return h('button', { onclick: t.go }, h('img', { src: `/art/icons/${t.id}.jpg`, alt: '' }), h('span', {}, h('b', {}, t.name), h('small', {}, t.about))); }))) };
+}
+const ABOUT = { traces: 'Every model and tool call in an answer, with its time, tokens and cost', solve: 'Describe a problem and see what to build for it', documents: 'Private files, who may read them, and answers with their sources', permissions: 'What AI may do alone, every call it made, and Stop all AI', proof: 'The theorems behind the rules, checked again when you open it' };
 /* The desktop */
+const TOOLS = Object.fromEntries([
+  ['compare', 'Compare models', 'Score models on questions from your own records', 'evaluation evals benchmark accuracy quality ab test', 'connections', { at: 'compare' }],
+  ['models', 'Download models', 'See if a model fits this computer, then download it', 'ollama qwen llama local weights hugging face gguf', 'connections', { at: 'here' }],
+  ['choose', 'Choose a model', 'Which model to start with, and the research behind it', 'research recommend papers claude', 'setup'],
+  ['query', 'Query data', 'Read-only SQL on the company’s records', 'sql database sqlite export csv', 'data', 'query'],
+  ['plan', 'Plan GPUs', 'How many GPUs a model needs, with vLLM, SGLang, Slurm, Kubernetes and Terraform files', 'capacity vram memory kv cache cluster deploy', 'compute', 'plan'],
+  ['load', 'Load test', 'Time every token of a running server', 'latency throughput ttft itl p99 benchmark tokens', 'compute', 'test'],
+  ['gpus', 'GPU machines', 'The accelerators that are here and on the network', 'nvidia metal nodes hardware fleet', 'compute', 'machines'],
+  ['servers', 'Model servers', 'Use your own vLLM, SGLang or Ollama server', 'endpoint openai compatible hosting rented cloud', 'connections', { at: 'servers' }],
+  ['api', 'Connect an API', 'Add an API, an MCP server or an OpenAPI file', 'mcp integration tools github rest webhook', 'connections', { at: 'add' }],
+  ['access', 'App access', 'Which app may use which tool and model', 'permissions policy security governance', 'connections', { at: 'apps' }],
+  ['agent', 'Set up an agent', 'Pick a model, tools, a repository and skills', 'claude code skill md repo github workflow', 'setup'],
+  ['changes', 'Change history', 'Every change to the records, in a log that shows if it was altered', 'audit log hash chain', 'data', 'changes'],
+  ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
+].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
+// Each kind of engineer has one page with the tools of that work. Start lists everything, and the desktop holds only a few.
+const WORK = {
+  learning: ['Machine learning', 'Pick a model on evidence from your own data.', [TOOLS.compare, 'traces', TOOLS.query, TOOLS.models, TOOLS.choose, 'documents']],
+  inference: ['Inference', 'Size it, serve it and see where every millisecond goes.', ['traces', TOOLS.load, TOOLS.plan, TOOLS.gpus, TOOLS.servers, TOOLS.models]],
+  field: ['Forward deployed', 'From a problem on the floor to something that runs.', ['solve', TOOLS.api, 'documents', TOOLS.agent, TOOLS.query, 'traces']],
+  security: ['Security', 'Every tool that the assistant uses goes through one gate, and the rules of that gate are proven.', ['permissions', TOOLS.access, 'documents', TOOLS.changes, 'proof', TOOLS.backups]],
+};
+const DESKTOP = ['overview', 'production', 'documents', 'assistant', ...Object.keys(WORK)];
+const GROUPS = [['Company', ['overview', 'production', 'customers', 'orders', 'stock', 'invoices', 'documents', 'assistant']], ['Machine learning', [TOOLS.compare, TOOLS.query, TOOLS.models, TOOLS.choose]], ['Inference', ['traces', TOOLS.load, TOOLS.plan, TOOLS.gpus, TOOLS.servers]], ['Forward deployed', ['solve', TOOLS.api, TOOLS.agent]], ['Security', ['permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]], ['System', ['connections', 'compute', 'data', 'accounts', 'setup']]];
 const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));
 function dock() { $('dock').replaceChildren(...[...open.values()].filter(w => w.room === room).map(w => { const front = w.el.classList.contains('front') && !w.el.classList.contains('away'); return h('button', { 'data-app': w.id, title: APPS[w.id].name, 'aria-pressed': String(front), class: front ? 'front' : '', onclick: () => front ? away(w.id) : launch(w.id) }, tile(APPS[w.id]), h('span', {}, APPS[w.id].name)); })); rooms(); if (S.company) localStorage.setItem('windows', JSON.stringify([...open.keys()])); }
 function tray() { const n = S.assistant?.cards.filter(c => c.state === 'waiting').length || 0; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} to approve` : 'No approvals waiting')); $('tray').onclick = () => launch(n ? 'assistant' : 'permissions'); }
 function menu() {
   const box = $('menu'), on = box.hidden; box.hidden = !on; $('start').setAttribute('aria-expanded', on); if (!on) return;
-  const grid = h('div', {}), fill = words => grid.replaceChildren(...(S.company ? Object.keys(APPS) : ['setup']).filter(id => APPS[id].name.toLowerCase().includes(words.toLowerCase())).map(entry)), find = h('input', { type: 'search', placeholder: 'Find an app', 'aria-label': 'Find an app', style: 'width:100%', oninput: () => fill(find.value), onkeydown: e => e.key === 'Enter' && grid.firstChild?.click() });
+  const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? APPS[x].name : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));
+  const fill = words => grid.replaceChildren(...(S.company ? GROUPS : [['', ['setup']]]).map(([name, all]) => [name, name.toLowerCase().includes(words.trim().toLowerCase()) ? all : all.filter(x => fits(x, words.trim()))]).filter(([, all]) => all.length).map(group)), find = h('input', { type: 'search', placeholder: 'Find an app or tool', 'aria-label': 'Find an app or tool', style: 'width:100%', oninput: () => fill(find.value), onkeydown: e => e.key === 'Enter' && grid.querySelector('button')?.click() });
   fill(''); box.replaceChildren(find, grid, h('footer', {}, h('span', { class: 'dim' }, S.company?.name || 'RattleOS'), h('button', { class: 'plain', onclick: () => { menu(); film(); } }, 'Play the film'))); find.focus();
 }
 function hello() {
@@ -505,7 +613,16 @@ function hello() {
   const go = async e => { e.preventDefault(); const body = { name: name.value, currency: currency.value, tax: tax.value || '0', sample }; try { S = await api('/api/desk/start', body); await setLook({ overview: ROLES[role.value][1] }).catch(() => {}); $('hello').hidden = true; ready(); launch('overview'); } catch (x) { error.textContent = x.message; } };
   $('hello').replaceChildren(h('form', { onsubmit: go }, h('h1', {}, 'Welcome. What\'s your company called?'), h('label', {}, 'Company name', name), h('label', {}, 'What will you use it for first?', role), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax)), error, h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: e => { sample = false; e.target.form.requestSubmit(); sample = true; } }, 'Start empty'), h('button', { class: 'do main' }, 'Start with example records')), h('p', { class: 'dim' }, 'Example records are made up, so you can try everything. Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) name.focus();
 }
-function ready() { if (S.company) seek(); $('icons').replaceChildren(...(S.company ? Object.keys(APPS).map(entry) : [])); dock(); tray(); }
+// Without the key nothing can be shown, so the page says what to do and stays that way.
+function locked() {
+  if ($('lock')) return; const link = h('input', { required: true, autocomplete: 'off', spellcheck: false, placeholder: 'http://127.0.0.1:…/#…' }), error = h('p', { class: 'error', role: 'alert' });
+  const go = e => { e.preventDefault(); const key = link.value.trim().split('#')[1]; if (!key) { error.textContent = 'Paste the whole link, with the part after #.'; return; } localStorage.setItem('token', key); location.reload(); };
+  $('hello').replaceChildren(h('form', { id: 'lock', onsubmit: go }, h('h1', {}, 'Open RattleOS with its link'), h('p', {}, 'Each time RattleOS starts, it makes a new private link. Your records are safe. This page is only from an earlier start.'), h('p', {}, 'Open RattleOS.command again, or paste the link from its window here.'), h('label', {}, 'Link', link), error, h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Open')))); $('hello').hidden = false;
+}
+// The desktop and Start hold the same groups. A tool opens its own page of an app.
+const group = ([name, all]) => h('section', { 'aria-label': name }, h('h3', {}, name), all.map(x => typeof x === 'string' ? entry(x) : tool(x)));
+const tool = t => h('button', { title: t.about, 'data-tool': t.id, onclick: t.go }, h('img', { class: 'thing', src: `/art/icons/${t.id}.jpg`, alt: '', draggable: false }), h('span', {}, t.name));
+function ready() { if (S.company) seek(); $('icons').replaceChildren(...(S.company ? DESKTOP.map(entry) : [])); dock(); tray(); }
 function film() {
   const box = $('film'), v = box.querySelector('video'), end = () => { if (box.classList.contains('over')) return; box.classList.add('over'); document.body.classList.remove('opening'); removeEventListener('keydown', end); setTimeout(() => { box.hidden = true; v.pause(); }, 1100); $('hello').querySelector('input')?.focus(); };
   if (calm) return; box.classList.remove('over'); box.hidden = false; document.body.classList.add('opening'); v.onended = v.onerror = end; v.src ||= '/art/film.mp4'; v.currentTime = 0; v.play().catch(end); box.querySelector('button').onclick = end; addEventListener('keydown', end);

@@ -201,7 +201,7 @@ class Assistant(unittest.TestCase):
         self.assertEqual(self.waiting(("create_order", {"customer": "a", "lines": []})), [])
         self.assertIn("Aquila Defense Systems", self.desk.chat[-1]["text"])
         self.desk.chat.append({"who": "assistant", "text": ""})
-        self.assertNotRegex("".join(self.desk.earlier(False)), "Aquila|nonsense")
+        self.assertNotRegex("".join(self.desk.earlier(self.desk.told(False))), "Aquila|nonsense")
 
     def test_taking_a_permission_away_stops_the_assistant(self):
         self.desk.allow(["customers", "add_customer"])

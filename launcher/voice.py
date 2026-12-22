@@ -395,7 +395,7 @@ def business(s, state, original):
         return change(op, name=name, price=amount)
 
 
-APPS = {a: a for a in "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup".split()}
+APPS = {a: a for a in "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup connections".split()}
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "proofs": "proof"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",

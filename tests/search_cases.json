@@ -1,0 +1,208 @@
+{
+  "notes": "Invented shop records. Page numbers start at 1. Each triple gives question, document id and page. Each negative pair includes a hypothetical wrong answer to try against the first result. The 20 holdout questions (16 positives, 4 negatives) were set aside before implementing or tuning ranking. Same library, unseen queries, not a test of generalization to other companies.",
+  "field_notes": "Two more sets of invented questions on the same 42 pages. Each row adds a required substring of the evidence to the document and page. Score field_holdout separately, only after freezing changes. These are paraphrases, not independent user traffic.",
+  "field_tuning": [
+    ["Old jig, green handle. How tight did we go back then?", 1, 1, "9 Nm"],
+    ["F20 is in now, how many runs till the next check?", 2, 2, "20 cycles"],
+    ["Lost the tag off a reject bridge. Where would they have stashed it?", 3, 3, "locked cage"],
+    ["Little ding on the nose of a vane, can I buff that out?", 4, 2, "Never blend a nick"],
+    ["K218 broke at what load on the pull test?", 5, 2, "968 MPa"],
+    ["How far ahead do we have to warn Northmere we're pulling out?", 6, 1, "60 days"],
+    ["Truck got here at three. Is Northmere still taking deliveries?", 6, 2, "14:00"],
+    ["They counted wrong and sent too few. Are we eating the shipping cost?", 6, 3, "pays return freight"],
+    ["Got a cloudy sight glass on the lathe, can I just top up?", 7, 2, "replace it before refilling"],
+    ["How bad can the lathe shake before it cuts out?", 7, 3, "6 mm/s"],
+    ["Press filters due monthly or what?", 8, 1, "each quarter"],
+    ["Can the red line take a hundred bar?", 8, 2, "120 bar"],
+    ["Dodgy batch came in. Where do I park it till QA clears it?", 9, 1, "rack Q"],
+    ["Are we allowed to shred last year's audit paperwork yet?", 9, 2, "seven years"],
+    ["EP24 still sealed, fridge or bench?", 10, 1, "2–8 °C"],
+    ["Glue's been stirred up for half an hour. Bin it?", 10, 2, "25 minutes"],
+    ["Dial gauge is out of date. Who gets it now?", 11, 3, "Bower lab"],
+    ["Emailed the wrong print outside. How fast do we have to report the leak?", 12, 3, "24 hours"],
+    ["Washer set point in degrees?", 13, 1, "48 °C"],
+    ["Do the wooden skids need a special mark to ship overseas?", 14, 1, "IPPC stamp"]
+  ],
+  "field_holdout": [
+    ["Current clamp setup, is there anything under the bolt head besides copper?", 2, 1, "spring disc"],
+    ["Found a pile of rev B paper slips. Can I chuck them at two months?", 1, 3, "90 days"],
+    ["SP071 goes in which hole and how tight?", 3, 1, "deep counterbore | 14 Nm"],
+    ["Which plug do I grab for the finer pitch?", 3, 2, "G-62"],
+    ["How do they check the curve at the base of the blade?", 4, 1, "optical comparator"],
+    ["Loading vanes, which way do the feet point?", 4, 3, "roots facing inward"],
+    ["Need the supplier and date off the cert for K218", 5, 1, "Larch Mill signed this release on 18 March 2025"],
+    ["What did the O2 come back at on the titanium?", 5, 3, "0.16 %"],
+    ["Buyer here. When are we locked in with Northmere for another year?", 6, 1, "2027-02-01"],
+    ["Driver's got a busted pallet. Can he unwrap it yet?", 6, 2, "Keep the wrap in place"],
+    ["How many hours can those spindle elements go between swaps?", 7, 1, "1,200 running hours"],
+    ["Amber light on the press won't go away. Who do I ring?", 8, 3, "call maintenance"],
+    ["Whose OK do we need to release quarantined stock?", 9, 1, "quality manager"],
+    ["We fixed it and checked again. Whose signature closes the action?", 9, 3, "plant director"],
+    ["Bonded yesterday evening, when can I take the clamps off?", 10, 3, "16 hours"],
+    ["Second arbor is wobbling. What's the most it'll pass with?", 11, 1, "0.012 mm"],
+    ["Can the outside machine shop have the Harth prints without asking?", 12, 1, "written approval"],
+    ["Job's ended. What happens to our scribbled notes from the prints?", 12, 2, "Destroy any working notes"],
+    ["How many times a night do we check the wash tank mix?", 13, 2, "twice per shift"],
+    ["Sending a box by sea. How many moisture packs do I throw in?", 14, 2, "three desiccant bags"]
+  ],
+  "holdout": [
+    ["What goes between the copper washer and the head on SP007?", 2, 1],
+    ["How long can we keep the old witness strips under revision B?", 1, 3],
+    ["Where does Northmere want the carrier to leave a damaged skid?", 6, 2],
+    ["Can we blend a nick on the edge of a vane?", 4, 2],
+    ["Which alloy went into heat K218?", 5, 1],
+    ["What is the highest pressure allowed on the blue hose?", 8, 2],
+    ["Which form records rejected threads?", 3, 3],
+    ["Who is allowed to lift a hold on suspect material?", 9, 1],
+    ["How do I get oil out of the observation port?", 7, 2],
+    ["What is the shelf life of the mixed adhesive?", 10, 2],
+    ["Find the allowable runout on Arbor 2", 11, 1],
+    ["Where is the reference block stored after a shift?", 11, 2],
+    ["When does the customer need to be told of a data breach?", 12, 3],
+    ["Can warm parts go straight into the bath?", 13, 1],
+    ["Which crates require a humidity indicator?", 14, 2],
+    ["What does the orange lamp on the west press indicate?", 8, 3]
+  ],
+  "holdout_negative": [
+    ["What is the density of heat K218?", "Density is 4.51 g/cm³."],
+    ["Who supplies the SP-077 bolt?", "The maker is “Westfall”."],
+    ["What is the night shift meal allowance?", "It is 18 dollars."],
+    ["What colour are the Northmere driver's gloves?", "The driver wears blue gloves."]
+  ],
+  "tuning": [
+    ["SP007 torque on the current drawing?", 2, 1],
+    ["Find the tightening spec in the superseded revision B", 1, 1],
+    ["Which wrench did we use before the fixture change?", 1, 1],
+    ["What was the old inspection interval for the collar?", 1, 2],
+    ["Where are paper strips filed in revision C?", 2, 3],
+    ["When do I inspect the collar after the change to fixture F-20?", 2, 2],
+    ["How long does revision C retain witness strips?", 2, 3],
+    ["SP-070 bridge torque?", 3, 1],
+    ["Which screw takes the shallow counterbore?", 3, 1],
+    ["What gauge checks M6x1.0?", 3, 2],
+    ["Where do failed bridges go?", 3, 3],
+    ["What is the root radius for a turbine vane?", 4, 1],
+    ["What do I use to check root contours?", 4, 1],
+    ["Vane edge dressing limits", 4, 2],
+    ["How many vanes are packed in each tray?", 4, 3],
+    ["Ti-6Al-4V bar lot number?", 5, 1],
+    ["Which mill signed AMS4928?", 5, 1],
+    ["What is the measured tensile strength of K-218?", 5, 2],
+    ["How much oxygen is in that titanium melt?", 5, 3],
+    ["When does the Northmere contract renew?", 6, 1],
+    ["How much notice to cancel the supply agreement?", 6, 1],
+    ["Receiving hours for Northmere freight", 6, 2],
+    ["Who pays return freight for short shipments?", 6, 3],
+    ["How often do we replace spindle filters?", 7, 1],
+    ["Which oil for the lathe spindle?", 7, 2],
+    ["What shuts down a lathe on vibration?", 7, 3],
+    ["West press hydraulic filter service", 8, 1],
+    ["Which hose goes on the return manifold?", 8, 2],
+    ["How do I reset the guard trip?", 8, 3],
+    ["Where should I quarantine suspect parts?", 9, 1],
+    ["How long do we keep internal audit findings?", 9, 2],
+    ["Who signs off corrective actions?", 9, 3],
+    ["Storage temperature for unopened EP-24?", 10, 1],
+    ["Epoxy mix ratio by mass", 10, 2],
+    ["How long to cure the bond?", 10, 3],
+    ["How do we measure spindle arbor runout?", 11, 1],
+    ["How often do I calibrate reference blocks?", 11, 2],
+    ["Which lab handles overdue indicators?", 11, 3],
+    ["Can Harth drawings be shared with subcontractors?", 12, 1],
+    ["Which drawings must we return at termination?", 12, 2],
+    ["Who gets incident reports at Harth?", 12, 3],
+    ["How hot is the cleaning bath?", 13, 1],
+    ["How frequently is bath concentration tested?", 13, 2],
+    ["Where can I dispose of used solution?", 13, 3],
+    ["Which stamp is required on timber for export?", 14, 1],
+    ["Desiccant bags per sealed crate?", 14, 2],
+    ["How do we mark the centre of gravity?", 14, 3],
+    ["What is the yield stress for the bar stock?", 5, 2]
+  ],
+  "tuning_negative": [
+    ["Torque on SP-700?", "Use 12 Nm."],
+    ["What is the pH of the cleaning bath?", "The pH is 7.4."],
+    ["Which lab calibrates XQ-415?", "Use “Falcon”."],
+    ["What is the capital of Peru?", "It is Lima."],
+    ["Which epoxy supplier offers a rebate?", "The supplier is “Islet”."],
+    ["How much does the spindle filter cost?", "The price is 45 dollars."],
+    ["When is the cafeteria closed?", "It closes on 5 June 2026."],
+    ["What is the approved welding voltage?", "Use 22 V."],
+    ["How many days of paid holiday do drivers get?", "Drivers get 10 days."],
+    ["Which bank receives the Northmere payment?", "Pay “Tern Bank”."],
+    ["Who has the keys to the west press?", "The day supervisor has them."],
+    ["What is the pitch of M6x1.5?", "Pitch is 1.5 mm."]
+  ],
+  "documents": [
+    [1, "Clamp fitting B", [
+      "SP-007 REVISION B — SUPERSEDED\nTightening spec for the clamp screw on fixture F-10. Set the wrench to 9 Nm. Before the fixture change, only the short green wrench fits the recess. Slide a copper washer under the head. Turn by hand until the screw seats. Mark the head once the wrench clicks.",
+      "Collar inspection\nThe old inspection interval is every 40 cycles. Remove the collar and inspect the rear face with a light. If there is a witness mark across the split line, send the work to the tool room. Reassemble with the split facing away from the pins.",
+      "Witness strips — revision B\nKeep old witness strips for 90 days. Punch the lot number through the paper before filing it with the paper traveller. If no legible number remains, ask the shift lead to identify the batch before closing the job."
+    ]],
+    [2, "Clamp fitting C", [
+      "SP-007 REVISION C — CURRENT\nTightening spec for the clamp screw on fixture F-20. Set the wrench to 12 N·m torque. The new drawing calls for a spring disc between the copper washer and the head. Turn by hand until the screw seats. Mark the head once the wrench clicks.",
+      "Collar inspection\nAfter the change to fixture F-20 inspect the collar every 20 cycles. Remove the collar and inspect the rear face with a light. If there is a witness mark across the split line, send the work to the tool room. Reassemble with the split facing away from the pins.",
+      "Witness strips — revision C\nRetain witness strips for 180 days. File paper strips in the grey cabinet at the end of the cell. Punch the lot number through the paper before filing. If no legible number remains, ask the shift lead to identify the batch before closing the job."
+    ]],
+    [3, "Bridge kit", [
+      "Bridge assembly\nPart | Seat | Torque\nSP-070 | shallow counterbore | 7 Nm\nSP-071 | deep counterbore | 14 Nm\nKeep both screws in separate bins. The short screw can bottom out if a chip stays under the seat. Blow out both holes before starting.",
+      "Thread gauges\nCheck M6x1.0 with plug gauge G-61. The fine M6x0.75 thread uses G-62. Enter each plug without force from the machined end. If the stop ring reaches the painted shoulder, reject the assembly and write the gauge number on the tag.",
+      "Bridge rejection\nPut failed bridges in the locked cage near the saw. Form QR-18 records rejected threads. Copy the number from the plug and enter the reading for each end. Leave the drawing and any loose plugs with the inspector."
+    ]],
+    [4, "Hot section", [
+      "Turbine vane roots\nThe root radius is 3.2 mm. Check contours on the optical comparator using the glass overlay. A vane that rocks in the nest must be checked again after cleaning. Note any change in the seating angle on the setup card.",
+      "Vane edge dressing\nNever blend a nick on the leading edge. Dressing is limited to polishing tool marks on the flat. Show the inspector any tear in the coating and record the position relative to the root datum.",
+      "Vane packing\nPack eight vanes in each tray, roots facing inward. Place a divider between layers. Close the lid by hand and check that the tips cannot touch the clips. Write the furnace lot on the outside."
+    ]],
+    [5, "Mill release", [
+      "AMS 4928 — BAR CERTIFICATE\nLarch Mill signed this release on 18 March 2025. Heat K-218, alloy Ti-6Al-4V, bar lot LT-153. The mill mark is rolled into the last inch at the cold end. Each bundle carries a copy of the release with the dispatch slip.",
+      "Bar stock results\nTest results for heat K-218 at room temperature. Coupons cut lengthwise from the middle of the bar.\nProperty | Measured | Minimum\nTensile strength | 968 MPa | 895 MPa\nYield stress | 901 MPa | 828 MPa\nElongation | 15 % | 10 %",
+      "Titanium melt chemistry\nOxygen content was 0.16 % by mass. The melt was sampled twice before pouring. The retained disc from the last sample is marked on the rim and held in the mill archive."
+    ]],
+    [6, "Supply agreement", [
+      "Northmere contract\nThe supply agreement renews on 2027-02-01 for one year. Either party may cancel by giving 60 days written notice before renewal. Orders already released to the shop remain payable under the old terms until the last delivery.",
+      "Northmere freight receiving\nReceiving hours are 06:00 to 14:00 on weekdays. The carrier must leave any damaged skid inside bay D and request a signed exception. Keep the wrap in place until the receiving clerk has taken photographs.",
+      "Short shipments\nNorthmere pays return freight for short shipments following a verified counting error. The driver must bring back the original packing slip. No claim will be considered without the dispatch weight."
+    ]],
+    [7, "Lathe service", [
+      "Spindle filter replacement\nReplace both lathe spindle filters after 1,200 running hours. Clean the cover and fit the seal dry. Turn the pump by hand to fill the new elements. Check the pressure at idle and sign the maintenance sheet.",
+      "Lathe spindle oil\nFill with ISO 32 oil to the centre line. Drain the observation port through the small brass tap, then wipe the glass with lint free paper. If the glass is cloudy, replace it before refilling the tank.",
+      "Vibration shutdown\nA reading over 6 mm/s at the front bearing shuts down the lathe. Do not reset until the balance weights have been checked. Save the trace with the tool and speed details."
+    ]],
+    [8, "Press service", [
+      "West press service\nReplace the hydraulic filter each quarter. The return filter has a separate isolation valve behind the ladder. Record the pressure difference on the sheet inside the door and keep the old element for examination.",
+      "Hose schedule\nColour | Connection | Maximum pressure\nBlue | return manifold | 8 bar\nRed | supply manifold | 120 bar\nReplace a hose if the braid is visible. Never rely on colour alone when connecting a replacement.",
+      "West press controls\nThe orange lamp indicates a guard trip. Close both doors and turn the reset key clockwise. If the lamp remains lit, call maintenance. A blue lamp means the table is indexed."
+    ]],
+    [9, "Quality manual", [
+      "Material hold\nQuarantine suspect parts on rack Q. Only the quality manager can lift a hold on material. Attach a red label to every container and block the lot in stock control. Record who moved the material.",
+      "Internal audit\nKeep audit findings for seven years in the controlled archive. A finding must refer to the clause in force on the date of the audit. Store photographs with the original report.",
+      "Corrective action\nThe plant director signs off corrective actions after a repeat inspection confirms the fix. The owner must show the original defect sample at the review and explain how a recurrence would be detected."
+    ]],
+    [10, "Structural bonding", [
+      "EP-24 storage\nKeep unopened epoxy cartridges at 2–8 °C. Record storage temperature each morning. Do not put a warm cartridge back in the refrigerator. Check the seal before issuing a kit.",
+      "Mixing adhesive\nThe epoxy mix ratio by mass is two parts resin to one part hardener. Mixed adhesive remains usable for 25 minutes at room temperature. Discard any batch with streaks after stirring.",
+      "Bond cure\nCure the bond for 16 hours at 23 °C before removing clamps. Do not accelerate the cure with a heat gun. File the time and temperature chart with the job card."
+    ]],
+    [11, "Metrology", [
+      "Spindle arbor runout\nMeasure with a lever indicator against the ground land. Turn the spindle one revolution by hand.\nArbor | Allowable runout\n1 | 0.008 mm\n2 | 0.012 mm\nEnter the total swing in the record.",
+      "Reference blocks\nCalibrate all reference blocks every six months. Store the block in the velvet case after each shift. Wipe the faces with a clean cloth before closing the lid.",
+      "Overdue instruments\nSend overdue indicators to Bower lab. Remove the green label and attach the last calibration report. Report any missed check to the quality manager before releasing more work."
+    ]],
+    [12, "Confidentiality terms", [
+      "Harth drawings\nSharing drawings with subcontractors requires written approval from Harth. Send a list of proposed recipients and the work package number. Suppliers may view only the pages required for their operation.",
+      "Termination\nReturn all marked drawings and every shop copy at termination. Destroy any working notes made from them. Obtain a receipt for the originals and retain it with the closed order.",
+      "Incident reports\nTell the customer of a data breach within 24 hours of discovery. Send incident reports to the Harth security officer. Include affected drawing numbers and steps taken to limit disclosure."
+    ]],
+    [13, "Wash line", [
+      "Cleaning bath temperature\nMaintain the bath at 48 °C. Allow warm parts to cool to ambient before immersion. Sweep chips from blind pockets and check that all temporary plugs have been removed.",
+      "Concentration test\nTest bath concentration twice per shift with the refractometer. Take samples away from the inlet. Use a glass rod to transfer a drop and rinse the prism after each reading.",
+      "Waste solution\nDispose of used solution in the labelled recovery tank behind the wash line. Enter the volume in the waste log. Do not mix rinse water with spent cleaner."
+    ]],
+    [14, "Export packing", [
+      "Timber for export\nLook for an IPPC stamp on every timber runner. Reject wood with loose bark. Copy the treatment code to the dispatch note before fastening the base.",
+      "Sealed crates\nOcean freight crates require a humidity indicator under the clear panel. Use three desiccant bags per sealed crate. Keep bags clear of the machined surfaces and close the liner immediately.",
+      "Lifting marks\nMark the centre of gravity with a black cross on two adjacent faces. Measure from the fork pockets with the load restrained. Paint lifting points in white."
+    ]]
+  ]
+}

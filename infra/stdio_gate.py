@@ -21,6 +21,11 @@ ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / ".build/cargo/release/antt"
 LIMIT = 1048576  # The longest request. The kernel denies a longer one.
 REPLY = 16777216
+def holds(server):
+    """What a conversation has read once this server answered. A document is private, and whoever wrote it may be anyone."""
+    return {"business": {"records"}, "documents": {"records", "outside"}}.get(server, {"outside"})
+
+
 SERVERS = ("filesystem", "git", "fetch", "memory", "thinking")
 PACE = 120  # Calls a minute for everything that one desktop or setup starts, unless its route says otherwise.
 HALT = "stopped"  # While a file of this name is beside the routes, every gate refuses every call.
@@ -172,6 +177,7 @@ class Gate:
             self.pins = route.get("pins")
             self.flow = (int(app in route["private"]), route["remote"], int(app in route["consent"]))
         self.approvals = [canonical(p) for p in approvals]
+        self.changes = set((route or {}).get("changes", ()))
         self.tools = set()
         self.stage = 0
         self.grant()
@@ -190,15 +196,16 @@ class Gate:
         anything = {"name": call["name"], "arguments": "*"}
         return canonical(call) in self.approvals or canonical(anything) in self.approvals
 
-    def mixed(self):
-        """Whether this conversation holds both the company's records and text from outside.
+    def held(self):
+        """What this conversation holds so far: the company's records, text from outside, or both.
 
-        Such text can carry instructions to send the records somewhere, and no model reliably tells those from a person's.
+        Text from outside can carry instructions, and no model reliably tells those from a person's. So once both are there,
+        nothing is sent to a remote connection without a person, and once text from outside is, no record is changed without one.
         """
         if self.run is None:
-            return False
+            return set()
         rows = self.journal.db.execute("SELECT DISTINCT server FROM gateway_calls WHERE run=? AND admitted=1", (self.run,))
-        return len(self.seen | {"records" if server == "business" else "outside" for server, in rows}) == 2
+        return self.seen.union(*(holds(server) for server, in rows))
 
     def handle(self, child, req):
         method = req["method"]
@@ -279,11 +286,12 @@ class Gate:
             self.grant()
         active = self.port.call(68, self.slot, self.caller, 8, now())
         halted = self.halt is not None and self.halt.exists()
-        approved = int(self.approved(call) and not halted)
+        steered = call["name"] in self.changes and "outside" in self.held()
+        approved = int(self.approved(call) and not halted and not steered)
         released = mixed = 1
         if self.flow is not None:
             private, remote, consent = self.flow
-            mixed = int(remote and not private and self.mixed())
+            mixed = int(remote and not private and len(self.held()) == 2)
             flow = (private | mixed, remote, consent)
             released = self.port.call("release_data", *flow)
             check_antt(flow, released, "release_data")
@@ -326,6 +334,8 @@ class Gate:
                 why = f"RattleOS refused. More than {self.pace} calls in a minute. Wait a minute."
             elif self.caller != self.owner:
                 why = "RattleOS refused. This app isn't allowed to use this connection."
+            elif steered:
+                why = "RattleOS sys_mcp_call denied. This conversation holds text from outside, so a person has to approve each change."
             elif released != 1 and mixed and call["name"] in self.tools:
                 why = "RattleOS sys_mcp_call denied. This conversation holds company records and text from outside, so a person has to approve what is sent."
             elif released != 1:
