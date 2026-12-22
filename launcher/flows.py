@@ -65,6 +65,13 @@ def short(name, taken):
     return out
 
 
+def strings(value):
+    """Every text inside a plan, as it is and not as JSON writes it."""
+    if isinstance(value, dict):
+        value = [*value, *value.values()]
+    return [value] if isinstance(value, str) else [text for item in value for text in strings(item)] if isinstance(value, list) else []
+
+
 class Flows:
     def __init__(self, desk):
         self.desk = desk
@@ -143,7 +150,7 @@ class Flows:
                 raise ValueError("Pick a model on this computer or on your own server.")
             job["model"] = self.desk.agents.model(chosen, {**USUAL, "temperature": 0, "max_tokens": 2000, "context": 8192})
         remote = bool(chosen and chosen["remote"])
-        self.desk.carried(body, remote, *map(str, given.values()), json.dumps(flow, ensure_ascii=False).replace("\\n", "\n").replace("\\t", "\t"))
+        self.desk.carried(body, remote, *map(str, given.values()), *strings(flow))
         wanted = body.get("documents")
         readable = self.desk.documents.readable(APP, remote)
         wanted = sorted(readable if wanted is None else wanted) if "search" in kinds else []

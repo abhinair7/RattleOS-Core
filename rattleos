@@ -191,7 +191,7 @@ def do_cut(o):
     lines = [f"{m} min {s:02d} s, {said['removed']:.1f} cm³ removed, at most {said['peak'] / 1000:.1f} kW (line {said['peak_line']})"]
     lines += [f"line {w['line']}: {w['says']}" if w["line"] else w["says"] for w in said["wrong"]]
     lines += ["the block's size was guessed, so power is too. Give it with --block"] if said["block_guessed"] else []
-    lines += [f"tool {n} has no width in the program, so 10 mm was used" for n in said["guessed"]]
+    lines += [f"tool {n} has no width in the program, so it can't be accepted. Write (T1 D=10) in the program" for n in said["guessed"]]
     return said, "\n".join([*lines, f"kernel: {said['kernel']['call']}, {'holds up' if said['kernel']['said'] else 'refused'}"])
 
 

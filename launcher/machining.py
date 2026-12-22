@@ -45,13 +45,15 @@ def check(policy, text, given):
         raise ValueError(said["error"])
     # The kernel's rule for a recorded run: it has to be whole, fine enough, in time, and below the limit.
     fine, needed = round(said["cell"] * 1000), round(min(t["wide"] for t in said["tools"].values()) * 250)
-    call = [int(not said["found"]), len(said["frames"]), fine, needed, round(said["seconds"]), round(longest), round(said["peak"]), round(said["power"])]
-    with policy.port() as port:
-        ruled = port.call("admit_trace", *call)
     said["block_guessed"] = said.pop("guessed")
     guessed = [n for n, t in said["tools"].items() if not t["known"]]
+    sound, known = not said["found"] and not said["unread"], not guessed and not said["block_guessed"]
+    call = [int(sound and known), len(said["frames"]), fine, needed, round(said["seconds"]), round(longest), round(said["peak"]), round(said["power"])]
+    with policy.port() as port:
+        ruled = port.call("admit_trace", *call)
     said["kernel"] = {"said": int(ruled == 1), "call": f"admit_trace({', '.join(map(str, call))}) = {ruled}", "parts": [
-        {"what": "Nothing crashes, and every line was understood", "held": call[0] == 1},
+        {"what": "Nothing crashes, and every line was understood", "held": sound},
+        {"what": "The block and every tool are given, not guessed", "held": known},
         {"what": f"Checked in squares of {said['cell']:.2f} mm, at most a quarter of the smallest tool", "held": 0 < fine <= needed},
         {"what": f"Done within {longest / 3600:g} hours", "held": call[4] <= call[5]},
         {"what": f"At most {said['peak'] / 1000:.1f} kW of the spindle's {said['power'] / 1000:g} kW", "held": call[6] < call[7]}]}

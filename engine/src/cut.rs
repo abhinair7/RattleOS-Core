@@ -20,12 +20,22 @@ struct Move { to: [f64; 3], fast: bool, feed: f64, line: usize, tool: u32, turns
 
 struct Program { moves: Vec<Move>, start: [f64; 3], tools: BTreeMap<u32, Tool>, wrong: Vec<(usize, String)>, unread: BTreeMap<String, usize> }
 
-/// Letters with their numbers, without comments.
+/// Letters with their numbers, without comments. Controllers read odd lines in different ways, so a line that could mean two
+/// things is refused here and never guessed.
 fn words(line: &str) -> Result<Vec<(char, f64)>, String> {
-    let (mut out, mut inside, mut rest) = (Vec::new(), 0, String::new());
-    for c in line.chars() { match c { '(' => inside += 1, ')' => inside = (inside - 1).max(0), ';' if inside == 0 => break, c if inside == 0 && !c.is_whitespace() => rest.push(c.to_ascii_uppercase()), _ => {} } }
-    let rest = rest.trim_start_matches('/');
-    if rest.is_empty() || rest.starts_with('%') || rest.starts_with(['O', ':']) { return Ok(out) }
+    let (mut out, mut inside, mut rest) = (Vec::new(), false, String::new());
+    for c in line.chars() { match c {
+        '(' if inside => return Err("A comment starts inside another one. Machines read that in different ways.".into()),
+        ')' if !inside => return Err("A comment ends here but never started.".into()),
+        '(' => inside = true, ')' => inside = false,
+        ';' if !inside => break,
+        c if !inside && !c.is_whitespace() => rest.push(c.to_ascii_uppercase()),
+        _ => {}
+    } }
+    if inside { return Err("A comment starts here and never ends.".into()) }
+    if rest.is_empty() || rest == "%" { return Ok(out) }
+    if rest.starts_with('/') { return Err("A switch on the machine decides whether this line runs. Take out the / or the line.".into()) }
+    if let Some(name) = rest.strip_prefix(['O', ':']) { return if !name.is_empty() && name.chars().all(|c| c.is_ascii_digit()) { Ok(out) } else { Err("Only a program number can follow the O here.".into()) } }
     let c: Vec<char> = rest.chars().collect();
     let mut i = 0;
     while i < c.len() {
@@ -35,6 +45,7 @@ fn words(line: &str) -> Result<Vec<(char, f64)>, String> {
         i = from;
         while i < c.len() && (c[i].is_ascii_digit() || matches!(c[i], '.' | '-' | '+')) { i += 1 }
         let number: String = c[from..i].iter().collect();
+        if letter != 'G' && letter != 'M' && out.iter().any(|x: &(char, f64)| x.0 == letter) { return Err(format!("{letter} is given twice. Machines read that in different ways.")) }
         out.push((letter, number.parse().ok().filter(|n: &f64| n.is_finite() && n.abs() < 1e7).ok_or_else(|| format!("{letter}{number} has no number that can be read."))?));
     }
     Ok(out)
@@ -56,12 +67,18 @@ fn read(text: &str, given: &Value) -> Result<Program, String> {
     let mut p = Program { moves: Vec::new(), start: [0.0, 0.0, 50.0], tools: BTreeMap::new(), wrong: Vec::new(), unread: BTreeMap::new() };
     let (mut at, mut unit, mut far, mut mode, mut feed, mut turns, mut spins, mut tool, mut next) = (p.start, 1.0, true, 0u32, 0.0, 0.0, false, 0u32, 0u32);
     let (mut deep, mut plane, mut back, mut top, mut wait, mut ended) = ((0.0, 0.0, 0.0), 17, true, 50.0, 0.0, false);
+    let (mut offset, strange) = (None, |p: &mut Program, line: usize, name: String| {
+        let seen = p.unread.entry(name.clone()).or_default();
+        *seen += 1;
+        if *seen == 1 { p.wrong.push((line, format!("{name} isn't known here, so what the machine would do can't be checked."))) }
+    });
     for (n, raw) in text.lines().enumerate() {
         let line = n + 1;
         if let Some((n, t)) = named(raw) { p.tools.entry(n).or_insert(t); }
         if ended { continue }
         let w = match words(raw) { Ok(w) => w, Err(why) => { p.wrong.push((line, why)); continue } };
         let get = |l: char| w.iter().find(|x| x.0 == l).map(|x| x.1);
+        if w.iter().filter(|x| x.0 == 'G' && (x.1 <= 3.0 || (73.0..90.0).contains(&x.1))).count() > 1 { p.wrong.push((line, "It asks for two kinds of move at once.".into())) }
         let (mut moves, mut home, mut own) = (w.iter().any(|x| "XYZ".contains(x.0)), false, false);
         for (l, v) in &w {
             match (l, (v * 10.0).round() as i64) {
@@ -74,18 +91,24 @@ fn read(text: &str, given: &Value) -> Result<Program, String> {
                 ('G', 980) => back = true, ('G', 990) => back = false,
                 ('G', 280 | 300) => home = true, ('G', 530) => own = true,
                 ('G', 40) => { wait = get('P').map(|p| if raw.contains('.') { p } else { p / 1000.0 }).or(get('X')).unwrap_or(0.0).clamp(0.0, 3600.0); moves = false; }
-                ('G', 400 | 430 | 490 | 540..=590 | 610 | 640 | 940 | 170..=175 | 921 | 500 | 690 | 800..=809) => {}
+                ('G', 400 | 430 | 490 | 610 | 640 | 940 | 170..=175 | 921 | 500 | 690 | 800..=809) => {}
                 ('G', 410 | 420) => p.wrong.push((line, "The program lets the machine correct for the tool's width (G41 or G42). That isn't worked out here, so the shape would be wrong.".into())),
-                ('G', x) => *p.unread.entry(if x % 10 == 0 { format!("G{}", x / 10) } else { format!("G{v}") }).or_default() += 1,
+                ('G', x @ 540..=590) => {
+                    if offset.is_some_and(|o| o != x) { p.wrong.push((line, "It works from a second zero point, and the program doesn't say where that is.".into())) }
+                    offset = Some(x);
+                }
+                ('G', x) => strange(&mut p, line, if x % 10 == 0 { format!("G{}", x / 10) } else { format!("G{v}") }),
                 ('M', 30 | 40) => spins = true, ('M', 50) => spins = false,
                 ('M', 60) => { tool = next; spins = false; wait += 6.0; }
                 ('M', 20 | 300) => ended = true,
-                ('M', 0 | 10 | 70 | 80 | 90) => {}
+                ('M', 0 | 10 | 70 | 80 | 90 | 190) => {}
                 ('M', 980 | 990) => p.wrong.push((line, "It calls another program. Join them into one file first.".into())),
-                ('M', x) => *p.unread.entry(format!("M{}", x / 10)).or_default() += 1,
+                ('M', x) => strange(&mut p, line, if x % 10 == 0 { format!("M{}", x / 10) } else { format!("M{v}") }),
                 ('S', _) => turns = *v, ('F', _) => feed = v * unit, ('T', _) => { next = *v as u32; if p.moves.is_empty() { tool = next } }
                 ('A' | 'B' | 'C', _) => p.wrong.push((line, "It turns the part while it works. Only upright cutting can be shown.".into())),
-                _ => {}
+                ('N' | 'X' | 'Y' | 'Z' | 'I' | 'J' | 'R' | 'P' | 'Q' | 'H' | 'D', _) => {}
+                ('K', _) if mode < 80 => {}
+                (l, _) => strange(&mut p, line, l.to_string()),
             }
         }
         if moves && !home && !own && mode != 0 && feed <= 0.0 { p.wrong.push((line, "It cuts without a speed (F).".into())); feed = 100.0; }
@@ -303,6 +326,16 @@ mod tests {
         let v = cut("G21 G90 T1 M6\nS8000 M3\nG0 X20 Y25 Z5\nG1 Z-4 F200\nG1 X80 F1000\nG0 Z5\nM30", json!({}));
         near(&v["removed"], (600.0 + std::f64::consts::PI * 25.0) * 4.0 / 1000.0, 0.28 * 70.0 * 4.0 / 1000.0); // Right to within one row of squares
         assert_eq!(kinds(&v), Vec::<String>::new());
+    }
+    #[test]
+    fn a_line_that_could_mean_two_things_is_never_accepted() {
+        for (odd, why) in [("G0 X20 (up (well) Z5) Z-9", "nested comment"), ("G0 X20 (up", "open comment"), ("G0 X20) Z5", "stray end"), ("/G0 Z50", "skipped line"), ("G0 X20 X90", "twice"), ("G65 P9000", "macro"), ("G10 L2 P1 Z-20", "moves the zero"),
+            ("G52 Z-20", "shifts the zero"), ("G55", "second zero"), ("M6000", "unknown M"), ("G0 W-30", "unknown axis"), ("O100 CALL", "subroutine"), ("%A G0 Z-9", "text after %"), ("G0 G1 X9", "two moves"), ("G81 X9 Z-2 R2 L4 F100", "repeats"), ("#1=5", "variable")] {
+            let v = cut(&format!("G21 G90 G54 T1 M6\nS8000 M3\nG0 X20 Y25 Z5\n{odd}\nG1 Z-4 F200\nM30"), json!({}));
+            assert!(v["found"].as_u64().unwrap() > 0 && v["wrong"][0]["line"] == 4, "{why}: {}", v["wrong"]);
+        }
+        let v = cut("%\nO1000 (SLOT)\nN10 G21 G90 G17 G40 G49 G80 G54 (setup; still)\nT1 M6 ; tool\nM19\nS8000 M3\nM8\nG43 H1 G0 X20 Y25 Z5\nG1 Z-4 F200\nG1 X80 F1000\nG0 Z5\nM9\nM5\nG28 G91 Z0\nM30\n%", json!({}));
+        assert_eq!(v["found"], 0, "{}", v["wrong"]);
     }
     #[test]
     fn a_ball_leaves_a_round_floor() {

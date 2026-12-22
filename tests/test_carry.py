@@ -1,5 +1,8 @@
 """Rows dropped on another window: private ones never reach a model somewhere else, whatever the page says."""
 
+from unittest import mock
+
+from launcher.flows import strings
 from tests import test_documents
 
 
@@ -35,3 +38,25 @@ class Carry(test_documents.Case):
         with self.assertRaises(ValueError):
             self.desk.carried({}, True, "D001 secret\t77.6")
         self.assertNotIn("secret", repr(self.desk.dropped))
+
+    def test_what_was_picked_or_said_about_private_rows_stays_too(self):
+        row = "D001 secret\t77.6"
+        self.desk.carry({"from": "bases", "text": row})
+        screen = {"window": "orders", "name": "Orders", "text": "Nothing", "picked": f"This one:\n{row}"}
+        with self.assertRaisesRegex(ValueError, "stays on this computer"):
+            self.desk.ask({"text": "Sum it", "model": "away", "consent": True, "screen": screen})
+        self.desk.ready, self.desk.answer = (lambda: {"name": "A", "currency": "EUR"}), lambda *_: None
+        with mock.patch("launcher.gateway.available", return_value=True):
+            self.desk.ask({"text": f"Sum this up:\n{row}", "model": "here"})
+        asked, answered = self.desk.chat[-2:]
+        self.assertTrue(asked["private"] and answered["private"] and answered["holds"])
+        answered["text"] = "It is 77.6."
+        self.desk.chat += [{"who": "person", "text": "And now?"}]
+        self.assertEqual(self.desk.told(True), [])
+
+    def test_a_workflow_is_read_as_it_is_and_not_as_json_writes_it(self):
+        row = 'D001 "secret"\\path\r\nD002 "other"\\path'
+        self.desk.carry({"from": "bases", "text": row})
+        found = strings({"steps": [{"text": f"Sum up:\n{row}"}, 3, None, {"when": ["a"]}]})
+        self.assertEqual(self.desk.origins(*found), {"bases"})
+        self.assertIn("when", found)

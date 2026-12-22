@@ -309,7 +309,7 @@ class Desk:
         if screen and screen["window"] not in OPEN and not model and not self.links.rule(app)["place"]:
             model = next((m["id"] for m in self.choices() if not m["remote"]), None)
         chosen = self.chosen(app, model, body.get("consent") is True)
-        self.carried({}, chosen["remote"], question, screen["text"] if screen else "")
+        known = self.carried({}, chosen["remote"], question, *((screen["text"], screen["picked"]) if screen else ()))
         if screen and chosen["remote"] and screen["window"] not in OPEN:
             raise ValueError("This window can show documents or data that stay on this computer. Use a model here, or ask without the window.")
         if not self.ready():
@@ -321,10 +321,10 @@ class Desk:
                 raise ValueError("The assistant is still answering.")
             self.busy = True
         # What such a window shows may not leave this computer, and neither may what was said about it.
-        private = self.links.rule(app)["private"] or bool(screen and screen["window"] not in OPEN)
+        private = self.links.rule(app)["private"] or bool(screen and screen["window"] not in OPEN) or not known <= OPEN
         about = {"window": screen["window"] if screen else body.get("window")}
         self.chat.append({"who": "person", "text": question.strip(), "app": app, "private": private, **about})
-        self.chat.append({"who": "assistant", "text": "", "steps": [], "app": app, "saw": bool(screen), **about, "private": self.chat[-1]["private"], "model": chosen["label"], "why": chosen["why"]})
+        self.chat.append({"who": "assistant", "text": "", "steps": [], "app": app, "holds": bool(known), "saw": bool(screen), **about, "private": self.chat[-1]["private"], "model": chosen["label"], "why": chosen["why"]})
         threading.Thread(target=self.answer, args=(chosen, self.chat[-1], app, screen), daemon=True).start()
         return self.view()
 
@@ -359,16 +359,20 @@ class Desk:
         lines = (" ".join(line.split()) for line in str(text).splitlines())
         return [hashlib.blake2b(line.encode(), key=self.salt, digest_size=12).digest() for line in lines if len(line) >= 8]
 
+    def origins(self, *texts):
+        """The windows that lines of these texts were dropped from."""
+        return {self.dropped[p] for text in texts for p in self.prints(text) if p in self.dropped}
+
     def carried(self, body, remote, *texts):
-        """Did rows of the company come along in this? The page says so, and the server knows the lines again even if the page
+        """The windows that rows in this came from. The page says so, and the server knows the lines again even if the page
         forgot. Private ones never go to a model somewhere else."""
         windows = body.get("from") or []
         if not isinstance(windows, list) or not all(isinstance(w, str) for w in windows):
             raise ValueError("What was dropped in can't be read.")
-        known = {self.dropped[p] for text in texts for p in self.prints(text) if p in self.dropped} | set(windows)
+        known = self.origins(*texts) | set(windows)
         if remote and not known <= OPEN:
             raise ValueError("What you dropped in stays on this computer. Pick a model here.")
-        return bool(known)
+        return known
 
     @staticmethod
     def screen(given):
@@ -499,8 +503,10 @@ class Desk:
             # What this conversation already holds goes along, since the model is told of the earlier turns.
             readable = self.documents.readable(app, model["remote"])
             told = self.told(model["remote"], readable)
+            if model["remote"]:  # A second look, in case a private line was dropped only after it was said here.
+                told = [turn for turn in told if self.origins(turn["text"], turn.get("told", "")) <= OPEN]
             # Anyone may have written what a window shows, so it counts as records and as outside text.
-            message["seen"] = sorted({kind for turn in told for kind in turn.get("seen", ())} | ({"records", "outside"} if screen else set()))
+            message["seen"] = sorted({kind for turn in told for kind in turn.get("seen", ())} | ({"records", "outside"} if screen or message.get("holds") else set()))
             # What an answer is told of, it can repeat. So it rests on the same documents, and stays wherever those turns had to.
             message["from"] = sorted({*self.shows(screen), *(ident for turn in told for ident in turn.get("from", ()))})
             message["private"] = message["private"] or any(turn.get("private") for turn in told)

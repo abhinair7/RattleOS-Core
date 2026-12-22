@@ -158,7 +158,7 @@ class Agents:
         chosen = self.desk.chosen(APP, body.get("model"), body.get("consent") is True)
         if chosen["place"] == "cloud":
             raise ValueError("Pick a model on this computer or on your own server.")
-        holds = self.desk.carried(body, chosen["remote"], text, rules)
+        holds = bool(self.desk.carried(body, chosen["remote"], text, rules))
         job = {"name": "Agent", "subject": APPS[APP], "ask": text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
                "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600)}, "model": self.model(chosen, body)}
         job["bases"] = self.tables(body.get("tables") or {})
