@@ -4,7 +4,7 @@ RattleOS Core implements a single-tenant userspace reference monitor for autonom
 
 ## The desktop
 
-Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop opens in the browser with apps for customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
+Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop for a manufacturer opens in the browser. It starts with one field. Describe a problem there, and it suggests whether to build a web page, an app, a workflow, an agent, an MCP connection or an API, and why. Ready-made apps cover production, customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
 
 Records stay in one file on the computer. With a Claude model, the records that a question needs go to Anthropic, after consent.
 

@@ -1,6 +1,7 @@
 """The business records, and the desktop's assistant with its approval cards. No model runs here."""
 
 from datetime import date
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -44,6 +45,23 @@ class Records(unittest.TestCase):
         self.assertEqual(self.do("invoices", status="unpaid"), [])
         for operation, arguments in (("ship_order", {"order": 1}), ("create_invoice", {"order": 1}), ("mark_paid", {"invoice": 1})):
             self.refused("already", operation, **arguments)
+
+    def test_a_work_order_from_plan_to_stock(self):
+        self.do("add_machine", name="Mill 1", kind="5-axis mill")
+        self.do("create_work_order", product="star", quantity=10, machine="mill", due="2020-01-31")
+        self.assertEqual(self.do("work_orders")[0]["status"], "late")
+        self.do("stop_machine", machine="Mill 1", reason="Tool change")
+        self.refused("already stopped", "stop_machine", machine="Mill 1", reason="Again")
+        self.assertEqual(self.do("summary")["stopped_machines"][0]["name"], "Mill 1")
+        self.do("restart_machine", machine="Mill 1")
+        self.assertEqual(self.do("machines")[0]["status"], "running")
+        self.assertTrue(self.do("stops")[0]["ended"])
+        self.refused("only needs 10", "report_output", work_order=1, good=11)
+        self.do("report_output", work_order=1, good=6, scrap=1)
+        self.do("report_output", work_order=1, good=4)
+        self.refused("already finished", "report_output", work_order=1, good=1)
+        self.assertEqual((self.do("work_orders")[0]["status"], self.do("products")[0]["stock"], self.do("machines")[0]["status"]), ("finished", 15, "free"))
+        self.refused("look like", "create_work_order", product="star", quantity=1, machine="mill", due="tomorrow")
 
     def test_a_refused_change_leaves_nothing_behind(self):
         self.refused("no product", "create_order", customer="Meridian", lines=[{"product": "star", "quantity": 1}, {"product": "x", "quantity": 1}])
@@ -122,7 +140,8 @@ class Assistant(unittest.TestCase):
     def test_a_card_does_exactly_what_it_shows_once(self):
         call = {"name": "Bolt", "price": 12.5}
         card, = self.waiting(("add_product", call), ("add_product", dict(call)))
-        self.assertEqual((card["arguments"], card["state"]), (call, "waiting"))
+        self.assertEqual(card["details"], [["Name", "Bolt"], ["Price each", "12.50 USD"], ["In stock", "0"], ["Warn at", "0"]])
+        self.assertEqual(card["state"], "waiting")
         view = self.desk.decide({"id": card["id"], "approve": True, "arguments": {"name": "Other", "price": 1}})
         self.assertEqual(view["cards"][0]["state"], "done", view["cards"][0])
         self.assertEqual(business.run(self.desk.file, "products", {"search": "Bolt"})[0]["price"], 1250)
@@ -134,11 +153,50 @@ class Assistant(unittest.TestCase):
     def test_declined_and_impossible_cards_change_nothing(self):
         before = business.run(self.desk.file, "orders", {})
         first, second = self.waiting(("cancel_order", {"order": 50}), ("ship_order", {"order": 1}))
-        self.assertRegex(first["about"], r"^[A-Z].*: \d+ × .* Before tax [\d,]+\.\d\d USD\.$")
+        self.assertEqual(first["details"][0], ["Order", "50, open"])
+        self.assertRegex(first["details"][-1][1], r"^[\d,]+\.\d\d USD$")
         self.desk.decide({"id": first["id"], "approve": "yes"})  # Only true approves.
         view = self.desk.decide({"id": second["id"], "approve": True})
         self.assertEqual([card["state"] for card in view["cards"]], ["declined", "failed"])
         self.assertEqual(business.run(self.desk.file, "orders", {}), before)
+
+    def test_a_card_is_void_once_its_records_change(self):
+        order = {"customer": "Polar", "lines": [{"product": "Star tracker", "quantity": 2}]}
+        card, = self.waiting(("create_order", order))
+        self.assertIn(["Customer", "Polar Ground Stations"], card["details"])
+        self.assertTrue(any("2 × Star tracker at" in value for _, value in card["details"]))
+        # A new record with a closer name can't take the place of the one that was shown.
+        business.run(self.desk.file, "add_customer", {"name": "Polar"})
+        self.assertEqual(self.desk.cards[card["id"]]["arguments"]["customer"], business.run(self.desk.file, "customers", {"search": "Polar Ground"})[0]["id"])
+        with closing(business.connect(self.desk.file)) as db:
+            db.execute("UPDATE products SET price=price+1 WHERE name='Star tracker'")
+        before = business.run(self.desk.file, "orders", {})
+        done = self.desk.decide({"id": card["id"], "approve": True})["cards"][-1]
+        self.assertEqual(done["state"], "failed")
+        self.assertIn("records changed", done["said"])
+        self.assertEqual(business.run(self.desk.file, "orders", {}), before)
+
+    def test_a_change_that_cannot_be_meant_gets_no_card(self):
+        self.assertEqual(self.waiting(("set_stock", {"product": "nonsense", "stock": 1})), [])
+        self.assertIn("no product called nonsense", self.desk.chat[-1]["text"])
+
+    def test_taking_a_permission_away_stops_the_assistant(self):
+        self.desk.allow(["customers", "add_customer"])
+        self.desk.child = child = subprocess.Popen(["sleep", "60"], start_new_session=True)
+        self.desk.allow(["customers", "add_customer", "orders"])
+        self.assertIsNone(child.poll())
+        self.desk.allow(["customers"])
+        self.assertIsNotNone(child.poll())
+        self.assertIn("permission", self.desk.stopped)
+
+    def test_companies_keep_apart(self):
+        other = desk.Desk(self.desk.home.parent / "other", Policy(True), list, None)
+        self.desk.allow(list(business.OPERATIONS))
+        self.assertEqual(other.allowed(), set(business.OPERATIONS) - desk.WRITES)
+        other.home.mkdir(parents=True)
+        (other.home / "setup.json").write_text("{}")
+        with self.assertRaisesRegex(ValueError, "belongs to an AI setup"):
+            other.start({"name": "Orion"})
 
     def test_the_gate_refuses_other_arguments(self):
         routes = self.desk.profile / "routes.json"

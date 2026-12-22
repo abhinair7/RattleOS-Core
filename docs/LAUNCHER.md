@@ -30,15 +30,34 @@ A setup needs this folder. If it moves, `start.sh` says so and stops.
 
 ## The desktop
 
-The launcher opens a desktop at `/` with apps for customers, orders, stock and invoices, an assistant and its permissions. The setup page is one of its windows, at `/setup`.
+The launcher opens a desktop at `/` with apps for production, customers, orders, stock and invoices, an assistant and its permissions. It starts with one field that finds apps and records, answers questions and takes a problem to solve. The setup page is one of its windows, at `/setup`.
 
 - `apps/business.py` holds every operation. The page calls them for the person at the screen. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
 - Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
-- The assistant may read at first. A change that the gate refuses becomes a card. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy.
+- The assistant may read at first. A change that the gate refuses becomes a card. The card names the exact records, prices and total. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy. If the records behind the card have changed, nothing happens. Taking a permission away stops an assistant that is still working.
 - With a model in Ollama, the records stay on this computer. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
 - On a 16 GB M4, Claude Haiku answered in about 8 seconds. Qwen 3.5 4B took 10 to 14 seconds with little else running, and didn't finish in four minutes while other apps used the graphics chip. So the page lists Claude first on computers with little graphics memory.
 - Anyone who can open the launcher's link can do everything that the page does. There are no separate users yet.
+- Recording that a machine stopped or restarted only writes it down. Nothing here controls a machine.
 - Creating an invoice doesn't send it, and marking one as paid moves no money.
+
+### From a problem to what to build
+
+`launcher/solve.py` turns a problem in plain words into a web page, an app, a workflow, an agent, an MCP connection or an API. It reads five facts from the words, shows which ones it guessed, and adds up what each speaks for. No model runs, so nothing leaves the computer and the same facts give the same answer. The rules are RattleOS's own judgment, tested on 12 factory problems in `tests/test_solve.py`. They aren't part of the Rattle kernel or its proofs. A model can write the plan out if the person asks, with no tools and no records. "Start building" opens the setup page with the problem as a skill and a suggested model.
+
+### Wi-Fi, sound and accounts
+
+`launcher/controls.py` reads and switches what the system lets a program switch, with fixed commands. The rest opens the system's own settings. macOS lets a program read Bluetooth but not switch it. Accounts open their makers' own sign-in pages, and RattleOS never receives a password.
+
+### Shortcuts
+
+| Keys | What they do |
+|---|---|
+| Cmd+K or Ctrl+K | Search, ask or describe a problem |
+| Ctrl+Alt+Left, Right, Up | Put the window on the left half, the right half or everywhere |
+| Ctrl+Alt+Down | Minimize the window |
+| Ctrl+Alt+Tab | Show all windows |
+| Ctrl+Alt+1, 2, 3 | Go to that desktop |
 
 ## The model guide
 

@@ -1,4 +1,6 @@
-"""The business operations as a stdio MCP server: python3 apps/server.py COMPANY.sqlite
+"""The business operations as a stdio MCP server: python3 apps/server.py COMPANY.sqlite [SEAL]
+
+With a seal, it does only the change that a person approved, and only if the records still say what they saw.
 
 It trusts whoever starts it, so only the gate should. The assistant never reaches it directly.
 """
@@ -28,14 +30,14 @@ def tools():
         yield {"name": name, "description": about, "inputSchema": schema}
 
 
-def answer(path, method, params):
+def answer(path, method, params, approved=None):
     if method == "initialize":
         info = {"name": "RattleOS business apps", "version": "1"}
         return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": info}
     if method == "tools/list":
         return {"tools": list(tools())}
     try:
-        result, failed = json.dumps(readable(business.run(path, params["name"], params.get("arguments", {})))), False
+        result, failed = json.dumps(readable(business.run(path, params["name"], params.get("arguments", {}), approved))), False
     except business.Refused as error:
         result, failed = str(error), True
     return {"content": [{"type": "text", "text": result}], "isError": failed}
@@ -45,5 +47,5 @@ if __name__ == "__main__":
     for line in sys.stdin:
         request = json.loads(line)
         if "id" in request:
-            reply = answer(sys.argv[1], request["method"], request.get("params", {}))
+            reply = answer(sys.argv[1], request["method"], request.get("params", {}), *sys.argv[2:3])
             print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": reply}), flush=True)

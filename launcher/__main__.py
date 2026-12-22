@@ -4,7 +4,7 @@ from .policy import NAME, Policy, overview
 from .activity import activity
 from .advice import GUIDE
 from . import gateway
-from .desk import Desk
+from .desk import NAME as COMPANY, Desk
 import sqlite3
 from infra.core import decode
 
@@ -293,6 +293,7 @@ def checked(body):
         isinstance(plan["name"], str) and NAME.fullmatch(plan["name"]),
         "Name the setup with lowercase letters, digits and dashes.",
     )
+    need(plan["name"] != COMPANY, f"RattleOS keeps your company's records under {COMPANY}. Pick another name.")
     need(
         not (ROOT / plan["name"]).exists()
         and not (gateway.PROFILES / plan["name"]).exists(),
@@ -686,8 +687,8 @@ def open_page(link):
 
 def assistant_models():
     """What the assistant can think with. The page asks often, so this keeps the answer for a while."""
-    kept = getattr(assistant_models, "kept", (0, []))
-    if time.monotonic() - kept[0] > 20:
+    kept = getattr(assistant_models, "kept", None)
+    if not kept or time.monotonic() - kept[0] > 20:
         kept = assistant_models.kept = (time.monotonic(), list_assistant_models())
     return kept[1]
 
@@ -803,7 +804,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/preview":
                 return self.reply(200, self.preview)
             return self.reply(404, {})
-        if path in ("/api/desk", "/api/desk/assistant", "/api/desk/history"):
+        if path in ("/api/desk", *(f"/api/desk/{page}" for page in ("assistant", "history", "plan", "controls", "accounts"))):
             try:
                 return self.reply(200, self.desk.get(path))
             except (OSError, ValueError, RuntimeError, EOFError, sqlite3.Error) as error:

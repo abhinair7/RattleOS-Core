@@ -62,6 +62,20 @@ class SetupTests(TestCase):
             self.assertEqual(models[0]["cloud"], first)
             self.assertEqual(len(models), 1 + len(ui.CLOUD))
 
+    def test_assistant_has_models_from_the_start(self):
+        # The clock may start at zero with the program.
+        with patch.object(ui, "list_assistant_models", side_effect=[["first"], ["second"]]), patch.object(ui.time, "monotonic") as clock:
+            ui.assistant_models.__dict__.pop("kept", None)
+            self.addCleanup(ui.assistant_models.__dict__.pop, "kept", None)
+            seen = []
+            for clock.return_value in (0.1, 5, 30):
+                seen += ui.assistant_models()
+        self.assertEqual(seen, ["first", "first", "second"])
+
+    def test_the_company_name_is_reserved(self):
+        with self.assertRaisesRegex(ValueError, "company's records"):
+            ui.checked({"name": "company"})
+
     def test_contract_inspector(self):
         self.assertEqual(
             [case["result"] for case in self.policy.examples()], [1, 0, 0, 0, 1]

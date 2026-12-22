@@ -6,9 +6,11 @@ the same ones to the assistant, where the Rattle gate decides about each call. M
 
 from contextlib import closing
 import csv
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
+import hashlib
 import io
+import json
 import random
 import re
 import sqlite3
@@ -29,6 +31,13 @@ CREATE TABLE IF NOT EXISTS lines(id INTEGER PRIMARY KEY, sale INTEGER NOT NULL R
     price INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS invoices(id INTEGER PRIMARY KEY, sale INTEGER NOT NULL UNIQUE REFERENCES orders,
     day TEXT NOT NULL, due TEXT NOT NULL, tax INTEGER NOT NULL, total INTEGER NOT NULL, paid TEXT);
+CREATE TABLE IF NOT EXISTS machines(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, kind TEXT NOT NULL,
+    stopped TEXT NOT NULL DEFAULT '', since TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS stops(id INTEGER PRIMARY KEY, machine INTEGER NOT NULL REFERENCES machines, reason TEXT NOT NULL,
+    began TEXT NOT NULL, ended TEXT);
+CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL REFERENCES products,
+    machine INTEGER NOT NULL REFERENCES machines, quantity INTEGER NOT NULL CHECK(quantity>0), good INTEGER NOT NULL DEFAULT 0,
+    scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
 MOST = 10**9  # The largest price in whole units and the largest quantity.
 
@@ -83,9 +92,11 @@ def cents(value, what):
 
 def find(db, table, wanted, what):
     """A record from its number, its exact name, or a part of the name that only one has."""
+    if type(wanted) is int:
+        return numbered(db, table, wanted, what)
     also = " OR sku=:w" if table == "products" else ""
     found = rows(db, f"SELECT * FROM {table} WHERE name=:w{also} LIMIT 1".replace(":w", "?"), *[wanted] * (2 if also else 1))
-    if not found and (type(wanted) is int or str(wanted).isdigit()):
+    if not found and str(wanted).isdigit():
         found = rows(db, f"SELECT * FROM {table} WHERE id=?", int(str(wanted)[:15]))
     if not found:
         part = text(wanted, what)
@@ -165,6 +176,47 @@ def invoices(db, search="", status=""):
     return [invoice for invoice in found if invoice["status"] in wanted]
 
 
+def machines(db, search=""):
+    now, found = datetime.now(), []
+    for machine in rows(db, "SELECT * FROM machines WHERE instr(lower(name||' '||kind), lower(?)) ORDER BY name", text(search, "Search", needed=False)):
+        job = rows(
+            db,
+            """SELECT j.id, p.name product, j.quantity, j.good, j.scrap, j.due FROM jobs j JOIN products p ON p.id=j.product
+            WHERE j.machine=? AND j.finished IS NULL ORDER BY j.due, j.id LIMIT 1""",
+            machine["id"],
+        )
+        week, lost = now - timedelta(days=7), 0
+        for stop in rows(db, "SELECT began, ended FROM stops WHERE machine=?", machine["id"]):
+            begin, end = max(datetime.fromisoformat(stop["began"]), week), datetime.fromisoformat(stop["ended"]) if stop["ended"] else now
+            lost += max(0, int((end - begin).total_seconds() // 60))
+        status = "stopped" if machine["stopped"] else "running" if job else "free"
+        found.append(dict(machine, status=status, minutes_lost=lost, job=job[0] if job else None))
+    return found
+
+
+def work_orders(db, search="", open_only=False):
+    found = rows(
+        db,
+        """SELECT j.id, p.name product, m.name machine, j.quantity, j.good, j.scrap, j.due, j.finished
+        FROM jobs j JOIN products p ON p.id=j.product JOIN machines m ON m.id=j.machine
+        WHERE instr(lower(p.name||' '||m.name||' '||j.id), lower(?)) AND (j.finished IS NULL OR NOT ?) ORDER BY j.finished IS NOT NULL, j.due, j.id""",
+        text(search, "Search", needed=False),
+        bool(open_only),
+    )
+    today = date.today().isoformat()
+    return [dict(job, status="finished" if job["finished"] else "late" if job["due"] < today else "open") for job in found]
+
+
+def stops(db, machine=""):
+    """Why machines stopped, newest first."""
+    return rows(
+        db,
+        """SELECT m.name machine, s.reason, s.began, s.ended FROM stops s JOIN machines m ON m.id=s.machine
+        WHERE instr(lower(m.name), lower(?)) ORDER BY s.began DESC LIMIT 60""",
+        text(machine, "Machine", needed=False),
+    )
+
+
 def summary(db):
     """What to look at first."""
     unpaid = invoices(db, status="unpaid")
@@ -186,6 +238,8 @@ def summary(db):
         "overdue_invoices": late,
         "to_ship": orders(db, status="open"),
         "low_stock": products(db, low_only=True),
+        "stopped_machines": [machine for machine in machines(db) if machine["status"] == "stopped"],
+        "late_work_orders": [job for job in work_orders(db, open_only=True) if job["status"] == "late"],
         "sales_by_month": [{"month": month, "total": sold.get(month, 0)} for month in months],
     }
 
@@ -297,6 +351,69 @@ def mark_paid(db, invoice):
     return {"done": f"Invoice {bill['id']} is marked as paid."}
 
 
+def add_machine(db, name, kind=""):
+    name = text(name, "Name", 60)
+    try:
+        ident = db.execute("INSERT INTO machines(name,kind,since) VALUES(?,?,?)", (name, text(kind, "Kind", 60, False), moment())).lastrowid
+    except sqlite3.IntegrityError:
+        raise Refused(f"There is already a machine called {name}.") from None
+    return {"done": f"Added {name}.", "id": ident}
+
+
+def moment():
+    return datetime.now().isoformat(timespec="minutes")
+
+
+def stop_machine(db, machine, reason):
+    row, reason = find(db, "machines", machine, "Machine"), text(reason, "The reason", 200)
+    if row["stopped"]:
+        raise Refused(f"{row['name']} is already stopped: {row['stopped']}.")
+    db.execute("UPDATE machines SET stopped=?, since=? WHERE id=?", (reason, moment(), row["id"]))
+    db.execute("INSERT INTO stops(machine,reason,began) VALUES(?,?,?)", (row["id"], reason, moment()))
+    return {"done": f"{row['name']} is recorded as stopped."}
+
+
+def restart_machine(db, machine):
+    row = find(db, "machines", machine, "Machine")
+    if not row["stopped"]:
+        raise Refused(f"{row['name']} isn't stopped.")
+    db.execute("UPDATE machines SET stopped='', since=? WHERE id=?", (moment(), row["id"]))
+    db.execute("UPDATE stops SET ended=? WHERE machine=? AND ended IS NULL", (moment(), row["id"]))
+    return {"done": f"{row['name']} is back."}
+
+
+def create_work_order(db, product, quantity, machine, due):
+    row, place = find(db, "products", product, "Product"), find(db, "machines", machine, "Machine")
+    many = whole(quantity, "Quantity", 1)
+    ident = db.execute("INSERT INTO jobs(product,machine,quantity,due) VALUES(?,?,?,?)", (row["id"], place["id"], many, day(due))).lastrowid
+    return {"done": f"Created work order {ident}: {many} × {row['name']} on {place['name']}.", "id": ident}
+
+
+def day(value):
+    try:
+        if len(value) != 10:
+            raise ValueError
+        return date.fromisoformat(value).isoformat()
+    except (TypeError, ValueError):
+        raise Refused("The date has to look like 2027-03-31.") from None
+
+
+def report_output(db, work_order, good, scrap=0):
+    job = numbered(db, "jobs", work_order, "Work order")
+    good, scrap = whole(good, "Good parts"), whole(scrap, "Scrap")
+    if job["finished"]:
+        raise Refused(f"Work order {job['id']} is already finished.")
+    if not good + scrap:
+        raise Refused("Enter how many parts were made.")
+    if job["good"] + good > job["quantity"]:
+        raise Refused(f"Work order {job['id']} only needs {job['quantity'] - job['good']} more.")
+    ready = job["good"] + good == job["quantity"]
+    db.execute("UPDATE jobs SET good=good+?, scrap=scrap+?, finished=? WHERE id=?", (good, scrap, moment() if ready else None, job["id"]))
+    db.execute("UPDATE products SET stock=stock+? WHERE id=?", (good, job["product"]))
+    left = "It is finished." if ready else f"{job['quantity'] - job['good'] - good} to go."
+    return {"done": f"Added {good} to stock for work order {job['id']}. {left}"}
+
+
 def field(kind, about, **more):
     return dict(type=kind, description=about, **more)
 
@@ -323,6 +440,12 @@ OPERATIONS = {
         invoices, False, "Look up invoices", "Invoices, newest first.",
         {"search": SEARCH, "status": field("string", "Leave out for all of them", enum=["unpaid", "overdue", "due", "paid"])}, [],
     ),
+    "machines": (machines, False, "Look up machines", "Machines, whether each is running, what it is making and the minutes lost in the past week.", {"search": SEARCH}, []),
+    "work_orders": (
+        work_orders, False, "Look up work orders", "What is being made, on which machine, how much is done, scrapped and late.",
+        {"search": SEARCH, "open_only": field("boolean", "Only unfinished ones")}, [],
+    ),
+    "stops": (stops, False, "Look up machine stops", "Why machines stopped, and for how long.", {"machine": field("string", "Machine name")}, []),
     "add_customer": (
         add_customer, True, "Add a customer", "Add a customer.",
         {key: field("string", about) for key, about in
@@ -353,6 +476,28 @@ OPERATIONS = {
         create_invoice, True, "Create an invoice", "Create the invoice for an order. It isn't sent to anyone.",
         {"order": field("integer", "Order number"), "due_in_days": field("integer", "30 if left out")}, ["order"],
     ),
+    "add_machine": (
+        add_machine, True, "Add a machine", "Add a machine to the floor.",
+        {"name": field("string", "Machine name"), "kind": field("string", "What it is, such as 5-axis mill")}, ["name"],
+    ),
+    "stop_machine": (
+        stop_machine, True, "Record a machine stop", "Record that a machine stopped, and why. It doesn't control the machine.",
+        {"machine": field("string", "Machine name"), "reason": field("string", "Why it stopped")}, ["machine", "reason"],
+    ),
+    "restart_machine": (
+        restart_machine, True, "Record a restart", "Record that a stopped machine is back. It doesn't control the machine.",
+        {"machine": field("string", "Machine name")}, ["machine"],
+    ),
+    "create_work_order": (
+        create_work_order, True, "Create a work order", "Plan how many of a product to make, on which machine and by when.",
+        {"product": field("string", "Name or code"), "quantity": field("integer", "How many"), "machine": field("string", "Machine name"),
+         "due": field("string", "Date, such as 2027-03-31")}, ["product", "quantity", "machine", "due"],
+    ),
+    "report_output": (
+        report_output, True, "Report parts made", "Add good parts to stock and record scrap for a work order.",
+        {"work_order": field("integer", "Work order number"), "good": field("integer", "Good parts"), "scrap": field("integer", "Scrapped parts")},
+        ["work_order", "good"],
+    ),
     "mark_paid": (
         mark_paid, True, "Mark an invoice as paid", "Record that an invoice was paid. No money moves.",
         {"invoice": field("integer", "Invoice number")}, ["invoice"],
@@ -360,19 +505,25 @@ OPERATIONS = {
 }
 
 
-def run(path, name, arguments):
-    """Do one operation, entirely or not at all."""
+def accepts(name, arguments):
     if name not in OPERATIONS:
         raise Refused("There is no such operation.")
-    work, _, _, _, fields, needed = OPERATIONS[name]
+    fields, needed = OPERATIONS[name][4:]
     if not isinstance(arguments, dict) or not set(needed) <= set(arguments) <= set(fields):
         raise Refused(f"This needs {', '.join(needed) or 'nothing'} and accepts {', '.join(fields) or 'nothing'}.")
+
+
+def run(path, name, arguments, approved=None):
+    """Do one operation, entirely or not at all. `approved` is the seal of what a person saw and agreed to."""
+    accepts(name, arguments)
     with closing(connect(path)) as db:
         if not company(db):
             raise Refused("Set up the company first.")
         db.execute("BEGIN IMMEDIATE")
         try:
-            result = work(db, **arguments)
+            if approved is not None and seal(name, arguments, details(db, name, arguments)[1]) != approved:
+                raise Refused("The records changed after this was shown, so nothing was done. Ask again.")
+            result = OPERATIONS[name][0](db, **arguments)
         except BaseException:
             db.execute("ROLLBACK")
             raise
@@ -380,26 +531,103 @@ def run(path, name, arguments):
         return result
 
 
-def explain(path, name, arguments):
-    """What a change is about, from the records themselves, for the person who has to approve it."""
+def seal(name, arguments, shown):
+    return hashlib.sha256(json.dumps([name, arguments, shown], sort_keys=True).encode()).hexdigest()
+
+
+def details(db, name, arguments):
+    """A change in a form that can mean only one thing, and what a person has to see before approving it.
+
+    Names become record numbers, so a record that is added or renamed later can't take the place of the one shown.
+    """
+    currency, tax = company(db)["currency"], company(db)["tax"]
+    exact, shown = dict(arguments), []
+
+    def show(label, value):
+        shown.append([label, value if isinstance(value, str) else str(value)])
+
+    def amount(value):
+        return f"{value / 100:,.2f} {currency}"
+
+    if name == "add_customer":
+        for key, label in (("name", "Name"), ("contact", "Person"), ("email", "Email"), ("phone", "Phone")):
+            if arguments.get(key):
+                show(label, text(arguments[key], label))
+    elif name == "add_product":
+        show("Name", text(arguments["name"], "Name"))
+        show("Price each", amount(cents(arguments["price"], "Price")))
+        if arguments.get("sku"):
+            show("Code", text(arguments["sku"], "Code", 40))
+        show("In stock", whole(arguments.get("stock", 0), "Stock"))
+        show("Warn at", whole(arguments.get("reorder_at", 0), "The reorder level"))
+    elif name == "set_stock":
+        row = find(db, "products", arguments["product"], "Product")
+        exact = {"product": row["id"], "stock": whole(arguments["stock"], "Stock")}
+        show("Product", f"{row['name']} ({row['sku']})")
+        show("In stock now", row["stock"])
+        show("New count", exact["stock"])
+    elif name == "create_order":
+        who = find(db, "customers", arguments["customer"], "Customer")
+        exact, total = {"customer": who["id"], "lines": []}, 0
+        show("Customer", who["name"])
+        if not isinstance(arguments["lines"], list) or not all(isinstance(line, dict) for line in arguments["lines"]):
+            raise Refused("An order needs at least one product with a quantity.")
+        for line in arguments["lines"]:
+            row, quantity = find(db, "products", line.get("product"), "Product"), whole(line.get("quantity"), "Quantity", 1)
+            exact["lines"].append({"product": row["id"], "quantity": quantity})
+            show("Product", f"{quantity} × {row['name']} at {amount(row['price'])}")
+            total += quantity * row["price"]
+        show("Total before tax", amount(total))
+    elif name == "add_machine":
+        show("Name", text(arguments["name"], "Name", 60))
+        if arguments.get("kind"):
+            show("Kind", text(arguments["kind"], "Kind", 60))
+    elif name in ("stop_machine", "restart_machine"):
+        row = find(db, "machines", arguments["machine"], "Machine")
+        exact["machine"] = row["id"]
+        show("Machine", row["name"])
+        show("Now", f"Stopped: {row['stopped']}" if row["stopped"] else "Not stopped")
+        if name == "stop_machine":
+            show("Reason", text(arguments["reason"], "The reason", 200))
+    elif name == "create_work_order":
+        row, place = find(db, "products", arguments["product"], "Product"), find(db, "machines", arguments["machine"], "Machine")
+        exact = {"product": row["id"], "quantity": whole(arguments["quantity"], "Quantity", 1), "machine": place["id"], "due": day(arguments["due"])}
+        show("Product", f"{exact['quantity']} × {row['name']}")
+        show("Machine", place["name"])
+        show("Due", exact["due"])
+    elif name == "report_output":
+        job = numbered(db, "jobs", arguments["work_order"], "Work order")
+        exact = {"work_order": job["id"], "good": whole(arguments["good"], "Good parts"), "scrap": whole(arguments.get("scrap", 0), "Scrap")}
+        show("Work order", f"{job['id']}, {numbered(db, 'products', job['product'], 'Product')['name']}")
+        show("Made so far", f"{job['good']} of {job['quantity']}")
+        show("Good parts to add", exact["good"])
+        show("Scrap to add", exact["scrap"])
+    elif name in ("ship_order", "cancel_order", "create_invoice", "mark_paid"):
+        bill = numbered(db, "invoices", arguments["invoice"], "Invoice") if name == "mark_paid" else None
+        sale = numbered(db, "orders", bill["sale"] if bill else arguments["order"], "Order")
+        exact = {"invoice": bill["id"]} if bill else {"order": sale["id"]}
+        if bill:
+            show("Invoice", bill["id"])
+        show("Order", f"{sale['id']}, {sale['status']}")
+        show("Customer", numbered(db, "customers", sale["customer"], "Customer")["name"])
+        net = 0
+        for line in rows(db, "SELECT p.name, l.quantity, l.price FROM lines l JOIN products p ON p.id=l.product WHERE l.sale=? ORDER BY l.id", sale["id"]):
+            show("Product", f"{line['quantity']} × {line['name']} at {amount(line['price'])}")
+            net += line["quantity"] * line["price"]
+        if name == "create_invoice":
+            exact["due_in_days"] = whole(arguments.get("due_in_days", 30), "Days until due")
+            show("Due in days", exact["due_in_days"])
+            net += (net * tax + 5000) // 10000
+        show("Total" if bill or name == "create_invoice" else "Total before tax", amount(bill["total"] if bill else net))
+    return exact, shown
+
+
+def propose(path, name, arguments):
+    """The exact change, what to show for it, and the seal that `run` checks when it is approved."""
+    accepts(name, arguments)
     with closing(connect(path)) as db:
-        try:
-            if name == "set_stock":
-                row = find(db, "products", arguments["product"], "Product")
-                return f"{row['name']} has {row['stock']} in stock now."
-            if name in ("ship_order", "cancel_order", "create_invoice", "mark_paid"):
-                bill = numbered(db, "invoices", arguments["invoice"], "Invoice") if name == "mark_paid" else None
-                sale = numbered(db, "orders", bill["sale"] if bill else arguments["order"], "Order")
-                who = numbered(db, "customers", sale["customer"], "Customer")["name"]
-                lines = rows(db, "SELECT p.name, l.quantity, l.price FROM lines l JOIN products p ON p.id=l.product WHERE l.sale=?", sale["id"])
-                total = bill["total"] if bill else sum(line["quantity"] * line["price"] for line in lines)
-                goods = ", ".join(f"{line['quantity']} × {line['name']}" for line in lines)
-                return f"{who}: {goods}. {'Total' if bill else 'Before tax'} {total / 100:,.2f} {company(db)['currency']}."
-            if name == "create_order":
-                return f"For {find(db, 'customers', arguments['customer'], 'Customer')['name']}, at today's prices."
-        except (Refused, KeyError, TypeError) as error:
-            return str(error) if isinstance(error, Refused) else ""
-    return ""
+        exact, shown = details(db, name, arguments)
+        return exact, shown, seal(name, exact, details(db, name, exact)[1])
 
 
 def load(path, kind, content):
@@ -467,7 +695,7 @@ def start(path, name, currency="USD", tax=0, sample=False):
 
 
 def invent(db):
-    """Six months of records for a made-up supplier of satellite parts. The addresses can't receive mail."""
+    """Six months of records for a made-up manufacturer of satellite parts. The addresses can't receive mail."""
     pick = random.Random(7)
     people = (
         "Meridian Satellites/Maya Ortiz", "Northstar Launch/Tom Becker", "Halcyon Orbital/Priya Raman", "Aquila Defense Systems/Ana Silva",
@@ -507,3 +735,24 @@ def invent(db):
                 "INSERT INTO invoices(sale,day,due,tax,total,paid) VALUES(?,?,?,?,?,?)",
                 (ident, day.isoformat(), due.isoformat(), tax, net + tax, paid and paid.isoformat()),
             )
+    now = datetime.now().replace(second=0, microsecond=0)
+    floor = (
+        ("Mill 1", "5-axis mill"), ("Mill 2", "5-axis mill"), ("Lathe 3", "Turning centre"), ("Laser 4", "Laser cutter"),
+        ("Clean room 5", "Optics assembly"), ("Oven 6", "Composite curing"), ("Tester 7", "Vibration test"), ("Printer 8", "Metal printer"),
+    )
+    for name, kind in floor:
+        add_machine(db, name, kind)
+    reasons = ("Tool change", "Waiting for material", "Spindle too hot", "Coolant low", "Setup", "Sensor fault")
+    for _ in range(26):
+        machine, began = pick.randint(1, 8), now - timedelta(minutes=pick.randint(600, 9500))
+        reason = "Spindle too hot" if machine == 2 and pick.random() < 0.8 else pick.choice(reasons)
+        ended = began + timedelta(minutes=pick.randint(8, 95))
+        db.execute("INSERT INTO stops(machine,reason,began,ended) VALUES(?,?,?,?)", (machine, reason, began.isoformat(timespec="minutes"), ended.isoformat(timespec="minutes")))
+    for product, machine, quantity, good, scrap, due in (
+        (2, 1, 40, 27, 1, 2), (11, 2, 12, 5, 2, -1), (4, 5, 60, 44, 0, 3), (7, 3, 24, 9, 0, 5), (6, 6, 16, 12, 1, 1), (8, 4, 200, 130, 6, 4), (12, 8, 4, 1, 0, 9), (1, 5, 10, 0, 0, 8),
+    ):
+        due = (today + timedelta(days=due)).isoformat()
+        db.execute("INSERT INTO jobs(product,machine,quantity,good,scrap,due) VALUES(?,?,?,?,?,?)", (product, machine, quantity, good, scrap, due))
+    began = (now - timedelta(minutes=38)).isoformat(timespec="minutes")
+    db.execute("UPDATE machines SET stopped='Spindle too hot', since=? WHERE id=2", (began,))
+    db.execute("INSERT INTO stops(machine,reason,began) VALUES(2,'Spindle too hot',?)", (began,))

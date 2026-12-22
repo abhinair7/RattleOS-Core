@@ -356,7 +356,10 @@ $('again').onclick = () => { $('map').hidden = true; document.querySelector('mai
   const lacks = [['claude', 'Claude Code'], ['ollama', 'Ollama']].filter(([t]) => missing(t)).map(x => x[1]);
   $('found').textContent = `Found ${sys.system} on ${sys.accelerators[0]?.label || 'a host without detected local devices'}` + (lacks.length ? `. Install ${lacks.join(' and ')} to unlock more choices.` : ', with Ollama and Claude Code installed. Change what you like, then press Set up.');
   while (sys.setups.includes($('name').value)) $('name').value = 'my-ai-' + (+($('name').value.split('-')[2] || 1) + 1);
-  for (const id of ['app', 'presets', 'foot']) $(id).hidden = false; render();
+  // A problem that the desktop's solver handed over.
+  const work = JSON.parse(sessionStorage.getItem('build') || 'null'); sessionStorage.removeItem('build');
+  if (work) { pick.job = work.job; addSkill('solve-' + work.name, `---\nname: solve-${work.name}\ndescription: ${JSON.stringify('How to solve this: ' + work.about.slice(0, 180))}\n---\n\n${work.text}`); let n = 1; $('name').value = work.name; while (sys.setups.includes($('name').value)) $('name').value = `${work.name}-${++n}`; $('found').textContent = 'Your problem is in as a skill, and the suggestion below fits it. Check the choices, then press Set up.'; }
+  for (const id of ['app', 'presets', 'foot']) $(id).hidden = false; render(); if (work) $('advice').querySelector('.best')?.click();
 })();
 </script>
 </body>

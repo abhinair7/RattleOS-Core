@@ -6,7 +6,7 @@ import MetalFX
 import MetalPerformanceShaders
 import simd
 struct Camera { var eye, right, up, ahead: SIMD3<Float>; var lens, shift: SIMD2<Float>; var aperture, focus: Float; var pad = SIMD2<Float>(0, 0) }  // The padding matches Metal's layout.
-struct Shot { var now, before: Camera; var jitter: SIMD2<Float>; var size: SIMD2<UInt32>; var row, seed, samples: UInt32; var lit, gate, exposure, grain: Float }
+struct Shot { var now, before: Camera; var jitter: SIMD2<Float>; var size: SIMD2<UInt32>; var row, seed, samples: UInt32; var lit, gate, exposure, grain, time: Float }
 let args = CommandLine.arguments, wide = Int(args[1])!, samples = Int(args[2])!, from = Int(args[3])!, to = Int(args[4])!, step = Int(args[5])!, settle = args.count > 6 ? Int(args[6])! : 12
 let part = args.count > 7 ? Int(args[7])! : 2
 let rate = 24, length = 216, high = Int((Double(wide) / 2.39 / 6).rounded()) * 6, w = wide / part, h = high / part
@@ -70,7 +70,7 @@ var turn = 0
 func frame(_ now: Camera, _ before: Camera, _ seconds: Float, reset: Bool, many: Int) {
     turn += 1; let j = SIMD2(halton(turn % 32 + 1, 2) - 0.5, halton(turn % 32 + 1, 3) - 0.5)
     var s = Shot(now: now, before: before, jitter: j, size: [UInt32(w), UInt32(h)], row: 0, seed: UInt32(turn), samples: UInt32(many),
-        lit: ease(2.6, 8.4, seconds) , gate: 0.25 + 0.75 * ease(0, 1.6, seconds), exposure: ease(-0.1, 0.9, seconds), grain: 1)
+        lit: ease(2.6, 8.4, seconds) , gate: 0.25 + 0.75 * ease(0, 1.6, seconds), exposure: ease(-0.1, 0.9, seconds), grain: 1, time: seconds)
     let rows = max(8, 12_000_000 / (w * many) / 8 * 8)  // Short bands, so that the screen stays responsive.
     for row in stride(from: 0, to: h, by: rows) { s.row = UInt32(row); run { pass($0, shoot, s, guides, w, min(rows, h - row)) } }
     let r = now.right, u = now.up, a = now.ahead, e = now.eye
