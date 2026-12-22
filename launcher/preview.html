@@ -174,7 +174,7 @@ footer{display:block!important}
 <button class="btn" id="freeze"><svg><use href="#pause"/></svg>Pause feed</button></div>
 <section class="columns" id="verification" hidden>
 <article class="panel pad"><h2>Native Rattle build</h2>
-<p>GitHub Actions · Linux x86-64 · main</p>
+<p>GitHub Actions · Linux x86-64 · main</p><code id="runRepo"></code>
 <div class="flex split item"><span id="nativeState" class="badge">Awaiting report</span><code id="commit"></code></div>
 <p id="verdict">No compiler verdict available.</p>
 <div id="runnerInfo" hidden>
@@ -454,6 +454,9 @@ async function verification(){
     const snapshot=JSON.stringify(evidence);
     if(snapshot===latestEvidence)return;
     const {local,native}=evidence,run=native?.run;
+    const buildCopy=native?.repo==='abhinair7-rattleos/RattleOS-Core';
+    const repo=buildCopy?'abhinair7-rattleos/RattleOS-Core':'abhinair7/RattleOS-Core';
+    write('runRepo',run?repo:'');
     const done=run?.status==='completed',passed=done&&run.conclusion==='success';
     const pending=run?.status==='queued';
     const state=done?run.conclusion:run?.status;
@@ -461,6 +464,7 @@ async function verification(){
     $('nativeState').className='badge '+(passed?'good':done?'bad':'');
     write('commit',run?.headSha?.slice(0,10)||'');
     write('verdict',passed?'The native proof workflow passed for this revision.':
+      pending&&buildCopy?'Waiting for Blacksmith. AVX2 and available RAM have not been confirmed.':
       pending?'Waiting for a self-hosted Linux x64 runner with AVX2 and 32 GiB RAM. Compilation and generated proof checks have not started.':
       done?'The workflow ended without a passing verdict. Check the job log for the last completed stage.':
       run?'The workflow has no final verdict yet.':'No GitHub Actions snapshot available.');
@@ -473,7 +477,7 @@ async function verification(){
     }
     $('nativeLink').hidden=!Number.isSafeInteger(run?.databaseId);
     if(!$('nativeLink').hidden){
-      $('nativeLink').href='https://github.com/abhinair7/RattleOS-Core/actions/runs/'+run.databaseId;
+      $('nativeLink').href='https://github.com/'+repo+'/actions/runs/'+run.databaseId;
       write('nativeLink','View run #'+run.databaseId+' ↗');
     }
     write('sync',native?'GitHub snapshot · '+sampled(native):'');

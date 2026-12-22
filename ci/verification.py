@@ -12,6 +12,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".build/evidence"
 REPO = "abhinair7/RattleOS-Core"
+BUILD_REPO = "abhinair7-rattleos/RattleOS-Core"
 
 
 def publish(name, data):
@@ -67,13 +68,13 @@ def local():
     return failed
 
 
-def queue_info(run_id):
+def queue_info(run_id, repo=REPO):
     """Count eligible runner labels without exporting runner names or IDs."""
 
     def api(path):
         return json.loads(
             subprocess.check_output(
-                ["gh", "api", f"repos/{REPO}/actions/{path}"],
+                ["gh", "api", f"repos/{repo}/actions/{path}"],
                 text=True,
                 timeout=20,
                 cwd=ROOT,
@@ -103,14 +104,14 @@ def queue_info(run_id):
     )
 
 
-def github():
+def github(repo=REPO):
     output = subprocess.check_output(
         [
             "gh",
             "run",
             "list",
             "--repo",
-            REPO,
+            repo,
             "--workflow",
             "proofs.yml",
             "--branch",
@@ -129,10 +130,10 @@ def github():
     queue = None
     if current and current["status"] == "queued" and current.get("databaseId"):
         try:
-            queue = queue_info(current["databaseId"])
+            queue = queue_info(current["databaseId"], repo)
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
             print("No runner inventory available", flush=True)
-    publish("native-run", dict(run=current, queue=queue))
+    publish("native-run", dict(run=current, queue=queue, repo=repo))
     print(current, flush=True)
     return current and current["status"] != "completed"
 
@@ -144,11 +145,12 @@ if __name__ == "__main__":
         "--github", action="store_true", help="read latest main proof run"
     )
     parser.add_argument("--watch", action="store_true", help="poll until the run ends")
+    parser.add_argument("--repo", choices=[REPO, BUILD_REPO], default=REPO)
     args = parser.parse_args()
     if not (args.local or args.github) or (args.watch and not args.github):
         parser.error("choose --local or --github, with --github required for --watch")
     failed = local() if args.local else False
     if args.github:
-        while github() and args.watch:
+        while github(args.repo) and args.watch:
             time.sleep(90)
     raise SystemExit(int(failed))

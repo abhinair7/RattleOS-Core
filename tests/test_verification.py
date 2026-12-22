@@ -37,6 +37,23 @@ class VerificationTests(TestCase):
                 self.assertEqual(collector.github(), active)
             self.assertEqual(reports.verification()["native"]["run"], run)
 
+    def test_org_run_uses_its_own_repository(self):
+        run = dict(status="queued", databaseId=123)
+        jobs = {
+            "jobs": [dict(status="queued", labels=["blacksmith-8vcpu-ubuntu-2404"])]
+        }
+        with patch.object(
+            collector.subprocess,
+            "check_output",
+            side_effect=[json.dumps([run]), json.dumps(jobs)],
+        ) as query:
+            self.assertTrue(collector.github(collector.BUILD_REPO))
+        for call in query.call_args_list:
+            self.assertIn(collector.BUILD_REPO, " ".join(call.args[0]))
+        report = reports.verification()["native"]
+        self.assertEqual(report["repo"], collector.BUILD_REPO)
+        self.assertIsNone(report["queue"])
+
     def test_queue_counts_only_idle_matching_hosts(self):
         labels = ["self-hosted", "linux", "X64", "rattle-avx2"]
         jobs = {"jobs": [dict(status="queued", labels=labels, created_at="start")]}
