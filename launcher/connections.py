@@ -39,6 +39,8 @@ READY = [
     {"id": "git", "kind": "ready", "name": "Git", "about": "The history and changes of a repository on this computer", "needs": "uvx", "folder": "Repository"},
     {"id": "memory", "kind": "ready", "name": "Notes", "about": "Remember facts between conversations, in a file on this computer", "needs": "npx"},
     {"id": "fetch", "kind": "ready", "name": "Web pages", "about": "Read a page on the web as text", "needs": "uvx"},
+    {"id": "opcua", "kind": "ready", "name": "Factory machines", "about": "Read live values from controllers that speak OPC UA. It can't change anything", "needs": "uv", "address": "Controller address", "example": "opc.tcp://192.168.1.20:4840"},
+    {"id": "grafana", "kind": "ready", "name": "Grafana", "about": "Read dashboards, metrics, logs and alerts. It can't change anything", "needs": "uv", "address": "Grafana address", "example": "https://grafana.example.com", "key": "A service account token with the Viewer role"},
     {"id": "github", "kind": "remote", "name": "GitHub", "about": "Code, issues and pull requests", "target": "https://api.githubcopilot.com/mcp/", "key": "A GitHub access token"},
     {"id": "hugging-face", "kind": "remote", "name": "Hugging Face", "about": "Find models, datasets and papers", "target": "https://huggingface.co/mcp"},
     {"id": "microsoft-learn", "kind": "remote", "name": "Microsoft Learn", "about": "Microsoft's documentation", "target": "https://learn.microsoft.com/api/mcp"},
@@ -336,14 +338,17 @@ class Connections:
         if c["kind"] in ("remote", "api") and place(c["target"]):
             return 1
         if c["kind"] == "ready":
-            return int(c["builtin"] == "fetch")
+            return int(c["builtin"] in ("fetch", "opcua", "grafana"))
         return int(c.get("local") is not True)
 
     def route(self, c, held, allow=None, probe=False):
         """What the gate needs to know: how to start the server, and who may do what with it."""
         env, argv = {"PATH": os.environ.get("PATH", os.defpath)}, None
         if c["kind"] == "ready":
-            argv = self.profile.program(c["builtin"]) + {"filesystem": [c.get("folder")], "git": ["--repository", c.get("folder")]}.get(c["builtin"], [])
+            argv = self.profile.program(c["builtin"]) + {"filesystem": [c.get("folder")], "git": ["--repository", c.get("folder")],
+                "opcua": ["-P", str(PROJECT / "apps/opcua.py"), c.get("target")], "grafana": ["--disable-write", "--disable-api", "--disable-admin", "--usage-stats", "disabled"]}.get(c["builtin"], [])
+            if c["builtin"] == "grafana":
+                env["GRAFANA_URL"] = c["target"]
             if c["builtin"] == "memory":
                 env["MEMORY_FILE_PATH"] = str(self.home / f"{c['id']}.jsonl")
         elif c["kind"] == "program":
@@ -459,6 +464,18 @@ class Connections:
                     if self.home.resolve() in [folder.resolve(), *folder.resolve().parents] or folder.resolve() in self.home.resolve().parents:
                         raise ValueError("Pick a folder that doesn't hold RattleOS's own records.")
                     c["folder"] = str(folder.resolve())
+                if needs.get("address") and (body.get("target") or not old):
+                    target = text(body.get("target"), needs["address"], 500)
+                    if c["builtin"] == "opcua":
+                        if not re.fullmatch(r"opc\.tcp://[A-Za-z0-9.\[\]:-]+(/[\w./-]*)?", target):
+                            raise ValueError("A controller's address looks like opc.tcp://192.168.1.20:4840")
+                    else:
+                        place(target)
+                    if old and target != old["target"] and c.get("secrets") and not body.get("key"):
+                        raise ValueError("Enter the key again. The old one was given for another address.")
+                    c["target"] = target
+                if needs.get("key") and not c.get("secrets") and not body.get("key"):
+                    raise ValueError(f"{needs['name']} needs a key: {needs['key'][0].lower()}{needs['key'][1:]}.")
             elif body.get("target") or not old:
                 target = text(body.get("target"), "A command" if c["kind"] == "program" else "An address", 2000)
                 if c["kind"] == "program":
@@ -482,7 +499,7 @@ class Connections:
                     raise ValueError("That isn't the name of a header for a key.")
                 c["header"] = body["header"]
             if body.get("key"):
-                name = "RATTLEOS_KEY"
+                name = "GRAFANA_SERVICE_ACCOUNT_TOKEN" if c.get("builtin") == "grafana" else "RATTLEOS_KEY"
                 if c["kind"] == "program":
                     name = str(body.get("variable") or "")
                     if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON", "NODE_")):
@@ -513,7 +530,7 @@ class Connections:
         try:
             held = self.load()
             c = self.one(held, ident)
-            if c["kind"] == "ready" and not Path(self.profile.program(c["builtin"])[-1]).exists():
+            if c["kind"] == "ready" and not self.profile.installed(c["builtin"]):
                 words, extra = self.profile.install(c["builtin"])
                 done = subprocess.run(words, env={**os.environ, **extra}, capture_output=True, text=True, timeout=600)
                 if done.returncode:

@@ -133,6 +133,24 @@ def do_backups(o):
     return held, "\n".join(f"{b['name']}  {b['size'] / 1024:,.0f} KB" for b in held) or "None yet."
 
 
+def do_health(o):
+    from launcher.desk import named
+    from launcher.health import Health
+    from launcher.connections import Connections
+    from launcher.offsite import Offsite
+    from launcher.traces import Traces
+
+    home, kernel = Path(o.home).expanduser().resolve(), policy()
+    file = home / "company/company.sqlite"
+    links = Connections(home / "company", named(home), kernel)
+    seen = Health(kernel, file, Offsite(file, links.profile.folder / "tools"), links, Traces(home / "company")).view()
+    o.failed = seen["state"] == "bad"
+    words = {"ok": "works", "warn": "look", "bad": "BROKEN"}
+    lines = [table([(words[c["state"]], c["name"], c["detail"]) for c in seen["checks"]], ("state", "part", "details"))]
+    lines += [f"{f['count']} x {f['name']}: {', '.join(f['which'])}" for f in seen["findings"]]
+    return seen, "\n".join(lines)
+
+
 def do_evals(o):
     from launcher import evals
     from launcher.trials import DATABASE, Trials
@@ -218,6 +236,7 @@ def main(words=None):
     which.add_argument("--make", action="store_true")
     which.add_argument("--check", action="store_true", help="check the records and the change log")
     which.add_argument("--restore", metavar="NAME")
+    add("health", do_health, "Check the system and the records. Exits 1 if something is broken, for your own monitoring")
     s = add("evals", do_evals, "Run private evaluations, report scores or check a CI rule")
     actions = s.add_subparsers(dest="action", required=True)
     run = actions.add_parser("run", help="Exit 1 if any attempt fails or the run stops")

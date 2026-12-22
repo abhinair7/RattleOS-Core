@@ -11,7 +11,7 @@ import time
 import urllib.request
 
 from apps import store
-from . import bench, capacity, nodes, proofs
+from . import bench, capacity, nodes, proofs, reports
 
 PANELS = ("production", "dispatch", "stock", "stops", "invoices", "calls", "sales", "models", "bench", "health")
 LOOK = {"theme": "dark", "density": "compact", "wallpaper": "hall", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
@@ -46,9 +46,13 @@ def replace(path, value):
 
 
 class Workbench:
-    def __init__(self, home, records, policy):
+    def __init__(self, home, records, policy, tools=None):
         self.file, self.records, self.policy = home / "desktop.json", records, policy
         self.models, self.load, self.lock, self.trouble = {}, None, threading.Lock(), None
+        from .offsite import Offsite  # It writes its settings with replace(), above.
+
+        self.offsite = Offsite(records, tools or records.parent / "tools")
+        self.reports = reports.Reports(records, records.parent / "traces.sqlite")
 
     # How the desktop looks, in a file that people can also edit and copy to other computers.
 
@@ -128,6 +132,7 @@ class Workbench:
                 self.trouble = None
             except (OSError, ValueError, sqlite3.Error) as error:
                 self.trouble = f"The last backup failed. {error}"  # Every desktop shows this until one works again.
+            self.offsite.due()
             time.sleep(3600)
 
     # Models on hardware
@@ -183,7 +188,7 @@ class Workbench:
              "context": live[m["name"]].get("context_length") if m["name"] in live else None} for m in sorted(held, key=lambda m: (m["name"] not in live, m["name"]))]}
 
     def pages(self):
-        return {"look": self.look, "schema": self.schema, "backups": self.backups, "changes": self.changes, "bench": self.bench, "nodes": self.nodes, "served": self.served, "health": lambda: proofs.health(self.policy, self.records), "assurance": lambda: proofs.assurance(self.policy, self.records)}
+        return {"look": self.look, "schema": self.schema, "offsite": self.offsite.do, "backups": self.backups, "changes": self.changes, "bench": self.bench, "nodes": self.nodes, "served": self.served, "health": lambda: proofs.health(self.policy, self.records), "assurance": lambda: proofs.assurance(self.policy, self.records)}
 
     def actions(self):
-        return {"look": self.look, "sql": self.sql, "backups": self.backups, "capacity": self.plan, "emit": self.emit, "bench": self.bench, "nodes": self.nodes}
+        return {"look": self.look, "sql": self.sql, "report": self.reports.view, "offsite": self.offsite.do, "backups": self.backups, "capacity": self.plan, "emit": self.emit, "bench": self.bench, "nodes": self.nodes}

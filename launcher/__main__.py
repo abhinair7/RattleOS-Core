@@ -31,6 +31,7 @@ TOKEN = secrets.token_urlsafe(24)
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
     **{f"/{name}.js": (HERE / f"{name}.js", "text/javascript") for name in ("desk", "links", "hearing", "ears")},
+    **{f"/page/{file.name}": (file, "text/javascript") for file in (HERE / "page").glob("*.js")},
     "/art/film.mp4": (HERE.parent / "art/film.mp4", "video/mp4"),
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
 }

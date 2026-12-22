@@ -11,20 +11,14 @@ import shutil
 import subprocess
 import sys
 
+from infra import install
 from infra.stdio_gate import CHECKER, VERSION
 from .policy import PROJECT
 
 PROFILES = PROJECT / ".local"
 GATE = PROJECT / "mcp_gate.py"
-# What each built-in server is installed from, and what it may do until the user says otherwise.
+# What each built-in server may do until the user says otherwise.
 # These only read, or only write notes of their own. Anything else starts switched off.
-INSTALL = {
-    "filesystem": ("npm", "@modelcontextprotocol/server-filesystem"),
-    "git": ("uv", "mcp-server-git"),
-    "fetch": ("uv", "mcp-server-fetch"),
-    "memory": ("npm", "@modelcontextprotocol/server-memory"),
-    "thinking": ("npm", "@modelcontextprotocol/server-sequential-thinking"),
-}
 DEFAULTS = {
     "filesystem": "read_file read_text_file read_media_file read_multiple_files list_directory "
     "list_directory_with_sizes directory_tree search_files get_file_info list_allowed_directories",
@@ -32,6 +26,7 @@ DEFAULTS = {
     "fetch": "fetch",
     "memory": "create_entities create_relations add_observations read_graph search_nodes open_nodes",
     "thinking": "sequentialthinking",
+    "opcua": "browse read history",
 }
 
 
@@ -51,20 +46,15 @@ class Profile:
         self.mcp, self.routes = self.folder / "mcp.json", self.folder / "routes.json"
 
     def program(self, server):
-        kind, package = INSTALL[server]
-        if kind == "npm":
-            return [shutil.which("node") or "node", str(self.folder / "node/node_modules" / package / "dist/index.js")]
-        return [str(self.folder / "bin" / package)]
+        start = str(install.program(self.folder / "tools", server))
+        return [shutil.which("node") or "node", start] if install.TOOLS[server][0] == "npm" else [start]
+
+    def installed(self, server):
+        return install.installed(self.folder / "tools", server)
 
     def install(self, server):
         """The command that installs a built-in server here, once, so that starting it needs no download."""
-        kind, package = INSTALL[server]
-        if kind == "npm":
-            return ["npm", "install", "--no-audit", "--no-fund", "--prefix", str(self.folder / "node"), package], {}
-        return ["uv", "tool", "install", package], {
-            "UV_TOOL_DIR": str(self.folder / "uv"),
-            "UV_TOOL_BIN_DIR": str(self.folder / "bin"),
-        }
+        return [sys.executable, str(PROJECT / "infra/install.py"), str(self.folder / "tools"), server], {}
 
     def files(self, direct, allowed):
         """What Claude Code reads and what the gate reads, from the commands that would run the servers directly."""
@@ -74,7 +64,7 @@ class Profile:
                 client[server] = spec
                 continue
             env = dict(spec.get("env", {}), PATH=os.environ.get("PATH", os.defpath))
-            if server in INSTALL:
+            if server in install.TOOLS:
                 # Drop npx, its flag and the package, or uvx and the package.
                 argv = self.program(server) + spec["args"][2 if spec["command"] == "npx" else 1 :]
             else:

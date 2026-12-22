@@ -1,0 +1,91 @@
+# The ten-minute tour
+
+For someone who reads code to judge a project. Each stop is a claim, the code behind it, the test that would fail if it were false, and its limit.
+
+```mermaid
+flowchart LR
+  P[Person] --> D[Desktop]
+  D --> M[Model, here or in a cloud]
+  M -->|every tool call| G[Gate]
+  G <-->|may it?| K[Rattle kernel]
+  G -->|yes| T[Records, documents, MCP servers, APIs]
+  G -->|ask| P
+  G --> J[(Journal, written before the call)]
+```
+
+## 1. The model never holds a permission
+
+The gate is a separate process in front of each tool server. It asks the kernel about every call, and writes the call down before sending it.
+
+- Code: [`infra/stdio_gate.py`](../infra/stdio_gate.py), [`kernel/`](../kernel)
+- Test: `test_an_app_gets_only_what_it_was_given` in [`tests/test_connections.py`](../tests/test_connections.py) uses the real gate and kernel
+- Limit: the gate doesn't confine what a server does by itself. A server you connect runs with your rights
+
+## 2. Prompt injection is treated as certain
+
+Once a conversation holds both company records and outside text, nothing goes to another computer until a person approves that exact message. The rule is `release_data`. Nothing depends on the model noticing an attack.
+
+- Proof: [`kernel/proofs/`](../kernel/proofs), checked again whenever someone opens the Proof app
+- Test: `test_outside_text_and_records_together_need_a_person_to_send`
+- Limit: text that a customer wrote *inside* a record isn't recognised as outside text
+
+## 3. An approval covers what the person saw
+
+A change is rehearsed first, and shown as a card. If the records change before the yes, the card is void.
+
+- Code: [`apps/business.py`](../apps/business.py), [`launcher/desk.py`](../launcher/desk.py)
+- Test: `test_a_card_is_void_once_its_records_change` in [`tests/test_desk.py`](../tests/test_desk.py)
+
+## 4. What was reported as saved is saved
+
+A change is on the disk and in a chain of hashes before anyone hears of it.
+
+- Code: [`apps/store.py`](../apps/store.py), [`launcher/offsite.py`](../launcher/offsite.py)
+- Test: `test_a_killed_process_loses_nothing_that_it_reported` kills the writer again and again. [`tests/test_offsite.py`](../tests/test_offsite.py) restores a lost computer from its recovery key alone
+- Limit: a real power cut hasn't been tested. SFTP and S3 backups have code but no test against a real server
+
+## 5. Private documents stay with who may read them
+
+Permission is applied before the search, so a hidden document can't be found, counted or guessed at. Every number, date and code in an answer is looked up in the passages it cites.
+
+- Code: [`apps/search.py`](../apps/search.py), [`apps/library.py`](../apps/library.py), [`launcher/documents.py`](../launcher/documents.py)
+- Test: [`tests/test_documents.py`](../tests/test_documents.py), and [`tests/test_search.py`](../tests/test_search.py) with its own question set
+- Limit: the check on answers knows nothing about meaning, so it can't catch a wrong conclusion
+
+## 6. Models are measured, not trusted
+
+Evaluations use questions whose answers the records hold, repeat them, and give a confidence bound. `./rattleos evals check` fails a build when a model got worse. Every answer keeps a trace with time, tokens and cost, which exports as OpenTelemetry.
+
+- Code: [`launcher/evals.py`](../launcher/evals.py), [`launcher/trials.py`](../launcher/trials.py), [`launcher/traces.py`](../launcher/traces.py)
+
+## 7. Factory machines can be read, never moved
+
+The OPC UA link has no code that writes a value or calls a method.
+
+- Code: [`apps/opcua.py`](../apps/opcua.py)
+- Test: [`tests/test_factory.py`](../tests/test_factory.py) reads a simulated controller through the gate
+- Limit: it signs in anonymously, and hasn't met a real controller
+
+## Choices, and what they cost
+
+| Choice | Instead of | Why | Cost |
+|---|---|---|---|
+| Decide outside the model | A stricter prompt | An instruction isn't a permission | Every tool needs a gate process |
+| One SQLite file | A database server | Stock and money have to be right, and a company can start in a minute | One computer writes |
+| Plain JavaScript, no build step | React | Anyone can change a screen and reload | No types, and more care with names |
+| Fixed versions and hashes for installed servers | The newest version | A hijacked release doesn't get in | Someone has to update the locks |
+| Fixed commands in Tools | A command field in the page | A flaw in the page can't run anything else | A new command is a code change |
+
+## Run the evidence
+
+```sh
+make check          # every test, the page and a search for leaked keys
+./rattleos gate     # how long the kernel takes to decide
+make check-models   # the proofs, and changed rules that must fail them
+```
+
+Rattle's own full Linux build has passed for [one recorded version](EVIDENCE.md). On a Mac the kernel is translated from the same source and tested, which is weaker.
+
+## How it was made
+
+One person directed it and two AI coding agents, Claude Code and Codex, wrote most of the code. The checks above exist because of that: agents write convincing code that is wrong, so a claim here needs a test that can fail. [`AGENTS.md`](../AGENTS.md) holds the working rules that the agents share.

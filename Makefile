@@ -89,6 +89,10 @@ elf-layout:
 clean:
 	$(PYTHON) -c 'from pathlib import Path; import shutil; [shutil.rmtree(p) for p in map(Path,[".build/host",".build/sandbox",".build/cargo",".build/swift-cache"]) if p.is_dir() and not p.is_symlink()]'
 
+.PHONY: check
+check: ## Every test, the page and a search for leaked keys
+	$(PYTHON) ci/check.py $(ONLY)
+
 .PHONY: launcher-host launcher-linux review
 launcher-host: host
 ifeq ($(shell uname -s),Darwin)

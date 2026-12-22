@@ -1,0 +1,92 @@
+// The RattleOS desktop: windows, and the business apps in them. Records reach the page only as text, never as HTML.
+'use strict';
+// The key works only while this RattleOS runs, and only this address can read it. Kept so that a tab opened again still works.
+if (location.hash.length > 1) { localStorage.setItem('token', location.hash.slice(1)); history.replaceState(null, '', location.pathname); }
+const token = localStorage.getItem('token') || ''; sessionStorage.setItem('token', token); // AI setup and the monitor read it there.
+const  $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+let S = {}, layer = 10, room = 1;
+
+function h(tag, props, ...inside) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v);
+  }
+  e.append(...inside.flat().filter(x => x != null && x !== false)); return e;
+}
+const SVG = 'http://www.w3.org/2000/svg';
+const icon = path => { const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', path); s.append(p); return s; };
+const tile = app => h('img', { class: 'thing', src: `/art/icons/${Object.keys(APPS).find(id => APPS[id] === app)}.jpg`, alt: '', draggable: false });
+// A photograph that shows the kind of machine or part, found by its name.
+const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe', /lathe|turn/i], ['machines', 'laser', /laser|cutter/i], ['machines', 'clean', /clean/i], ['machines', 'oven', /oven|autoclave|cur(e|ing)|furnace/i], ['machines', 'printer', /print|additive/i], ['machines', 'tester', /test|vacuum|chamber/i],
+  ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
+const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.jpg` : null; };
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Error('RattleOS isn\'t running any more. Start it again, then reload this page.'); });
+  if (r.status === 403) { locked(); throw Error('This page needs the link that RattleOS printed when it started.'); }
+  const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
+}
+let toastTimer;
+function toast(text, bad) { $('toast').textContent = text; $('toast').className = bad ? 'bad' : ''; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, bad ? 8000 : 3500); }
+const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: S.company.currency }).format(v / 100);
+const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.slice(0, 4) == new Date().getFullYear() ? undefined : 'numeric' });
+const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
+async function refresh() { S = await api('/api/desk'); if (S.company) { for (const w of open.values()) w.update(); tray(); } return S; }
+// Do one thing to the records, say what happened and show it everywhere.
+async function act(name, args) { try { const r = await api('/api/desk/do', { name, arguments: args }); await refresh(); toast(r.done); return true; } catch (e) { toast(e.message, true); return false; } }
+// A name that opens the app it belongs to, at that record.
+const see = (app, text, find = text) => h('button', { class: 'see', type: 'button', title: `Open in ${APPS[app].name}`, onclick: e => { e.stopPropagation(); launch(app, { find }); } }, text);
+const button = (text, go, kind = 'small') => h('button', { class: 'do ' + kind, type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await go(); } finally { b.disabled = false; } } }, text);
+
+/* Windows */
+const open = new Map();
+const LINES = { min: 'M5 13h14', max: 'M6 6h12v12H6z', close: 'M6 6l12 12M18 6L6 18' };
+function launch(id, go) {
+  $('menu').hidden = true; $('start').setAttribute('aria-expanded', 'false'); spread(false);
+  let w = open.get(id); const app = APPS[id]; seekShut(); if (w && w.room !== room) enter(w.room);
+  if (!w) {
+    const el = h('section', { class: 'win', 'aria-label': app.name, tabIndex: -1 }), stage = $('windows').getBoundingClientRect(), n = open.size % 5;
+    const width = Math.min(app.size[0], stage.width - 24), height = Math.min(app.size[1], stage.height - 24);
+    Object.assign(el.style, { width: width + 'px', height: height + 'px', left: Math.max(12, Math.min((stage.width - width) / 2 + n * 24, stage.width - width - 12)) + 'px', top: Math.max(12, Math.min((stage.height - height) / 3 + n * 24, stage.height - height - 12)) + 'px' });
+    const head = h('header', {}, h('h2', {}, app.bare ? '' : app.name), TOLD.includes(id) && id !== 'assistant' && h('button', { class: 'ai', title: 'AI and connections for this app', onclick: () => manual ? launch('connections') : beside(w) }, manual ? 'Connections' : 'AI'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
+    el.append(head, h('div', { class: 'grip' })); w = { el, id, room, update: () => {} }; open.set(id, w);
+    const parts = app.make(w); el.insertBefore(h('div', { class: 'parts' }, parts.show), el.lastChild); w.update = parts.update || w.update; w.go = parts.go;
+    drag(head, el, false); drag(el.lastChild, el, true); head.ondblclick = e => e.target.closest('button') || fill(el);
+    el.addEventListener('pointerdown', () => { if ($('windows').classList.contains('spread')) spread(false); front(id); }, true); $('windows').append(el); if (app.full) fill(el); w.update();
+  }
+  w.el.classList.remove('away'); front(id); w.el.focus({ preventScroll: true }); if (go && w.go) w.go(go); dock();
+}
+function front(id) { for (const w of open.values()) w.el.classList.toggle('front', w.id === id); const w = open.get(id); if (w) w.el.style.zIndex = ++layer; dock(); }
+const last = () => [...open.values()].filter(w => w.room === room && !w.el.classList.contains('away')).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
+function away(id) { open.get(id).el.classList.add('away'); front(last()?.id); }
+function shut(id) { const w = open.get(id); w.closed?.(); open.delete(id); w.el.remove(); front(last()?.id); }
+function place(el, l, t, w, hh) { Object.assign(el.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' }); }
+function fill(el, side) {
+  const b = $('windows').getBoundingClientRect(), now = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+  el.classList.remove('full'); if (el.was && !side) { place(el, ...el.was); el.was = null; return; }
+  el.was ||= now; if (side === 'left') place(el, 0, 0, b.width / 2, b.height); else if (side === 'right') place(el, b.width / 2, 0, b.width / 2, b.height); else { place(el, 0, 0, b.width, b.height); el.classList.add('full'); }
+}
+addEventListener('resize', () => { for (const w of open.values()) if (w.el.classList.contains('full')) { const b = $('windows').getBoundingClientRect(); place(w.el, 0, 0, b.width, b.height); } });
+function drag(handle, el, size) {
+  handle.addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || e.button) return; handle.setPointerCapture(e.pointerId); const x = e.clientX, y = e.clientY; let l = el.offsetLeft, t = el.offsetTop, w = el.offsetWidth, hh = el.offsetHeight, moved = false;
+    const b = $('windows').getBoundingClientRect();
+    const move = m => { if (!moved && Math.hypot(m.clientX - x, m.clientY - y) < 4) return;
+      if (!moved) { moved = true; el.classList.add('moving'); el.classList.remove('full'); if (el.was && !size) { [, , w, hh] = el.was; el.was = null; l = x - w / 2; el.style.width = w + 'px'; el.style.height = hh + 'px'; } }
+      if (size) { el.style.width = Math.max(340, w + m.clientX - x) + 'px'; el.style.height = Math.max(240, hh + m.clientY - y) + 'px'; }
+      else { el.style.left = Math.min(Math.max(l + m.clientX - x, 90 - w), b.width - 90) + 'px'; el.style.top = Math.min(Math.max(t + m.clientY - y, 0), b.height - 56) + 'px'; } };
+    const done = m => { handle.removeEventListener('pointermove', move); el.classList.remove('moving'); if (!moved || size) return; if (m.clientX < 8) fill(el, 'left'); else if (m.clientX > innerWidth - 8) fill(el, 'right'); else if (m.clientY < 5) fill(el, 'all'); };
+    handle.addEventListener('pointermove', move); handle.addEventListener('lostpointercapture', done, { once: true });
+  });
+}
+// Three desktops, each with its own windows.
+function enter(n) { if (n === room) return; spread(false); room = n; for (const w of open.values()) w.el.hidden = w.room !== n; front(last()?.id); }
+function rooms() { $('rooms').replaceChildren(...[1, 2, 3].map(n => h('button', { title: `Desktop ${n} (Ctrl+Alt+${n})`, 'aria-label': `Desktop ${n}`, 'aria-pressed': String(n === room), class: [...open.values()].some(w => w.room === n) ? 'used' : '', onclick: () => enter(n) }, n))); }
+// Every open window at once.
+function spread(on) {
+  const box = $('windows'), all = [...open.values()].filter(w => w.room === room).map(w => w.el); box.classList.toggle('spread', on && all.length > 0); if (!on) return;
+  if (!all.length) return toast('No windows are open.'); all.forEach(el => el.classList.remove('away'));
+  const b = box.getBoundingClientRect(), across = all.length < 4 ? all.length : Math.ceil(all.length / 2), down = Math.ceil(all.length / across), wide = b.width * .86 / across, high = b.height * .92 / down;
+  all.forEach((el, i) => { const r = Math.floor(i / across), inRow = Math.min(across, all.length - r * across), at = i % across - (inRow - 1) / 2, s = Math.min(.8, wide * .92 / el.offsetWidth, high * .9 / el.offsetHeight);
+    for (const [k, v] of Object.entries({ sx: b.width / 2 + at * wide - el.offsetLeft - el.offsetWidth / 2 + 'px', sy: b.height / 2 + (r - (down - 1) / 2) * high - el.offsetTop - el.offsetHeight / 2 + 'px', ss: s })) el.style.setProperty('--' + k, v); });
+}

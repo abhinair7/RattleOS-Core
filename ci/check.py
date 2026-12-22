@@ -1,0 +1,62 @@
+"""Everything that has to hold before a change goes in, in parallel: python3 ci/check.py [NAME ...]"""
+
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+KEYS = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36}\b|\bsk-(ant-|proj-)[A-Za-z0-9_-]{24,}|\bhf_[A-Za-z0-9]{34}\b|/Users/(?!you\b)[a-z][a-z0-9]+/")
+
+
+def tests(name):
+    done = subprocess.run([sys.executable, "-m", "unittest", name], capture_output=True, text=True, cwd=ROOT)
+    count, skipped = re.search(r"Ran (\d+) test", done.stderr), re.search(r"skipped=(\d+)", done.stderr)
+    return done.returncode == 0, f"{count[1] if count else 0} tests" + (f", {skipped[1]} skipped" if skipped else ""), done.stderr
+
+
+def page(_):
+    """Every script of the desktop shares one page, so a name may be used only once among them."""
+    if not shutil.which("node"):
+        return True, "skipped, because node isn't installed", ""
+    order = re.findall(r'<script src="/([\w/]+\.js)">', (ROOT / "launcher/desk.html").read_text())
+    with tempfile.TemporaryDirectory() as folder:
+        whole = Path(folder) / "page.js"
+        whole.write_text("\n".join((ROOT / "launcher" / name).read_text() for name in order))
+        done = subprocess.run(["node", "--check", str(whole)], capture_output=True, text=True)
+    return done.returncode == 0, f"{len(order)} scripts", done.stderr
+
+
+def leaks(_):
+    """Keys, and paths from someone's own computer, in what Git holds or would add."""
+    names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, cwd=ROOT, check=True).stdout.split(b"\0")
+    files = [f for f in (ROOT / os.fsdecode(n) for n in names if n) if f.is_file() and f.suffix not in (".jpg", ".png", ".mp4")]
+    found = [str(f.relative_to(ROOT)) for f in files if "prebuilt" not in f.parts and KEYS.search(f.read_bytes())]
+    return not found, f"{len(files)} files", "\n".join(found)
+
+
+def main(wanted):
+    binary = ROOT / ".build/host/policy-host"
+    if not binary.is_file():
+        import launch
+        launch.install_prebuilt()
+    os.environ.setdefault("RATTLEOS_TEST_BINARY", str(binary))
+    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("leaks", leaks)]
+    jobs = [j for j in jobs if not wanted or j[0].split(".")[-1] in wanted]
+    began, bad = time.time(), 0
+    with ThreadPoolExecutor(min(5, os.cpu_count() or 1)) as pool:
+        for (name, _), (ok, said, why) in zip(jobs, pool.map(lambda j: j[1](j[0]), jobs)):
+            bad += not ok
+            print(f"{'ok  ' if ok else 'FAIL'}  {name}: {said}" + ("" if ok else f"\n{why}"), flush=True)
+    print(f"{len(jobs) - bad} of {len(jobs)} passed in {time.time() - began:.0f} s")
+    return bool(bad) or not jobs
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
