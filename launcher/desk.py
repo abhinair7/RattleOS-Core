@@ -23,8 +23,9 @@ import time
 
 from apps import business
 from infra.stdio_gate import HALT
-from . import controls, gateway, placement
+from . import controls, gateway, placement, voice
 from .listening import Listening
+from .trials import Trials
 from .connections import APPS, Connections, Session, openapi
 from .policy import PROJECT
 from .solve import APPROACHES, solve
@@ -72,6 +73,7 @@ class Desk:
         self.bench = Workbench(home, self.file, policy)
         self.links = Connections(self.home, self.name, policy, self.interrupt)
         self.pulls = placement.Pulls()
+        self.trials = Trials(self)
         self.ears = Listening(self.state)
         self.spoken = {}  # Changes that someone spoke, until they say or click yes.
         self.links.tidy()
@@ -109,7 +111,13 @@ class Desk:
 
     def say(self, body):
         """What the spoken words mean. A change is only prepared here, and shown. `confirm` does it."""
-        meant = self.ears.meaning(body)
+        # The answer to "What is the new count?" completes the change that the question was about.
+        asked, meant = body.get("into"), None
+        if isinstance(asked, dict) and asked.get("name") in WRITES and isinstance(asked.get("arguments"), dict):
+            count = voice.number(voice.clean(str(body.get("text"))[:200]))
+            if count is not None:
+                meant = {"kind": "do", "name": asked["name"], "arguments": {**asked["arguments"], str(asked.get("field")): count}, "heard": body["text"]}
+        meant = meant or self.ears.meaning(body)
         if meant["kind"] == "do":
             name = meant["name"]
             try:
@@ -199,6 +207,11 @@ class Desk:
                 end(self.planner)
         else:
             mark.unlink(missing_ok=True)
+        return self.view()
+
+    def quit(self, body=None):
+        """Stop the answer that is being written, and nothing else."""
+        self.interrupt("you pressed Stop")
         return self.view()
 
     def halted(self):
@@ -407,6 +420,7 @@ class Desk:
             end(self.child)
 
     def close(self):
+        self.trials.stop()
         self.ears.close()
         for child in (self.child, self.planner):
             if child:
@@ -565,10 +579,17 @@ class Desk:
         """What a model needs, before anyone downloads it."""
         return placement.inspect(body.get("name"), self.policy.devices())
 
+    def compare(self, body):
+        """Ask models questions whose right answers the records hold."""
+        if body.get("stop") is True:
+            return self.trials.stop()
+        # Never a file named by the page, only the questions made from the records.
+        return self.trials.start({key: body[key] for key in ("models", "repeats", "consent") if key in body})
+
     def pull(self, body=None):
         if body and body.get("name"):
             {"cancel": self.pulls.cancel, "remove": self.pulls.remove}.get(body.get("what"), self.pulls.start)(body["name"])
-        return self.pulls.view()
+        return list(self.pulls.view().values())
 
     # Requests
 
@@ -576,7 +597,7 @@ class Desk:
         pages = {
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
-            "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
+            "/api/desk/trials": self.trials.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -589,7 +610,7 @@ class Desk:
             "/api/desk/solve": lambda body: solve(body.get("text"), body.get("facts")), "/api/desk/plan": self.plan,
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
-            "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/serve": self.links.serve,
+            "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/serve": self.links.serve,
             "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),

@@ -2,8 +2,10 @@
 """The RattleOS command line. The desktop's Terminal runs these same commands."""
 
 import argparse
+from contextlib import closing
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import time
 
@@ -131,6 +133,52 @@ def do_backups(o):
     return held, "\n".join(f"{b['name']}  {b['size'] / 1024:,.0f} KB" for b in held) or "None yet."
 
 
+def do_evals(o):
+    from launcher import evals
+    from launcher.trials import DATABASE, Trials
+
+    home = Path(o.home).expanduser().resolve()
+    if o.action == "run":
+        from launcher import __main__ as launcher
+
+        launcher.POLICY = policy()
+        desk = launcher.Desk(home, launcher.POLICY, launcher.assistant_models, launcher.admit_assistant)
+        trials = getattr(desk, "trials", None) or Trials(desk)
+        try:
+            trials.start(dict(models=o.model, repeats=o.repeats, suite=o.suite, consent=o.consent))
+            view = trials.wait()
+        except KeyboardInterrupt:
+            trials.stop()
+            trials.wait()
+            raise
+        finally:
+            desk.close()
+        if view["error"]:
+            raise RuntimeError(view["error"])
+        ident, report = view["id"], view["report"]
+        o.failed = not report["complete"] or any(
+            s["attempts"] != s["attempts_passed"] for s in report["models"].values())
+    else:
+        file = home / "company" / DATABASE
+        if not file.is_file():
+            raise ValueError("No evaluation runs found.")
+        with closing(evals.Runs(file)) as runs:
+            ident = o.id
+            if ident is None:
+                history = runs.history()
+                if not history:
+                    raise ValueError("No evaluation runs found.")
+                ident = history[0]["id"]
+            baseline = runs.load(o.baseline) if o.baseline is not None else None
+            report = evals.report(runs.load(ident), baseline)
+    if o.action == "check":
+        result = evals.check(report, dict(min_rate=o.min_rate, must_pass=o.must_pass))
+        o.failed = not result["ok"]
+        return dict(id=ident, **result), "Passed" if result["ok"] else "\n".join(result["reasons"])
+    data = dict(id=ident, **report)
+    return data, json.dumps(data, indent=2, ensure_ascii=False)
+
+
 def main(words=None):
     p = argparse.ArgumentParser(prog="rattleos", description="Plan, serve, measure and run. Every command takes --json.")
     p.add_argument("--home", default="~/RattleOS", help="where the company's records are kept")
@@ -170,14 +218,32 @@ def main(words=None):
     which.add_argument("--make", action="store_true")
     which.add_argument("--check", action="store_true", help="check the records and the change log")
     which.add_argument("--restore", metavar="NAME")
+    s = add("evals", do_evals, "Run private evaluations, report scores or check a CI rule")
+    actions = s.add_subparsers(dest="action", required=True)
+    run = actions.add_parser("run", help="Exit 1 if any attempt fails or the run stops")
+    run.add_argument("--model", action="append", required=True, help="model ID, repeat for comparison")
+    run.add_argument("--suite", help="local JSON file, defaults to a snapshot of the company")
+    run.add_argument("--repeats", type=int, default=1)
+    run.add_argument("--consent", action="store_true", help="allow remote models to receive evaluation questions and records")
+    report = actions.add_parser("report", help="show scores for a saved run")
+    check = actions.add_parser("check", help="exit 1 for a failed rule, incomplete run or significant regression")
+    for action in (run, report, check):
+        action.add_argument("--json", action="store_true", default=argparse.SUPPRESS)
+    for action in (report, check):
+        action.add_argument("id", nargs="?", type=int, help="run number, defaults to latest")
+        action.add_argument("--baseline", type=int, help="compare to this run number")
+    check.add_argument("--min-rate", type=float, default=0, help="minimum lower 95%% confidence bound")
+    check.add_argument("--must-pass", action="append", default=[], help="required tag, repeat for more")
     o = p.parse_args(words)
     try:
         data, text = o.go(o)
-    except (ValueError, OSError, RuntimeError, PermissionError, EOFError) as error:
+    except KeyboardInterrupt:
+        return 130
+    except (ValueError, OSError, RuntimeError, sqlite3.Error, EOFError, OverflowError) as error:
         print(f"rattleos: {error}", file=sys.stderr)
-        return 1
+        return 2 if o.command == "evals" else 1
     print(json.dumps(data, indent=2, ensure_ascii=False) if o.json else text)
-    return 0
+    return int(getattr(o, "failed", False))
 
 
 if __name__ == "__main__":

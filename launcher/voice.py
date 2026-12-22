@@ -259,7 +259,7 @@ def machine(state, verb, body):
         return repeat()
     if re.search(r"\b(?:mill|meal|bill|lay|lathe|laser|oven|printer|tester) (?:\d+|\w+)\b", " ".join(tail)):
         return repeat()
-    reason = re.sub(r"^(?:because |for |reason |uh |um )", "", " ".join(tail))
+    reason = re.sub(r"^(?:because of |because |due to |for |reason |uh |um )", "", " ".join(tail))
     reason = re.sub(r"\b2 (hot|cold|high|low|loud|slow|fast)\b", r"too \1", reason)
 
     def stopped(name):
@@ -361,7 +361,9 @@ def business(s, state, original):
             product, n = m[1] or m[2], number(m[3])
     if m:
         if n is None:
-            return more(change("set_stock"), "stock", "What is the new count?")
+            product = re.sub(r"^(?:only |just )?(?:some|any|a few|few|several|many|plenty of|a lot of|lots of|enough|no more|the) ", "", product)
+            return named(state, "product", product, lambda p: more(
+                change("set_stock", product=p), "stock", "What is the new count?"))
         return named(state, "product", product, lambda p: change("set_stock", product=p, stock=n))
     m = re.fullmatch(r"(?:set|update) stock(?: (?:for |of )?(.+?))?(?: to)?", s)
     if m:

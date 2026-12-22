@@ -628,6 +628,11 @@ def propose(path, name, arguments):
     accepts(name, arguments)
     with closing(connect(path)) as db:
         exact, shown = details(db, name, arguments)
+        db.execute("BEGIN IMMEDIATE")  # Rehearsed, so that nobody is asked to approve what would then be refused.
+        try:
+            OPERATIONS[name][0](db, **exact)
+        finally:
+            db.execute("ROLLBACK")
         return exact, shown, seal(name, exact, details(db, name, exact)[1])
 
 

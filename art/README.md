@@ -19,6 +19,10 @@ Cinematic still in the manner of Denis Villeneuve with Greig Fraser or Roger Dea
 
 Cinematic still in the manner of Denis Villeneuve with Greig Fraser or Roger Deakins: overwhelming scale, dense atmospheric haze, a single hard source of light, very few elements, strict geometry, muted near-monochrome colour, deep but detailed shadows, a great deal of quiet empty space. Large format digital, spherical lens, 16:9 landscape, largest size available. The cold aisle of an enormous data hall, one-point perspective, monolithic black server racks receding into haze on both sides, a single overhead strip of cool white light, tiny status lights, one technician far away as a silhouette. Real perforated doors, cable trays, floor tiles with scuffs.
 
+## `listen.jpg`
+
+Photograph: inside a vast anechoic chamber at an aerospace test facility. Deep rows of dark charcoal foam wedges recede on the walls, floor and ceiling. One real measurement microphone on a thin steel stand, small, at the right third of the frame, sharp. A single large soft light from high above right catches the wedge tips, the left two thirds fall into deep shadow, nearly black, calm and uncluttered so white text can sit there. Shot on a large format cinema camera, 50 mm, T2, fine haze in the air, muted steel blue and warm grey, restrained contrast, monumental scale. Real materials, real dust, real lens falloff. No people, no text, no logos, no screens, no neon.
+
 ## `machines/mill.jpg`
 
 Landscape 3:2 photograph of one machine for an equipment record. A large modern 5-axis CNC milling machine in a real machine shop, its door open, a half-machined aluminium separation ring clamped on the trunnion table, fresh swarf and coolant beads visible, spindle and tool holder sharp. Three-quarter view, the whole machine in frame with a little floor around it. Overhead shop light and one soft window from the left, a dark neutral background that falls away. Shot on full frame, 50mm, f/5.6.

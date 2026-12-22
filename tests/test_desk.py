@@ -152,13 +152,31 @@ class Assistant(unittest.TestCase):
 
     def test_declined_and_impossible_cards_change_nothing(self):
         before = business.run(self.desk.file, "orders", {})
-        first, second = self.waiting(("cancel_order", {"order": 50}), ("ship_order", {"order": 1}))
+        first, = self.waiting(("cancel_order", {"order": 50}), ("ship_order", {"order": 1}))  # Order 1 has shipped, so nobody is asked.
+        self.assertIn("can't be done", next(turn["text"] for turn in self.desk.chat if turn["who"] == "note"))
         self.assertEqual(first["details"][0], ["Order", "50, open"])
         self.assertRegex(first["details"][-1][1], r"^[\d,]+\.\d\d USD$")
         self.desk.decide({"id": first["id"], "approve": "yes"})  # Only true approves.
-        view = self.desk.decide({"id": second["id"], "approve": True})
-        self.assertEqual([card["state"] for card in view["cards"]], ["declined", "failed"])
+        self.assertEqual([card["state"] for card in self.desk.view()["cards"]], ["declined"])
         self.assertEqual(business.run(self.desk.file, "orders", {}), before)
+
+    def test_a_comparison_reads_no_file_that_the_page_names(self):
+        seen = []
+        self.desk.trials.start = seen.append
+        self.desk.compare({"models": ["a"], "repeats": 1, "suite": "/etc/passwd"})
+        self.assertEqual(seen, [{"models": ["a"], "repeats": 1}])
+
+    def test_a_rehearsal_leaves_no_trace(self):
+        before = business.run(self.desk.file, "products", {})
+        business.propose(self.desk.file, "set_stock", {"product": "Magnetorquer", "stock": 3})
+        self.assertEqual(business.run(self.desk.file, "products", {}), before)
+
+    def test_an_answer_completes_the_change_it_was_asked_about(self):
+        asked = self.desk.say({"text": "we have some magnetorquers left"})
+        self.assertEqual((asked["kind"], asked["field"]), ("more", "stock"))
+        into = {"name": asked["then"]["name"], "arguments": asked["then"]["arguments"], "field": asked["field"]}
+        self.assertIn(["New count", "7"], self.desk.say({"text": "Seven.", "into": into})["details"])
+        self.assertNotIn("id", self.desk.say({"text": "seven", "into": {**into, "name": "shell"}}))
 
     def test_a_card_is_void_once_its_records_change(self):
         order = {"customer": "Polar", "lines": [{"product": "Star tracker", "quantity": 2}]}

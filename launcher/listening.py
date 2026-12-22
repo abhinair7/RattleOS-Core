@@ -1,31 +1,25 @@
-"""Speech into text, on this computer. Sound comes from the page in small pieces and is never written to disk or sent on.
-
-macOS's own model writes along while someone speaks. If the larger Whisper model is here, it reads the whole sentence once
-more at the end, knowing the company's names, and its answer is the one that counts.
-"""
+"""On-device streaming speech. Only the local helper receives the PCM, through a pipe."""
 
 import base64
 import binascii
-import http.client
 import json
-from pathlib import Path
+import os
 import re
 import secrets
-import socket
-import struct
+import select
 import subprocess
 import sys
 import threading
 import time
 
 from launch import PLATFORM, PREBUILT
-from .policy import PROJECT
-from .voice import tidy, understand
+from .voice import NUM, compact, interpret, near, sound, tidy, understand
 
 EARS = PREBUILT / PLATFORM / "hear"
-WHISPER = next((p for p in (PREBUILT / PLATFORM / "whisper-server", PROJECT / ".build/whisper/bin/whisper-server") if p.is_file()), None)
-MODELS = PROJECT / ".local/voice"
-RATE, LONGEST, IDLE = 16000, 120, 600  # Samples a second, seconds in one go, and seconds until Whisper gives its memory back.
+RATE, LONGEST = 16000, 120
+TIMEOUT = 2.0
+FAILED = "The listening program stopped. Please try again."
+LATE = "The listening program took too long. Please try again."
 
 
 def names(state, most=120):
@@ -34,128 +28,210 @@ def names(state, most=120):
     return list(dict.fromkeys(n for n in found if n))[:most]
 
 
-def wave(sound):
-    return b"RIFF" + struct.pack("<I", 36 + len(sound)) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, RATE, RATE * 2, 2, 16) + b"data" + struct.pack("<I", len(sound)) + sound
+# Keep action words, quantities and approvals out of name comparisons.
+PROTECTED = re.compile(
+    r"\b(?:no|yes|ok|okay|yeah|yep|confirm|reject|never|not|unless|except|without|or|but|and|if|"
+    r"cancel|stop|start|restart|resume|ship|send|approve|delete|set|change|add|new|order|"
+    r"hundred|thousand|dozen|wait|actually|instead|sorry|then|also|" + "|".join(NUM) + r")\b|n['’]t\b|\d", re.I)
 
 
-class Whisper:
-    """The larger model, kept in memory while people talk. Only this computer can reach it."""
+def similar(old, new):
+    """Compare full names. A shared last word alone is never enough."""
+    a, b = sound(compact(old)), sound(compact(new))
+    if len(b) < 5:
+        return False
+    if a == b or near(a, b):
+        return True
+    # Two consonants may differ in a longer name with an exact second word.
+    x, y = old.casefold().split(), new.casefold().split()
+    return (len(x) == len(y) >= 2 and x[1:] == y[1:] and len(y[1]) >= 4
+            and 6 <= len(x[0]) <= 10 and 6 <= len(y[0]) <= 10 and x[0][:3] == y[0][:3]
+            and x[0][-3:] == y[0][-3:])
 
-    def __init__(self):
-        self.lock, self.child, self.port, self.used = threading.Lock(), None, 0, 0
 
-    @staticmethod
-    def there():
-        return bool(WHISPER) and (MODELS / "turbo.bin").is_file()
+def rescore(segment, vocabulary):
+    best = segment[0]
+    text = best["text"]
+    if len(segment) < 2 or float(best.get("confidence", 0)) >= .95 or len(text) > 500:
+        return text
+    # Only replace an interior name, never the first word. Include unchanged
+    # words of a multiword name in its phonetic comparison.
+    options = {}
+    for alt in segment[1:]:
+        other = alt["text"]
+        if len(other) > 500 or float(alt.get("confidence", 1)) + .2 < float(best.get("confidence", 0)):
+            continue
+        for match in vocabulary.finditer(other):
+            start, end = match.span()
+            prefix, suffix = other[:start], other[end:]
+            if not re.search(r"\w", prefix) or start + len(suffix) >= len(text):
+                continue
+            if not text.lower().startswith(prefix.lower()) or not text.lower().endswith(suffix.lower()):
+                continue
+            old, new = text[start:len(text)-len(suffix)], match[0]
+            if (not re.fullmatch(r"[a-zA-Z -]+", old) or PROTECTED.search(old) or PROTECTED.search(new)
+                    or vocabulary.fullmatch(old)):
+                continue
+            if similar(old, new):
+                options[new.casefold()] = text[:start] + new + text[len(text)-len(suffix):]
+    return next(iter(options.values())) if len(options) == 1 else text
 
-    def warm(self):
-        """Start it, so that it is ready by the time a sentence ends."""
-        with self.lock:
-            self.used = time.monotonic()
-            if self.child and self.child.poll() is None or not self.there():
-                return
-            with socket.socket() as probe:
-                probe.bind(("127.0.0.1", 0))
-                self.port = probe.getsockname()[1]
-            self.child = subprocess.Popen(
-                [str(WHISPER), "-m", str(MODELS / "turbo.bin"), "--host", "127.0.0.1", "--port", str(self.port), "-t", "4", "-l", "en", "-nt", "-sns"],
-                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            threading.Thread(target=self.rest, args=(self.child,), daemon=True).start()
 
-    def rest(self, child):
-        while child.poll() is None and time.monotonic() - self.used < IDLE:
-            time.sleep(5)
-        child.terminate()
-        child.wait()
+def corrected(text, segments, words):
+    known = [re.escape(w) for w in words if re.fullmatch(r"[a-zA-Z -]{5,120}", w)]
+    if not segments or not known or "".join(s[0]["text"] for s in segments).strip() != text:
+        return text
+    vocabulary = re.compile(r"\b(?:" + "|".join(sorted(known, key=len, reverse=True)) + r")s?\b", re.I)
+    return "".join(rescore(s, vocabulary) for s in segments).strip()
 
-    def read(self, sound, words, seconds=6):
-        """The text, or None if it can't answer in time. The first reading then stands."""
-        self.warm()
-        mark = secrets.token_hex(12)
-        fields = {"response_format": "json", "temperature": "0.0", "prompt": ", ".join(words)[:800] + "."}
-        body = b"".join(f'--{mark}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode() for k, v in fields.items())
-        body += f'--{mark}\r\nContent-Disposition: form-data; name="file"; filename="a.wav"\r\nContent-Type: audio/wav\r\n\r\n'.encode() + wave(sound) + f"\r\n--{mark}--\r\n".encode()
-        until = time.monotonic() + seconds
-        while time.monotonic() < until and self.child:
-            line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=max(.2, until - time.monotonic()))
-            try:
-                line.request("POST", "/inference", body, {"Content-Type": f"multipart/form-data; boundary={mark}"})
-                answer = line.getresponse()
-                return " ".join(json.loads(answer.read(200_000))["text"].split()) if answer.status == 200 else None
-            except ConnectionRefusedError:
-                time.sleep(.1)  # Still loading.
-            except (OSError, ValueError, KeyError, http.client.HTTPException):
-                return None
-            finally:
-                line.close()
-        return None
 
-    def close(self):
-        if self.child and self.child.poll() is None:
-            self.child.terminate()
+def spelling(text, state):
+    """Restore a resolved record's spelling only if the complete suggestion stays identical."""
+    if len(text) > 500 or not re.match(r"(we have|there are|show|find|open|stop|ship|record|log|\d+ good)\b", text, re.I):
+        return text
+    action = interpret(text, state, {})
+    candidate = text
+    if action.get("name") == "stop_machine":
+        # Don't rewrite machine identifiers such as "Mill 2 hot".
+        machine = action["arguments"]["machine"]
+        start = re.match(r"stop (?:the )?(?:machine )?" + re.escape(machine) + r"\b", text, re.I)
+        if start:
+            candidate = text[:start.end()] + re.sub(r"\b2 (?=(?:hot|cold|high|low|loud|slow|fast)\b)",
+                                                    "too ", text[start.end():], flags=re.I)
+    elif action.get("name") in ("ship_order", "report_output"):
+        candidate = re.sub(r"\bor the (?=\d+[.!]?$)", "order ", text, flags=re.I)
+    else:
+        name = action.get("arguments", {}).get("product") or action.get("find")
+        if not name or not re.fullmatch(r"[A-Za-z -]{5,120}", name) or PROTECTED.search(name):
+            return text
+        # An entire name before the inventory suffix or at the end of a lookup.
+        match = re.search(r"(?= (?:left|in stock|on hand)[.!?]*$|[.!?]*$)", text, re.I)
+        end = match.start()
+        for word in re.finditer(r"(?<=\s)[A-Za-z]+", text[:end]):
+            phrase = text[word.start():end]
+            if not re.fullmatch(r"[A-Za-z -]{5,120}", phrase) or PROTECTED.search(phrase):
+                continue
+            ending = "es" if name.lower().endswith(("ss", "sh", "ch", "x")) else "s"
+            if phrase.lower() in (name.lower(), name.lower() + ending):
+                return text
+            plural = phrase.lower().endswith("s") and not name.lower().endswith("s")
+            value = name + ending if plural else name
+            a, b = sound(compact(phrase)), sound(compact(value))
+            if len(b) >= 6 and (a == b or near(a, b)):
+                candidate = text[:word.start()] + value + text[end:]
+                break
+    return candidate if candidate != text and interpret(candidate, state, {}) == action else text
 
 
 class Turn:
-    """One person speaking, from the first sound to the last."""
+    """One helper per turn. A partial transcript can never become a final by timeout."""
 
-    def __init__(self, locale, words):
-        self.words, self.sound, self.text, self.error, self.began = words, bytearray(), "", None, time.monotonic()
-        self.child = subprocess.Popen([str(EARS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.child.stdin.write(json.dumps({"locale": locale, "names": words}).encode() + b"\n")
+    def __init__(self, locale, state):
+        self.lock = threading.Lock()
+        self.began = time.monotonic()
+        self.state = {k: state.get(k, []) for k in ("machines", "products", "customers", "orders", "work_orders")}
+        self.words, self.size, self.text, self.error = names(state), 0, "", None
+        self.english = locale.startswith("en")
+        self.final, self.segments = False, []
+        self.child = subprocess.Popen([str(EARS)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL)
         self.reader = threading.Thread(target=self.follow, daemon=True)
         self.reader.start()
+        try:
+            # Even the vocabulary can fill a pipe if the helper hangs before reading it.
+            os.set_blocking(self.child.stdin.fileno(), False)
+            self.write(json.dumps({"locale": locale, "names": self.words}).encode() + b"\n")
+        except Exception:
+            self.close()
+            raise
 
     def follow(self):
-        for line in self.child.stdout:
-            said = json.loads(line)
-            self.error, self.text = said.get("error", self.error), said.get("text", self.text)
-
-    def add(self, sound):
-        self.sound += sound
         try:
-            self.child.stdin.write(sound)
-            self.child.stdin.flush()
-        except (OSError, ValueError):
-            pass  # It said why, or `end` will.
+            with self.child.stdout as lines:
+                for line in lines:
+                    row = json.loads(line)
+                    if isinstance(row.get("error"), str):
+                        self.error = row["error"] or FAILED
+                        return
+                    if not isinstance(row.get("text"), str) or self.final:
+                        raise ValueError
+                    self.text = row["text"]
+                    self.final = row.get("final") is True
+                    if self.final:
+                        self.segments = row.get("segments", [])
+            if not self.final:
+                self.error = FAILED
+        except (OSError, ValueError, AttributeError, RecursionError):
+            self.error = FAILED
+
+    def write(self, data):
+        until = time.monotonic() + TIMEOUT
+        pending = memoryview(data)
+        while pending:
+            if self.error or self.child.poll() is not None:
+                raise ValueError(self.error or FAILED)
+            left = until - time.monotonic()
+            if left <= 0 or not select.select([], [self.child.stdin], [], left)[1]:
+                raise ValueError(LATE)
+            try:
+                sent = os.write(self.child.stdin.fileno(), pending)
+                pending = pending[sent:]
+            except BlockingIOError:
+                continue
+            except OSError:
+                raise ValueError(self.error or FAILED) from None
 
     def end(self):
+        self.child.stdin.close()
+        until = time.monotonic() + TIMEOUT
+        self.reader.join(TIMEOUT)
+        if self.error:
+            raise ValueError(self.error)
         try:
+            code = self.child.wait(timeout=max(0, until - time.monotonic()))
+        except subprocess.TimeoutExpired:
+            raise ValueError(LATE) from None
+        if self.reader.is_alive() or code or not self.final:
+            raise ValueError(FAILED)
+        try:
+            return corrected(self.text, self.segments, self.words) if self.english else self.text
+        except (KeyError, IndexError, ValueError, TypeError, AttributeError):
+            raise ValueError(FAILED) from None
+
+    def close(self):
+        with self.lock:
+            if self.child.poll() is None:
+                self.child.kill()
             self.child.stdin.close()
-        except OSError:
-            pass
-        self.reader.join(8)
-        if self.reader.is_alive():
-            self.child.kill()
-        self.child.wait()
-        self.child.stdout.close()
-        return self.text
+            try:
+                self.child.wait(timeout=.25)
+            except subprocess.TimeoutExpired:
+                pass
+            self.reader.join(.25)
 
 
 class Listening:
     def __init__(self, state):
-        self.state, self.lock, self.turns, self.whisper, self.kept = state, threading.Lock(), {}, Whisper(), None
+        self.state, self.lock, self.turns, self.kept = state, threading.Lock(), {}, None
 
     def ready(self):
-        """Whether this computer can listen, and if not, why."""
         if self.kept is None:
-            why = locales = None
             if sys.platform != "darwin":
-                why = "Voice works on a Mac with macOS 26 or later for now."
-            elif not EARS.is_file():
-                why = "The listening program is missing. Run make prebuilt."
-            else:
-                try:
-                    said = json.loads(subprocess.run([str(EARS), "--check"], capture_output=True, text=True, timeout=10).stdout or "{}")
-                    locales, why = said.get("locales") or [], said.get("error")
-                    if not locales and not why:
-                        why = "macOS has no speech model yet. Turn on Dictation under Keyboard in System Settings, then try again."
-                except (OSError, ValueError, subprocess.TimeoutExpired):
-                    why = "The listening program doesn't run on this computer."
-            if why:
-                return {"ready": False, "why": why}
+                return {"ready": False, "why": "Voice works on a Mac with macOS 26 or later for now."}
+            if not EARS.is_file():
+                return {"ready": False, "why": "The listening program is missing. Run make prebuilt."}
+            try:
+                check = subprocess.run([str(EARS), "--check"], capture_output=True, timeout=TIMEOUT, check=True)
+                said = json.loads(check.stdout)
+                locales = said.get("locales")
+                if not locales:
+                    return {"ready": False, "why": said.get("error") or "Turn on Dictation in System Settings under Keyboard, then try again."}
+                if not isinstance(locales, list) or not all(isinstance(l, str) and l for l in locales):
+                    raise ValueError
+            except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+                return {"ready": False, "why": FAILED}
             self.kept = locales
-        return {"ready": True, "locales": self.kept, "accurate": self.whisper.there()}
+        return {"ready": True, "locales": self.kept, "accurate": False}
 
     def hear(self, body):
         """Start a turn, add sound to it or end it. The answer always has the words so far."""
@@ -165,39 +241,65 @@ class Listening:
                 raise ValueError(can["why"])
             wanted = str(body.get("locale") or "en-US")
             locale = wanted if wanted in can["locales"] else next((l for l in can["locales"] if l[:2] == wanted[:2]), can["locales"][0])
-            self.whisper.warm()
+            state = self.state()
             with self.lock:
                 for ident, turn in list(self.turns.items()):
-                    if time.monotonic() - turn.began > LONGEST + 30 or len(self.turns) > 3:
-                        self.turns.pop(ident).child.kill()
+                    if time.monotonic() - turn.began > LONGEST + 30 or len(self.turns) >= 4:
+                        self.turns.pop(ident).close()
                 ident = secrets.token_hex(8)
-                self.turns[ident] = Turn(locale, names(self.state()))
+                try:
+                    self.turns[ident] = Turn(locale, state)
+                except OSError:
+                    raise ValueError(FAILED) from None
             return {"id": ident, "locale": locale}
-        turn = self.turns.get(body.get("id"))
-        if not turn:
-            raise ValueError("That recording has ended. Start again.")
+
+        ident = body.get("id")
+        ending = body.get("end") is True or body.get("cancel") is True
+        with self.lock:
+            turn = self.turns.get(ident) if isinstance(ident, str) else None
+            if not turn:
+                raise ValueError("That recording has ended. Start again.")
+            if ending:
+                del self.turns[ident]
+        try:
+            with turn.lock:
+                return self._piece(turn, body)
+        except Exception:
+            with self.lock:
+                self.turns.pop(ident, None)
+            ending = True
+            raise
+        finally:
+            if ending:
+                turn.close()
+
+    @staticmethod
+    def _piece(turn, body):
+        began = time.monotonic()
+        if body.get("cancel") is True:
+            return {"text": "", "final": True}
+        if turn.error or turn.child.poll() is not None:
+            raise ValueError(turn.error or FAILED)
         if body.get("sound"):
             try:
-                sound = base64.b64decode(body["sound"], validate=True)
+                pcm = base64.b64decode(body["sound"], validate=True)
             except (binascii.Error, ValueError, TypeError):
                 raise ValueError("That isn't sound.") from None
-            if len(sound) % 2 or len(turn.sound) + len(sound) > LONGEST * RATE * 2:
+            if len(pcm) % 2:
+                raise ValueError("That isn't sound.")
+            turn.size += len(pcm)
+            if turn.size > LONGEST * RATE * 2:
                 raise ValueError("That is longer than two minutes. Pause, then go on.")
-            turn.add(sound)
-        if body.get("cancel") is True:
-            self.turns.pop(body["id"], None)
-            turn.child.kill()
-            return {"text": "", "final": True}
+            turn.write(pcm)
         if body.get("end") is not True:
             return {"text": turn.text, "error": turn.error}
-        self.turns.pop(body["id"], None)
-        began, first = time.monotonic(), turn.end()
-        if turn.error:
-            raise ValueError(turn.error)
-        # Whisper writes something even for silence, so it is only asked about speech that the first model heard too.
-        second = self.whisper.read(bytes(turn.sound), turn.words) if first and self.whisper.there() else None
-        text = second or first
-        return {"text": tidy(text, turn.words) if body.get("dictate") is True else text, "first": first, "final": True, "ms": round((time.monotonic() - began) * 1000)}
+        text = turn.end()
+        if body.get("dictate") is True:
+            text = tidy(text, turn.words)
+        elif turn.english:
+            text = spelling(text, turn.state)
+        return {"text": text,
+                "first": turn.text, "final": True, "ms": round((time.monotonic() - began) * 1000)}
 
     def meaning(self, body):
         text = body.get("text")
@@ -210,6 +312,7 @@ class Listening:
         return understand(text, self.state(), {"app": context.get("app"), "waiting": context.get("waiting") is True, "options": context.get("options")})
 
     def close(self):
-        self.whisper.close()
-        for turn in self.turns.values():
-            turn.child.kill()
+        with self.lock:
+            active, self.turns = self.turns, {}
+        for turn in active.values():
+            turn.close()

@@ -10,12 +10,17 @@ RattleOS Core implements a single-tenant userspace reference monitor for autonom
 
 Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop for a manufacturer opens in the browser. It opens on **Overview**, whose panels each person can choose and order for running a factory, serving models or building agents. Describe a problem in the search field, and **Solve** suggests whether to build a web page, an app, a workflow, an agent, an MCP connection or an API, and why. Ready-made apps cover production, customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
 
+Hold Space and speak, or press Ctrl+Shift+Space anywhere. In a text field the words are typed there. Elsewhere they open apps, move windows, look things up, ask the assistant or prepare a change, such as "stop mill 2, spindle too hot". A change is read back and happens only after yes. "Stop all AI" works at any time. Speech is turned into text by macOS on this computer and isn't stored, which needs macOS 26 for now. Typing `>` in the search field takes the same commands. The right mouse button or menu key shows what can be done with a row, a window or the desktop.
+
+**Connections** says which app may use which API or MCP server, where each app's model runs, and whether its data may leave this computer. The kernel decides every call. A new tool asks first. Once a conversation holds both outside text and company records, nothing more goes out without a person's yes. **Compare models** in the same app asks models questions whose answers the records hold, and says when the difference is too small to tell.
+
 For engineers there are three more apps. **Compute** plans how many GPUs a model needs, writes vLLM, SGLang, Slurm, Kubernetes and Terraform files, and times every token of a running server. **Data** has read-only SQL, the change log and backups. **Proof** runs the proof checker over the kernel's rules and checks that the system is healthy. It also says what isn't proven yet. The same tools work in a terminal, and each command takes `--json`:
 
 ```sh
 ./rattleos plan Qwen/Qwen3-32B --concurrency 32
 ./rattleos bench http://127.0.0.1:11434/v1 --model qwen3.5:4b
 ./rattleos backups --check
+./rattleos evals run --model qwen3.5:4b
 ```
 
 A change is on the disk and in the log before anyone is told that it happened. The log is a chain of hashes, so an edited entry shows. A copy is made every hour in which something changed, and opened and checked before it counts. Tests kill the writer again and again to check that nothing it reported is lost. A real power cut hasn't been tested. `desktop.json` in the home folder holds the theme, row height and panels, and can be edited by hand.

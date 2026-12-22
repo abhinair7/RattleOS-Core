@@ -1,7 +1,7 @@
 // Turns speech into text with the model that macOS keeps on this computer. Nothing is sent anywhere or written to disk.
 // Standard input: one line of JSON {"locale": "en-US", "names": [...]}, then 16 kHz mono 16-bit samples until the end.
 // Standard output: a line of JSON for each new reading, {"text": "...", "final": false}, or {"error": "..."}.
-import AVFoundation
+@preconcurrency import AVFoundation
 import Foundation
 import Speech
 
@@ -18,6 +18,28 @@ func firstLine() -> Data {
     return line
 }
 
+@available(macOS 26, *)
+struct Transcript: Sendable {
+    var settled = ""
+    var segments = [[[String: String]]]()
+
+    mutating func add(_ best: AttributedString, _ alternatives: [AttributedString], _ final: Bool) {
+        let text = String(best.characters)
+        say(["text": (settled + text).trimmingCharacters(in: .whitespacesAndNewlines), "final": false])
+        guard final else { return }
+        settled += text
+        // Keep alternatives within their audio segment. Never mix words from different readings.
+        let choices = [best] + alternatives.prefix(5)
+        segments.append(choices.map { choice in
+            var row = ["text": String(choice.characters)]
+            if let confidence = choice.runs.compactMap({ $0.transcriptionConfidence }).min() {
+                row["confidence"] = String(confidence)
+            }
+            return row
+        })
+    }
+}
+
 @main struct Hear {
     static func main() async {
         guard #available(macOS 26, *) else { say(["error": "Voice needs macOS 26 or later."]); return }
@@ -25,31 +47,54 @@ func firstLine() -> Data {
     }
 
     @available(macOS 26, *) static func listen() async throws {
+        // The switches allow paired offline measurements on the same PCM.
+        let dictation = CommandLine.arguments.contains("--dictation")
+        let plain = CommandLine.arguments.contains("--plain")
+        let installed = dictation ? await DictationTranscriber.installedLocales :
+            (SpeechTranscriber.isAvailable ? await SpeechTranscriber.installedLocales : [])
         if CommandLine.arguments.contains("--check") {
-            let held = SpeechTranscriber.isAvailable ? await SpeechTranscriber.installedLocales : []
-            return say(["locales": held.map { $0.identifier(.bcp47) }.sorted()])
+            return say(["locales": installed.map { $0.identifier(.bcp47) }.sorted()])
         }
         let asked = try JSONDecoder().decode(Request.self, from: firstLine())
-        guard let locale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: asked.locale)),
-              await SpeechTranscriber.installedLocales.contains(where: { $0.identifier(.bcp47) == locale.identifier(.bcp47) })
-        else { return say(["error": "macOS has no speech model for \(asked.locale) yet. Add the language under Keyboard, Dictation in System Settings."]) }
-        let ears = SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
-        let context = AnalysisContext()
-        context.contextualStrings[.general] = asked.names  // So that it expects this company's own names.
+        let requested = Locale(identifier: asked.locale)
+        guard let locale = installed.first(where: { $0.identifier(.bcp47) == requested.identifier(.bcp47) })
+        else { return say(["error": "macOS has no speech model for this language. Check Dictation in System Settings."]) }
+
+        let ears: any SpeechModule
+        if dictation {
+            ears = DictationTranscriber(locale: locale, contentHints: [], transcriptionOptions: [],
+                reportingOptions: [.volatileResults, .alternativeTranscriptions], attributeOptions: [.transcriptionConfidence])
+        } else {
+            ears = SpeechTranscriber(locale: locale, transcriptionOptions: [],
+                reportingOptions: plain ? [.volatileResults, .fastResults] : [.volatileResults, .fastResults, .alternativeTranscriptions],
+                attributeOptions: plain ? [] : [.transcriptionConfidence])
+        }
         guard let wanted = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [ears]),
               let given = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 16000, channels: 1, interleaved: true),
               let converter = AVAudioConverter(from: given, to: wanted) else { return say(["error": "This computer can't process the sound."]) }
         let (inputs, feed) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        let mind = SpeechAnalyzer(inputSequence: inputs, modules: [ears], analysisContext: context)
-        let reading = Task {
-            var settled = ""
-            for try await result in ears.results {
-                let text = String(result.text.characters)
-                if result.isFinal { settled += text }
-                say(["text": (result.isFinal ? settled : settled + text).trimmingCharacters(in: .whitespacesAndNewlines), "final": false])
-            }
-            return settled
+        let mind = SpeechAnalyzer(modules: [ears])
+        let context = AnalysisContext()
+        context.contextualStrings[.general] = asked.names
+        try await mind.setContext(context)
+        if !CommandLine.arguments.contains("--cold") {
+            try await mind.prepareToAnalyze(in: wanted)
         }
+        // Blocking reads on stdin must never prevent a partial result reaching the page.
+        let reading = Task.detached {
+            var transcript = Transcript()
+            if let speech = ears as? SpeechTranscriber {
+                for try await result in speech.results {
+                    transcript.add(result.text, result.alternatives, result.isFinal)
+                }
+            } else if let speech = ears as? DictationTranscriber {
+                for try await result in speech.results {
+                    transcript.add(result.text, result.alternatives, result.isFinal)
+                }
+            }
+            return transcript
+        }
+        try await mind.start(inputSequence: inputs)
         var left = Data()
         while true {
             let chunk = FileHandle.standardInput.availableData
@@ -72,6 +117,8 @@ func firstLine() -> Data {
         }
         feed.finish()
         try await mind.finalizeAndFinishThroughEndOfInput()
-        say(["text": try await reading.value.trimmingCharacters(in: .whitespacesAndNewlines), "final": true])
+        let transcript = try await reading.value
+        say(["text": transcript.settled.trimmingCharacters(in: .whitespacesAndNewlines),
+             "segments": transcript.segments, "final": true])
     }
 }

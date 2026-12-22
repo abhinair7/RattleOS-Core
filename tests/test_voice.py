@@ -2,6 +2,7 @@
 from pathlib import Path
 import tempfile
 import unittest
+from contextlib import closing
 
 from apps import business
 from launcher.voice import tidy, understand
@@ -477,7 +478,9 @@ class Voice(unittest.TestCase):
             self.assertTrue(result.pop("say"))
             kind = result["kind"]
             if kind == "do":
-                business.propose(self.path, result["name"], result["arguments"])
+                # The words must name real records. Whether the change is possible today is not a matter of hearing.
+                with closing(business.connect(self.path)) as db:
+                    business.details(db, result["name"], result["arguments"])
             if kind in ("more", "choose"):
                 questions += 1
             if kind in ("ask", "solve"):

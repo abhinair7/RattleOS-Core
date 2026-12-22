@@ -109,7 +109,7 @@ class Workbench:
         if body and body.get("make") is True:
             if not self.records.is_file():
                 raise ValueError("Set up the company first.")
-            said = {"made": store.backup(self.records).name}
+            said, self.trouble = {"made": store.backup(self.records).name}, None
         elif body:
             said = store.restore(self.records, body.get("restore"))
         return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), "trouble": self.trouble}
