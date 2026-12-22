@@ -31,7 +31,9 @@ pub fn link_time(bytes: u64, bandwidth: u64, delay: u64) -> u64 {
 pub fn kv_stride(layers: u64, heads: u64, width: u64, scalar: u64) -> u64 {
     if layers == 0 || layers > 65535 || heads == 0 || heads > 65535 ||
        width == 0 || width > 65535 || scalar == 0 || scalar > 8 { return 0; }
-    2 * layers * heads * width * scalar
+    let elements = 2 * layers * heads * width;
+    if elements > INVALID / scalar { return 0; }
+    elements * scalar
 }
 
 #[total]

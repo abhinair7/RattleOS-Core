@@ -225,11 +225,8 @@ pub fn copy_extent(src: &[u8], dst: &mut [u8], start: usize, count: usize)
     requires { count ≤ length dst.old }
     ensures { dst.new ≡ take count (drop start src.now) ++ drop count dst.old }
 {
-    let mut index = 0;
-    while index < count {
-        dst[index] = src[start + index];
-        index += 1;
-    }
+    let window = src.split_at(start).1.split_at(count).0;
+    dst.split_at_mut(count).0.copy_from_slice(window);
 }
 
 #[test]
