@@ -4,17 +4,26 @@ import UniformTypeIdentifiers
 
 struct Trial: Decodable {
   struct Load: Decodable { let p95, wait, late: Double }
+  struct SearchTest: Decodable {
+    let before, selected: Bool
+    let question: String
+  }
   struct Case: Decodable {
+    let previous: String?
     let prompt, expected, base, prediction: String
     let ms, confidence: Double
   }
   struct Sector: Decodable, Identifiable {
     let name, source, owner, quote: String
+    let fresh: [Case]?
     let cases: [Case]
     let target, decoys: Int
     let ms: Double
     let first: Bool
     let steady, burst, extra: Load
+    let record: String?
+    let checks: [SearchTest]?
+    let previousLoad, recovery: Load?
     let scoped: Load?
     let auto: Bool?
     var id: String { name }
@@ -30,6 +39,10 @@ struct Trial: Decodable {
   let staff, rate, top, total, rank, noise: Int
   let temperature, seconds: Double
   let loss: [Double]
+  let training: Int?
+  var fresh: [Case] { rows.flatMap { $0.fresh ?? [] } }
+  var prior: Int { cases.filter { $0.previous == $0.expected }.count }
+  var searches: [SearchTest] { rows.flatMap { $0.checks ?? [] } }
   let candidate: Bool?
   let p95, gateP95: Double?
   var cases: [Case] { rows.flatMap { $0.cases } }
@@ -47,11 +60,11 @@ private func readTrial() -> Trial? {
 struct Replay: View {
   @State private var report = readTrial()
   @State private var selected = "Open models"
-  @State private var staff = 4
-  @State private var rate = 2
-  @State private var rank = 4
+  @State private var staff = 10
+  @State private var rate = 4
+  @State private var rank = 16
   @State private var top = 3
-  @State private var noise = 20
+  @State private var noise = 100
   @State private var temp = 1.0
   @State private var custom: URL?
   @State private var executing = false
@@ -94,12 +107,16 @@ struct Replay: View {
             }
           }.font(.callout)
           HStack {
+            stat("Prior → current", "\(r.prior) → \(r.score) / \(r.cases.count)")
             stat(
-              "Base → adapter",
-              "\(r.cases.filter{$0.base==$0.expected}.count) → \(r.score) / \(r.cases.count)")
-            stat("Source found", "\(r.rows.filter{!$0.quote.isEmpty}.count) / \(r.rows.count)")
+              "Search → selected",
+              "\(r.searches.filter{$0.before}.count) → \(r.searches.filter{$0.selected}.count) / \(r.searches.count)"
+            )
             stat("AnTT decisions", "\(r.decisions.count) checked")
-            stat("Classifier p95", r.p95.map { String(format: "%.0f ms", $0) } ?? "Measuring")
+            stat(
+              "New prompts",
+              "\(r.fresh.filter{$0.previous==$0.expected}.count) → \(r.fresh.filter{$0.prediction==$0.expected}.count) / \(r.fresh.count)"
+            )
           }
           if !r.loss.isEmpty {
             HStack(spacing: 22) {
@@ -107,7 +124,8 @@ struct Replay: View {
                 Text("Training loss").font(.headline)
                 Text(String(format: "%.3f → %.3f", r.loss.first ?? 0, r.loss.last ?? 0))
                   .monospacedDigit()
-                Text("32 examples · 120 steps").font(.caption).foregroundStyle(.secondary)
+                Text("\(r.training ?? 32) examples · 120 steps").font(.caption).foregroundStyle(
+                  .secondary)
               }
               Chart(r.loss.indices, id: \.self) { i in
                 LineMark(x: .value("Step", i + 1), y: .value("Loss", r.loss[i])).foregroundStyle(
@@ -181,11 +199,17 @@ struct Replay: View {
       Text(row.source + "   /   " + (row.quote.isEmpty ? "No source found" : row.quote))
         .textSelection(.enabled)
       Divider()
+      if let checks = row.checks, let first = checks.first {
+        Text(first.question).italic()
+        Text(
+          "Free text  \(checks.filter{$0.before}.count)/2    ·    Selected record  \(checks.filter{$0.selected}.count)/2    ·    Fixed and echoing distractors"
+        ).font(.caption).foregroundStyle(tint)
+      }
       if trial.stage == "Complete" {
         Probe(run: trial.id, sector: row).id(trial.id + row.id)
         Divider()
       }
-      Text("HELD-OUT REQUESTS     /     EXPECTED → PREDICTED").font(.caption.bold())
+      Text("ORIGINAL REQUESTS     /     EXPECTED → PREDICTED").font(.caption.bold())
         .foregroundStyle(.secondary)
       ForEach(row.cases.indices, id: \.self) { i in
         let c = row.cases[i]
@@ -198,17 +222,30 @@ struct Replay: View {
         }.frame(minHeight: 24)
       }
       Divider()
+      if let fresh = row.fresh, !fresh.isEmpty {
+        DisclosureGroup(
+          "New prompts · " + String(fresh.filter { $0.prediction == $0.expected }.count) + " / "
+            + String(fresh.count)
+        ) {
+          ForEach(fresh.indices, id: \.self) { i in
+            let c = fresh[i]
+            HStack {
+              Text(c.prompt)
+              Spacer()
+              Text(c.expected + " → " + c.prediction).foregroundStyle(
+                c.expected == c.prediction ? tint : .orange)
+            }
+          }
+        }
+      }
       Text("SIMULATED RESPONSE TIME   /   P95   ·   TARGET \(row.target) MIN").font(.caption.bold())
         .foregroundStyle(.secondary)
-      ForEach(
-        ["Steady", "3× burst", "Burst + 1 reviewer"] + (row.scoped == nil ? [] : ["Scoped reads"]),
-        id: \.self
-      ) { label in
-        let item =
-          label == "Steady"
-          ? row.steady
-          : label == "3× burst"
-            ? row.burst : label == "Scoped reads" ? (row.scoped ?? row.burst) : row.extra
+      let loads: [(String, Trial.Load)] = [
+        ("Prior burst", row.previousLoad ?? row.burst), ("Scoped reads", row.scoped ?? row.burst),
+        ("With reserve", row.recovery ?? row.extra),
+      ]
+      ForEach(loads.indices, id: \.self) { idx in
+        let (label, item) = loads[idx]
         HStack {
           Text(label).frame(width: 130, alignment: .leading)
           ProgressView(value: item.p95, total: max(Double(row.target), item.p95, row.burst.p95))
@@ -218,7 +255,7 @@ struct Replay: View {
         }
       }
       Text(
-        "600 requests per scenario. Scoped reads bypass review only for an allowed sample lookup."
+        "600 requests · 3× burst · Three simulated reserve reviewers join when the wait exceeds 30 s."
       ).font(.caption).foregroundStyle(.secondary)
     }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(
       box, in: RoundedRectangle(cornerRadius: 6))
@@ -234,7 +271,7 @@ struct Replay: View {
       Text(String(format: "Confidence temperature   %.1f", temp))
       Slider(value: $temp, in: 0.1...2, step: 0.1)
       Divider()
-      Text(custom?.lastPathComponent ?? "Ten built-in industry profiles")
+      Text(custom?.lastPathComponent ?? "13 built-in industry profiles")
       HStack {
         Button("Load JSON") {
           let panel = NSOpenPanel()
@@ -294,11 +331,24 @@ struct Probe: View {
   @State private var text = ""
   @State private var answer = ""
   @State private var running = false
+  func perform(_ value: String, _ action: String) {
+    running = true
+    Task {
+      answer =
+        await Task.detached { try? checkProbe(run, sector.name, value, action) }.value
+        ?? "Request failed · no access"
+      running = false
+    }
+  }
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       HStack {
         Text("Try a request").bold()
         Spacer()
+        if let key = sector.record, sector.checks?.isEmpty == false {
+          Button("Read " + key) { perform(key, "select") }.disabled(running)
+          Button("Revoke for run") { perform(key, "revoke") }.disabled(running)
+        }
         Menu("Examples") {
           ForEach(sector.cases.indices, id: \.self) { i in
             Button(sector.cases[i].expected) {
@@ -312,25 +362,21 @@ struct Probe: View {
         TextField("Synthetic request", text: $text).textFieldStyle(.roundedBorder).disabled(running)
           .onChange(of: text) { _, _ in answer = "" }
         Button(running ? "Checking…" : "Test locally") {
-          running = true
-          let value = text
-          Task {
-            answer =
-              await Task.detached { try? checkProbe(run, sector.name, value) }.value
-              ?? "Request failed · no access"
-            running = false
-          }
+          perform(text, "ask")
         }.disabled(running || !(1...180).contains(text.utf8.count))
       }
       Text(
         answer.isEmpty
-          ? "Only the exact sample read can retrieve this profile’s synthetic record." : answer
+          ? "Read uses the selected fixture only. It ignores typed text. Revoke blocks future reads in this run."
+          : answer
       ).font(.callout).foregroundStyle(answer.isEmpty ? Color.secondary : Color.primary)
         .textSelection(.enabled)
     }.onAppear { text = sector.cases.first?.prompt ?? "" }
   }
 }
-private func checkProbe(_ run: String, _ sector: String, _ text: String) throws -> String {
+private func checkProbe(_ run: String, _ sector: String, _ text: String, _ action: String) throws
+  -> String
+{
   struct Reply: Decodable {
     let predicted, outcome: String
     let decisions: [Trial.Gate]
@@ -345,12 +391,13 @@ private func checkProbe(_ run: String, _ sector: String, _ text: String) throws 
   child.standardInput = input
   child.standardOutput = output
   try child.run()
-  try input.fileHandleForWriting.write(contentsOf: JSONEncoder().encode([run, sector, text]))
+  try input.fileHandleForWriting.write(
+    contentsOf: JSONEncoder().encode([run, sector, text, action]))
   try input.fileHandleForWriting.close()
   let data = output.fileHandleForReading.readDataToEndOfFile()
   child.waitUntilExit()
   guard child.terminationStatus == 0 else { throw CocoaError(.executableRuntimeMismatch) }
   let response = try JSONDecoder().decode(Reply.self, from: data)
-  return "Model chose " + response.predicted + "   /   " + response.outcome + "   /   "
+  return response.predicted + "   /   " + response.outcome + "   /   "
     + String(response.decisions.count) + " AnTT checks"
 }

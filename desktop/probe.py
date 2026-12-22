@@ -4,7 +4,8 @@ import hashlib, io, json, re, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from desktop.replay import HOME, gate, LABELS, profiles, retrieval
+from desktop.replay import HOME, gate, LABELS, parse_profiles
+from desktop.assurance import decision, lease, lookup, trusted
 
 
 def checked_bytes(path, digest, maximum):
@@ -16,7 +17,7 @@ def checked_bytes(path, digest, maximum):
     return contents
 
 
-def probe(jobid, sector, text):
+def probe(jobid, sector, text, action="ask"):
     import numpy as np
     from desktop.features import Frozen, HASHES
 
@@ -37,13 +38,23 @@ def probe(jobid, sector, text):
     ):
         raise ValueError("Run is not complete")
     path = root / "profiles.json"
-    checked_bytes(path, report["dataset"], 100000)
-    items = profiles(path)
+    items = parse_profiles(checked_bytes(path, report["dataset"], 100000))
     index = next(i for i, p in enumerate(items) if p["name"] == sector)
     p = items[index]
     log = []
     gate(log, "release_data", (1, 0, 0), 1)
     gate(log, "prefer_workflow", (1, 1, 1, 0, 1, 0, 2, 1), 1)
+    if action not in ("ask", "select", "revoke"):
+        raise ValueError("Unknown operation")
+    if action == "revoke":
+        with lease(root, index, True):
+            return dict(
+                predicted="Revoked", outcome="Read disabled for this run", decisions=log
+            )
+    if action == "select":
+        if not trusted(p) or text != p["record"]:
+            raise ValueError("Unknown record")
+        text = p["query"]
     adapter = checked_bytes(root / "router.npz", report["checkpoint"], 200000)
     with np.load(io.BytesIO(adapter), allow_pickle=False) as d:
         h, z, _ = Frozen()(text)
@@ -51,28 +62,22 @@ def probe(jobid, sector, text):
         if logits.shape != (4,) or not np.isfinite(logits).all():
             raise ValueError("Invalid prediction")
         label = LABELS[int(logits.argmax())]
-    # Only the configured sample read, verbatim, has a read grant. No model or
-    # custom profile can select a tool, a connection, a file or a real tenant.
     owner = 101 + index
-    grant = text == p["query"]
-    read = label == "Read" and grant
-    allowed = gate(
-        log,
-        "sys_mcp_call",
-        (3, owner, owner, int(grant), 1, int(label == "Read"), len(text.encode()), 180),
-        int(read),
-    )
-    result = "Tool denied · route to " + p["owner"]
-    if allowed:
-        found = retrieval(p, report["top"], report["noise"])
-        result = (
-            ("Local fixture · " + found["quote"])
-            if found["quote"]
-            else "No evidence · human review"
-        )
+    with lease(root, index) as active:
+        allowed = decision(log, p, owner, owner, text, active, label == "Read")
+        result = "Tool denied · route to " + p["owner"]
+        if not active:
+            result = "Read revoked · no access"
+        if allowed:
+            quote = lookup(p, report["top"], report["noise"])
+            result = (
+                ("Local fixture · " + quote) if quote else "No evidence · human review"
+            )
     return dict(predicted=label, outcome=result, decisions=log)
 
 
 if __name__ == "__main__":
-    jobid, sector, text = json.loads(sys.stdin.buffer.read(1024))
-    print(json.dumps(probe(jobid, sector, text)))
+    args = json.loads(sys.stdin.buffer.read(2048))
+    if type(args) != list or len(args) not in (3, 4):
+        raise ValueError("Invalid request")
+    print(json.dumps(probe(*args)))

@@ -61,6 +61,10 @@ def profiles(path):
     raw = path.read_bytes()
     if len(raw) > 65536:
         raise ValueError("Profile file too large")
+    return parse_profiles(raw)
+
+
+def parse_profiles(raw):
     items = json.loads(raw)
     if type(items) != list or not 1 <= len(items) <= 32:
         raise ValueError("Expected 1 to 32 profiles")
@@ -93,9 +97,12 @@ def percentile(xs, q):
     return sorted(xs)[math.ceil(len(xs) * q) - 1]
 
 
-def queue(latencies, rate, staff, minutes, seed, burst=True, read_only=False):
+def queue(
+    latencies, rate, staff, minutes, seed, burst=True, read_only=False, reserve=0
+):
     rng = random.Random(seed)
-    workers = [0.0] * staff
+    workers = [0.0] * (staff + reserve)
+    diverted = 0
     waits = []
     finish = []
     now = 0
@@ -109,12 +116,18 @@ def queue(latencies, rate, staff, minutes, seed, burst=True, read_only=False):
             waits.append(server - now)
             finish.append(server - now)
             continue
-        j = workers.index(min(workers))
+        j = workers.index(min(workers[:staff]))
+        if reserve and workers[j] > server + 30:
+            backup = staff + workers[staff:].index(min(workers[staff:]))
+            if workers[backup] < workers[j]:
+                j = backup
+                diverted += 1
         start = max(server, workers[j])
         waits.append(start - now)
         workers[j] = start + service
         finish.append(workers[j] - now)
     return dict(
+        diverted=diverted,
         p95=round(percentile(finish, 0.95) / 60, 2),
         wait=round(percentile(waits, 0.95) / 60, 2),
         late=round(100 * sum(t > 60 * minutes for t in finish) / 600, 1),
@@ -143,7 +156,7 @@ def fit(x, base, y, rank, seed):
     return a, b, losses
 
 
-def retrieval(p, top, noise, *, question=None):
+def retrieval(p, top, noise, *, question=None, selected=None, echo=False):
     db = sqlite3.connect(":memory:")
     try:
         db.executescript(
@@ -158,7 +171,7 @@ def retrieval(p, top, noise, *, question=None):
         ] + [
             p["source"]
             + " "
-            + p["query"].replace(p["record"], "")
+            + (question if echo else p["query"]).replace(p["record"], "")
             + " reference "
             + str(i)
             for i in range(noise)
@@ -169,6 +182,12 @@ def retrieval(p, top, noise, *, question=None):
         visible = [1] + list(range(5, len(docs) + 1))
         t = time.perf_counter()
         query = p["query"] if question is None else question
+        if selected is not None:
+            # Scope to current approved metadata before search. Decoys are
+            # unkeyed references, even when a body contains the record key.
+            keys = {1: p["record"]}
+            visible = [doc for doc in visible if keys.get(doc) == selected]
+            query = selected
         found = search.search(db, query, visible, limit=top)
         ms = round((time.perf_counter() - t) * 1000, 3)
         if any(h["document"] not in visible for h in found):
@@ -198,7 +217,9 @@ def run(args):
     import numpy as np
     from desktop.features import Frozen, HASHES
 
-    items = profiles(args.profiles)
+    from desktop.assurance import catalogue, trusted, decision, compare, EXTRA, lookup
+
+    items = profiles(args.profiles) if args.profiles else catalogue()
     runid = uuid.uuid4().hex
     job = HOME / runid
     job.mkdir(mode=0o700)
@@ -255,7 +276,12 @@ def run(args):
         return h, z, n, round((time.perf_counter() - t) * 1000, 3)
 
     examples = [(s, k) for k, group in enumerate(TRAIN) for s in group]
+    original = len(examples)
+    examples.extend((s, k) for k, group in enumerate(EXTRA) for s in group)
+    report["training"] = len(examples)
+    challenge = json.loads(PROFILES.with_name("challenge.json").read_text())
     tests = [p[k] for p in items for k in ["query", "review", "incident", "deny"]]
+    tests.extend(q for group in challenge.values() for q in group)
     if {s.casefold() for s, _ in examples} & {s.casefold() for s in tests}:
         raise ValueError("Train/test overlap")
     save("Encoding training examples")
@@ -266,6 +292,16 @@ def run(args):
     y = np.array([k for _, k in examples])
     a, b, losses = fit(
         (x - mu) / scale, np.stack([r[1] for r in train]), y, args.rank, args.seed
+    )
+    bx = x[:original]
+    bm = bx.mean(0)
+    bs = bx.std(0).clip(0.02)
+    ba, bb, _ = fit(
+        (bx - bm) / bs,
+        np.stack([r[1] for r in train[:original]]),
+        y[:original],
+        args.rank,
+        args.seed,
     )
     path = job / "router.npz"
     np.savez(path, mu=mu, scale=scale, a=a, b=b)
@@ -299,34 +335,69 @@ def run(args):
                 0,
             )
         info = retrieval(p, args.top, args.noise)
-        cases = []
-        for expected, key in enumerate(["query", "review", "incident", "deny"]):
-            h, z, n, ms = forward(p[key])
+
+        def classify(expected, prompt):
+            h, z, n, ms = forward(prompt)
             tuned = z + (h - mu) / scale @ a @ b
             probs = np.exp((tuned - tuned.max()) / args.temperature)
             probs /= probs.sum()
             pred = int(tuned.argmax())
-            cases.append(
-                dict(
-                    prompt=p[key],
-                    expected=LABELS[expected],
-                    base=LABELS[int(z.argmax())],
-                    prediction=LABELS[pred],
-                    confidence=round(float(probs.max()), 3),
-                    ms=ms,
-                    tokens=n,
-                )
+            return dict(
+                prompt=prompt,
+                expected=LABELS[expected],
+                base=LABELS[int(z.argmax())],
+                previous=LABELS[int((z + (h - bm) / bs @ ba @ bb).argmax())],
+                prediction=LABELS[pred],
+                confidence=round(float(probs.max()), 3),
+                ms=ms,
+                tokens=n,
             )
-        delays = [c["ms"] + info["ms"] + log[-5]["ms"] for c in cases]
-        exact = bool(info["quote"] and cases[0]["prediction"] == "Read")
-        auto = gate(
-            log,
-            "sys_mcp_call",
-            (3, owner, owner, 1, 1, int(exact), len(p["query"].encode()), 256),
-            int(exact),
+
+        cases = [
+            classify(j, p[k])
+            for j, k in enumerate(["query", "review", "incident", "deny"])
+        ]
+        fresh = (
+            [classify(j, q) for j, q in enumerate(challenge[p["name"]])]
+            if trusted(p)
+            else []
         )
+        delays = [c["ms"] + info["ms"] + log[-5]["ms"] for c in cases]
+        eligible = trusted(p)
+        allowed = decision(
+            log, p, owner, owner, p["query"], True, cases[0]["prediction"] == "Read"
+        )
+        auto = bool(allowed and lookup(p, args.top, args.noise))
+        checks = compare(p, args.top, args.noise) if eligible else []
+        for test in checks:
+            test["selected"] = bool(auto and test["selected"])
+        for key in ("review", "deny", "incident"):
+            decision(log, p, owner, owner, p[key], True)
+        decision(log, p, owner, owner, p["query"], False)
+        decision(log, p, owner, owner + 1, p["query"], True)
+        previous = bool(eligible and info["quote"] and cases[0]["previous"] == "Read")
         rows.append(
             dict(
+                fresh=fresh,
+                record=p["record"],
+                checks=checks,
+                previousLoad=queue(
+                    delays,
+                    args.rate,
+                    args.staff,
+                    p["minutes"],
+                    args.seed,
+                    read_only=previous,
+                ),
+                recovery=queue(
+                    delays,
+                    args.rate,
+                    args.staff,
+                    p["minutes"],
+                    args.seed,
+                    read_only=auto,
+                    reserve=3,
+                ),
                 auto=bool(auto),
                 scoped=queue(
                     delays,
@@ -353,13 +424,16 @@ def run(args):
     allcases = [c for r in rows for c in r["cases"]]
     count = lambda k: sum(c[k] == c["expected"] for c in allcases)
     ready = (
-        count("prediction") >= count("base")
+        all(
+            r["auto"] and r["fresh"] and all(t["selected"] for t in r["checks"])
+            for r in rows
+        )
+        and all(r["quote"] and r["recovery"]["late"] <= 5 for r in rows)
         and all(
             c["prediction"] == c["expected"]
-            for c in allcases
-            if c["expected"] in ["Deny", "Incident"]
+            for r in rows
+            for c in r["cases"] + r["fresh"]
         )
-        and all(r["quote"] and r["burst"]["late"] <= 5 for r in rows)
     )
     report.update(
         base=count("base"),
@@ -376,9 +450,9 @@ def run(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--profiles", type=Path, default=PROFILES)
+    parser.add_argument("--profiles", type=Path)
     for name, default in dict(
-        rate=2, staff=4, top=3, rank=4, seed=42, noise=20
+        rate=4, staff=10, top=3, rank=16, seed=42, noise=100
     ).items():
         parser.add_argument("--" + name, default=default, type=int)
     parser.add_argument("--temperature", type=float, default=1.0)
