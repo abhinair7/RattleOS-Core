@@ -20,6 +20,7 @@ struct Output: Decodable {
   let models: [String]?
   let runs: [Experiment]?
   let dimensions: [Double]?
+  let tracks: [[Double]]?
 }
 func studioCall(_ data: Data) throws -> Output {
   let child = Process()
@@ -201,7 +202,15 @@ struct Studio: View {
         }.background(Color(red: 0.055, green: 0.075, blue: 0.106))
       }
     }.frame(minWidth: 1040, minHeight: 700).tint(accent)
-      .task { await loadModels() }
+      .task {
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "--indicator-run"), i + 1 < args.count,
+          args[i + 1].range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil
+        {
+          execute(["task": "ReadIndicator", "id": args[i + 1]], .build, false)
+        }
+        await loadModels()
+      }
       .alert(
         "Run unavailable",
         isPresented: Binding(get: { !warning.isEmpty }, set: { if !$0 { warning = "" } })
@@ -587,7 +596,8 @@ struct Studio: View {
     let target: Lab =
       [
         "Trace": .trace, "Review": .reviews, "Market": .market, "Compare": .compare,
-        "Build": .build, "Design": .design, "Plate": .design,
+        "Indicator": .build, "Measure": .build, "Build": .build, "Design": .design,
+        "Plate": .design,
       ][r.task] ?? .ask
     execute(["task": "Read", "id": r.id], target, true)
   }

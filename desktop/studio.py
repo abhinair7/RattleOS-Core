@@ -520,6 +520,10 @@ def handle(q):
     if not isinstance(q, dict):
         raise ValueError("Expected object")
     task = q["task"]
+    if task == "Provider":
+        from desktop.providers import discovery
+
+        return discovery(q)
     if task == "Models":
         return dict(models=list(models()))
     with database() as db:
@@ -535,6 +539,20 @@ def handle(q):
                     for i, t, k, s, d in records
                 ],
             )
+        if task == "ReadIndicator":
+            if not re.fullmatch("[a-f0-9]{32}", q["id"]):
+                raise ValueError("Invalid run identifier")
+            row = db.execute(
+                "SELECT result FROM runs WHERE id=? AND task='Indicator' AND status='ok'",
+                (q["id"],),
+            ).fetchone()
+            if not row:
+                raise ValueError("No completed indicator run")
+            result = json.loads(row[0])
+            folder = HOME / q["id"]
+            if folder.resolve() != folder or result.get("folder") != str(folder):
+                raise ValueError("Unexpected output directory")
+            return result
         if task == "Read":
             row = db.execute(
                 "SELECT result FROM runs WHERE id=?", (q["id"],)
@@ -544,6 +562,8 @@ def handle(q):
             return json.loads(row[0])
         if task not in (
             "Build",
+            "Measure",
+            "Indicator",
             "Trace",
             "Review",
             "Market",
@@ -564,7 +584,33 @@ def handle(q):
                 (ident, now(), task, encode(q)),
             )
         try:
-            if task == "Build":
+            if task == "Indicator":
+                from desktop.indicator import assemble
+
+                result = assemble(q, folder)
+            elif task == "Measure":
+                from desktop.zoo import measure
+
+                if set(q) != {
+                    "task",
+                    "width",
+                    "depth",
+                    "height",
+                    "cutWidth",
+                    "cutDepth",
+                }:
+                    raise ValueError("Expected plate dimensions only")
+                result = generate(q, folder)
+                events = []
+                measure({folder / "plate.stl": result["dimensions"][:3]}, events)
+                result.update(
+                    title="Zoo MCP",
+                    text="Zoo measured "
+                    + " × ".join(map(str, events[-1]["mm"]))
+                    + " mm",
+                    rule=encode(events),
+                )
+            elif task == "Build":
                 gate()
                 result = create(q, folder)
             elif task == "Trace":

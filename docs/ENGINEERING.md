@@ -37,7 +37,22 @@ Extend a kit by specifying its fixed files, expected app identity, trust checks 
 
 ## Hardware AI specialists
 
-Choose **Hardware AI** to build a task brief with the current dimensions. Review it locally in Playground or open the vendor website. External links share no prompt or geometry. The host does not verify external services, enroll accounts or call their APIs. Do not upload proprietary designs without checking project visibility, retention, export controls and commercial terms.
+Choose **Build indicator · $0** for the offline 5 V reference design. Choose **Hardware AI** to measure a custom plate through Zoo or test the [Flux](https://docs.flux.ai/flux/account/flux-mcp-server) and [CELUS](https://www.celus.io/knowledge/claude-connector) MCP endpoints. Those two tests send only an anonymous initialization request when clicked. They cannot read a project or create one. Backflip and Trace.Space remain disabled. **Review design locally** stages a prompt in Playground. Inference requires a separate user action and a trusted local model.
+
+### Reproduce on Apple Silicon
+
+Use Python 3.12 installed under /opt/homebrew, uv, the Mac developer tools and a trusted checkout. Build the host and checker as described in the desktop guide. The offline sandbox relies on the macOS dyld profile. If the profile or a dependency is absent the operation stops.
+
+```sh
+uv venv --python /opt/homebrew/bin/python3.12 .tools/hardware
+uv pip install --python .tools/hardware/bin/python --only-binary :all: -r desktop/hardware-requirements.txt
+bash desktop/build.sh
+echo '{"task":"Indicator"}' | /usr/bin/python3 -I desktop/studio.py
+```
+
+The result includes an id for `open -n dist/RattleOS.app --args --indicator-run ID`. The product is a fixed reference circuit. Its KiCad board and BOM are authored in desktop/indicator. KiUtils checks the three expected two-pad nets against copper endpoints. RattleOS creates two closed STL meshes and corresponding KCL from rectangular blocks. A separate process checks connectedness, winding, volume and bounds. The [official Zoo MCP server](https://zoo.dev/docs/developer-tools/mcp) measures both STL files and formats both KCL files. It receives no API key. A network-denied macOS process profile confines the verifier and Zoo to disposable working folders for writes. Formatting does not execute the KCL model.
+
+The local host projection evaluates release_data, prefer_workflow and sys_mcp_call with concrete decisions checked by AnTT. A private remote disclosure and a positive-cost candidate are tested as negative controls. No design action accepts a URL, arbitrary tool name, model output or caller-supplied price. The $0 figure covers hosted service charges for this fixed recipe. It excludes electricity, materials, production and external accounts. The app, installed dependencies and classifications are trusted inputs. The receipt is an unsigned per-run record. No design-rule check, manufacturing order or physical print is performed. The following table describes potential vendor capabilities, separate from the enabled actions above.
 
 | Design decision | Specialist and rationale | Acceptance evidence |
 |---|---|---|

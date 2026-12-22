@@ -52,6 +52,61 @@ struct ProductStudio: View {
           Picker("Kit", selection: $kit) { ForEach(kits, id: \.self) { Text($0) } }.labelsHidden()
             .pickerStyle(.segmented).frame(width: 355)
         }
+        VStack(alignment: .leading, spacing: 12) {
+          HStack {
+            Image(systemName: "lightbulb.led").font(.title).foregroundStyle(copper)
+            VStack(alignment: .leading) {
+              Text("5 V status light").font(.title3.bold())
+              Text("Reference PCB  •  Printable case  •  Zoo MCP offline").foregroundStyle(
+                .secondary)
+            }
+            Spacer()
+            Button(busy ? "Working…" : "Build indicator · $0") { submit(["task": "Indicator"]) }
+              .disabled(busy).controlSize(.large).buttonStyle(.borderedProminent)
+          }
+          if let r = result, r.title == "Indicator", let dir = r.folder, let id = r.id,
+            id.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil,
+            dir == project.appendingPathComponent(".local/studio/" + id).path
+          {
+            HStack {
+              if let tracks = r.tracks {
+                VStack {
+                  CopperPreview(tracks: tracks).frame(height: 195).background(
+                    .black.opacity(0.28), in: RoundedRectangle(cornerRadius: 10))
+                  Text("Copper   /   F.Cu").font(.caption.monospaced())
+                }
+              }
+              ForEach(["base", "lid"], id: \.self) { part in
+                let file = URL(fileURLWithPath: dir).appendingPathComponent(part + ".stl")
+                if file.resolvingSymlinksInPath() == file
+                  && FileManager.default.fileExists(atPath: file.path)
+                {
+                  VStack {
+                    MeshPreview(file: file).id(file).frame(height: 195).clipShape(
+                      RoundedRectangle(cornerRadius: 10))
+                    Text(part.capitalized + "   /   STL").font(.caption.monospaced())
+                  }
+                }
+              }
+            }
+            Text(r.text ?? "").textSelection(.enabled)
+            HStack {
+              Button("Show PCB and case") {
+                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: dir)
+              }
+              Button("Review design locally") {
+                review(
+                  "Review this unbuilt 5 V indicator. Two wire pads, 1 kΩ axial resistor, 5 mm red LED. 44 × 24 × 1.6 mm PCB on 3 mm ledges. Lid and base have no latch or strain relief. "
+                    + (r.text ?? "")
+                    + " List checks needed before ordering or printing. Mark unknowns.")
+              }
+            }
+            DisclosureGroup("Inspect Rattle and MCP log") {
+              Text(r.rule ?? "").font(.caption.monospaced()).textSelection(.enabled)
+            }
+          }
+        }.padding(16).background(mintInk.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+        Text("Custom geometry").font(.title3.bold())
         HStack(spacing: 0) {
           VStack(spacing: 0) {
             HStack {
@@ -113,7 +168,7 @@ struct ProductStudio: View {
           Label("Rattle workflow", systemImage: "point.3.connected.trianglepath.dotted").font(
             .title3.bold())
           Spacer()
-          if let r = result, let folder = r.folder {
+          if let r = result, r.title != "Indicator", let folder = r.folder {
             Button("Reveal " + (r.title ?? "files")) {
               NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder)
             }
@@ -122,7 +177,7 @@ struct ProductStudio: View {
         Text(
           "Require complete coverage, trusted local tools and $0 cost. Minimize launches first, then manual imports."
         ).foregroundStyle(.secondary)
-        if let r = result {
+        if let r = result, r.title != "Indicator" {
           Text("Last export  /  " + (r.text ?? "")).font(.body.monospaced()).textSelection(.enabled)
           DisclosureGroup("Inspect AnTT decisions", isExpanded: $inspect) {
             Text(r.rule ?? "").font(.callout.monospaced()).textSelection(.enabled).frame(
@@ -245,33 +300,33 @@ private struct Drawing: View {
 }
 
 private struct Specialist: Identifiable {
-  let id, area, icon, task, site: String
+  let id, area, icon, task: String
   static let choices = [
     Specialist(
       id: "CELUS", area: "System architecture", icon: "point.3.connected.trianglepath.dotted",
       task:
-        "Map the required functions to electronic blocks. List missing power, I/O and environmental requirements. Separate candidate parts from verified BOM entries.",
-      site: "https://www.celus.io/"),
+        "Map the required functions to electronic blocks. List missing power, I/O and environmental requirements. Separate candidate parts from verified BOM entries."
+    ),
     Specialist(
       id: "Flux", area: "PCB & sourcing", icon: "cpu",
       task:
-        "Review the PCB floorplan and sourcing risks. Ask for the schematic, component heights, connector datums, current limits and keepouts before suggesting routing. Flag unverified lifecycle or stock claims.",
-      site: "https://www.flux.ai/"),
+        "Review the PCB floorplan and sourcing risks. Ask for the schematic, component heights, connector datums, current limits and keepouts before suggesting routing. Flag unverified lifecycle or stock claims."
+    ),
     Specialist(
       id: "Zoo", area: "Parametric CAD", icon: "cube.transparent",
       task:
-        "Propose a constrained, editable CAD feature tree with datums and dimensions. Identify unconstrained features. Give a dimensional acceptance check for each interface.",
-      site: "https://zoo.dev/"),
+        "Propose a constrained, editable CAD feature tree with datums and dimensions. Identify unconstrained features. Give a dimensional acceptance check for each interface."
+    ),
     Specialist(
       id: "Backflip", area: "Drawing to CAD", icon: "viewfinder",
       task:
-        "Prepare a drawing-to-CAD inspection checklist. Identify missing views, dimensions, tolerances and scale references. Include a mesh-to-solid comparison before print preparation.",
-      site: "https://www.backflip.ai/"),
+        "Prepare a drawing-to-CAD inspection checklist. Identify missing views, dimensions, tolerances and scale references. Include a mesh-to-solid comparison before print preparation."
+    ),
     Specialist(
       id: "Trace.Space", area: "Requirements & test", icon: "checklist",
       task:
-        "Create a requirements matrix linking each dimension to a test, instrument, acceptance criterion and unresolved assumption. Leave unknown tolerances open.",
-      site: "https://www.trace.space/trinity"),
+        "Create a requirements matrix linking each dimension to a test, instrument, acceptance criterion and unresolved assumption. Leave unknown tolerances open."
+    ),
   ]
 }
 private struct SpecialistPanel: View {
@@ -280,6 +335,27 @@ private struct SpecialistPanel: View {
   let dims: [Double]
   let local: (String) -> Void
   @State var selected: Int
+  @State private var feedback = ""
+  @State private var checking = false
+  func checkProvider() {
+    var payload: [String: Any] = ["task": "Provider", "provider": choice.id, "consent": true]
+    if choice.id == "Zoo" {
+      payload = ["task": "Measure"]
+      for (key, value) in zip(["width", "depth", "height", "cutWidth", "cutDepth"], dims) {
+        payload[key] = value
+      }
+    }
+    guard let data = try? JSONSerialization.data(withJSONObject: payload) else { return }
+    checking = true
+    feedback = "Checking policy…"
+    Task {
+      defer { checking = false }
+      do {
+        let result = try await Task.detached { try studioCall(data) }.value
+        feedback = result.error ?? result.text ?? "No result"
+      } catch { feedback = error.localizedDescription }
+    }
+  }
   @State private var intent = ""
   var choice: Specialist { Specialist.choices[selected] }
   var brief: String {
@@ -309,6 +385,7 @@ private struct SpecialistPanel: View {
           ForEach(Specialist.choices.indices, id: \.self) { i in
             let s = Specialist.choices[i]
             Button {
+              feedback = ""
               selected = i
             } label: {
               HStack(spacing: 14) {
@@ -320,7 +397,7 @@ private struct SpecialistPanel: View {
               }.frame(width: 200, alignment: .leading).padding(12).background(
                 selected == i ? mintInk.opacity(0.12) : .clear,
                 in: RoundedRectangle(cornerRadius: 12))
-            }.buttonStyle(.plain)
+            }.buttonStyle(.plain).disabled(checking)
           }
         }
         VStack(alignment: .leading, spacing: 14) {
@@ -328,18 +405,164 @@ private struct SpecialistPanel: View {
           ScrollView {
             Text(brief).lineSpacing(3).textSelection(.enabled).frame(
               maxWidth: .infinity, alignment: .leading)
-          }.frame(height: 235)
+          }.frame(height: 158)
           Button("Review in local Playground", systemImage: "sparkles") {
             local(brief)
             close()
           }.controlSize(.large)
-          Link("Visit " + choice.id + " ↗", destination: URL(string: choice.site)!)
+          if selected < 3 {
+            Button(
+              choice.id == "Zoo"
+                ? "Measure plate with Zoo MCP" : "Test " + choice.id + " MCP connection"
+            ) { checkProvider() }.disabled(checking || (choice.id == "Zoo" && kit == "PCB"))
+          } else {
+            Text("No authorized connector · disabled").foregroundStyle(copper)
+          }
+          Text(feedback).foregroundStyle(mintInk).fixedSize(horizontal: false, vertical: true)
         }.padding(18).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 14))
       }
       Label(
-        "The link opens a vendor website. No brief or files are sent. External usage may cost money.",
+        "Zoo runs offline. Flux and CELUS checks send only client metadata. Hosted design calls are blocked.",
         systemImage: "lock.shield"
       ).foregroundStyle(.secondary)
     }.padding(28).frame(width: 760).background(Color(red: 0.045, green: 0.059, blue: 0.082))
+  }
+}
+
+// The reference kit writes little-endian binary STL. Paint the actual exported
+// vertices, including the lid's inner lip and cable notch, with a depth buffer.
+private struct MeshPreview: View {
+  let file: URL
+  @State private var bitmap: NSImage?
+  @State private var angle = 0.52
+  var body: some View {
+    VStack(spacing: 2) {
+      if let bitmap {
+        Image(nsImage: bitmap).resizable().scaledToFit()
+      } else {
+        Text("Mesh unavailable")
+      }
+      Slider(value: $angle, in: 0...6.28).controlSize(.mini).padding(.horizontal, 14)
+        .accessibilityLabel("Rotate part")
+    }.padding(6).background(Color.black.opacity(0.28))
+      .onAppear { bitmap = render() }.onChange(of: angle) { _, _ in bitmap = render() }
+  }
+  func render() -> NSImage? {
+    guard let input = try? FileHandle(forReadingFrom: file) else { return nil }
+    defer { try? input.close() }
+    guard let bytes = try? input.read(upToCount: 100001), bytes.count >= 84, bytes.count <= 100000
+    else { return nil }
+    func word(_ offset: Int) -> UInt32 {
+      bytes.withUnsafeBytes {
+        $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self).littleEndian
+      }
+    }
+    let n = Int(word(80))
+    guard n > 0 && 84 + 50 * n == bytes.count else { return nil }
+    let width = 650
+    let height = 320
+    guard
+      let rep = NSBitmapImageRep(
+        bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height, bitsPerSample: 8,
+        samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB,
+        bitmapFormat: .alphaNonpremultiplied, bytesPerRow: width * 4, bitsPerPixel: 32),
+      let pixels = rep.bitmapData
+    else { return nil }
+    memset(pixels, 0, width * height * 4)
+    let lid = file.lastPathComponent == "lid.stl"
+    let c = cos(angle)
+    let s = sin(angle)
+    let scale = lid ? 7.6 : 6.1
+    var depth = [Double](repeating: -Double.infinity, count: width * height)
+    func vector(_ offset: Int) -> SIMD3<Double> {
+      SIMD3(
+        Double(Float(bitPattern: word(offset))), Double(Float(bitPattern: word(offset + 4))),
+        Double(Float(bitPattern: word(offset + 8))))
+    }
+    func rotate(_ p: SIMD3<Double>) -> SIMD3<Double> {
+      let y = p.x * s + p.y * c
+      return SIMD3(p.x * c - p.y * s, 0.64 * y - 0.768 * p.z, 0.768 * y + 0.64 * p.z)
+    }
+    for i in 0..<n {
+      let start = 84 + 50 * i
+      let normal = rotate(vector(start))
+      guard normal.z > 0 && normal.z <= 1.01 else { continue }
+      var vertices = [SIMD3<Double>]()
+      for k in 1...3 {
+        let v = vector(start + 12 * k)
+        guard (0...50).contains(v.x), (0...30).contains(v.y), (0...16).contains(v.z) else {
+          return nil
+        }
+        let q = rotate(v - SIMD3(24.5, 14.5, lid ? 2 : 8)) * scale
+        vertices.append(q + SIMD3(325, 160, 0))
+      }
+      let a = vertices[0]
+      let b = vertices[1]
+      let d = vertices[2]
+      let u = b - a
+      let v = d - a
+      let det = u.x * v.y - u.y * v.x
+      if abs(det) < 0.000001 { continue }
+      let shade = min(1, max(0.25, 0.52 + 0.38 * normal.z - 0.27 * normal.y - 0.21 * normal.x))
+      let color = lid ? [255.0, 162, 84] : [74.0, 230, 194]
+      for y in Int(min(a.y, b.y, d.y))...Int(max(a.y, b.y, d.y)) {
+        if y < 0 || y >= height { continue }
+        for x in Int(min(a.x, b.x, d.x))...Int(max(a.x, b.x, d.x)) {
+          if x < 0 || x >= width { continue }
+          let px = Double(x) + 0.5 - a.x
+          let py = Double(y) + 0.5 - a.y
+          let r = (px * v.y - py * v.x) / det
+          let t = (py * u.x - px * u.y) / det
+          if r < -1e-6 || t < -1e-6 || r + t > 1.000001 { continue }
+          let z = a.z + r * u.z + t * v.z
+          let index = y * width + x
+          if z <= depth[index] { continue }
+          depth[index] = z
+          for channel in 0..<3 { pixels[index * 4 + channel] = UInt8(shade * color[channel]) }
+          pixels[index * 4 + 3] = 255
+        }
+      }
+    }
+    let image = NSImage(size: NSSize(width: width, height: height))
+    image.addRepresentation(rep)
+    return image
+  }
+}
+
+private struct CopperPreview: View {
+  let tracks: [[Double]]
+  var body: some View {
+    Canvas { context, size in
+      let scale = min((size.width - 24) / 44, (size.height - 24) / 24)
+      func p(_ x: Double, _ y: Double) -> CGPoint {
+        CGPoint(x: size.width / 2 + (x - 22) * scale, y: size.height / 2 + (y - 12) * scale)
+      }
+      func dot(_ center: CGPoint, _ radius: Double, _ color: Color) {
+        let r = radius * scale
+        let path = Path(
+          ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
+        context.fill(path, with: .color(color))
+      }
+      let box = Path(CGRect(origin: p(0, 0), size: CGSize(width: 44 * scale, height: 24 * scale)))
+      context.fill(box, with: .color(Color(red: 0.04, green: 0.32, blue: 0.24)))
+      context.stroke(box, with: .color(mintInk.opacity(0.8)))
+      for t in tracks where t.count == 4 && t.allSatisfy({ (0...44).contains($0) }) {
+        let a = p(t[0], t[1])
+        let b = p(t[2], t[3])
+        var segment = Path()
+        segment.addLines([a, b])
+        context.stroke(segment, with: .color(copper), lineWidth: scale * 0.5)
+        for pad in [a, b] {
+          dot(pad, 0.92, copper)
+          dot(pad, 0.46, .black)
+        }
+      }
+      for (label, x) in [("J1", 6.0), ("R1", 17.08), ("D1", 32.0)] {
+        context.draw(
+          Text(label).font(.caption.monospaced().bold()).foregroundColor(.white), at: p(x, 6))
+      }
+      context.draw(
+        Text("44 × 24 mm").font(.caption.monospaced()).foregroundColor(.white), at: p(22, 19))
+    }
   }
 }

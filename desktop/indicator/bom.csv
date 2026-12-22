@@ -1,0 +1,4 @@
+Reference,Part,Pitch_mm,Notes
+J1,Two flying leads,2.54,Square pad +5V and round pad ground
+R1,1000 ohm axial resistor,10.16,Horizontal body up to 6.5 x 2.5 mm
+D1,Red 5 mm LED,2.54,Square pad cathode and round pad anode
