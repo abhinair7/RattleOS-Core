@@ -3,7 +3,7 @@
 /// Pin the authenticated endpoint before accepting tool calls.
 #[total]
 pub fn bind_mcp_server(version: u64, initialized: u64, tools: u64, peer: u64, approved: u64, expiry: u64, now: u64) -> u64
-    ensures { result ≡ specs.Gate.bind_mcp_server version initialized tools peer approved expiry now }
+    ensures { result ≡ specs.gate.bind_mcp_server version initialized tools peer approved expiry now }
 {
     if version == 20251125 && initialized == 1 && tools == 1 && peer == approved && now < expiry { 1 } else { 0 }
 }
@@ -11,7 +11,7 @@ pub fn bind_mcp_server(version: u64, initialized: u64, tools: u64, peer: u64, ap
 /// Subset is computed from normalized resource sets and rights.
 #[total]
 pub fn issue_capability(issuer: u64, tenant: u64, parent: u64, start: u64, expires: u64, parent_start: u64, parent_end: u64, subset: u64) -> u64
-    ensures { result ≡ specs.Gate.issue_capability issuer tenant parent start expires parent_start parent_end subset }
+    ensures { result ≡ specs.gate.issue_capability issuer tenant parent start expires parent_start parent_end subset }
 {
     if issuer == 1 && tenant == parent && start >= parent_start && start < expires && expires <= parent_end && subset == 1 { 1 } else { 0 }
 }
@@ -19,7 +19,7 @@ pub fn issue_capability(issuer: u64, tenant: u64, parent: u64, start: u64, expir
 /// Revocation changes the generation checked by all descendants.
 #[total]
 pub fn revoke_capability(generation: u64, expected: u64, issuer: u64) -> u64
-    ensures { result ≡ specs.Gate.revoke_capability generation expected issuer }
+    ensures { result ≡ specs.gate.revoke_capability generation expected issuer }
 {
     if generation == expected && issuer == 1 && generation < 18446744073709551615 { generation + 1 } else { 0 }
 }
@@ -27,7 +27,7 @@ pub fn revoke_capability(generation: u64, expected: u64, issuer: u64) -> u64
 /// Binding IDs designate immutable snapshots stored by the trusted UI.
 #[total]
 pub fn approve_call(human: u64, binding: u64, shown: u64, unused: u64, now: u64, deadline: u64) -> u64
-    ensures { result ≡ specs.Gate.approve_call human binding shown unused now deadline }
+    ensures { result ≡ specs.gate.approve_call human binding shown unused now deadline }
 {
     if human == 1 && binding == shown && unused == 1 && now < deadline { 1 } else { 0 }
 }
@@ -36,7 +36,7 @@ pub fn approve_call(human: u64, binding: u64, shown: u64, unused: u64, now: u64,
 #[total]
 pub fn sys_mcp_call(ring: u64, subject: u64, owner: u64, right: u64, active: u64, approved: u64, length: u64, limit: u64) -> u64
     requires { 0 < length × length ≤ limit }
-    ensures { result ≡ specs.Gate.sys_mcp_call ring subject owner right active approved length limit }
+    ensures { result ≡ specs.gate.sys_mcp_call ring subject owner right active approved length limit }
 {
     if ring == 3 && subject == owner && right == 1 && active == 1 && approved == 1 && length > 0 && length <= limit { 1 } else { 0 }
 }
@@ -44,7 +44,7 @@ pub fn sys_mcp_call(ring: u64, subject: u64, owner: u64, right: u64, active: u64
 /// A serialized release consumes QUEUED exactly once.
 #[total]
 pub fn dispatch_mcp_call(state: u64, generation: u64, live: u64, bound: u64, actual: u64, now: u64, expires: u64, logged: u64) -> u64
-    ensures { result ≡ specs.Gate.dispatch_mcp_call state generation live bound actual now expires logged }
+    ensures { result ≡ specs.gate.dispatch_mcp_call state generation live bound actual now expires logged }
 {
     if state == 1 && generation == live && bound == actual && now < expires && logged == 1 { 2 } else { 0 }
 }
@@ -52,7 +52,7 @@ pub fn dispatch_mcp_call(state: u64, generation: u64, live: u64, bound: u64, act
 /// Return 3 DONE, 4 FAILED, or 6 UNKNOWN. Reconciliation never delivers a second result.
 #[total]
 pub fn complete_mcp_call(state: u64, correlation: u64, expected: u64, outcome: u64, valid: u64) -> u64
-    ensures { result ≡ specs.Gate.complete_mcp_call state correlation expected outcome valid }
+    ensures { result ≡ specs.gate.complete_mcp_call state correlation expected outcome valid }
 {
     if state == 2 && correlation == expected && outcome == 1 && valid == 1 { 3 } else
     if state == 6 && correlation == expected && outcome == 1 && valid == 1 { 3 } else
@@ -65,7 +65,7 @@ pub fn complete_mcp_call(state: u64, correlation: u64, expected: u64, outcome: u
 /// Cancellation before release is definitive. After release it is uncertain.
 #[total]
 pub fn cancel_or_expire(state: u64, authorized: u64) -> u64
-    ensures { result ≡ specs.Gate.cancel_or_expire state authorized }
+    ensures { result ≡ specs.gate.cancel_or_expire state authorized }
 {
     if state == 1 && authorized == 1 { 5 } else
     if state == 2 && authorized == 1 { 6 } else { 0 }
@@ -74,7 +74,7 @@ pub fn cancel_or_expire(state: u64, authorized: u64) -> u64
 /// Re-entry from recovery requires rollback checks and a fresh epoch.
 #[total]
 pub fn recover_core(mode: u64, epoch: u64, durable: u64, fenced: u64, audited: u64, counters: u64) -> u64
-    ensures { result ≡ specs.Gate.recover_core mode epoch durable fenced audited counters }
+    ensures { result ≡ specs.gate.recover_core mode epoch durable fenced audited counters }
 {
     if mode == 2 && epoch > durable && fenced == 1 && audited == 1 && counters == 1 { 1 } else { 0 }
 }
@@ -82,7 +82,7 @@ pub fn recover_core(mode: u64, epoch: u64, durable: u64, fenced: u64, audited: u
 /// Reserve capacity and spend before releasing an infrastructure effect.
 #[total]
 pub fn sys_provision_plan(state: u64, approved: u64, claims: u64, charge: u64, available: u64, now: u64, deadline: u64, consumed: u64) -> u64
-    ensures { result ≡ specs.Gate.sys_provision_plan state approved claims charge available now deadline consumed }
+    ensures { result ≡ specs.gate.sys_provision_plan state approved claims charge available now deadline consumed }
 {
     if state == 1 && approved == 1 && claims == 1 && charge <= available && now < deadline && consumed == 0 { 1 } else { 0 }
 }
@@ -90,7 +90,7 @@ pub fn sys_provision_plan(state: u64, approved: u64, claims: u64, charge: u64, a
 /// Only exact provider identities can be reconciled.
 #[total]
 pub fn reconcile_infrastructure(owner: u64, expected: u64, operation: u64, original: u64, generation: u64, actual: u64, confirmed: u64) -> u64
-    ensures { result ≡ specs.Gate.reconcile_infrastructure owner expected operation original generation actual confirmed }
+    ensures { result ≡ specs.gate.reconcile_infrastructure owner expected operation original generation actual confirmed }
 {
     if owner == expected && operation == original && generation == actual && confirmed == 1 { 1 } else { 0 }
 }
@@ -98,7 +98,7 @@ pub fn reconcile_infrastructure(owner: u64, expected: u64, operation: u64, origi
 /// No ambient rights accompany a single-use launch decision.
 #[total]
 pub fn authorize_worker_launch(manifest: u64, approved: u64, limits: u64, sandbox: u64, fresh: u64, expires: u64, now: u64) -> u64
-    ensures { result ≡ specs.Gate.authorize_worker_launch manifest approved limits sandbox fresh expires now }
+    ensures { result ≡ specs.gate.authorize_worker_launch manifest approved limits sandbox fresh expires now }
 {
     if manifest == approved && limits == 1 && sandbox == 1 && fresh == 1 && now < expires { 1 } else { 0 }
 }
@@ -128,7 +128,7 @@ fn expired_at_boundary() {
 /// For local execution use the subtraction-based window test before adding sizes.
 #[total]
 pub fn admit_setup(remote: u64, consent: u64, tools: u64, direct: u64, weights: u64, context: u64, available: u64) -> u64
-    ensures { result ≡ specs.Gate.admit_setup remote consent tools direct weights context available }
+    ensures { result ≡ specs.gate.admit_setup remote consent tools direct weights context available }
 {
     if tools > 0 && direct != 1 { 0 } else
     if remote == 1 && consent == 1 { 1 } else

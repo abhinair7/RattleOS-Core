@@ -239,7 +239,7 @@ footer{display:block!important}
 <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:10px;margin:0;font:12px/1.65 ui-monospace,monospace"><code id="contract">#[total]
 pub fn sys_mcp_call(ring: u64, subject: u64, owner: u64, right: u64, active: u64, approved: u64, length: u64, limit: u64) -&gt; u64
     requires { 0 &lt; length × length ≤ limit }
-    ensures { result ≡ specs.Gate.sys_mcp_call ring subject owner right active approved length limit }
+    ensures { result ≡ specs.gate.sys_mcp_call ring subject owner right active approved length limit }
 {
     if ring == 3 &amp;&amp; subject == owner &amp;&amp; right == 1 &amp;&amp; active == 1 &amp;&amp; approved == 1 &amp;&amp; length &gt; 0 &amp;&amp; length &lt;= limit { 1 } else { 0 }
 }</code></pre>

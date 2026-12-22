@@ -29,3 +29,26 @@ for name, proof in [("mmu", "Mmu"), ("sys_gate", "Gate")]:
 for path in Path("kernel/proofs").glob("*.antt"):
     assert not re.search(r"\baxiom\b|\?\w+", path.read_text())
 print("45 JSON function mappings, contract annotations and review copies checked")
+
+# The contract resolver sees public aliases, not the names of child modules.
+root = Path("kernel/specs")
+exports = (root / "Lib.antt").read_text()
+aliases = {
+    alias: module
+    for module, alias in re.findall(
+        r"^pub use Rattle\.rattleos_core\.specs\.(\w+) as (\w+)$", exports, re.M
+    )
+}
+uses = [
+    (alias, function)
+    for path in Path("kernel").glob("*.rt")
+    for alias, function in re.findall(r"\bspecs\.(\w+)\.(\w+)", path.read_text())
+]
+assert len(uses) == 44
+for alias, function in uses:
+    assert alias in aliases, f"Missing public contract alias {alias}"
+    module = aliases[alias]
+    assert f"pub mod {module}" in exports.splitlines()
+    body = (root / f"{module}.antt").read_text()
+    assert re.search(r"\bpub " + function + r"\s*:", body), (alias, function)
+print(f"Checked public resolution of {len(uses)} specification references")
