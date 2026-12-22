@@ -26,3 +26,28 @@ This limited stdio bridge supports initialization, tools/list, tools/call and pi
 The installed messy-erp start.sh launches the original model with `--strict-mcp-config --mcp-config` and the absolute path to .local/messy-erp/mcp.json. This limits that launch to the five configured MCP servers. Direct Claude launches in the messy-erp directory use the project .mcp.json, which contains the same five proxy entries. Claude may ask for project approval. The original direct configuration is backed up in .local/messy-erp/mcp.before-gateway.json. Keep the project file and startup profile synchronized when changing proxy paths. They reference the same routes.json policy and audit database. The project configuration applies to those five servers and does not exclude unrelated MCP sources. Claude's built-in tools use a different interface. Keep the local runtime, AnTT, server caches and profile in place. The previous startup script is saved as .local/messy-erp/start.before-gateway.sh.
 
 The preview dashboard polls the local audit journal every second for the latest 32 calls. It shows names, start times and status. AnTT checks a numeric decision before it appears in the journal. The source label marks demonstration clients that set RATTLEOS_PROBE=1 as Demo. It shows Claude Code when the proxy parent process name is claude or claude.exe. Other callers appear as Gateway. It does not authenticate clients. Monitoring never forwards tool arguments or results to the browser. A cached or closed dashboard does not control the gateway. Start the dashboard with the rattleos-messy-erp-preview launch profile when needed.
+
+## Approve one Git status request
+
+Run this only when you intend to contact Claude Code and share the chosen repository's status with that session. Use an idle, resumable session. The command uses the signed-in account and can consume model usage. The setup must already have a five-proxy project profile matching the local profile at `.local/<setup name>/mcp.json`, an empty Git allowlist, and a Git backend bound to its repo directory. The Python interpreter must match the one used to create the profile.
+
+```sh
+python3 ci/git_status_once.py --setup "$SETUP_DIRECTORY" --session "$CLAUDE_SESSION_ID"
+```
+
+The supervisor resumes the specified Claude session with a temporary profile. Only the Git proxy gets the one-use approval mechanism. The client callback checks the resumed session ID, the connected Git server, the tool name and the exact repo_path before issuing the first approval. The second turn passes the same request through the client permission check again so the gateway must decide it independently.
+
+The Git proxy checks the parent process ID, the digest of the canonical tool and arguments, and the 30-second deadline through the Rattle approval transition. It exclusively creates a spent marker before dispatch. The marker survives a proxy reconnect within that profile. Failure or uncertain delivery consumes the approval. The normal syscall gate and AnTT check still run on each request. Saved MCP profiles and the Git allowlist stay unchanged. This provides at most one dispatch per invocation. A new invocation is a new authorization.
+
+The local supervisor, profile, clock, CLI and proxy are trusted. The parent PID is a local process check and does not authenticate the operator. The AnTT check covers the numeric admission decision. It does not prove the host-side file operations, Git server or Claude Code behavior.
+
+### Observed verification
+
+The live run on an ARM Mac used the Rust projection and standalone AnTT checker. The resumed session made both requests through a temporary Git proxy. The first returned a clean working tree. The second returned MCP error `-32003`. The dashboard displayed both as Claude Code calls.
+
+| Request | Audit phases | Worker dispatches |
+|---|---|---:|
+| Exact Git status request | Reserved → dispatched → completed | 1 |
+| Same request after consumption | Reserved → denied | 0 |
+
+The repository includes the reusable supervisor and regression tests. Machine paths, call IDs, raw replies and the operator's journal stay local.

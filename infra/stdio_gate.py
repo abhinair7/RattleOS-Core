@@ -126,6 +126,9 @@ class Gate:
         self.stage = 0
         require(port.call(66, self.slot, self.owner, 8, now(), self.expires) == 1)
 
+    def approved(self, call):
+        return canonical(call) in self.approvals
+
     def handle(self, child, req):
         method = req["method"]
         if method == "notifications/initialized" and self.stage == 1:
@@ -180,7 +183,7 @@ class Gate:
         raw = canonical(packet)
         require(len(raw) <= LIMIT)
         active = self.port.call(68, self.slot, self.owner, 8, now())
-        approved = int(canonical(call) in self.approvals)
+        approved = int(self.approved(call))
         args = (
             3,
             self.owner,
@@ -249,7 +252,7 @@ def timeout(*_):
     raise TimeoutError("MCP timeout")
 
 
-def main():
+def main(gate_factory=Gate):
     parser = argparse.ArgumentParser()
     parser.add_argument("config", type=Path)
     parser.add_argument("server", choices=SERVERS)
@@ -266,7 +269,7 @@ def main():
     signal.signal(signal.SIGALRM, timeout)
     journal = Journal(args.config.parent / "audit.sqlite")
     with contextlib.closing(Port(binary, secrets.randbits(52) + 1, 0)) as port:
-        gate = Gate(port, journal, args.server, cfg["allow"])
+        gate = gate_factory(port, journal, args.server, cfg["allow"])
         env = {
             "PATH": os.defpath + ":/opt/homebrew/bin:/usr/local/bin",
             "HOME": str(args.config.parent),
