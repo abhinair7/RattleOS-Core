@@ -27,11 +27,12 @@ impl<'a> Bytes<'a> {
     fn u8(&mut self) -> Result<u8, String> { Ok(self.take(1)?[0]) }
     fn u16(&mut self) -> Result<u16, String> { Ok(self.number(2)? as u16) }
     fn u32(&mut self) -> Result<u32, String> { Ok(self.number(4)? as u32) }
-    fn text(&mut self) -> Result<String, String> {
+    /// A name, as a part of the file itself. A file can point at one long name a million times, so copies are made only of what is shown.
+    fn text(&mut self) -> Result<&'a [u8], String> {
         let rest = self.all.get(self.at..).ok_or(SHORT)?;
         let end = rest.iter().position(|b| *b == 0).ok_or(SHORT)?;
         self.at += end + 1;
-        Ok(String::from_utf8_lossy(&rest[..end]).into_owned())
+        Ok(&rest[..end])
     }
     /// LEB128, unsigned.
     fn count(&mut self) -> Result<u64, String> {
@@ -57,10 +58,13 @@ impl<'a> Bytes<'a> {
     }
 }
 
-struct Section { name: String, kind: u32, flags: u32, address: u32, start: u32, size: u32, link: u32 }
-struct Symbol { name: String, address: u32, size: u32, function: bool }
+/// A name to show. C++ names can be very long.
+fn shown(name: &[u8]) -> String { String::from_utf8_lossy(&name[..name.len().min(400)]).into_owned() }
 
-pub struct Program<'a> { all: &'a [u8], arm: bool, sections: Vec<Section>, symbols: Vec<Symbol>, loads: Vec<(u32, u32, u32)> }
+struct Section<'a> { name: &'a [u8], kind: u32, flags: u32, address: u32, start: u32, size: u32, link: u32 }
+struct Symbol<'a> { name: &'a [u8], address: u32, size: u32, function: bool }
+
+pub struct Program<'a> { all: &'a [u8], arm: bool, sections: Vec<Section<'a>>, symbols: Vec<Symbol<'a>>, loads: Vec<(u32, u32, u32)> }
 
 impl<'a> Program<'a> {
     pub fn read(all: &'a [u8]) -> Result<Self, String> {
@@ -84,7 +88,7 @@ impl<'a> Program<'a> {
         for i in 0..usize::from(count) {
             let mut s = Bytes::new(all, sections as usize + i * usize::from(size));
             let name = s.u32()?;
-            found.push((name, Section { name: String::new(), kind: s.u32()?, flags: s.u32()?, address: s.u32()?, start: s.u32()?, size: s.u32()?, link: s.u32()? }));
+            found.push((name, Section { name: &[], kind: s.u32()?, flags: s.u32()?, address: s.u32()?, start: s.u32()?, size: s.u32()?, link: s.u32()? }));
         }
         let table = found.get(usize::from(names)).map_or(0, |(_, s)| s.start as usize);
         let sections = found.into_iter().map(|(name, s)| Ok(Section { name: Bytes::new(all, table + name as usize).text()?, ..s })).collect::<Result<Vec<_>, String>>()?;
@@ -93,7 +97,7 @@ impl<'a> Program<'a> {
         Ok(out)
     }
 
-    fn names(&self) -> Result<Vec<Symbol>, String> {
+    fn names(&self) -> Result<Vec<Symbol<'a>>, String> {
         let mut out = Vec::new();
         for table in self.sections.iter().filter(|s| s.kind == 2) {
             let text = self.sections.get(table.link as usize).ok_or(SHORT)?.start as usize;
@@ -113,7 +117,7 @@ impl<'a> Program<'a> {
     }
 
     fn section(&self, name: &str) -> Option<&'a [u8]> {
-        let s = self.sections.iter().find(|s| s.name == name && s.kind != 8)?;
+        let s = self.sections.iter().find(|s| s.name == name.as_bytes() && s.kind != 8)?;
         self.all.get(s.start as usize..(s.start as usize).checked_add(s.size as usize)?)
     }
 
@@ -127,7 +131,7 @@ impl<'a> Program<'a> {
         let inside = self.symbols.iter().rev().find(|s| s.function && s.address <= address && address - s.address < s.size);
         // A damaged line table costs only the line.
         let line = self.line(address).ok().flatten();
-        json!({"address": format!("0x{address:08x}"), "function": inside.map(|s| s.name.as_str()), "offset": inside.map(|s| address - s.address),
+        json!({"address": format!("0x{address:08x}"), "function": inside.map(|s| shown(s.name)), "offset": inside.map(|s| address - s.address),
                "file": line.as_ref().map(|(f, _)| f), "line": line.map(|(_, n)| n)})
     }
 
@@ -151,12 +155,12 @@ impl<'a> Program<'a> {
             let held = s.flags & 1 != 0 || s.address >= 0x2000_0000 && self.arm;
             if stored { flash += u64::from(s.size); }
             if held { ram += u64::from(s.size); }
-            parts.push(json!({"name": s.name, "address": format!("0x{:08x}", s.address), "size": s.size, "flash": stored, "ram": held}));
+            parts.push(json!({"name": shown(s.name), "address": format!("0x{:08x}", s.address), "size": s.size, "flash": stored, "ram": held}));
         }
         let mut seen = HashSet::new();
         let mut largest: Vec<&Symbol> = self.symbols.iter().filter(|s| seen.insert(s.address)).collect();
         largest.sort_by_key(|s| u32::MAX - s.size);
-        let largest: Vec<Value> = largest.iter().take(15).map(|s| json!({"name": s.name, "size": s.size, "kind": if s.function { "Code" } else { "Data" }})).collect();
+        let largest: Vec<Value> = largest.iter().take(15).map(|s| json!({"name": shown(s.name), "size": s.size, "kind": if s.function { "Code" } else { "Data" }})).collect();
         json!({"processor": if self.arm { "Arm" } else { "RISC-V" }, "flash": flash, "ram": ram, "parts": parts, "largest": largest,
                "loads": self.stored(), "lines": self.section(".debug_line").is_some()})
     }
@@ -176,7 +180,7 @@ impl<'a> Program<'a> {
         Ok(None)
     }
 
-    fn unit(&self, mut b: Bytes, address: u32) -> Result<Option<(String, u64)>, String> {
+    fn unit(&self, mut b: Bytes<'a>, address: u32) -> Result<Option<(String, u64)>, String> {
         let version = b.u16()?;
         if !(2..=5).contains(&version) { return Ok(None); }
         if version == 5 { b.take(2)?; }
@@ -188,13 +192,13 @@ impl<'a> Program<'a> {
         let (base, range, first) = (i64::from(b.u8()? as i8), b.u8()?, b.u8()?);
         if range == 0 || first == 0 { return Err(SHORT.into()); }
         let operands = b.take(usize::from(first) - 1)?.to_vec();
-        let mut files: Vec<String> = Vec::new();
+        let mut files: Vec<&[u8]> = Vec::new();
         if version == 5 {
             self.entries(&mut b)?;
             files = self.entries(&mut b)?;
         } else {
             while !b.text()?.is_empty() {}
-            files.push(String::new());  // Files count from 1 before DWARF 5.
+            files.push(&[]);  // Files count from 1 before DWARF 5.
             loop {
                 let name = b.text()?;
                 if name.is_empty() { break; }
@@ -206,7 +210,7 @@ impl<'a> Program<'a> {
         let (mut here, mut file, mut line) = (0u64, 1u64, 1i64);
         let mut before: Option<(u64, u64, i64)> = None;
         let wanted = u64::from(address);
-        let name = |(_, file, line): (u64, u64, i64)| files.get(file as usize).map(|f| (f.clone(), line.max(0) as u64));
+        let name = |(_, file, line): (u64, u64, i64)| files.get(file as usize).map(|f| (shown(f), line.max(0) as u64));
         while b.at < b.all.len() {
             let op = b.u8()?;
             let mut row = false;
@@ -245,15 +249,15 @@ impl<'a> Program<'a> {
     }
 
     /// The names in a DWARF 5 list of folders or files.
-    fn entries(&self, b: &mut Bytes) -> Result<Vec<String>, String> {
+    fn entries(&self, b: &mut Bytes<'a>) -> Result<Vec<&'a [u8]>, String> {
         let forms = (0..b.u8()?).map(|_| Ok((b.count()?, b.count()?))).collect::<Result<Vec<_>, String>>()?;
         let count = b.count()?;
         let mut out = Vec::new();
         if forms.is_empty() { return Ok(out); }
         for _ in 0..count {
-            let mut name = String::new();
+            let mut name: &[u8] = &[];
             for &(what, form) in &forms {
-                let mut text = String::new();
+                let mut text: &[u8] = &[];
                 match form {
                     0x08 => text = b.text()?,
                     0x0e | 0x1f => {

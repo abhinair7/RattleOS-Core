@@ -408,7 +408,7 @@ def business(s, state, original):
         return change(op, name=name, price=amount)
 
 
-APPS = {a: a for a in "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale boards tune".split()} | {"best setup": "tune", "security": "shield", "databases": "bases", "answer traces": "traces"}
+APPS = {a: a for a in "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale boards tune flows".split()} | {"best setup": "tune", "workflows": "flows", "workflow": "flows", "security": "shield", "databases": "bases", "answer traces": "traces"}
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",

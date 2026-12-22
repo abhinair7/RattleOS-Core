@@ -106,7 +106,7 @@ class Agents:
                     asked = urllib.request.Request(f"{self.ollama}/api/show", json.dumps({"model": m["name"]}).encode(), {"Content-Type": "application/json"})
                     with urllib.request.urlopen(asked, timeout=3) as answer:
                         self.kinds[m["name"]] = json.loads(answer.read(16_000_000)).get("capabilities") or []
-            return [m["name"] for m in held if "embedding" in self.kinds[m["name"]]]
+            return [m["name"] for m in held if self.desk.bases.stays(m) and "embedding" in self.kinds[m["name"]]]
         except (OSError, ValueError, KeyError, TypeError):
             return []
 

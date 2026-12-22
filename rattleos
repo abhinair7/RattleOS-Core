@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from urllib.parse import urlsplit
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -141,9 +142,25 @@ def do_tune(o):
     job = json.loads(Path(o.job).expanduser().read_text())
     if o.seconds:
         job["seconds"] = o.seconds
+    # The file says where to send things, and anyone could have written it. A key goes only to the server that the person named with it.
+    keys = {}
+    for pair in o.key or []:
+        host, _, name = pair.partition("=")
+        if not host or name not in os.environ:
+            raise ValueError("Write --key HOST=VARIABLE, such as --key gpu.example.com=GPU_KEY, and set that variable first.")
+        keys[host.lower()] = os.environ[name]
     for m in job["models"]:
+        m.pop("key", None)
+        to = urlsplit(m["address"])
+        if to.hostname not in ("127.0.0.1", "localhost", "::1"):
+            if to.hostname not in (o.send or []) and (to.hostname or "").lower() not in keys:
+                raise ValueError(f"This file sends the documents in it to {to.hostname}. If you want that, add --send {to.hostname}")
+            if keys.get(to.hostname) and to.scheme != "https":
+                raise ValueError(f"A key only goes over https, and {to.hostname} doesn't use it.")
         if m["place"] == "openai":
-            m["key"] = os.environ.get(o.key or "", "")
+            m["key"] = keys.get(to.hostname, "")
+    if job.get("embed") and urlsplit(job["embed"]["address"]).hostname not in ("127.0.0.1", "localhost", "::1"):
+        raise ValueError("Search by meaning only uses a model on this computer.")
     with tempfile.TemporaryDirectory(prefix="rattleos-tune-") as room:
         child = subprocess.Popen([str(ENGINE), "tune"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
         child.stdin.write(json.dumps({**job, "room": room}) + "\n")
@@ -159,6 +176,16 @@ def do_tune(o):
     say = lambda a: [job["models"][a["model"]]["model"], a["way"], a["count"], a["size"], "yes" if a["rerank"] else "no", a["temperature"]]
     rows = [[name, *say(a), f"{s['right']}/{s['of']}", f"{s['low']:.0%}-{s['high']:.0%}", short(s["seconds"])] for name, a, s in (("start", found["start"], found["now"]), ("best", found["best"], found["new"]))]
     return found, table(rows, ["", "model", "search", "passages", "size", "sort", "temp", "right", "95%", "seconds"]) + f"\n\n{found['verdict']}, p = {found['p']:.4f}, difference {found['gap']:+.1%} ({found['low']:+.1%} to {found['high']:+.1%}) on {found['kept']} questions held back"
+
+
+def do_flow(o):
+    """Checks a workflow file and says what it would use. Running one needs the desktop, where a person sees each change."""
+    from launcher.flows import engine
+    said = engine(json.loads(Path(o.file).expanduser().read_text()), "check")
+    if not said["ok"]:
+        raise ValueError("\n".join(f"{w['step'] or 'workflow'}: {w['says']}" for w in said["wrong"]))
+    u = said["uses"]
+    return said, f"Fine. Order: {', '.join(said['order'])}\nAt most {u['models']} answers of a model, {u['tools']} uses of a tool and {u['people']} questions to a person."
 
 
 def do_health(o):
@@ -259,7 +286,10 @@ def main(words=None):
     s = add("tune", do_tune, "Find the model, search and settings that answer your own questions best")
     s.add_argument("job", help="the file that Best setup saves")
     s.add_argument("--seconds", type=int, help="the longest it may take")
-    s.add_argument("--key", help="the environment variable that holds a server's key")
+    s.add_argument("--send", action="append", metavar="HOST", help="allow the documents in the file to go to this server")
+    s.add_argument("--key", action="append", metavar="HOST=VARIABLE", help="the environment variable that holds the key for this server")
+    s = add("flow", do_flow, "Check a workflow file: that it ends, that every value exists and the most it can use")
+    s.add_argument("file")
     s = add("records", do_records, "Run one operation on the company's records, such as: records stock")
     s.add_argument("operation")
     s.add_argument("values", nargs="*", help="name=value")

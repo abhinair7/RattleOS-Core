@@ -143,14 +143,25 @@ class Bases:
             raise ValueError(f"The model on this computer gave no usable answer ({type(error).__name__}). Describe the columns yourself, or start from a file.") from None
         return {"draft": said, "model": request["model"]}
 
-    def local(self, wanted=None):
+    @staticmethod
+    def stays(row):
+        """Does this model really run here? Ollama also lists cloud models, which send everything to its servers."""
+        size = row.get("size")
+        return not (row.get("remote_host") or row.get("remote_model") or re.search(r"[:-]cloud$", row["name"]) or type(size) is int and size < 1_000_000)
+
+    def held(self):
+        """Models on this computer that write."""
         try:
             with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3) as answer:
-                held = [m for m in json.loads(answer.read(4_000_000))["models"] if "embed" not in m["name"]]
-        except (OSError, ValueError, KeyError):
+                held = [m for m in json.loads(answer.read(4_000_000))["models"] if self.stays(m) and "embed" not in m["name"]]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise ValueError("No model runs on this computer. Start Ollama, or describe the columns yourself.") from None
         if not held:
             raise ValueError("Download a model first, or describe the columns yourself.")
+        return held
+
+    def local(self, wanted=None):
+        held = self.held()
         return wanted if wanted in [m["name"] for m in held] else min(held, key=lambda m: m.get("size", 0))["name"]
 
     # Everything else

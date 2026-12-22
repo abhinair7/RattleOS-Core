@@ -89,6 +89,11 @@ def cents(value, what):
     return int(amount * 100)
 
 
+def stems(words):
+    """The words of a name as people write them in the plural or in another order: "star trackers" is a star tracker."""
+    return [re.sub(r"(?<=[a-z]{3})(ies|(?<!s)s)$", "", w) for w in re.findall(r"[^\s,/()-]+", words.lower())]
+
+
 def find(db, table, wanted, what):
     """A record from its number, its exact name, or a part of the name that only one has."""
     if type(wanted) is int:
@@ -100,6 +105,9 @@ def find(db, table, wanted, what):
     if not found:
         part = text(wanted, what)
         found = rows(db, f"SELECT * FROM {table} WHERE instr(lower(name), lower(?)) ORDER BY name LIMIT 6", part)
+        parts = stems(part)
+        if not found and parts:
+            found = rows(db, f"SELECT * FROM {table} WHERE {' AND '.join(['instr(lower(name), ?)'] * len(parts))} ORDER BY name LIMIT 6", *parts)
         if len(found) > 1:
             raise Refused(f"More than one {what.lower()} matches: {', '.join(row['name'] for row in found)}.")
     if not found:
@@ -134,13 +142,15 @@ def customers(db, search=""):
 
 
 def products(db, search="", low_only=False):
-    return rows(
+    search = text(search, "Search", needed=False)
+    look = lambda parts: rows(
         db,
-        """SELECT *, stock<=reorder low FROM products
-        WHERE instr(lower(name||' '||sku), lower(?)) AND (stock<=reorder OR NOT ?) ORDER BY name""",
-        text(search, "Search", needed=False),
+        f"""SELECT *, stock<=reorder low FROM products
+        WHERE {' AND '.join(["instr(lower(name||' '||sku), lower(?))"] * len(parts))} AND (stock<=reorder OR NOT ?) ORDER BY name""",
+        *parts,
         bool(low_only),
     )
+    return look([search]) or (look(stems(search)) if stems(search) else [])
 
 
 def orders(db, search="", status=""):

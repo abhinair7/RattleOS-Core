@@ -1,0 +1,432 @@
+[
+ {
+  "name": "Answer a question about an order",
+  "about": "Finds the customer’s orders and drafts a reply",
+  "input": [
+   {
+    "name": "text",
+    "kind": "long",
+    "label": "The customer’s message"
+   }
+  ],
+  "steps": [
+   {
+    "id": "read",
+    "name": "Read the message",
+    "kind": "ask",
+    "after": [],
+    "with": {
+     "prompt": "Who is asking, and about what? Give the name of the company that writes and their question in one sentence.\n\nMessage:\n{{input.text}}"
+    },
+    "fields": [
+     {
+      "name": "customer",
+      "kind": "text",
+      "exact": true,
+      "about": "The company that writes, as it stands in the message"
+     },
+     {
+      "name": "question",
+      "kind": "text"
+     }
+    ]
+   },
+   {
+    "id": "orders",
+    "name": "Find their orders",
+    "kind": "tool",
+    "tool": "business__orders",
+    "after": [
+     {
+      "step": "read"
+     }
+    ],
+    "with": {
+     "search": "{{read.customer}}"
+    }
+   },
+   {
+    "id": "found",
+    "name": "Is there an order?",
+    "kind": "check",
+    "after": [
+     {
+      "step": "orders"
+     }
+    ],
+    "sum": "orders.count > 0"
+   },
+   {
+    "id": "reply",
+    "name": "Draft the reply",
+    "kind": "ask",
+    "after": [
+     {
+      "step": "found",
+      "when": "yes"
+     }
+    ],
+    "with": {
+     "prompt": "Write a short, friendly reply to this question from {{read.customer}}. Use only the orders below. If they don't answer it, say that a colleague will check.\n\nQuestion: {{read.question}}\n\nOrders:\n{{orders.items}}"
+    },
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text",
+      "about": "The reply, ready to send"
+     }
+    ]
+   },
+   {
+    "id": "none",
+    "name": "Say it wasn’t found",
+    "kind": "sum",
+    "after": [
+     {
+      "step": "found",
+      "when": "no"
+     }
+    ],
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text",
+      "sum": "\"No order was found for \" + read.customer + \". Ask them for the order number.\""
+     }
+    ]
+   }
+  ],
+  "result": "{{either(reply.text, none.text)}}"
+ },
+ {
+  "name": "Turn an email into an order",
+  "about": "Reads what is ordered, checks it against stock and enters it once you agree",
+  "input": [
+   {
+    "name": "text",
+    "kind": "long",
+    "label": "The customer’s message"
+   }
+  ],
+  "steps": [
+   {
+    "id": "read",
+    "name": "Read the order",
+    "kind": "ask",
+    "after": [],
+    "with": {
+     "prompt": "What does this message order? Give the company that orders and every line with the product as written and the quantity.\n\nMessage:\n{{input.text}}"
+    },
+    "fields": [
+     {
+      "name": "customer",
+      "kind": "text",
+      "exact": true
+     },
+     {
+      "name": "lines",
+      "kind": "list",
+      "exact": true,
+      "columns": [
+       {
+        "name": "product",
+        "kind": "text"
+       },
+       {
+        "name": "quantity",
+        "kind": "number"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "stock",
+    "name": "Look up each product",
+    "kind": "tool",
+    "tool": "business__products",
+    "after": [
+     {
+      "step": "read"
+     }
+    ],
+    "each": "read.lines",
+    "most": 50,
+    "with": {
+     "search": "{{item.product}}"
+    }
+   },
+   {
+    "id": "known",
+    "name": "Do we sell all of it?",
+    "kind": "check",
+    "after": [
+     {
+      "step": "stock"
+     }
+    ],
+    "sum": "count(read.lines) > 0 and min(stock.items.count) = 1 and max(stock.items.count) = 1"
+   },
+   {
+    "id": "enter",
+    "name": "Create the order",
+    "kind": "tool",
+    "tool": "business__create_order",
+    "after": [
+     {
+      "step": "known",
+      "when": "yes"
+     }
+    ],
+    "with": {
+     "customer": "{{read.customer}}",
+     "lines": "{{read.lines}}"
+    }
+   },
+   {
+    "id": "unclear",
+    "name": "List what is unclear",
+    "kind": "sum",
+    "after": [
+     {
+      "step": "known",
+      "when": "no"
+     }
+    ],
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text",
+      "sum": "\"Not entered. Check these products: \" + join(read.lines.product, \", \")"
+     }
+    ]
+   }
+  ],
+  "result": "{{either(enter, unclear.text)}}"
+ },
+ {
+  "name": "What to reorder",
+  "about": "Products under their reorder level, how many are missing and what they are worth. Uses no AI",
+  "input": [],
+  "steps": [
+   {
+    "id": "low",
+    "name": "Find low stock",
+    "kind": "tool",
+    "tool": "business__products",
+    "after": [],
+    "with": {
+     "low_only": true
+    }
+   },
+   {
+    "id": "any",
+    "name": "Is anything low?",
+    "kind": "check",
+    "after": [
+     {
+      "step": "low"
+     }
+    ],
+    "sum": "low.count > 0"
+   },
+   {
+    "id": "missing",
+    "name": "Work out what is missing",
+    "kind": "sum",
+    "after": [
+     {
+      "step": "any",
+      "when": "yes"
+     }
+    ],
+    "fields": [
+     {
+      "name": "products",
+      "kind": "text",
+      "sum": "low.items.name"
+     },
+     {
+      "name": "short_by",
+      "kind": "text",
+      "sum": "low.items.reorder - low.items.stock"
+     },
+     {
+      "name": "worth",
+      "kind": "number",
+      "sum": "sum((low.items.reorder - low.items.stock) * low.items.price)"
+     }
+    ]
+   },
+   {
+    "id": "fine",
+    "name": "Nothing to do",
+    "kind": "sum",
+    "after": [
+     {
+      "step": "any",
+      "when": "no"
+     }
+    ],
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text",
+      "sum": "\"Every product is above its reorder level.\""
+     }
+    ]
+   }
+  ],
+  "result": "{{either(missing, fine.text)}}"
+ },
+ {
+  "name": "Chase overdue invoices",
+  "about": "Adds up what is overdue and drafts a reminder for each",
+  "input": [],
+  "steps": [
+   {
+    "id": "late",
+    "name": "Find overdue invoices",
+    "kind": "tool",
+    "tool": "business__invoices",
+    "after": [],
+    "with": {
+     "status": "overdue"
+    }
+   },
+   {
+    "id": "total",
+    "name": "Add them up",
+    "kind": "sum",
+    "after": [
+     {
+      "step": "late"
+     }
+    ],
+    "fields": [
+     {
+      "name": "owed",
+      "kind": "number",
+      "sum": "sum(late.items.total)"
+     },
+     {
+      "name": "how_many",
+      "kind": "number",
+      "sum": "late.count"
+     }
+    ]
+   },
+   {
+    "id": "write",
+    "name": "Draft a reminder for each",
+    "kind": "ask",
+    "after": [
+     {
+      "step": "total"
+     }
+    ],
+    "each": "late.items",
+    "most": 20,
+    "with": {
+     "prompt": "Write a polite payment reminder of at most three sentences to {{item.contact}} at {{item.customer}}. Invoice {{item.id}} of {{item.total}} was due on {{item.due}}, {{days(item.due, today())}} days ago."
+    },
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text"
+     }
+    ]
+   }
+  ],
+  "result": "{{total.how_many}} invoices are overdue, {{total.owed}} in all.\n\n{{join(write.items.text, \"\n\n\")}}"
+ },
+ {
+  "name": "Answer from our documents",
+  "about": "Searches the company’s documents and answers with the page it stands on",
+  "input": [
+   {
+    "name": "question",
+    "kind": "long",
+    "label": "The question"
+   }
+  ],
+  "steps": [
+   {
+    "id": "find",
+    "name": "Search the documents",
+    "kind": "search",
+    "after": [],
+    "with": {
+     "question": "{{input.question}}"
+    }
+   },
+   {
+    "id": "any",
+    "name": "Was anything found?",
+    "kind": "check",
+    "after": [
+     {
+      "step": "find"
+     }
+    ],
+    "sum": "find.count > 0"
+   },
+   {
+    "id": "answer",
+    "name": "Write the answer",
+    "kind": "ask",
+    "after": [
+     {
+      "step": "any",
+      "when": "yes"
+     }
+    ],
+    "with": {
+     "prompt": "Answer the question from the passages, with the number of the passage in brackets. If they don't answer it, say so.\n\nQuestion: {{input.question}}\n\nPassages:\n{{find.text}}"
+    },
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text"
+     }
+    ]
+   }
+  ],
+  "result": "{{either(answer.text, \"Nothing was found in the documents.\")}}"
+ },
+ {
+  "name": "Why machines stopped",
+  "about": "Reads the stop log and names the causes that come back",
+  "input": [],
+  "steps": [
+   {
+    "id": "log",
+    "name": "Read the stop log",
+    "kind": "tool",
+    "tool": "business__stops",
+    "after": [],
+    "with": {}
+   },
+   {
+    "id": "causes",
+    "name": "Name the causes",
+    "kind": "ask",
+    "after": [
+     {
+      "step": "log"
+     }
+    ],
+    "with": {
+     "prompt": "These are machine stops in a factory. Which causes come back most? Name up to three, each with the machines, and one thing to check first.\n\n{{log.items}}"
+    },
+    "fields": [
+     {
+      "name": "text",
+      "kind": "text"
+     }
+    ]
+   }
+  ],
+  "result": "{{log.count}} stops in the log.\n\n{{causes.text}}"
+ }
+]

@@ -4,6 +4,7 @@
 //! `rattleos-engine scale` says how many copies of a server hold a load. See queue.rs.
 //! `rattleos-engine firmware` reads a chip's program and explains a crash. See firmware.rs.
 //! `rattleos-engine tune` finds the settings that answer a person's own questions best. See tune.rs.
+//! `rattleos-engine flow KERNEL` runs one workflow, and `flow check` says what is wrong with one. See flow.rs.
 //! `rattleos-engine agent KERNEL` runs one agent. See agent.rs.
 //! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
 
@@ -12,6 +13,7 @@ mod base;
 mod export;
 mod find;
 mod firmware;
+mod flow;
 mod kernel;
 mod learn;
 mod model;
@@ -21,6 +23,7 @@ mod queue;
 mod serve;
 mod sqlite;
 mod stats;
+mod sums;
 mod tune;
 mod web;
 mod words;
@@ -30,6 +33,12 @@ use serde_json::{Value, json};
 use std::io::Read;
 use std::path::Path;
 use std::process::ExitCode;
+
+fn input() -> Result<Value, String> {
+    let mut text = String::new();
+    std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| format!("The request can't be read: {e}"))
+}
 
 fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     if !given["at"].is_string() {
@@ -67,18 +76,14 @@ fn main() -> ExitCode {
         [serve, folder, port, kernel] if serve == "serve" => port.parse().map_err(|_| "That isn't a port.".to_string())
             .and_then(|port| serve::serve(Path::new(folder), port, Path::new(kernel))).map(|()| Value::Null),
         [tune] if tune == "tune" => tune::run(),
+        [flow, check] if flow == "flow" && check == "check" => input().and_then(|given| flow::check(&given)),
+        [flow, kernel] if flow == "flow" => flow::run(std::path::Path::new(kernel)),
         [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
         [one] if one == "scale" || one == "firmware" => {
-            let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())
-                .and_then(|_| serde_json::from_str(&text).map_err(|e| format!("The request can't be read: {e}")))
-                .and_then(|given: Value| if one == "scale" { queue::plan(&given) } else { firmware::look(&given) })
+            input().and_then(|given| if one == "scale" { queue::plan(&given) } else { firmware::look(&given) })
         }
         [path] => {
-            let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())
-                .and_then(|_| serde_json::from_str(&text).map_err(|e| format!("The request can't be read: {e}")))
-                .and_then(|given| work(Path::new(path), given))
+            input().and_then(|given| work(Path::new(path), given))
         }
         _ => Err("Usage: rattleos-engine FILE, with a JSON request on standard input".into()),
     };

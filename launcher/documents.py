@@ -50,7 +50,7 @@ def connect(file):
 
 
 class Documents:
-    def __init__(self, home, policy, interrupt, removed=lambda ident: None):
+    def __init__(self, home, policy, interrupt, removed=lambda ident, name: None):
         self.home, self.policy, self.interrupt, self.removed = home, policy, interrupt, removed
         self.file, self.kept = home / "documents.sqlite", home / "documents"
         self.lock, self.reading = threading.Lock(), {}
@@ -138,7 +138,7 @@ class Documents:
         with self.lock, closing(self.open()) as db:
             db.execute("BEGIN IMMEDIATE")
             try:
-                row = db.execute("SELECT kind FROM documents WHERE id=?", (ident,)).fetchone()
+                row = db.execute("SELECT kind, name FROM documents WHERE id=?", (ident,)).fetchone()
                 if not row:
                     raise ValueError("That document isn't here any more.")
                 search.forget(db, ident)
@@ -150,7 +150,7 @@ class Documents:
                 raise
             self.original(ident, row["kind"]).unlink(missing_ok=True)
         self.interrupt("a document was removed")
-        self.removed(ident)
+        self.removed(ident, row["name"])
         return self.view()
 
     def find(self, body):

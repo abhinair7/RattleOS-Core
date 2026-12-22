@@ -1,0 +1,128 @@
+"""Workflows: checked before they start, exact in their sums, asked before a change, and never done twice when they go on."""
+
+import json
+import subprocess
+import sys
+import unittest
+
+from apps import business
+from launcher import bases, flows
+from launcher.policy import HOST
+from tests import test_agents, test_documents
+from tests.test_agents import Model
+
+
+@unittest.skipUnless(bases.ENGINE.is_file() and HOST.is_file(), "needs make engine and make host")
+class Flow(test_agents.Stage, test_documents.Case):
+    def setUp(self):
+        super().setUp()
+        self.stage()
+        self.flows = self.desk.flows
+        self.addCleanup(self.flows.stop)
+        Model.script, Model.asked = [], []
+        self.starts = {f["name"]: f for f in json.loads(flows.STARTS.read_text())}
+
+    def go(self, flow, given=None, yes=True, **more):
+        run = self.flows.do({"do": "start", "flow": flow, "given": given or {}, "model": "here", **more})["run"]
+        asked = []
+        while True:
+            self.until(lambda: run["waiting"] or not run["busy"])
+            if not run["waiting"]:
+                return run, asked
+            asked.append(run["waiting"])
+            self.flows.do({"do": "decide", "run": run["id"], "id": run["waiting"]["id"], "approve": yes})
+
+    def look(self, what, **given):
+        return business.run(self.desk.file, what, given)
+
+    def test_every_start_passes_the_check(self):
+        for name, flow in self.starts.items():
+            self.assertEqual(self.flows.do({"do": "check", "flow": flow})["wrong"], [], name)
+
+    def test_sums_match_the_records_without_a_model(self):
+        run, asked = self.go(self.starts["What to reorder"])
+        low = self.look("products", low_only=True)
+        self.assertEqual((run["end"], asked, Model.asked), ("done", [], []), run["said"])
+        self.assertEqual(run["result"]["products"], [p["name"] for p in low])
+        self.assertAlmostEqual(float(run["result"]["worth"]) * 100, sum((p["reorder"] - p["stock"]) * p["price"] for p in low), places=6)
+
+    def order(self):
+        product, customer = self.look("products")[0], self.look("customers")[0]
+        Model.script = [json.dumps({"customer": customer["name"], "lines": [{"product": product["name"], "quantity": 3}]})]
+        return {"text": f"Hello, {customer['name']} here. Please send 3 of the {product['name']}."}
+
+    def test_an_order_is_entered_only_after_a_yes(self):
+        flow, before = self.starts["Turn an email into an order"], len(self.look("orders"))
+        run, asked = self.go(flow, self.order(), yes=False)
+        self.assertEqual((run["end"], len(asked), len(self.look("orders"))), ("failed", 1, before))
+        run, asked = self.go(flow, self.order())
+        self.assertEqual((run["end"], len(self.look("orders"))), ("done", before + 1), run["said"])
+        self.assertEqual(asked[0]["label"], "Create an order")
+        self.assertIn("3", json.dumps(asked[0]["details"]))
+
+    def test_a_product_is_found_however_it_is_written(self):
+        name = "Star tracker"
+        if not self.look("products", search=name):
+            business.run(self.desk.file, "add_product", {"name": name, "price": 10})
+        for way in ("star trackers", "Star Tracker", "trackers, star"):
+            self.assertTrue(self.look("products", search=way), way)
+        self.assertEqual(self.look("products", search="star magnets"), [])
+
+    def test_going_on_does_nothing_twice(self):
+        flow, before = json.loads(json.dumps(self.starts["Turn an email into an order"])), len(self.look("orders"))
+        flow["steps"].append({"id": "bad", "name": "Fails", "kind": "sum", "after": [{"step": "enter"}], "fields": [{"name": "v", "kind": "number", "sum": "1 / 0"}]})
+        given = self.order()
+        run, _ = self.go(flow, given)
+        self.assertEqual((run["end"], len(self.look("orders"))), ("failed", before + 1))
+        flow["steps"][-1]["fields"][0]["sum"] = "1 / 4"
+        flow["result"] = "{{bad.v}}"
+        run, asked = self.go(flow, given, on=True)
+        self.assertEqual((run["end"], run["result"], asked, len(self.look("orders"))), ("done", 0.25, [], before + 1), run["said"])
+
+    def test_a_made_up_value_never_goes_on(self):
+        given = self.order()
+        Model.script = [json.dumps({"customer": "Nobody Ltd", "lines": [{"product": "x", "quantity": 3}]})] * 2
+        run, asked = self.go(self.starts["Turn an email into an order"], given)
+        self.assertEqual((run["end"], asked), ("failed", []))
+        self.assertIn("doesn't stand in the text", run["said"])
+
+    def test_a_taken_permission_holds_here_too(self):
+        self.desk.allow([])
+        run, asked = self.go(self.starts["What to reorder"], yes=False)
+        self.assertEqual((run["end"], len(asked)), ("failed", 1))
+
+    def test_a_step_reads_only_what_it_names(self):
+        flow = {"name": "x", "input": [{"name": "a"}, {"name": "secret"}], "steps": [{"id": "s", "name": "s", "kind": "ask", "after": [], "with": {"prompt": "Say {{input.a}}"}, "fields": [{"name": "text", "kind": "text"}]}]}
+        Model.script = ['{"text": "hi"}']
+        run, _ = self.go(flow, {"a": "hi", "secret": "KEEP-OUT"})
+        self.assertEqual(run["end"], "done", run["said"])
+        self.assertNotIn("KEEP-OUT", json.dumps(Model.asked))
+
+    def test_a_plan_from_a_model_always_holds_together(self):
+        tools = {t["id"].partition("__")[2]: t for t in self.flows.tools()}
+        said = {"name": "Late orders", "input": "Email", "steps": [{"name": "Read it", "kind": "read", "text": "Who asks?", "gives": [{"name": "customer", "kind": "text"}]}, {"name": "Orders", "kind": "orders", "text": "", "gives": []},
+                {"name": "Is it late?", "kind": "check", "text": "An order is late", "gives": []}, {"name": "OK?", "kind": "approve", "text": "Send this?", "gives": []}, {"name": "Read it", "kind": "read", "text": "Write a reply", "gives": []}]}
+        flow = self.flows.lay(said, tools)
+        self.assertEqual(self.flows.do({"do": "check", "flow": flow})["wrong"], [])
+        self.assertEqual(flow["steps"][1]["with"], {"search": "{{read_it.customer}}"})
+        Model.script = [json.dumps(said)]
+        self.assertTrue(self.flows.do({"do": "draft", "words": "Answer customers whose order is late"})["ok"])
+        self.assertEqual(Model.asked[-1][2]["model"], "here")
+
+    def test_what_a_small_model_forgets_is_filled_in(self):
+        tools = {t["id"].partition("__")[2]: t for t in self.flows.tools()}
+        said = {"name": "Late", "input": "Email", "steps": [{"name": "Orders", "kind": "orders", "text": "", "gives": []}, {"name": "OK?", "kind": "approve", "text": "Send?", "gives": []}]}
+        flow = self.flows.lay(self.flows.mend(said, "Answer them"), tools)
+        self.assertEqual([s["kind"] for s in flow["steps"]], ["ask", "tool", "ask", "person"])
+        self.assertEqual(flow["steps"][1]["with"], {"search": "{{read_the_message.customer}}"})
+        self.assertEqual(self.flows.do({"do": "check", "flow": flow})["wrong"], [])
+
+    def test_the_terminal_checks_a_file(self):
+        file = self.desk.home / "flow.json"
+        file.write_text(json.dumps(self.starts["Chase overdue invoices"]))
+        said = subprocess.run([sys.executable, str(bases.PROJECT / "rattleos"), "flow", str(file)], capture_output=True, text=True, timeout=30)
+        self.assertIn("At most 40 answers", said.stdout, said.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

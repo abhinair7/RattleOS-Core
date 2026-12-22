@@ -27,6 +27,7 @@ from infra.stdio_gate import HALT, holds
 from . import controls, gateway, placement, voice
 from .documents import Documents
 from .agents import Agents
+from .flows import Flows
 from .bases import Bases, ENGINE
 from .care import Care
 from .boards import Boards
@@ -126,6 +127,7 @@ class Desk:
         self.boards = Boards(self.home, self.toolbox.terminal)
         self.scale = Scale(self.home, self.bases.exports, self.toolbox.terminal)
         self.agents = Agents(self)
+        self.flows = Flows(self)
         self.tune = Tune(self.home, self)
         self.ears = Listening(self.state)
         self.spoken = {}  # Changes that someone spoke, until they say or click yes.
@@ -234,6 +236,9 @@ class Desk:
             self.agents.stop(f"It was stopped, because {why}. Start it again.")
             self.agents.forget()
             self.tune.stop(f"It was stopped, because {why}. Start it again.")
+            self.tune.forget()
+            self.flows.stop(f"It was stopped, because {why}. Start it again.")
+            self.flows.forget()
             child = self.child
             if child:
                 self.stopped = f"It was stopped, because {why}. Ask again."
@@ -562,13 +567,15 @@ class Desk:
         message["sources"] = [{k: p[k] for k in ("passage", "document", "name", "page", "heading")} for n in dict.fromkeys(cited) for p in passages if p["passage"] == n]
         message["doubts"] = [{"text": s["text"], "why": s["why"]} for s in said["sentences"] if s["state"] in ("missing", "uncited")]
 
-    def forgotten(self, ident):
+    def forgotten(self, ident, name):
         """A document is gone, so what was answered from it goes too."""
         with self.lock:
             self.chat = [turn for turn in self.chat if ident not in turn.get("from", ())]
             self.cards = {key: card for key, card in self.cards.items() if ident not in card.get("from", ())}
         self.traces.forget(ident)
         self.agents.forgotten()
+        self.tune.forgotten(name)
+        self.flows.forgotten()
 
     def earlier(self, told):
         """What a model is told of the chat so far. A note's details name records, which it may not be allowed to look up.
@@ -589,6 +596,7 @@ class Desk:
     def close(self):
         self.trials.stop()
         self.agents.close()
+        self.flows.stop("RattleOS stopped it.")
         self.tune.stop("RattleOS closed.")
         self.ears.close()
         for child in (self.child, self.planner):
@@ -742,7 +750,7 @@ class Desk:
         except OSError:
             journal = ""
         with self.lock:
-            return {"kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting()}
+            return {"kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting()}
 
     def history(self):
         """What the gates have decided, newest first."""
@@ -791,7 +799,7 @@ class Desk:
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view,
+            "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -806,7 +814,7 @@ class Desk:
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

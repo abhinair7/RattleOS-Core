@@ -91,7 +91,15 @@ class Tune:
     def draft(self, body):
         """Questions from a model on this computer, each with the words that hold its answer. Whatever isn't literally on the page is dropped."""
         wanted = self.may(body.get("documents"), False)
-        model = self.desk.bases.local(body.get("model"))
+        held = {m["name"]: m.get("size", 0) for m in self.desk.bases.held()}
+        names = sorted((m["id"] for m in self.desk.agents.models() if m["place"] == "here" and not m["remote"] and m["id"] in held), key=held.get)
+        if not names:
+            raise ValueError("Download a model first, or write the questions yourself.")
+        # The pages may be private, so the kernel is asked here too, and only a model on this computer will do.
+        chosen = self.desk.chosen(APP, body.get("model") if body.get("model") in names else names[0])
+        if chosen["place"] != "here" or chosen["remote"]:
+            raise ValueError("Questions are only written by a model on this computer.")
+        model = chosen["id"]
         texts = [(d["name"], p["page"], p["text"]) for d in self.pages(wanted) for p in d["pages"] if len(p["text"].split()) > 25]
         have, out, dropped, began = {plain(q["ask"]) for q in self.questions()}, [], 0, time.monotonic()
         # Pages from all over, not the first ones.
@@ -261,6 +269,28 @@ class Tune:
                 if self.child:
                     self.child.kill()
 
+    def forget(self):
+        """Rules or documents changed, so the text that was read before goes. What the answers and sources said goes from the last result as well."""
+        with self.lock:
+            self.job = None
+            run = self.run or self.load("result.json", None)
+            for cause in ((run or {}).get("result") or {}).get("causes", []):
+                cause.update(answer="", found="")
+            if (self.home / "result.json").exists() and not (self.run and self.run["busy"]):
+                write(self.home / "result.json", run)
+
+    def forgotten(self, name):
+        """A document is gone, so what was taken from it goes: the last result, and the sentences and drafts of its pages."""
+        with self.lock:
+            self.job = None
+            if self.run and not self.run["busy"]:
+                self.run = None
+            (self.home / "result.json").unlink(missing_ok=True)
+            rows = self.questions()
+            kept = [{**q, "found": "", "where": ""} if q["where"].rsplit(", page ", 1)[0] == name else q for q in rows if q["checked"] or q["where"].rsplit(", page ", 1)[0] != name]
+            if kept != rows:
+                write(self.home / "questions.json", kept)
+
     def use(self, _):
         """Agents start from the winner. What they started from before is kept."""
         run = self.run or self.load("result.json", None)
@@ -283,7 +313,8 @@ class Tune:
     def export(self, _):
         """The last job as a plain file, so that a terminal can repeat it to the letter. A server's key stays here."""
         if not self.job:
-            raise ValueError("Run a test first. The file is made from the last one since RattleOS started.")
+            raise ValueError("Run a test first. The file is made from the last one since RattleOS started, and it goes when a rule or a document changes.")
+        self.may([d["id"] for d in self.job["documents"]], False)
         return {"job": {**{k: v for k, v in self.job.items() if k != "room"}, "models": [{k: v for k, v in m.items() if k != "key"} for m in self.job["models"]]}}
 
     def do(self, body):

@@ -20,6 +20,7 @@ const APPS = {
   boards: { name: 'Boards', art: 'compute', size: [1000, 760], icon: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', make: w => boards(w) },
   data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
   bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
+  flows: { name: 'Workflows', art: 'api', size: [1320, 820], icon: 'M4 5h6v5H4zM14 14h6v5h-6zM10 7.500h4a3 3 0 0 1 3 3V14', make: w => flows(w) },
   agents: { name: 'Agents', size: [1180, 780], icon: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900z', make: w => agents(w) },
   tools: { name: 'Tools', size: [1080, 720], icon: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', make: w => tools(w) },
   health: { name: 'Health', size: [980, 760], icon: 'M3 12h4l3-8 4 16 3-8h4', make: w => health(w) },
@@ -48,8 +49,8 @@ addEventListener('contextmenu', e => {
   if (on('#wall,#icons,#jobs') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
 });
 
-let changes, warned, judged, agentWaits = 0; async function follow() {
-  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
+let changes, warned, judged, agentWaits = 0, flowWaits = 0; async function follow() {
+  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; flowWaits = news.flow; if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
 
@@ -66,16 +67,16 @@ const TOOLS = Object.fromEntries([
   ['servers', 'Model servers', 'Use your own vLLM, SGLang or Ollama server', 'endpoint openai compatible hosting rented cloud', 'connections', { at: 'servers' }],
   ['api', 'Connect an API', 'Add an API, an MCP server or an OpenAPI file', 'mcp integration tools github rest webhook', 'connections', { at: 'add' }],
   ['access', 'App access', 'Which app may use which tool and model', 'permissions policy security governance', 'connections', { at: 'apps' }],
-  ['agent', 'Set up an agent', 'Describe a problem, pick what it may use, and watch it work', 'agentic rag retrieval embedding search automate workflow', 'agents'],
+  ['agent', 'Set up an agent', 'Describe a problem, pick what it may use, and watch it work', 'agentic rag retrieval embedding search', 'agents'],
   ['changes', 'Change history', 'Every change to the records, in a log that shows if it was altered', 'audit log hash chain', 'data', 'changes'],
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
 // The desktop holds what people open every day. Start and search have everything.
-const DESKTOP = ['overview', 'reports', 'documents', 'assistant', 'health', 'tools', 'connections', 'bases'];
+const DESKTOP = ['overview', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
 const GROUPS = [
   ['Company', ['overview', 'production', 'customers', 'orders', 'stock', 'invoices']],
   ['Look and ask', ['reports', 'documents', 'assistant', TOOLS.query]],
-  ['Build', ['bases', TOOLS.train, 'tools', 'boards', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
+  ['Build', ['flows', 'bases', TOOLS.train, 'tools', 'boards', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
   ['Protect', ['shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
@@ -83,7 +84,7 @@ const GROUPS = [
 ];
 const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));
 function dock() { $('dock').replaceChildren(...[...open.values()].filter(w => w.room === room).map(w => { const front = w.el.classList.contains('front') && !w.el.classList.contains('away'); return h('button', { 'data-app': w.id, title: APPS[w.id].name, 'aria-pressed': String(front), class: front ? 'front' : '', onclick: () => front ? away(w.id) : launch(w.id) }, tile(APPS[w.id]), h('span', {}, APPS[w.id].name)); })); rooms(); if (S.company) localStorage.setItem('windows', JSON.stringify([...open.keys()])); }
-function tray() { const mine = S.assistant?.cards.filter(c => c.state === 'waiting').length || 0, n = mine + agentWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} to approve` : 'No approvals waiting')); $('tray').onclick = () => launch(mine ? 'assistant' : n ? 'agents' : 'permissions'); }
+function tray() { const mine = S.assistant?.cards.filter(c => c.state === 'waiting').length || 0, n = mine + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} to approve` : 'No approvals waiting')); $('tray').onclick = () => launch(mine ? 'assistant' : flowWaits ? 'flows' : n ? 'agents' : 'permissions'); }
 function menu() {
   const box = $('menu'), on = box.hidden; box.hidden = !on; $('start').setAttribute('aria-expanded', on); if (!on) return;
   const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? APPS[x].name : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));

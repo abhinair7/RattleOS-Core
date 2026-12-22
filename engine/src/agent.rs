@@ -18,7 +18,7 @@ use std::time::{Duration, Instant};
 
 const LONGEST: usize = 20_000; // Characters of one tool's answer that the model sees.
 
-fn tell(event: Value) {
+pub fn tell(event: Value) {
     let mut out = std::io::stdout().lock();
     let _ = writeln!(out, "{event}").and_then(|()| out.flush());
 }
@@ -66,21 +66,21 @@ impl Drop for Server {
 
 const HERE: &str = "this computer";
 
-struct Run<'a> {
+pub struct Run<'a> {
     job: &'a Value,
     kernel: Kernel,
-    index: Option<Index>,
+    pub index: Option<Index>,
     servers: BTreeMap<String, Server>,
-    sources: Vec<Value>, // Passages that the model was given. Their place here is their number.
-    outside: bool,       // It has read text that anyone could have written, so changes wait for a person.
+    pub sources: Vec<Value>, // Passages that the model was given. Their place here is their number.
+    pub outside: bool,       // It has read text that anyone could have written, so changes wait for a person.
     records: BTreeSet<String>, // Where the company's own data that it has read came from. Whatever takes it elsewhere waits for a person.
     remote: BTreeSet<String>,  // Connections on other computers.
     reads: BTreeSet<String>, // Tools of connections that a person allowed as only reading.
     input: std::io::Lines<std::io::StdinLock<'static>>,
-    waited: Duration,
+    pub waited: Duration,
 }
 
-enum Done {
+pub enum Done {
     Text(String),
     Refused(String),
 }
@@ -89,13 +89,27 @@ fn schema(fields: &[(&str, &str, &str)], needed: &[&str]) -> Value {
     json!({"type": "object", "properties": fields.iter().map(|(n, k, a)| (n.to_string(), json!({"type": k, "description": a}))).collect::<Map<_, _>>(), "required": needed})
 }
 
-impl Run<'_> {
+impl<'a> Run<'a> {
+    pub fn open(job: &'a Value, program: &Path, input: std::io::Lines<std::io::StdinLock<'static>>) -> Result<Run<'a>, String> {
+        // Earlier turns may hold anything that was read in them.
+        let again = job["history"].as_array().is_some_and(|h| !h.is_empty());
+        let mut run = Run { job, kernel: Kernel::start(program)?, index: None, servers: BTreeMap::new(), sources: Vec::new(), outside: again, records: again.then(|| HERE.into()).into_iter().collect(), remote: BTreeSet::new(), reads: BTreeSet::new(), input, waited: Duration::ZERO };
+        if job["knowledge"].is_object() { run.index = Some(Index::open(Path::new(word(&job["knowledge"], "index")?))?) }
+        for s in job["servers"].as_array().into_iter().flatten() {
+            let words: Vec<String> = s["words"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
+            if s["remote"] != json!(false) { run.remote.insert(word(s, "id")?.into()); }
+            for t in s["reads"].as_array().into_iter().flatten().filter_map(Value::as_str) { run.reads.insert(format!("{}__{t}", word(s, "id")?)); }
+            run.servers.insert(word(s, "id")?.into(), Server::start(&words).map_err(|why| format!("{}: {why}", s["name"].as_str().unwrap_or("A connection")))?);
+        }
+        Ok(run)
+    }
+
     fn bases(&self) -> Vec<&Value> {
         self.job["bases"].as_array().into_iter().flatten().collect()
     }
 
     /// The tools that this agent was given, and only those.
-    fn tools(&mut self) -> Result<Vec<Value>, String> {
+    pub fn tools(&mut self) -> Result<Vec<Value>, String> {
         let mut out = Vec::new();
         if self.index.is_some() && self.job["knowledge"]["steps"] == json!(true) {
             out.push(json!({"name": "search_documents", "about": "Search the company's documents. Search again with other words if the passages don't answer the question.", "input": schema(&[("question", "string", "What to look for")], &["question"])}));
@@ -134,13 +148,14 @@ impl Run<'_> {
             "add_row" => format!("Add a row to {}", of("table")),
             "change_row" => format!("Change row {} in {}", input["id"], of("table")),
             "read_web_page" => format!("Read {}", of("address")),
+            "person" => input["question"].as_str().unwrap_or("").into(),
             "search_web" => format!("Searched the web for “{}”", of("words")),
             other => { let (server, tool) = other.split_once("__").unwrap_or(("", other)); format!("{}: {tool}", self.job["servers"].as_array().into_iter().flatten().find(|s| s["id"] == json!(server)).and_then(|s| s["name"].as_str()).unwrap_or(server)) }
         }
     }
 
     /// Put something to a person and wait. The clock of the run stands still.
-    fn person(&mut self, id: &str, name: &str, input: &Value) -> Result<Value, String> {
+    pub fn person(&mut self, id: &str, name: &str, input: &Value) -> Result<Value, String> {
         let from = Instant::now();
         tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input)}}));
         let line = self.input.next().ok_or("RattleOS stopped.")?.map_err(|e| e.to_string())?;
@@ -189,7 +204,7 @@ impl Run<'_> {
         if word["failed"] == json!(true) { Err(text) } else { Ok(Done::Text(text)) }
     }
 
-    fn use_tool(&mut self, id: &str, name: &str, input: &Value, model: &mut Model) -> Result<Done, String> {
+    pub fn use_tool(&mut self, id: &str, name: &str, input: &Value, model: &mut Model) -> Result<Done, String> {
         let size = input.to_string().len();
         if let Some((server, tool)) = name.split_once("__") {
             if !self.servers.contains_key(server) { return Err("There is no such tool.".into()) }
@@ -282,16 +297,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let mut input = std::io::stdin().lines();
     let first = input.next().ok_or("There is no job.")?.map_err(|e| e.to_string())?;
     let job: Value = serde_json::from_str(&first).map_err(|_| "The job can't be read.")?;
-    // Earlier turns may hold anything that was read in them.
-    let again = job["history"].as_array().is_some_and(|h| !h.is_empty());
-    let mut run = Run { job: &job, kernel: Kernel::start(program)?, index: None, servers: BTreeMap::new(), sources: Vec::new(), outside: again, records: again.then(|| HERE.into()).into_iter().collect(), remote: BTreeSet::new(), reads: BTreeSet::new(), input, waited: Duration::ZERO };
-    if job["knowledge"].is_object() { run.index = Some(Index::open(Path::new(word(&job["knowledge"], "index")?))?) }
-    for s in job["servers"].as_array().into_iter().flatten() {
-        let words: Vec<String> = s["words"].as_array().into_iter().flatten().filter_map(|w| w.as_str().map(String::from)).collect();
-        if s["remote"] != json!(false) { run.remote.insert(word(s, "id")?.into()); }
-        for t in s["reads"].as_array().into_iter().flatten().filter_map(Value::as_str) { run.reads.insert(format!("{}__{t}", word(s, "id")?)); }
-        run.servers.insert(word(s, "id")?.into(), Server::start(&words).map_err(|why| format!("{}: {why}", s["name"].as_str().unwrap_or("A connection")))?);
-    }
+    let mut run = Run::open(&job, program, input)?;
     let mut model = Model { set: &job["model"], plain: false };
     let tools = run.tools()?;
     let asked = word(&job, "ask")?;

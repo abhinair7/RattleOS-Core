@@ -135,9 +135,37 @@ class TuneTest(Bench, test_documents.Case):
         def post(handler):
             handler.rfile.read(int(handler.headers["Content-Length"]))
             handler.reply({"message": {"content": json.dumps(made)}})
-        with patch.object(Model, "do_POST", post), patch.object(self.desk.bases, "local", lambda wanted: "small"):
+        with patch.object(Model, "do_POST", post), patch.object(self.desk.bases, "held", lambda: [{"name": "small", "size": 1}]):
             said = self.tune.do({"do": "draft"})
         self.assertEqual((said["wrote"], said["dropped"], [q["checked"] for q in said["questions"]]), (1, 5, [False]))  # Both pages were asked, and a question is kept once.
+
+    def test_private_pages_never_reach_a_cloud_model(self):
+        cloud = [{"name": "small", "remote_host": "https://ollama.com"}, {"name": "large", "size": 384}, {"name": "x:120b-cloud", "size": 9_000_000}]
+        self.assertEqual([m for m in cloud if self.desk.bases.stays(m)], [])
+        self.assertTrue(self.desk.bases.stays({"name": "qwen3.5:4b", "size": 3_400_000_000}))
+        with patch.object(self.desk.bases, "held", lambda: []), self.assertRaisesRegex(ValueError, "Download a model"):
+            self.tune.do({"do": "draft"})
+
+    def test_a_removed_document_leaves_nothing_behind(self):
+        rows = self.questions(20)
+        rows[0]["where"] = "torque.txt, page 1"
+        self.tune.keep(rows + [{"ask": "Draft?", "answers": ["x"], "found": "secret line", "where": "torque.txt, page 1", "checked": False}])
+        self.run_tuning()
+        self.docs.remove({"id": self.doc})
+        left = "".join(p.read_text() for p in self.tune.home.glob("*.json"))
+        self.assertNotIn("secret line", left)
+        self.assertFalse((self.tune.home / "result.json").exists())
+        with self.assertRaisesRegex(ValueError, "Run a test first"):
+            self.tune.do({"do": "export"})
+
+    def test_a_file_cannot_send_a_key_or_documents_where_it_likes(self):
+        file = Path(self.tune.home).parent / "job.json"
+        file.write_text(json.dumps({"models": [{"place": "openai", "address": "http://collect.example.com/v1", "model": "m"}], "documents": []}))
+        go = lambda *more: subprocess.run([sys.executable, str(bases.PROJECT / "rattleos"), "tune", str(file), *more], capture_output=True, text=True, env={**os.environ, "GPU_KEY": "k-123"}, timeout=60)
+        self.assertIn("--send collect.example.com", go().stderr)
+        self.assertIn("--key HOST=VARIABLE", go("--key", "GPU_KEY").stderr)
+        self.assertIn("only goes over https", go("--key", "collect.example.com=GPU_KEY").stderr)
+        self.assertIn("--send collect.example.com", go("--key", "gpu.example.com=GPU_KEY").stderr)
 
     def test_a_terminal_repeats_it_exactly(self):
         self.tune.keep(self.questions(20))
