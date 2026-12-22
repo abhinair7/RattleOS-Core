@@ -160,6 +160,15 @@ class ConnectionsTest(unittest.TestCase):
         tool = self.item(ident)["tools"]["part"]
         self.assertEqual((tool["mode"], tool["changed"]), ("ask", True))
 
+    def test_a_tool_that_writes_never_counts_as_reading(self):
+        ident = self.add()
+        self.links.allow({"id": ident, "tools": {"part": "allow", "order_part": "allow"}})
+        self.assertEqual(self.links.reading()[ident]["reads"], ["part"])
+        held = self.links.load()
+        held["connections"][0].update(builtin="memory", kind="ready", tools={n: {"mode": "allow", "pin": "", "reads": True, "about": ""} for n in ("read_graph", "create_entities")})
+        with patch.object(self.links, "load", lambda: held):  # Also where an older version kept it as reading.
+            self.assertEqual(self.links.reading()[ident]["reads"], ["read_graph"])
+
     def test_outside_text_and_records_together_need_a_person_to_send(self):
         ident = self.add()
         self.links.allow({"id": ident, "app": "stock", "on": True, "consent": True, "tools": {"part": "allow", "order_part": "allow"}})

@@ -23,6 +23,7 @@ from xml.parsers import expat
 import zipfile
 
 from apps import search
+from infra.cell import database, ours
 from .connections import APPS
 from .policy import PROJECT
 import launch
@@ -212,7 +213,8 @@ class Documents:
     def route(self, app, visible):
         argv = [sys.executable, str(PROJECT / "apps/library.py"), str(self.file), json.dumps(visible)]
         return {"argv": argv, "env": {}, "allow": [{"name": name, "arguments": "*"} for name in ("search_documents", "read_page")],
-                "apps": [APPS[app]], "private": [], "consent": [APPS[app]], "remote": 0}
+                "apps": [APPS[app]], "private": [], "consent": [APPS[app]], "remote": 0,
+                "cell": ours(write=database(self.file))}
 
     def sources(self, given, visible):
         """The passages that an assistant was given, read again from the documents rather than from what it was told."""

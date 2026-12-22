@@ -19,6 +19,7 @@ PROFILES = PROJECT / ".local"
 GATE = PROJECT / "mcp_gate.py"
 # What each built-in server may do until the user says otherwise.
 # These only read, or only write notes of their own. Anything else starts switched off.
+ADDS = {"create_entities", "create_relations", "add_observations"}  # Allowed at first, but they write, so none counts as reading.
 DEFAULTS = {
     "filesystem": "read_file read_text_file read_media_file read_multiple_files list_directory "
     "list_directory_with_sizes directory_tree search_files get_file_info list_allowed_directories",

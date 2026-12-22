@@ -1,20 +1,4 @@
 'use strict';
-/* Proof and health: the kernel's theorems, checked again each time this opens */
-function proof(w) {
-  const body = h('div', { class: 'body' }), note = h('span', { class: 'dim gap' }), again = button('Check again', check, 'main'); let seen = null;
-  async function check() { note.textContent = 'Checking…'; try { seen = await api('/api/desk/assurance'); } catch (e) { note.textContent = ''; return toast(e.message, true); } paint(); }
-  function paint() {
-    const p = seen.proof, n = p.theorems.length, areas = [...new Set(p.theorems.map(t => t.area))]; note.textContent = `Checked at ${new Date(seen.checked).toLocaleTimeString()} in ${p.seconds.toFixed(2)} s`;
-    body.replaceChildren(h('h3', { class: 'part' }, 'Health'), grid([['Check', x => x.name, 'main'], ['Now', x => mark(x.state === 'ok' ? 'ok' : 'bad', { ok: 'Good', warn: 'Look at this', bad: 'Failed' }[x.state])], ['Detail', x => x.detail, 'dim']], seen.health),
-      h('h3', { class: 'part' }, p.ok ? `Proofs: all ${n} hold` : 'Proofs: not established'),
-      p.ok ? h('p', { class: 'why' }, 'Each line is a theorem about the kernel’s rules. The proof checker accepts it for every possible input, not only for ones that were tried.') : h('p', { class: 'why bad', role: 'alert' }, p.why),
-      h('div', { class: 'note' }, seen.receipt || 'No matching Linux proof receipt for these sources.'),
-      h('div', { class: 'note' }, seen.compiled === 'linked' ? 'Local Rattle binary selected. Check its digest against the Linux receipt.' : 'This host runs the Rust projection. AnTT can check individual decisions against the specifications.'),
-      ...areas.flatMap(a => [h('h3', { class: 'part' }, a), grid([['What is proven', t => t.means || t.name, 'main'], ['Theorem', t => t.name, 'id'], ['', t => h('button', { class: 'do small', onclick: () => sheet(w, t.means || t.name, [], () => copy(t.stated), 'Copy', { show: h('div', {}, h('p', { class: 'dim' }, t.file), h('pre', { class: 'stated' }, `${t.name} : ${t.stated}`)) }) }, 'Statement'), 'acts']], p.theorems.filter(t => t.area === a))]));
-  }
-  check(); return { show: [h('div', { class: 'tools' }, note, again), body] };
-}
-
 /* Copies of the records in another place, encrypted before they leave */
 const COPIED = { folder: ['Folder', '/Volumes/Backup/RattleOS'], sftp: ['Computer and folder', 'backup@nas:/rattleos'], rest: ['Address', 'https://backup.example.com:8000/rattleos'], s3: ['Bucket', 's3.eu-central-1.amazonaws.com/bucket/rattleos'] };
 function elsewhere(w, box, d) {

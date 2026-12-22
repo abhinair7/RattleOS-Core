@@ -130,7 +130,7 @@ function onscreen(w) {
   return { window: w.id, name: APPS[w.id].name, text: out.join('').replace(/\bros_[0-9a-f]{20,}/g, '(key)').slice(0, 11000), picked: inside ? String(picked).replace(/\bros_[0-9a-f]{20,}/g, '(key)').slice(0, 4000) : '' };
 }
 function beside(w) {
-  const old = w.el.querySelector('aside'); if (old) { old.remove(); w.el.classList.remove('sided'); seers.delete(w.side); return; }
+  const old = w.el.querySelector('aside'); if (old) { const other = old.classList.contains('kernel'); old.remove(); w.el.classList.remove('sided'); seers.delete(w.side); verdicts.delete(w.kernel); if (!other) return; }
   const app = TOLD.includes(w.id) ? w.id : 'assistant', own = app === w.id, name = APPS[w.id].name;
   const box = h('aside', { 'aria-label': `AI in ${name}` }), ask = h('textarea', { rows: 2, placeholder: `Ask about ${name}`, 'aria-label': 'Your question', maxLength: 4000, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } } }), agree = h('input', { type: 'checkbox' }), show = h('input', { type: 'checkbox', checked: true }); let timer, seen = 0, touched = false; show.onchange = () => { touched = true; };
   const send = async () => { const text = ask.value.trim(); if (!text || S.assistant.busy) return; await tried(async () => { S.assistant = await api('/api/desk/ask', { text, app, window: w.id, screen: show.checked ? onscreen(w) : null, consent: agree.checked }); ask.value = ''; paint(); said.scrollTop = said.scrollHeight; watch(); }); };

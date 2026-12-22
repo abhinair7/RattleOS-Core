@@ -243,10 +243,9 @@ class Agents:
             if body.get("connections") is True:
                 # The gate can't see what the engine reads, so it is told to expect everything that this agent could have read.
                 talk = ["--run", run["id"], "--seen", "outside", *(["records"] if wanted or job["bases"] or job["history"] else [])]
-                held = {c["id"]: c["tools"] for c in self.desk.links.load()["connections"]}
                 # A tool skips the wait only if it said that it reads when a person allowed it. The gate hides it once it says anything else.
-                reads = {ident: [n for n, t in tools.items() if t["reads"] and t["mode"] == "allow"] for ident, tools in held.items()}
-                job["servers"] = [{"id": ident, "name": self.desk.named(ident), "words": words, "reads": reads.get(ident, [])} for ident, words in self.desk.links.config(APP, talk).items()]
+                reading = self.desk.links.reading()
+                job["servers"] = [{"id": ident, "name": self.desk.named(ident), "words": words, **reading[ident]} for ident, words in self.desk.links.config(APP, talk).items()]
             with self.lock:
                 if self.why:
                     raise RuntimeError(self.why)

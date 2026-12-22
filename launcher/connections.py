@@ -17,6 +17,8 @@ import threading
 import time
 
 from infra import vault
+from infra.cell import ours
+from infra.install import TOOLS
 from infra.stdio_gate import LIMIT, VERSION, pin
 from infra.web import Call, Failed, place
 from . import gateway
@@ -350,7 +352,7 @@ class Connections:
             if c["builtin"] == "grafana":
                 env["GRAFANA_URL"] = c["target"]
             if c["builtin"] == "memory":
-                env["MEMORY_FILE_PATH"] = str(self.home / f"{c['id']}.jsonl")
+                env["MEMORY_FILE_PATH"] = str(self.notes(c) / "notes.jsonl")
         elif c["kind"] == "program":
             words = shlex.split(c["target"])
             argv = [shutil.which(words[0]) or words[0], *words[1:]]
@@ -361,7 +363,7 @@ class Connections:
             spec = self.profile.folder / f"api-{c['id']}.json"
             replace(spec, {"base": c["target"], "header": c.get("header"), "operations": c["operations"]})
             argv = [sys.executable, str(PROJECT / "apps/web_api.py"), str(spec)]
-        out = {"argv": argv, "env": env, "secrets": c.get("secrets", {}), "remote": self.remote(c)}
+        out = {"argv": argv, "env": env, "secrets": c.get("secrets", {}), "remote": self.remote(c), "cell": self.cell(c)}
         if probe:
             return {**out, "allow": [], "apps": [PROBE], "private": [], "consent": [PROBE]}
         apps = [APPS[a] for a in c["apps"]]
@@ -375,6 +377,33 @@ class Connections:
     def gate(self, routes, ident, app, errors=False, talk=()):
         words = [sys.executable, str(gateway.GATE), str(routes), ident, "--app", str(app), *talk]
         return words + ["--errors"] * errors + ["--host-projection"] * self.policy.projection
+
+    def notes(self, c):
+        """The folder where a Notes connection keeps its file, and the lock and draft that it makes beside it."""
+        place, before = self.home / "notes" / c["id"], self.home / f"{c['id']}.jsonl"
+        place.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if before.is_file() and not (place / "notes.jsonl").exists():
+            before.rename(place / "notes.jsonl")
+        return place
+
+    def cell(self, c):
+        """What this connection's program can reach on this computer. Its own system enforces that, whatever the program does."""
+        hide = [str(self.home.parent), str(gateway.PROFILES)]
+        if c["kind"] == "program":  # A person's own. Nobody here knows what it needs, so only what it can never need is closed.
+            return {"loose": True, "net": True, "hide": hide}
+        if c["kind"] == "ready":
+            name, folder = c["builtin"], c.get("folder")
+            tools = str(Path(self.profile.program(name)[-1]).parents[TOOLS[name][1].count("/")])
+            net = "away" if name == "fetch" else True if name in ("opcua", "grafana") else False
+            own = ours() if name == "opcua" else {"read": []}
+            return {**own, "net": net, "read": [tools, *own["read"]], "write": [str(self.notes(c))] if name == "memory" else [], "folder": folder, "hide": hide}
+        spec = [str(self.profile.folder / f"api-{c['id']}.json")] if c["kind"] == "api" else []
+        own = ours("away" if place(c["target"]) else True)
+        return {**own, "read": [*own["read"], *spec], "hide": hide}
+
+    def reading(self):
+        """For each connection, if it is on another computer, and the tools that a person allowed when they said that they only read."""
+        return {c["id"]: {"remote": bool(self.remote(c)), "reads": [n for n, t in c["tools"].items() if t["reads"] and t["mode"] == "allow" and not (c.get("builtin") and n in gateway.ADDS)]} for c in self.load()["connections"]}
 
     def verdicts(self, held):
         """The kernel's answer for each app and connection: 1 for yes, "app" or "private" for why not."""
@@ -544,7 +573,7 @@ class Connections:
                 if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name):
                     continue
                 was = c["tools"].get(name)
-                fresh = {"mode": "allow" if name in known and not self.remote(c) else "ask", "pin": pin(tool), "reads": (tool.get("annotations") or {}).get("readOnlyHint") is True or name in known,
+                fresh = {"mode": "allow" if name in known and not self.remote(c) else "ask", "pin": pin(tool), "reads": ((tool.get("annotations") or {}).get("readOnlyHint") is True or name in known) and not (name in known and name in gateway.ADDS),
                          "about": " ".join(str(tool.get("description") or "").split())[:400]}
                 if was:  # What a person chose stays, unless the tool isn't what they looked at any more.
                     fresh["mode"] = was["mode"] if was["pin"] == fresh["pin"] or was["mode"] == "off" else "ask"

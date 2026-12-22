@@ -276,6 +276,21 @@ def set_stock(db, product, stock):
     return {"done": f"{row['name']} went from {row['stock']} to {stock} in stock."}
 
 
+def set_reorder(db, product, reorder_at):
+    row, level = find(db, "products", product, "Product"), whole(reorder_at, "The reorder level")
+    db.execute("UPDATE products SET reorder=? WHERE id=?", (level, row["id"]))
+    return {"done": f"{row['name']} now warns at {level}. Before, it was {row['reorder']}."}
+
+
+def update_customer(db, customer, contact=None, email=None, phone=None):
+    row = find(db, "customers", customer, "Customer")
+    if email and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", str(email)):
+        raise Refused(f"{email} isn't an email address.")
+    new = {k: row[k] if v is None else text(v, k.capitalize(), 40 if k == "phone" else 120, False) for k, v in (("contact", contact), ("email", email), ("phone", phone))}
+    db.execute("UPDATE customers SET contact=:contact, email=:email, phone=:phone WHERE id=:id", {**new, "id": row["id"]})
+    return {"done": f"Updated {row['name']}."}
+
+
 def create_order(db, customer, lines):
     who = find(db, "customers", customer, "Customer")
     if not isinstance(lines, list) or not 0 < len(lines) <= 200 or not all(isinstance(line, dict) for line in lines):
@@ -460,6 +475,15 @@ OPERATIONS = {
         set_stock, True, "Change a stock count", "Set how many of a product there are now.",
         {"product": field("string", "Name or code"), "stock": field("integer", "The new count")}, ["product", "stock"],
     ),
+    "set_reorder": (
+        set_reorder, True, "Change a reorder level", "Set the stock level at which a product counts as low.",
+        {"product": field("string", "Name or code"), "reorder_at": field("integer", "Warn at this level")}, ["product", "reorder_at"],
+    ),
+    "update_customer": (
+        update_customer, True, "Update a customer", "Change a customer's contact person, email or phone.",
+        {"customer": field("string", "Customer name"), "contact": field("string", "Person"), "email": field("string", "Email address"),
+         "phone": field("string", "Phone number")}, ["customer"],
+    ),
     "create_order": (
         create_order, True, "Create an order", "Create an order for a customer at today's prices.",
         {"customer": field("string", "Customer name"), "lines": field("array", "What they ordered", items=LINE)}, ["customer", "lines"],
@@ -567,6 +591,20 @@ def details(db, name, arguments):
         show("Product", f"{row['name']} ({row['sku']})")
         show("In stock now", row["stock"])
         show("New count", exact["stock"])
+    elif name == "set_reorder":
+        row = find(db, "products", arguments["product"], "Product")
+        exact = {"product": row["id"], "reorder_at": whole(arguments["reorder_at"], "The reorder level")}
+        show("Product", f"{row['name']} ({row['sku']})")
+        show("Warns at now", row["reorder"])
+        show("New level", exact["reorder_at"])
+    elif name == "update_customer":
+        row = find(db, "customers", arguments["customer"], "Customer")
+        exact["customer"] = row["id"]
+        show("Customer", row["name"])
+        for key, label in (("contact", "Person"), ("email", "Email"), ("phone", "Phone")):
+            if arguments.get(key) is not None:
+                exact[key] = text(arguments[key], label, 40 if key == "phone" else 120, False)
+                show(label, f"{row[key] or 'none'} becomes {exact[key] or 'none'}")
     elif name == "create_order":
         who = find(db, "customers", arguments["customer"], "Customer")
         exact, total = {"customer": who["id"], "lines": []}, 0

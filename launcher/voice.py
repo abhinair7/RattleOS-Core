@@ -350,6 +350,19 @@ def business(s, state, original):
             return repeat()
         return numbered(state, "report_output", "work_order", m[3] or "", good=good, **({"scrap": scrap} if m[2] else {}))
 
+    m = re.fullmatch(r"(?:set|change|update) (?:the )?(?:reorder|warning) level (?:of |for )?(.+?) to (.+)", s) or \
+        re.fullmatch(r"warn (?:me )?when (?:the )?(.+?) (?:drops?|falls?|gets?|goes) (?:down )?to (.+)", s)
+    if m:
+        level = number(m[2])
+        return named(state, "product", m[1], lambda p: more(change("set_reorder", product=p), "reorder_at", "At which level?") if level is None
+                     else change("set_reorder", product=p, reorder_at=level))
+    m = re.fullmatch(r"(?:set|change|update) (?:the )?(phone(?: number)?|contact(?: person)?) (?:of |for )(.+?) to (.+)", s)
+    if m:
+        # As it was said, since a phone number and a name lose something when they are cleaned.
+        raw = re.search(r"\bto\s+(.+?)[.?!,]*$", original, re.I)
+        value = (raw[1] if raw else m[3]).split(" to ")[-1]
+        return named(state, "customer", m[2], lambda c: change("update_customer", customer=c, **{m[1].split()[0]: value}))
+
     m = re.fullmatch(r"(?:we have|there are) (.+?) (?:left|in stock|on hand)", s)
     if m:
         words = m[1].split()
@@ -395,9 +408,9 @@ def business(s, state, original):
         return change(op, name=name, price=amount)
 
 
-APPS = {a: a for a in "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup connections".split()}
+APPS = {a: a for a in "overview solve production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale".split()} | {"security": "shield", "databases": "bases", "answer traces": "traces"}
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
-             "work orders": "production", "dashboard": "overview", "proofs": "proof"})
+             "work orders": "production", "dashboard": "overview", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",
             "battery": "battery", "wifi": "wifi", "sound": "sound", "bluetooth": "bluetooth", "volume": "sound"}
 

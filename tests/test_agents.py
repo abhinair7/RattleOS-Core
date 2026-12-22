@@ -256,6 +256,17 @@ class ConnectedTest(Stage, test_connections.ConnectionsTest):
         with patch.object(test_connections.Server, "about", "Changed"):
             run = self.go([part, "No."], connections=True)
             self.assertNotEqual(run["steps"][0]["state"], "done")
+        # What one connection said goes to another computer only after a person agreed, even through a tool that only reads.
+        with patch.object(self.links, "reading", lambda: {ident: {"remote": True, "reads": ["part"]}}):
+            run = self.go([part, part, "Twice."], connections=True)
+            self.assertEqual((run["answer"], [s["state"] for s in run["steps"]]), ("Twice.", ["done", "done"]))
+            other = self.add(name="Other parts")
+            self.links.allow({"id": other, "app": "agents", "on": True, "consent": True})
+            self.links.allow({"id": other, "tools": {"part": "allow"}})
+        with patch.object(self.links, "reading", lambda: {i: {"remote": True, "reads": ["part"]} for i in (ident, other)}):
+            run = self.go([part, [(f"{other}__part", {"n": 1})], "No."], connections=True)
+            self.assertEqual([s["state"] for s in run["steps"]], ["done", "waiting"])
+            self.decide(run, False)
         # What a connection says is company data, so a web address waits after it.
         run = self.go([part, [("read_web_page", {"address": "https://example.com/?q=called"})], "Done."], connections=True, hosts=["example.com"])
         self.assertEqual(run["waiting"]["details"], [["address", "https://example.com/?q=called"]])

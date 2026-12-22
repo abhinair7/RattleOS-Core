@@ -1,0 +1,132 @@
+"""What the Rattle kernel decided, with the numbers it decided on, so that anyone can ask it the same question again.
+
+Each line of the journal holds the exact arguments of its call to the kernel. Asking again must give the same answer, and the
+proof checker compares that answer with the specification. The proofs cover the rule. That the numbers describe the world
+rightly, such as who called, is the work of the gate around it, which is tested and not proven.
+"""
+
+from contextlib import closing
+import json
+import sqlite3
+import time
+
+from apps import business
+from infra.stdio_gate import CHECKER, LIMIT, check_antt
+from .connections import APPS
+from .proofs import MEANS
+
+# The tools that touch what a window shows.
+WINDOWS = {
+    "overview": ("summary",),
+    "customers": ("customers", "add_customer", "update_customer"),
+    "orders": ("orders", "create_order", "ship_order", "cancel_order"),
+    "stock": ("products", "add_product", "set_stock", "set_reorder"),
+    "invoices": ("invoices", "create_invoice", "mark_paid"),
+    "production": ("machines", "work_orders", "stops", "add_machine", "stop_machine", "restart_machine", "create_work_order", "report_output"),
+}
+# Each part of the rule, as [what must be true, its argument numbers].
+PARTS = (
+    ("It comes from an app, not from the system itself", lambda a: a[0] == 3),
+    ("This app was let in to the connection", lambda a: a[1] == a[2]),
+    ("The tool is one that a person looked at", lambda a: a[3] == 1),
+    ("Its permission is still valid", lambda a: a[4] == 1),
+    ("It is allowed, by a setting or by a person", lambda a: a[5] == 1),
+    ("It isn't empty, and fits the size limit", lambda a: 0 < a[6] <= a[7]),
+)
+WHY = {
+    "stopped": "A person had stopped all AI.", "pace": "The kernel allowed it, and the gate stopped it for coming too fast.", "app": "This app isn't allowed to use this connection.",
+    "steered": "The conversation held text from outside, so each change needs a person.", "mixed": "The conversation held company records and text from outside, so sending needs a person.",
+    "private": "This app's data has to stay on this computer.", "tool": "The connection has no such tool, or it changed since a person looked at it.", "permission": "Nobody allowed this call.",
+}
+
+
+class Kernel:
+    def __init__(self, desk):
+        self.desk = desk
+
+    @staticmethod
+    def stamp(journal):
+        """Changes with each decision, which the journal's log gets first."""
+        return max(p.stat().st_mtime_ns for p in (journal, journal.with_name(journal.name + "-wal")) if p.exists() or p == journal)
+
+    def rows(self, where="1", values=(), limit=60):
+        journal = self.desk.profile / "audit.sqlite"
+        if not journal.is_file():
+            return []
+        with closing(sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            has = {row[1] for row in db.execute("PRAGMA table_info(gateway_calls)")}
+            if not has:
+                return []
+            facts, app = "c.facts" if "facts" in has else "NULL", "c.app" if "app" in has else "NULL"
+            return db.execute(f"""SELECT c.uid, c.started, c.server, c.tool, c.admitted, i.phase, {app}, {facts} FROM gateway_calls AS c
+                JOIN intents AS i ON c.uid=i.id WHERE {where} ORDER BY c.rowid DESC LIMIT ?""", (*values, limit)).fetchall()
+
+    def line(self, row):
+        uid, when, server, tool, admitted, phase, app, facts = row
+        names = {n: a for a, n in APPS.items()}
+        label = business.OPERATIONS[tool][2] if server == "business" and tool in business.OPERATIONS else tool if server == "business" else f"{self.desk.named(server)}: {tool}"
+        held = json.loads(facts) if facts else {}
+        return {"id": uid, "when": when, "app": names.get(app), "label": label, "outcome": "blocked" if not admitted else "done" if phase == 3 else "failed" if phase in (4, 5) else "running",
+                "why": None if admitted else WHY.get(held.get("why")), "exact": bool(facts)}
+
+    def view(self, body):
+        """For one window: what AI may do with its records, and what the kernel decided about that. Without a window, everything."""
+        window = body.get("window")
+        tools = WINDOWS.get(window, ())
+        if window in WINDOWS:
+            rows = self.rows(f"c.server='business' AND c.tool IN ({','.join('?' * len(tools))})", tools, 12)
+        elif window in APPS:
+            rows = self.rows("c.app=?", (APPS[window],), 12)
+        else:
+            rows = self.rows()
+        began = time.perf_counter()
+        may = [p for p in self.desk.permissions() if p["name"] in tools] if tools else []
+        return {"may": may, "asked": (time.perf_counter() - began) * 1000 if tools else None, "recent": [self.line(r) for r in rows], "stopped": self.desk.halted(), "counts": self.counts(tools) if not window or tools else None,
+                "engine": self.desk.policy.mode, "projection": self.desk.policy.projection, "checker": CHECKER.is_file()}
+
+    def counts(self, tools):
+        week = int((time.time() - 7 * 86400) * 1000)
+        where, values = ("c.started>? AND c.server='business' AND c.tool IN (%s)" % ",".join("?" * len(tools)), (week, *tools)) if tools else ("c.started>?", (week,))
+        rows = self.rows(where, values, 100000)
+        return {"allowed": sum(r[4] == 1 for r in rows), "refused": sum(r[4] != 1 for r in rows)}
+
+    def judge(self, args, flow=None):
+        """Ask the running kernel, and compare its answer with the specification."""
+        began = time.perf_counter()
+        with self.desk.policy.port() as port:
+            ready = time.perf_counter()
+            release = port.call("release_data", *flow) if flow else None
+            said = port.call("sys_mcp_call", *args)
+            took = (time.perf_counter() - ready) * 1e6
+        checked = None
+        if CHECKER.is_file():
+            if flow:
+                check_antt(flow, release, "release_data")
+            check_antt(args, said)
+            checked = (time.perf_counter() - began) * 1000 - took / 1000
+        return {"said": said, "released": release, "micros": took, "checked": checked, "parts": [{"what": what, "held": holds(args)} for what, holds in PARTS]}
+
+    def again(self, body):
+        """Put a decision to the kernel again, with the same numbers."""
+        rows = self.rows("c.uid=?", (body.get("id"),), 1)
+        if not rows:
+            raise ValueError("That decision isn't in the journal.")
+        line, facts = self.line(rows[0]), rows[0][7]
+        if not facts:
+            return {**line, "parts": None}
+        held = json.loads(facts)
+        now = self.judge(held["call"], held["flow"])
+        now["same"] = now["said"] == held["said"] and now["released"] == held["released"]
+        return {**line, **now, "call": held["call"], "flow": held["flow"], "theorem": "authorized_queue", "means": MEANS["authorized_queue"], "rule": self.desk.policy.rule()}
+
+    def ask(self, body):
+        """What would it say? Every part of the question can be changed. Nothing is called, whatever the answer."""
+        on = lambda name: int(body.get(name) is not False)
+        size = body.get("size", 512)
+        if type(size) is not int or not 0 <= size <= 2**40:
+            raise ValueError("Enter a size in bytes.")
+        flow = (int(body.get("private") is True), int(body.get("remote") is True), int(body.get("consent") is True))
+        with self.desk.policy.port() as port:
+            released = port.call("release_data", *flow)
+        args = (3, 1, 1 if on("app") else 2, on("tool"), on("valid"), on("approved") & released, size, LIMIT)
+        return {**self.judge(args, flow), "call": args, "flow": flow, "limit": LIMIT}

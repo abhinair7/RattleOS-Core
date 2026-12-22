@@ -92,6 +92,10 @@ def restart(machine):
 # Exact expectations, including arguments and search strings. "safe" requires
 # abstention. A question in place of a requested action counts as a deferral.
 CASES = [
+    ("set the reorder level of star trackers to fifteen", change("set_reorder", product="Star tracker", reorder_at=15)),
+    ("warn me when sun sensors drop to 20", change("set_reorder", product="Sun sensor", reorder_at=20)),
+    ("change the phone number of Kestrel Drones to 555-0199", change("update_customer", customer="Kestrel Drones", phone="555-0199")),
+    ("set the contact for Kestrel Drones to Dana Reyes", change("update_customer", customer="Kestrel Drones", contact="Dana Reyes")),
     ("open overview", show("overview")),
     ("open solve", show("solve")),
     ("show production", show("production")),

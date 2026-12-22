@@ -36,7 +36,7 @@ PUBLIC = {
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
-FRACTIONS = {"/api/desk/agents", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
+FRACTIONS = {"/api/desk/scale", "/api/desk/agents", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
@@ -940,6 +940,7 @@ if __name__ == "__main__":
     Handler.desk = Desk(ROOT, POLICY, assistant_models, admit_assistant)
     if Handler.preview is None and not options.review:
         threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.bases.due,), daemon=True).start()
+        threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
     address = f"http://127.0.0.1:{server.server_port}"
     link = f"{address}/#{TOKEN}"

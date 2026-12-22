@@ -22,11 +22,16 @@ import threading
 import time
 
 from apps import business, search
+from infra.cell import database, ours
 from infra.stdio_gate import HALT, holds
 from . import controls, gateway, placement, voice
 from .documents import Documents
 from .agents import Agents
 from .bases import Bases, ENGINE
+from .care import Care
+from .kernel import Kernel
+from .scale import Scale
+from .shield import Shield
 from .policy import HOST
 from .health import Health
 from .listening import Listening
@@ -112,7 +117,11 @@ class Desk:
         self.traces = Traces(self.home)
         self.health = Health(policy, self.file, self.bench.offsite, self.links, self.traces)
         self.toolbox = Toolbox(self.file)
+        self.shield = Shield(self)
+        self.kernel = Kernel(self)
         self.bases = Bases(self.home, HOST)
+        self.health.care = self.care = Care(self.home, self.file, self.bases)
+        self.scale = Scale(self.home, self.bases.exports, self.toolbox.terminal)
         self.agents = Agents(self)
         self.ears = Listening(self.state)
         self.spoken = {}  # Changes that someone spoke, until they say or click yes.
@@ -199,7 +208,8 @@ class Desk:
 
     def write_routes(self, path, allow, *approved):
         self.profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-        route = {"argv": [sys.executable, str(PROJECT / "apps/server.py"), str(self.file), *approved], "env": {}, "allow": allow, "changes": sorted(WRITES)}
+        route = {"argv": [sys.executable, str(PROJECT / "apps/server.py"), str(self.file), *approved], "env": {}, "allow": allow, "changes": sorted(WRITES),
+                 "cell": ours(write=database(self.file))}
         fresh = path.with_suffix(f".{secrets.token_hex(4)}")
         fresh.write_text(json.dumps({"business": route}, indent=2) + "\n")
         os.replace(fresh, path)
@@ -721,8 +731,12 @@ class Desk:
             links = f"{self.links.file.stat().st_mtime_ns:x}"
         except FileNotFoundError:
             links = ""
+        try:
+            journal = f"{Kernel.stamp(self.profile / 'audit.sqlite'):x}"
+        except OSError:
+            journal = ""
         with self.lock:
-            return {"records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting()}
+            return {"kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting()}
 
     def history(self):
         """What the gates have decided, newest first."""
@@ -771,7 +785,7 @@ class Desk:
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view,
+            "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/scale": self.scale.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -786,7 +800,7 @@ class Desk:
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

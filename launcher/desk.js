@@ -6,23 +6,16 @@ const APPS = {
   solve: { name: 'Solve', size: [960, 720], icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.5 1.100 1.300 1.100 2.200h5c0-.9.4-1.700 1.100-2.200A6 6 0 0 0 12 3z', make: solver },
   production: { name: 'Production', size: [1180, 760], full: true, icon: 'M3 20V10l5 3.500V10l5 3.500V10l5 3.500V20zM18 13V4h3v16M7 17h2M12 17h2', make: production },
   reports: { name: 'Reports', size: [1180, 800], icon: 'M5 20V9M12 20V4M19 20v-7', make: w => reports(w) },
-  customers: { name: 'Customers', size: [900, 600], icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.3-4 3-6 6.500-6s6.200 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.300 2.600 3.500 5.500', make: w => list(w, () => S.customers, c => `${c.name} ${c.contact} ${c.email}`, [
-    ['Customer', c => [c.name, h('small', {}, c.contact)], 'main'], ['Email', c => c.email, 'hide'], ['Phone', c => c.phone, 'hide'], ['Orders', c => c.orders ? see('orders', c.orders, c.name) : 0, 'num hide'], ['Owes', c => c.owes ? see('invoices', money(c.owes), c.name) : '–', 'num'], ['', c => button('New order', () => orderForm(w, c.name)), 'acts']], 'No customers yet. Add one, or import a CSV file.',
-    [load('customers', 'name, contact, email, phone'), button('Add customer', () => sheet(w, 'Add a customer', [['name', 'Company name', { required: true }], ['contact', 'Person'], ['email', 'Email', { type: 'email' }], ['phone', 'Phone']], v => call('add_customer', v), 'Add'), 'main')]) },
-  orders: { name: 'Orders', size: [920, 600], icon: 'M3 7.500l9-4.500 9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9', make: w => list(w, () => S.orders, o => `${o.id} ${o.customer} ${o.lines.map(l => l.product).join(' ')}`, [
-    ['Order', o => o.id, 'id'], ['Customer', o => [see('customers', o.customer), h('small', {}, o.lines.map(l => `${l.quantity} × ${l.product}`).join(', '))], 'main'], ['Date', o => day(o.day), 'date hide'], ['Status', o => mark(...ORDER[o.status])], ['Total', o => money(o.total), 'num'],
-    ['', o => [o.status === 'open' && !o.invoice && button('Cancel', () => act('cancel_order', { order: o.id })), o.status === 'open' && button('Ship', () => act('ship_order', { order: o.id })), o.status !== 'cancelled' && (o.invoice ? see('invoices', `Invoice ${o.invoice}`, `#${o.invoice}`) : button('Invoice', () => act('create_invoice', { order: o.id })))], 'acts']], 'No orders yet.',
-    [button('New order', () => orderForm(w), 'main')], { 'All orders': () => true, 'To ship': o => o.status === 'open', Shipped: o => o.status === 'shipped', Cancelled: o => o.status === 'cancelled' }) },
-  stock: { name: 'Stock', size: [860, 670], icon: 'M4 10l8-6 8 6v10H4zM8 20v-7h8v7M8 16.500h8', make: w => list(w, () => S.products, p => `${p.name} ${p.sku}`, [
-    ['', p => { const src = photo('goods', p.name); return src ? h('img', { class: 'thumb', src, alt: '', loading: 'lazy' }) : ''; }, 'pic'], ['Product', p => [p.name, h('small', {}, p.sku)], 'main'], ['Price', p => money(p.price), 'num'], ['In stock', p => p.low ? mark('bad', `${p.stock}, low`) : p.stock, 'num'], ['Warn at', p => p.reorder, 'num hide'], ['', p => button('Update', () => stockForm(w, p)), 'acts']], 'No products yet. Add one, or import a CSV file.',
-    [load('products', 'name, price, sku, stock, reorder'), button('Add product', () => sheet(w, 'Add a product', [['name', 'Name', { required: true }], ['price', 'Price each', { required: true, inputMode: 'decimal' }], ['sku', 'Code'], ['stock', 'How many there are', { type: 'number', min: 0 }], ['reorder_at', 'Warn when it drops to', { type: 'number', min: 0 }]], v => call('add_product', v), 'Add'), 'main')], { 'All products': () => true, 'Running low': p => p.low }) },
-  invoices: { name: 'Invoices', size: [920, 600], icon: 'M6 3h9l4 4v14l-3-1.700L13 21l-3-1.700L7 21l-1-.6zM9 9h6M9 13h7M9 16.500h4', make: w => list(w, () => S.invoices, i => `${i.id} ${i.customer}`, [
-    ['Invoice', i => i.id, 'id'], ['Customer', i => [see('customers', i.customer), h('small', {}, 'For ', see('orders', `order ${i.order}`, `#${i.order}`))], 'main'], ['Due', i => day(i.due), 'date hide'], ['Status', i => mark(...BILL[i.status])], ['Total', i => money(i.total), 'num'], ['', i => [button('Print', () => invoicePaper(i)), !i.paid && button('Mark paid', () => act('mark_paid', { invoice: i.id }))], 'acts']], 'No invoices yet. Create one from an order.', [],
-    { 'All invoices': () => true, Unpaid: i => !i.paid, Overdue: i => i.status === 'overdue', Paid: i => i.paid }) },
+  customers: { name: 'Customers', size: [1160, 720], icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.3-4 3-6 6.500-6s6.200 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.300 2.600 3.500 5.500', make: w => customers(w) },
+  orders: { name: 'Orders', size: [1160, 720], icon: 'M3 7.500l9-4.500 9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9', make: w => orders(w) },
+  stock: { name: 'Stock', size: [1160, 740], icon: 'M4 10l8-6 8 6v10H4zM8 20v-7h8v7M8 16.500h8', make: w => stock(w) },
+  invoices: { name: 'Invoices', size: [1160, 740], icon: 'M6 3h9l4 4v14l-3-1.700L13 21l-3-1.700L7 21l-1-.6zM9 9h6M9 13h7M9 16.500h4', make: w => invoices(w) },
   assistant: { name: 'Assistant', size: [660, 680], icon: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v4M17 18h4', make: assistant },
   permissions: { name: 'Permissions', size: [740, 660], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: permissions },
-  proof: { name: 'Proof', size: [900, 680], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: proof },
+  shield: { name: 'Security', art: 'access', size: [980, 760], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM12 9v4M12 16h.01', make: w => shield(w) },
+  proof: { name: 'Rattle kernel', size: [900, 680], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: proof },
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
+  scale: { name: 'Scale', art: 'servers', size: [1060, 760], icon: 'M4 20V14M10 20V10M16 20V6M22 20H2', make: w => scale(w) },
   data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
   bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
   agents: { name: 'Agents', size: [1180, 780], icon: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900z', make: w => agents(w) },
@@ -53,8 +46,8 @@ addEventListener('contextmenu', e => {
   if (on('#wall,#icons,#jobs') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
 });
 
-let changes, warned, agentWaits = 0; async function follow() {
-  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify(news); agentWaits = news.agent; if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
+let changes, warned, judged, agentWaits = 0; async function follow() {
+  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
 
@@ -82,8 +75,8 @@ const GROUPS = [
   ['Look and ask', ['reports', 'documents', 'assistant', TOOLS.query]],
   ['Build', ['bases', TOOLS.train, 'tools', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', [TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
-  ['Run', ['health', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
-  ['Protect', ['permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
+  ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
+  ['Protect', ['shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
   ['System', ['data', 'compute', 'accounts', 'setup']],
 ];
 const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));

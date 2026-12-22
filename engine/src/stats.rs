@@ -39,7 +39,7 @@ pub fn beyond(t: f64, free: f64) -> f64 {
 }
 
 /// The value that Student's t stays within, on both sides of 0, in 95 of 100 cases.
-fn within95(free: f64) -> f64 {
+pub fn within95(free: f64) -> f64 {
     let (mut low, mut high) = (0.0, 1e4);
     for _ in 0..200 {
         let middle = (low + high) / 2.0;
