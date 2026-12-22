@@ -198,7 +198,13 @@ struct Desktop:View {
                 }.padding(.horizontal,22).frame(height:54).background(.ultraThinMaterial)
                 HStack(alignment:.top,spacing:25) {
                     VStack(alignment:.leading,spacing:14) {
-                        Text("WORKSPACE").font(.caption.bold()).tracking(2).opacity(0.7)
+                        if FileManager.default.fileExists(atPath:project.appendingPathComponent("launcher/desk.html").path) {
+                            Button {open(id:"company")} label: {
+                                Label("Company apps",systemImage:"building.2.fill")
+                            }.buttonStyle(.borderedProminent).controlSize(.large)
+                            Divider()
+                        }
+                        Text("SYSTEM").font(.caption.bold()).tracking(2).opacity(0.7)
                         ForEach(Tool.allCases) { tool in
                             Button {selected=tool} label:{
                                 HStack(spacing:12) {
@@ -382,6 +388,9 @@ extension Tool:Codable {}
                 .onReceive(timer){_ in Task {await monitor.refresh()}}
 
         }.defaultSize(width:1160,height:800)
+        Window("Company apps",id:"company") {
+            CompanyWindow().preferredColorScheme(.dark)
+        }.defaultSize(width:1200,height:800)
         WindowGroup("RattleOS",for:Tool.self){ $tool in
             if let tool {Pane(tool:tool,model:monitor).frame(minWidth:580,minHeight:420).navigationTitle(tool.rawValue).preferredColorScheme(.dark).onReceive(timer){_ in Task {await monitor.refresh()}}}
         }.defaultSize(width:720,height:600)

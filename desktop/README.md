@@ -17,3 +17,9 @@ Keep the ad hoc signed development app in dist. It resolves its Python bridge an
 - Boot x86-64 VM starts a separate, offline QEMU instance after the [guest build](../vm/README.md). Its debug output goes to .build/vm/desktop.log.
 
 The shell trusts the local checkout and installed tools. It does not need a running model, browser, HTTP server or cloud credentials.
+
+## Company apps
+
+When the checkout includes the business launcher, Company apps opens a dedicated WebKit window. The child server binds an ephemeral loopback port, returns a private URL through an anonymous pipe and stops on pipe closure. The window uses temporary browser storage and limits navigation to this origin. Manual setup of company records, import and direct record operations are available. These are user operations outside MCP policy enforcement. The native wrapper exposes no model providers and refuses assistant requests, grant changes and server setup. Use only trusted local records and imports. Company data stays under ~/RattleOS/company.
+
+Run `python3 desktop/test_workspace.py` with the full business launcher present to check initialization with sample records under a disposable home, authorization, disabled model routes and shutdown.

@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app="$PWD/dist/RattleOS.app"
 mkdir -p "$app/Contents/MacOS"
-swiftc -parse-as-library -module-cache-path .build/swift-cache desktop/Shell.swift -o "$app/Contents/MacOS/RattleOS"
+swiftc -parse-as-library -module-cache-path .build/swift-cache desktop/Shell.swift desktop/Company.swift -o "$app/Contents/MacOS/RattleOS"
 cat > "$app/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>

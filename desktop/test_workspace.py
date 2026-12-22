@@ -1,0 +1,60 @@
+"""Require the full business launcher checkout and test the window in a disposable home."""
+
+import json
+from pathlib import Path
+from subprocess import PIPE, Popen
+import tempfile
+from urllib.parse import urlsplit
+from http.client import HTTPConnection
+
+
+def check():
+    with tempfile.TemporaryDirectory() as tmp, Popen(
+        ["/usr/bin/python3", "-I", "desktop/workspace.py"],
+        env={"HOME": tmp, "PATH": "/usr/bin:/bin"},
+        stdin=PIPE,
+        stdout=PIPE,
+    ) as child:
+        try:
+            url = urlsplit(child.stdout.readline().decode().strip())
+            assert url.hostname == "127.0.0.1" and len(url.fragment) == 32
+
+            def request(path, status, body=None, token=url.fragment):
+                conn = HTTPConnection(url.hostname, url.port, timeout=10)
+                try:
+                    conn.request(
+                        "GET" if body is None else "POST",
+                        path,
+                        None if body is None else json.dumps(body),
+                        {"X-Token": token},
+                    )
+                    response = conn.getresponse()
+                    data = response.read()
+                    assert response.status == status, (path, response.status)
+                    return data
+                finally:
+                    conn.close()
+
+            assert b"desk.js" in request("/", 200)
+            request("/api/desk", 403, token="")
+            assert json.loads(request("/api/desk", 200))["company"] is None
+            request("/api/desk/start", 200, {"name": "Test records", "sample": True})
+            assert (Path(tmp) / "RattleOS/company/company.sqlite").is_file()
+            state = json.loads(request("/api/desk", 200))
+            assert (
+                state["company"]["name"] == "Test records"
+                and state["assistant"]["models"] == []
+            )
+            for endpoint in ("desk/ask", "desk/allow", "desk/decide", "setup"):
+                request("/api/" + endpoint, 403, {})
+        finally:
+            child.stdin.close()
+            child.wait(timeout=5)
+        assert child.returncode == 0
+        print(
+            "Company setup, readback, access checks, disabled models and shutdown passed"
+        )
+
+
+if __name__ == "__main__":
+    check()
