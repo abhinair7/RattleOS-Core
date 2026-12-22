@@ -12,7 +12,7 @@ function h(tag, props, ...inside) {
     if (v == null || v === false) continue;
     if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (k === 'class') e.className = v; else if (k in e && k !== 'list') e[k] = v; else e.setAttribute(k, v);
   }
-  e.append(...inside.flat().filter(x => x != null && x !== false)); return e;
+  e.append(...inside.flat(Infinity).filter(x => x != null && x !== false)); return e;
 }
 const SVG = 'http://www.w3.org/2000/svg';
 const icon = path => { const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', path); s.append(p); return s; };

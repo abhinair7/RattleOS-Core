@@ -48,6 +48,11 @@ verify: check-contracts check-models test elf-layout
 host:
 	$(PYTHON) ci/host.py
 
+.PHONY: engine
+engine: ## The Rust data engine
+	CARGO_TARGET_DIR="$(ROOT)/.build/engine" cargo test --release --locked --manifest-path engine/Cargo.toml
+	CARGO_TARGET_DIR="$(ROOT)/.build/engine" cargo build --release --locked --manifest-path engine/Cargo.toml
+
 models:
 	CARGO_TARGET_DIR="$(ROOT)/.build/cargo" cargo build --manifest-path references/rattle/antt/Cargo.toml --release --locked -p antt
 

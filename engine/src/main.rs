@@ -1,0 +1,80 @@
+//! The RattleOS data engine: databases, their exports and API, models that learn from them, and agents.
+//!
+//! `rattleos-engine FILE` reads one JSON request from standard input and prints one JSON answer.
+//! `rattleos-engine agent KERNEL` runs one agent. See agent.rs.
+//! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
+
+mod agent;
+mod base;
+mod export;
+mod find;
+mod kernel;
+mod learn;
+mod model;
+mod net;
+mod parquet;
+mod serve;
+mod sqlite;
+mod web;
+
+use base::{Base, word};
+use serde_json::{Value, json};
+use std::io::Read;
+use std::path::Path;
+use std::process::ExitCode;
+
+fn work(path: &Path, mut given: Value) -> Result<Value, String> {
+    if !given["at"].is_string() {
+        given["at"] = json!(serve::now());
+    }
+    let what = word(&given, "do")?.to_string();
+    if what == "look" {
+        return base::guess(word(&given, "csv")?);
+    }
+    if what == "index" {
+        return find::index(path, &given);
+    }
+    if what == "search" {
+        return find::Index::open(path)?.find(word(&given, "question")?, &given, None).map(|found| json!({"found": found}));
+    }
+    if what == "create" {
+        return Base::create(path, &given)?.view();
+    }
+    let mut base = Base::open(path)?;
+    match what.as_str() {
+        "view" => base.view(),
+        "rows" => base.rows(&given),
+        "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?)),
+        "code" => export::code(&base, word(&given, "language")?),
+        "keys" => serve::change_keys(&base, path, &given),
+        "train" => learn::train(&base, &given),
+        "predict" => learn::predict(&given["model"], &base, &given),
+        _ => base.change(&given),
+    }
+}
+
+fn main() -> ExitCode {
+    let words: Vec<String> = std::env::args().skip(1).collect();
+    let done = match &words[..] {
+        [serve, folder, port, kernel] if serve == "serve" => port.parse().map_err(|_| "That isn't a port.".to_string())
+            .and_then(|port| serve::serve(Path::new(folder), port, Path::new(kernel))).map(|()| Value::Null),
+        [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
+        [path] => {
+            let mut text = String::new();
+            std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())
+                .and_then(|_| serde_json::from_str(&text).map_err(|e| format!("The request can't be read: {e}")))
+                .and_then(|given| work(Path::new(path), given))
+        }
+        _ => Err("Usage: rattleos-engine FILE, with a JSON request on standard input".into()),
+    };
+    match done {
+        Ok(said) => {
+            println!("{said}");
+            ExitCode::SUCCESS
+        }
+        Err(why) => {
+            println!("{}", json!({"error": why}));
+            ExitCode::from(2)
+        }
+    }
+}

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 PREBUILT = ROOT / "prebuilt"
 PLATFORM = sys.platform + "-" + platform.machine().lower()
 CHECKER = ".build/cargo/release/antt"  # The gate asks it about every tool call. The download has it.
-INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal", "hear": ".build/hear", "read": ".build/read"}
+INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal", "engine": ".build/engine/release/rattleos-engine", "hear": ".build/hear", "read": ".build/read"}
 
 
 def digest(path):
@@ -27,6 +27,9 @@ def sources_digest():
     """Changes with anything that the programs are built from, so a stale one is never used."""
     paths = [
         *sorted((ROOT / "kernel").glob("*.rt")),
+        *sorted((ROOT / "engine").glob("src/*.rs")),
+        ROOT / "engine/Cargo.toml",
+        ROOT / "engine/Cargo.lock",
         ROOT / "runtime/src/main.rt",
         ROOT / "infra/fabric/metal.swift",
         ROOT / "infra/voice/hear.swift",
@@ -80,7 +83,7 @@ def main():
     if not any(x in args for x in ("--review", "-h", "--help")):
         targets = []
         if not install_prebuilt():
-            targets.append("host")
+            targets += ["host", "engine"]
             if sys.platform == "darwin":
                 targets.append("metal")
         if any(x.split("=")[0] == "--preview-cloud" for x in args):

@@ -4,7 +4,9 @@ These are the Rust projection and the GPU probe. They carry NO proof verdict.
 """
 
 import json
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
         [*rustc, source / "main.rs", "--extern", f"rattleos_core={library}", "-o", folder / "policy-host"],
         check=True,
     )
+    env = {**os.environ, "CARGO_TARGET_DIR": str(ROOT / ".build/engine"), "MACOSX_DEPLOYMENT_TARGET": "13.0", "RUSTFLAGS": f"--remap-path-prefix={ROOT}=rattleos --remap-path-prefix={Path.home()}=home"}
+    subprocess.run(["cargo", "build", "--release", "--locked", "--manifest-path", "engine/Cargo.toml"], cwd=ROOT, env=env, check=True)
+    shutil.copyfile(ROOT / launch.INSTALLED["engine"], folder / "engine")
 if sys.platform == "darwin":
     target = launch.PLATFORM.split("-")[1] + "-apple-macos13.0"
     swift = ["swiftc", "-O", "-target", target, "-module-cache-path", ".build/swift-cache", "-file-prefix-map", f"{ROOT}=rattleos"]
@@ -43,6 +48,7 @@ if sys.platform == "darwin":
     subprocess.run([*swift, "infra/documents/read.swift", "-o", folder / "read"], cwd=ROOT, check=True)
     subprocess.run(["strip", folder / "read"], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", folder / "read"], check=True)
+(folder / "engine").chmod(0o755)
 for path in folder.iterdir():
     if str(Path.home()).encode() in path.read_bytes():
         raise RuntimeError(f"{path.name} holds this computer's home folder")

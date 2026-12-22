@@ -1,0 +1,588 @@
+//! A database that a person made: typed tables, a log of every change, and undo.
+//!
+//! The file is ordinary SQLite. The log has the format of apps/store.py, which checks, backs up and restores it.
+
+use crate::sqlite::{Cell, Db};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeSet;
+use std::path::Path;
+
+pub const KINDS: [&str; 6] = ["text", "number", "whole", "date", "yes", "choice"];
+const MOST: usize = 200_000; // Rows in one import.
+const LOG: &str = "CREATE TABLE changes(id INTEGER PRIMARY KEY, at TEXT NOT NULL, who TEXT NOT NULL CHECK(who IN ('person','assistant')),
+    operation TEXT NOT NULL, arguments TEXT NOT NULL, result TEXT NOT NULL, hash TEXT NOT NULL)";
+
+#[derive(Clone)]
+pub struct Column {
+    pub name: String,
+    pub kind: String,
+    pub choices: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct Table {
+    pub name: String,
+    pub columns: Vec<Column>,
+}
+
+pub struct Base {
+    pub db: Db,
+    pub name: String,
+    pub tables: Vec<Table>,
+}
+
+pub fn quote(name: &str) -> String {
+    format!("\"{}\"", name.replace('"', "\"\""))
+}
+
+pub fn word<'a>(from: &'a Value, key: &str) -> Result<&'a str, String> {
+    from[key].as_str().ok_or_else(|| format!("{key} is missing."))
+}
+
+fn name(value: &Value, what: &str) -> Result<String, String> {
+    let text = value.as_str().unwrap_or("").trim();
+    let fits = |c: char| c.is_alphanumeric() || " _-.,/%()#°&'+".contains(c);
+    if text.is_empty() || text.chars().count() > 40 || !text.chars().all(fits) {
+        return Err(format!("{what} needs a name of at most 40 letters, digits and simple signs."));
+    }
+    Ok(text.into())
+}
+
+impl Column {
+    fn read(value: &Value) -> Result<Column, String> {
+        let name = name(&value["name"], "Each column")?;
+        let kind = value["kind"].as_str().unwrap_or("text").to_string();
+        if !KINDS.contains(&kind.as_str()) {
+            return Err(format!("{kind} isn't a kind of column."));
+        }
+        let mut choices: Vec<String> = Vec::new();
+        for c in value["choices"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+            let c = c.trim();
+            if !c.is_empty() && c.len() <= 200 && !choices.iter().any(|x| x == c) {
+                choices.push(c.into());
+            }
+        }
+        if kind == "choice" && (choices.is_empty() || choices.len() > 200) {
+            return Err(format!("{name} needs between 1 and 200 choices."));
+        }
+        Ok(Column { name, choices: if kind == "choice" { choices } else { Vec::new() }, kind })
+    }
+
+    fn show(&self) -> Value {
+        let mut out = json!({"name": self.name, "kind": self.kind});
+        if self.kind == "choice" {
+            out["choices"] = json!(self.choices);
+        }
+        out
+    }
+
+    fn sql(&self) -> &'static str {
+        match self.kind.as_str() {
+            "number" => "REAL",
+            "whole" | "yes" => "INTEGER",
+            _ => "TEXT",
+        }
+    }
+
+    /// What someone typed, or a file held, as this column keeps it.
+    pub fn take(&self, value: &Value) -> Result<Cell, String> {
+        let no = |what: &str| Err(format!("{} has to be {what}.", self.name));
+        let text = match value {
+            Value::Null => return Ok(Cell::Null),
+            Value::String(s) => s.trim().to_string(),
+            Value::Bool(b) => if *b { "yes".into() } else { "no".into() },
+            Value::Number(n) => n.to_string(),
+            _ => return no("a single value"),
+        };
+        if text.is_empty() {
+            return Ok(Cell::Null);
+        }
+        Ok(match self.kind.as_str() {
+            "number" => match text.replace(',', "").parse::<f64>() {
+                Ok(n) if n.is_finite() => Cell::Real(n),
+                _ => return no("a number"),
+            },
+            "whole" => match text.replace(',', "").parse::<i64>() {
+                Ok(n) if n.abs() < 1 << 53 => Cell::Int(n), // A page can't hold larger ones exactly.
+                _ => return no("a whole number"),
+            },
+            "yes" => match truth(&text) {
+                Some(b) => Cell::Int(b.into()),
+                None => return no("yes or no"),
+            },
+            "date" => match days(&text) {
+                Some(_) => Cell::Text(text),
+                None => return no("a date such as 2026-12-31"),
+            },
+            "choice" => match self.choices.iter().find(|c| c.to_lowercase() == text.to_lowercase()) {
+                Some(c) => Cell::Text(c.clone()),
+                None => return no(&format!("one of: {}", self.choices.join(", "))),
+            },
+            _ if text.len() > 20_000 => return no("at most 20,000 characters"),
+            _ => Cell::Text(text),
+        })
+    }
+
+    pub fn give(&self, cell: &Cell) -> Value {
+        match cell {
+            Cell::Null => Value::Null,
+            Cell::Int(n) if self.kind == "yes" => json!(*n != 0),
+            Cell::Int(n) => json!(n),
+            Cell::Real(n) => json!(n),
+            Cell::Text(s) => json!(s),
+        }
+    }
+}
+
+pub fn truth(text: &str) -> Option<bool> {
+    match text.to_lowercase().as_str() {
+        "yes" | "true" | "1" | "y" => Some(true),
+        "no" | "false" | "0" | "n" => Some(false),
+        _ => None,
+    }
+}
+
+/// Days since 1970 for a real date written as YYYY-MM-DD.
+pub fn days(text: &str) -> Option<i64> {
+    let b = text.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' || !b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()) {
+        return None;
+    }
+    let (y, m, d): (i64, i64, i64) = (text[..4].parse().ok()?, text[5..7].parse().ok()?, text[8..].parse().ok()?);
+    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
+    let long = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+    if y == 0 || !(1..=12).contains(&m) || d < 1 || d > long[m as usize - 1] {
+        return None;
+    }
+    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y.div_euclid(400);
+    let of = y - era * 400;
+    Some(era * 146_097 + of * 365 + of / 4 - of / 100 + (153 * m + 2) / 5 + d - 1 - 719_468)
+}
+
+impl Table {
+    pub fn read(value: &Value) -> Result<Table, String> {
+        let name = name(&value["name"], "Each table")?;
+        if ["changes", "about"].contains(&name.to_lowercase().as_str()) || name.to_lowercase().starts_with("sqlite_") {
+            return Err(format!("Pick another name than {name}."));
+        }
+        let columns: Vec<Column> = value["columns"].as_array().into_iter().flatten().map(Column::read).collect::<Result<_, _>>()?;
+        if columns.is_empty() || columns.len() > 500 {
+            return Err(format!("{name} needs between 1 and 60 columns."));
+        }
+        let mut seen = BTreeSet::from(["id".to_string()]);
+        if let Some(twice) = columns.iter().find(|c| !seen.insert(c.name.to_lowercase())) {
+            return Err(format!("{name} can't have two columns named {}.", twice.name));
+        }
+        Ok(Table { name, columns })
+    }
+
+    pub fn show(&self) -> Value {
+        json!({"name": self.name, "columns": self.columns.iter().map(Column::show).collect::<Vec<_>>()})
+    }
+
+    fn make(&self) -> String {
+        let columns: Vec<String> = self.columns.iter().map(|c| format!("{} {}", quote(&c.name), c.sql())).collect();
+        format!("CREATE TABLE {}(id INTEGER PRIMARY KEY, {})", quote(&self.name), columns.join(", "))
+    }
+
+    fn insert(&self) -> String {
+        let names: Vec<String> = self.columns.iter().map(|c| quote(&c.name)).collect();
+        format!("INSERT INTO {}(id, {}) VALUES(?{})", quote(&self.name), names.join(", "), ", ?".repeat(names.len()))
+    }
+
+    fn object(&self, row: &[Cell]) -> Value {
+        Value::Object(self.columns.iter().zip(row).map(|(c, v)| (c.name.clone(), c.give(v))).collect())
+    }
+}
+
+/// Text as Python's json.dumps writes it, since apps/store.py recomputes the hashes.
+fn escaped(text: &str) -> String {
+    let mut out = String::from("\"");
+    for c in text.chars() {
+        match c {
+            '"' => out += "\\\"",
+            '\\' => out += "\\\\",
+            '\n' => out += "\\n",
+            '\r' => out += "\\r",
+            '\t' => out += "\\t",
+            '\u{8}' => out += "\\b",
+            '\u{c}' => out += "\\f",
+            ' '..='~' => out.push(c),
+            _ => c.encode_utf16(&mut [0; 2]).iter().for_each(|u| out += &format!("\\u{u:04x}")),
+        }
+    }
+    out + "\""
+}
+
+impl Base {
+    pub fn create(path: &Path, given: &Value) -> Result<Base, String> {
+        let title = name(&given["name"], "The database")?;
+        let tables: Vec<Table> = given["tables"].as_array().into_iter().flatten().map(Table::read).collect::<Result<_, _>>()?;
+        if tables.is_empty() {
+            return Err("A database needs at least one table.".into());
+        }
+        let mut seen = BTreeSet::new();
+        if let Some(twice) = tables.iter().find(|t| !seen.insert(t.name.to_lowercase())) {
+            return Err(format!("There are two tables named {}.", twice.name));
+        }
+        if path.exists() {
+            return Err("There is a database here already.".into());
+        }
+        let base = Base { db: Db::open(path, true)?, name: title, tables };
+        base.db.whole(|| {
+            base.db.run(LOG, &[])?;
+            base.db.run("CREATE TRIGGER changes_stay BEFORE UPDATE ON changes BEGIN SELECT RAISE(ABORT, 'The change log can only grow.'); END", &[])?;
+            base.db.run("CREATE TRIGGER changes_last BEFORE DELETE ON changes BEGIN SELECT RAISE(ABORT, 'The change log can only grow.'); END", &[])?;
+            base.db.run("CREATE TABLE about(id INTEGER PRIMARY KEY CHECK(id=1), held TEXT NOT NULL)", &[])?;
+            for t in &base.tables {
+                base.db.run(&t.make(), &[])?;
+            }
+            base.keep()?;
+            base.note(given, "create", &json!({"name": base.name}), "Created")
+        })?;
+        Ok(base)
+    }
+
+    pub fn open(path: &Path) -> Result<Base, String> {
+        let db = Db::open(path, false).map_err(|_| "That database isn't there any more.")?;
+        let held = match db.all("SELECT held FROM about", &[])?.into_iter().next().and_then(|r| r.into_iter().next()) {
+            Some(Cell::Text(t)) => serde_json::from_str::<Value>(&t).map_err(|e| format!("Damaged: {e}"))?,
+            _ => return Err("Damaged: the description of the tables is gone.".into()),
+        };
+        let tables = held["tables"].as_array().into_iter().flatten().map(Table::read).collect::<Result<_, _>>()?;
+        Ok(Base { db, name: word(&held, "name")?.into(), tables })
+    }
+
+    fn keep(&self) -> Result<(), String> {
+        let held = json!({"name": self.name, "tables": self.tables.iter().map(Table::show).collect::<Vec<_>>()});
+        self.db.run("INSERT OR REPLACE INTO about VALUES(1, ?)", &[Cell::Text(held.to_string())])
+    }
+
+    pub fn table(&self, given: &Value) -> Result<&Table, String> {
+        let wanted = given["table"].as_str().unwrap_or("");
+        self.tables.iter().find(|t| t.name == wanted).ok_or_else(|| format!("There is no table {wanted}."))
+    }
+
+    fn note(&self, given: &Value, operation: &str, arguments: &Value, result: &str) -> Result<(), String> {
+        let before = match self.db.all("SELECT hash FROM changes ORDER BY id DESC LIMIT 1", &[])?.first() {
+            Some(row) => match &row[0] { Cell::Text(t) => t.clone(), _ => String::new() },
+            None => String::new(),
+        };
+        let who = if given["who"] == "assistant" { "assistant" } else { "person" };
+        let mut arguments = arguments.clone();
+        if let Some(key) = given["by"].as_str() {
+            arguments["key"] = json!(key); // The API key that made the change.
+        }
+        let entry = [word(given, "at")?.to_string(), who.into(), operation.into(), arguments.to_string(), result.into()];
+        let parts: Vec<String> = std::iter::once(&before).chain(&entry).map(|t| escaped(t)).collect();
+        let hash: String = Sha256::digest(format!("[{}]", parts.join(", "))).iter().map(|b| format!("{b:02x}")).collect();
+        let cells: Vec<Cell> = entry.into_iter().chain([hash]).map(Cell::Text).collect();
+        self.db.run("INSERT INTO changes(at, who, operation, arguments, result, hash) VALUES(?,?,?,?,?,?)", &cells)
+    }
+
+    /// The newest change that can be taken back: (its number, what it was, its details).
+    fn last(&self) -> Result<Option<(i64, String, Value, String)>, String> {
+        let mut gone = BTreeSet::new();
+        for row in self.db.all("SELECT id, operation, arguments, result FROM changes ORDER BY id DESC LIMIT 2000", &[])? {
+            let [Cell::Int(id), Cell::Text(op), Cell::Text(held), Cell::Text(said)] = &row[..] else { return Err("Damaged: the change log can't be read.".into()) };
+            let held: Value = serde_json::from_str(held).map_err(|e| format!("Damaged: {e}"))?;
+            if op == "undo" {
+                gone.insert(held["change"].as_i64().unwrap_or(0));
+            } else if !gone.contains(id) {
+                return Ok(["add", "edit", "remove", "import"].contains(&op.as_str()).then(|| (*id, op.clone(), held, said.clone())));
+            }
+        }
+        Ok(None)
+    }
+
+    pub fn view(&self) -> Result<Value, String> {
+        let mut tables = Vec::new();
+        for t in &self.tables {
+            let mut shown = t.show();
+            shown["rows"] = json!(self.db.count(&format!("SELECT count(*) FROM {}", quote(&t.name)), &[])?);
+            tables.push(shown);
+        }
+        Ok(json!({"name": self.name, "tables": tables, "undo": self.last()?.map(|l| l.3)}))
+    }
+
+    pub fn rows(&self, given: &Value) -> Result<Value, String> {
+        let t = self.table(given)?;
+        let words = given["search"].as_str().unwrap_or("").trim();
+        let (mut filter, mut values) = (String::new(), Vec::new());
+        if !words.is_empty() {
+            let any: Vec<String> = t.columns.iter().map(|c| format!("instr(lower({}), lower(?1)) > 0", quote(&c.name))).collect();
+            filter = format!(" WHERE {} OR id = CAST(?1 AS INTEGER)", any.join(" OR "));
+            values.push(Cell::Text(words.into()));
+        }
+        let sort = t.columns.iter().find(|c| given["sort"] == json!(c.name)).map_or("id".into(), |c| quote(&c.name));
+        let way = if given["down"] == json!(true) { "DESC" } else { "ASC" };
+        let (limit, from) = (given["limit"].as_u64().unwrap_or(200).min(1000), given["from"].as_u64().unwrap_or(0));
+        let total = self.db.count(&format!("SELECT count(*) FROM {}{filter}", quote(&t.name)), &values)?;
+        let found = self.db.all(&format!("SELECT * FROM {}{filter} ORDER BY {sort} IS NULL, {sort} {way}, id LIMIT {limit} OFFSET {from}", quote(&t.name)), &values)?;
+        let rows: Vec<Value> = found.iter().map(|r| {
+            let mut row = match &r[0] { Cell::Int(id) => vec![json!(id)], _ => vec![Value::Null] };
+            row.extend(t.columns.iter().zip(&r[1..]).map(|(c, v)| c.give(v)));
+            Value::Array(row)
+        }).collect();
+        Ok(json!({"rows": rows, "total": total}))
+    }
+
+    fn row(&self, t: &Table, id: i64) -> Result<Vec<Cell>, String> {
+        let found = self.db.all(&format!("SELECT * FROM {} WHERE id=?", quote(&t.name)), &[Cell::Int(id)])?;
+        Ok(found.into_iter().next().ok_or("That row isn't there any more.")?.split_off(1))
+    }
+
+    fn write(&self, t: &Table, id: i64, values: &Map<String, Value>) -> Result<(), String> {
+        for (key, value) in values {
+            let c = t.columns.iter().find(|c| &c.name == key).ok_or_else(|| format!("{} has no column {key}.", t.name))?;
+            self.db.run(&format!("UPDATE {} SET {}=? WHERE id=?", quote(&t.name), quote(key)), &[c.take(value)?, Cell::Int(id)])?;
+        }
+        Ok(())
+    }
+
+    pub fn change(&mut self, given: &Value) -> Result<Value, String> {
+        let base = &*self;
+        match word(given, "do")? {
+            "add" => {
+                let t = base.table(given)?;
+                let values = given["values"].as_object().ok_or("There is nothing to add.")?;
+                if let Some(odd) = values.keys().find(|k| !t.columns.iter().any(|c| &c.name == *k)) {
+                    return Err(format!("{} has no column {odd}.", t.name));
+                }
+                let mut cells = vec![Cell::Null];
+                for c in &t.columns {
+                    cells.push(c.take(values.get(&c.name).unwrap_or(&Value::Null))?);
+                }
+                if cells.iter().all(|c| *c == Cell::Null) {
+                    return Err("Fill in at least one field.".into());
+                }
+                let id = base.db.whole(|| {
+                    base.db.run(&t.insert(), &cells)?;
+                    let id = base.db.last();
+                    base.note(given, "add", &json!({"table": t.name, "ids": [id], "after": t.object(&cells[1..])}), &format!("Added row {id} to {}", t.name))?;
+                    Ok(id)
+                })?;
+                Ok(json!({"id": id}))
+            }
+            "edit" => {
+                let t = base.table(given)?;
+                let (id, values) = (given["id"].as_i64().ok_or("Pick a row.")?, given["values"].as_object().ok_or("There is nothing to change.")?);
+                base.db.whole(|| {
+                    let was = t.object(&base.row(t, id)?);
+                    base.write(t, id, values)?;
+                    let now = t.object(&base.row(t, id)?);
+                    let before: Map<String, Value> = values.keys().filter(|k| was[*k] != now[*k]).map(|k| (k.clone(), was[k].clone())).collect();
+                    let after: Map<String, Value> = before.keys().map(|k| (k.clone(), now[k].clone())).collect();
+                    if before.is_empty() {
+                        return Ok(());
+                    }
+                    let what = before.keys().cloned().collect::<Vec<_>>().join(", ");
+                    base.note(given, "edit", &json!({"table": t.name, "id": id, "before": before, "after": after}), &format!("Changed {what} of row {id} in {}", t.name))
+                })?;
+                Ok(json!({}))
+            }
+            "remove" => {
+                let t = base.table(given)?;
+                let ids: BTreeSet<i64> = given["ids"].as_array().into_iter().flatten().filter_map(Value::as_i64).collect();
+                if ids.is_empty() || ids.len() > 1000 {
+                    return Err("Pick between 1 and 1,000 rows.".into());
+                }
+                base.db.whole(|| {
+                    let mut gone = Vec::new();
+                    for id in &ids {
+                        gone.push(json!([id, t.object(&base.row(t, *id)?)]));
+                        base.db.run(&format!("DELETE FROM {} WHERE id=?", quote(&t.name)), &[Cell::Int(*id)])?;
+                    }
+                    let what = if ids.len() == 1 { format!("row {}", ids.first().unwrap_or(&0)) } else { format!("{} rows", ids.len()) };
+                    base.note(given, "remove", &json!({"table": t.name, "rows": gone}), &format!("Removed {what} from {}", t.name))
+                })?;
+                Ok(json!({}))
+            }
+            "import" => base.import(given),
+            "undo" => base.undo(given),
+            "table" => {
+                let t = Table::read(&given["table"])?;
+                if self.tables.iter().any(|x| x.name.to_lowercase() == t.name.to_lowercase()) {
+                    return Err(format!("There is a table {} already.", t.name));
+                }
+                self.db.run("BEGIN IMMEDIATE", &[])?;
+                self.tables.push(t.clone());
+                self.finish(given, &t.make(), "table", &t.show(), &format!("Added the table {}", t.name))
+            }
+            "column" => {
+                let (c, wanted) = (Column::read(&given["column"])?, self.table(given)?.name.clone());
+                let t = self.tables.iter_mut().find(|t| t.name == wanted).ok_or("There is no such table.")?;
+                if c.name.to_lowercase() == "id" || t.columns.iter().any(|x| x.name.to_lowercase() == c.name.to_lowercase()) {
+                    return Err(format!("{wanted} has a column {} already.", c.name));
+                }
+                if t.columns.len() >= 500 {
+                    return Err("A table holds at most 500 columns.".into());
+                }
+                t.columns.push(c.clone());
+                self.db.run("BEGIN IMMEDIATE", &[])?;
+                let sql = format!("ALTER TABLE {} ADD COLUMN {} {}", quote(&wanted), quote(&c.name), c.sql());
+                self.finish(given, &sql, "column", &json!({"table": wanted, "column": c.show()}), &format!("Added the column {} to {wanted}", c.name))
+            }
+            other => Err(format!("{other} isn't something a database does.")),
+        }
+    }
+
+    /// The end of a change to the tables themselves.
+    fn finish(&self, given: &Value, sql: &str, operation: &str, arguments: &Value, said: &str) -> Result<Value, String> {
+        let done = self.db.run(sql, &[]).and_then(|()| self.keep()).and_then(|()| self.note(given, operation, arguments, said)).and_then(|()| self.db.run("COMMIT", &[]));
+        if done.is_err() {
+            let _ = self.db.run("ROLLBACK", &[]);
+        }
+        done.map(|()| json!({}))
+    }
+
+    fn import(&self, given: &Value) -> Result<Value, String> {
+        let t = self.table(given)?;
+        let lines = csv(word(given, "csv")?)?;
+        let (heads, rows) = lines.split_first().ok_or("The file is empty.")?;
+        let places: Vec<Option<usize>> = t.columns.iter().map(|c| heads.iter().position(|h| h.trim().to_lowercase() == c.name.to_lowercase())).collect();
+        if places.iter().all(Option::is_none) {
+            return Err(format!("The first line has to name the columns, such as {}.", t.columns[0].name));
+        }
+        let unused: Vec<&String> = heads.iter().enumerate().filter(|(i, h)| !places.contains(&Some(*i)) && h.trim().to_lowercase() != "id").map(|(_, h)| h).collect();
+        let first = self.db.count(&format!("SELECT coalesce(max(id), 0) + 1 FROM {}", quote(&t.name)), &[])?;
+        self.db.whole(|| {
+            let mut insert = self.db.prepare(&t.insert())?;
+            for (n, row) in rows.iter().enumerate() {
+                let mut cells = vec![Cell::Int(first + n as i64)];
+                for (c, at) in t.columns.iter().zip(&places) {
+                    let value = at.and_then(|i| row.get(i)).map_or(Value::Null, |v| json!(v));
+                    cells.push(c.take(&value).map_err(|why| format!("Line {}: {why} Nothing was added.", n + 2))?);
+                }
+                insert.bind(&cells)?;
+                insert.next()?;
+            }
+            self.note(given, "import", &json!({"table": t.name, "first": first, "count": rows.len()}), &format!("Added {} rows to {}", rows.len(), t.name))
+        })?;
+        Ok(json!({"added": rows.len(), "unused": unused}))
+    }
+
+    fn undo(&self, given: &Value) -> Result<Value, String> {
+        let (change, op, held, said) = self.last()?.ok_or("There is nothing to undo.")?;
+        let t = self.table(&held)?;
+        self.db.whole(|| {
+            match op.as_str() {
+                "add" | "import" => {
+                    let first = held["first"].as_i64().or(held["ids"][0].as_i64()).unwrap_or(0);
+                    let end = first + held["count"].as_i64().unwrap_or(1);
+                    self.db.run(&format!("DELETE FROM {} WHERE id>=? AND id<?", quote(&t.name)), &[Cell::Int(first), Cell::Int(end)])?;
+                }
+                "edit" => self.write(t, held["id"].as_i64().unwrap_or(0), held["before"].as_object().ok_or("Damaged: the change log can't be read.")?)?,
+                _ => {
+                    for row in held["rows"].as_array().into_iter().flatten() {
+                        let mut cells = vec![Cell::Int(row[0].as_i64().unwrap_or(0))];
+                        for c in &t.columns {
+                            cells.push(c.take(&row[1][&c.name])?);
+                        }
+                        self.db.run(&t.insert(), &cells)?;
+                    }
+                }
+            }
+            self.note(given, "undo", &json!({"change": change}), &format!("Undid: {said}"))
+        })?;
+        Ok(json!({"undid": said}))
+    }
+}
+
+/// Lines and fields of a CSV file. The separator is the comma, semicolon or tab that the first line uses most.
+pub fn csv(text: &str) -> Result<Vec<Vec<String>>, String> {
+    let text = text.trim_start_matches('\u{feff}');
+    let first = text.lines().next().unwrap_or("");
+    let mark = *[',', ';', '\t'].iter().rev().max_by_key(|m| first.matches(**m).count()).unwrap_or(&',');
+    let (mut rows, mut row, mut field, mut quoted) = (Vec::new(), Vec::new(), String::new(), false);
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' if quoted && chars.peek() == Some(&'"') => {
+                chars.next();
+                field.push('"');
+            }
+            '"' if quoted => quoted = false,
+            '"' if field.is_empty() => quoted = true,
+            '\r' if !quoted && chars.peek() == Some(&'\n') => {}
+            '\n' if !quoted => {
+                row.push(std::mem::take(&mut field));
+                rows.push(std::mem::take(&mut row));
+            }
+            c if c == mark && !quoted => row.push(std::mem::take(&mut field)),
+            c => field.push(c),
+        }
+    }
+    if quoted {
+        return Err("The file ends inside a quoted field.".into());
+    }
+    if !field.is_empty() || !row.is_empty() {
+        row.push(field);
+        rows.push(row);
+    }
+    rows.retain(|r| r.iter().any(|f| !f.trim().is_empty()));
+    if rows.len() > MOST + 1 {
+        return Err("That is more than 200,000 rows. Split the file.".into());
+    }
+    Ok(rows)
+}
+
+/// The columns that would fit a CSV file, from every value in it.
+pub fn guess(text: &str) -> Result<Value, String> {
+    let lines = csv(text)?;
+    let (heads, rows) = lines.split_first().ok_or("The file is empty.")?;
+    let mut columns = Vec::new();
+    for (i, head) in heads.iter().enumerate() {
+        if head.trim().to_lowercase() == "id" || head.trim().is_empty() {
+            continue;
+        }
+        let held: Vec<&str> = rows.iter().filter_map(|r| r.get(i)).map(|f| f.trim()).filter(|f| !f.is_empty()).collect();
+        let every = |test: &dyn Fn(&str) -> bool| !held.is_empty() && held.iter().all(|f| test(f));
+        let different: BTreeSet<&str> = held.iter().copied().collect();
+        let coded = |f: &str| f.len() > 1 && f.starts_with('0') && !f.starts_with("0."); // A part number, not a quantity.
+        let kind = if every(&|f| truth(f).is_some() && f.parse::<i64>().is_err()) { "yes" }
+            else if every(&|f| f.parse::<i64>().is_ok() && !coded(f)) { "whole" }
+            else if every(&|f| f.replace(',', "").parse::<f64>().is_ok_and(f64::is_finite) && !coded(f)) { "number" }
+            else if every(&|f| days(f).is_some()) { "date" }
+            else if different.len() <= 20 && held.len() >= different.len() * 4 { "choice" }
+            else { "text" };
+        let name: String = head.trim().chars().map(|c| if c.is_alphanumeric() || " _-.,/%()#°&'+".contains(c) { c } else { ' ' }).take(40).collect();
+        let mut column = json!({"name": name.trim(), "kind": kind});
+        if kind == "choice" {
+            column["choices"] = json!(different);
+        }
+        columns.push(column);
+    }
+    Ok(json!({"columns": columns, "rows": rows.len()}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dates_are_real_ones() {
+        assert_eq!(days("1970-01-01"), Some(0));
+        assert_eq!(days("2000-02-29"), Some(11_016));
+        assert_eq!(days("2026-12-22"), Some(20_809));
+        for bad in ["2026-02-29", "1900-02-29", "2026-13-01", "26-1-1", "0000-01-01", "2026-1-011", "２０２６-1-1"] {
+            assert_eq!(days(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_csv_file_is_read_as_spreadsheets_write_it() {
+        assert_eq!(csv("\u{feff}a;b\r\n\"x;\"\"1\"\"\n2\";3\r\n\r\n").unwrap(), [["a", "b"], ["x;\"1\"\n2", "3"]]);
+        assert!(csv("a\n\"b").is_err());
+        let found = guess("part,count,on,when,ok\n007,3,1.5,2026-01-02,yes\n008,4,2,2026-01-03,no\n").unwrap();
+        let kinds: Vec<&str> = found["columns"].as_array().unwrap().iter().map(|c| c["kind"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["text", "whole", "number", "date", "yes"]);
+    }
+
+    #[test]
+    fn the_log_hashes_text_as_python_does() {
+        assert_eq!(escaped("é\"\n😀\u{7f}"), r#""\u00e9\"\n\ud83d\ude00\u007f""#);
+    }
+}

@@ -124,14 +124,15 @@ class Workbench:
             return [dict(zip(("id", "at", "who", "operation", "arguments", "result", "hash"), row))
                     for row in db.execute("SELECT id, at, who, operation, arguments, result, hash FROM changes ORDER BY id DESC LIMIT 200")]
 
-    def keep(self):
-        """Make a copy every hour in which something changed, for as long as RattleOS runs."""
+    def keep(self, others=lambda: None):
+        """Make a copy every hour in which something changed, for as long as RattleOS runs. `others` copies the databases that people made."""
         while True:
             try:
                 store.due(self.records)
                 self.trouble = None
             except (OSError, ValueError, sqlite3.Error) as error:
                 self.trouble = f"The last backup failed. {error}"  # Every desktop shows this until one works again.
+            others()
             self.offsite.due()
             time.sleep(3600)
 

@@ -66,6 +66,19 @@ The OPC UA link has no code that writes a value or calls a method.
 - Test: [`tests/test_factory.py`](../tests/test_factory.py) reads a simulated controller through the gate
 - Limit: it signs in anonymously, and hasn't met a real controller
 
+## 8. A database is an app, an API and a model
+
+Open Databases and take an example. It is one SQLite file that a small Rust program ([`engine/`](../engine)) looks after:
+
+- Every change goes into a log with hashes, and can be undone. Exports are PostgreSQL, MySQL, Parquet, CSV, JSON and SQLite.
+- The API listens only on this computer. Each key says what it may do with which table, and the Rattle kernel decides each request ([`serve.rs`](../engine/src/serve.rs)).
+- "App" makes a web app from plain files with nothing to build. Earlier versions of it can come back.
+- "Predict" trains gradient boosted trees and a neural network, and keeps the one that does better on rows set aside for that choice. The result comes from other rows, a fifth of all, which neither saw. If the gain over simple guessing could be chance, it says so. For biotech data, all rows of one donor, patient or batch stay on the same side of the test.
+
+What it doesn't do: images, sequences, language models or training on a GPU. It learns from tables, on the CPU. It is no medical device, and its results need review by people who know the data.
+
+Tests: [`tests/test_bases.py`](../tests/test_bases.py).
+
 ## Choices, and what they cost
 
 | Choice | Instead of | Why | Cost |

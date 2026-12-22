@@ -25,6 +25,8 @@ from apps import business, search
 from infra.stdio_gate import HALT, holds
 from . import controls, gateway, placement, voice
 from .documents import Documents
+from .bases import Bases
+from .policy import HOST
 from .health import Health
 from .listening import Listening
 from .toolbox import Toolbox
@@ -101,6 +103,7 @@ class Desk:
         self.traces = Traces(self.home)
         self.health = Health(policy, self.file, self.bench.offsite, self.links, self.traces)
         self.toolbox = Toolbox(self.file)
+        self.bases = Bases(self.home, HOST)
         self.ears = Listening(self.state)
         self.spoken = {}  # Changes that someone spoke, until they say or click yes.
         self.links.tidy()
@@ -693,7 +696,7 @@ class Desk:
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/toolbox": self.toolbox.view,
+            "/api/desk/status": self.health.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -708,7 +711,7 @@ class Desk:
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/bases": self.bases.do, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

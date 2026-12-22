@@ -23,7 +23,8 @@ const APPS = {
   permissions: { name: 'Permissions', size: [740, 660], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: permissions },
   proof: { name: 'Proof', size: [900, 680], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: proof },
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
-  data: { name: 'Data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
+  data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
+  bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
   tools: { name: 'Tools', size: [1080, 720], icon: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', make: w => tools(w) },
   health: { name: 'Health', size: [980, 760], icon: 'M3 12h4l3-8 4 16 3-8h4', make: w => health(w) },
   documents: { name: 'Documents', size: [1180, 760], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', make: documents },
@@ -48,16 +49,17 @@ addEventListener('contextmenu', e => {
   if (w && on('.win>header')) return offer(e, windowMenu(w));
   const row = on('tbody tr'); if (row) { const press = b => [b.getAttribute('aria-label') || b.title && !b.classList.contains('see') && b.title || b.textContent, () => b.click(), b.disabled], text = [...row.cells].filter(c => !c.classList.contains('acts')).map(c => c.innerText.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\t');
     return offer(e, [...[...row.querySelectorAll('button:not(.see)')].map(press), '-', ...[...row.querySelectorAll('button.see')].map(b => [`${b.title}: ${b.textContent}`, () => b.click()]), '-', text && ['Copy this row', () => copy(text)], ['Save this table as CSV', () => { const table = row.closest('table'), cells = r => [...r.cells].filter((c, i) => !table.tBodies[0].rows[0].cells[i].matches('.acts,.pic')).map(c => c.innerText.trim().replace(/\s+/g, ' ')); save('table.csv', comma([...table.rows].map(cells))); }]]); }
-  if (on('#wall,#icons') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
+  if (on('#wall,#icons,#jobs') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
 });
 
 let changes, warned; async function follow() {
-  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify(news); if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
+  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify(news); if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
 
 /* The desktop */
 const TOOLS = Object.fromEntries([
+  ['train', 'Train a model', 'Predict a column of your own data, tested on rows it never saw', 'machine learning ml forecast classification regression predict', 'bases', { at: 'train' }],
   ['compare', 'Compare models', 'Score models on questions from your own records', 'evaluation evals benchmark accuracy quality ab test', 'connections', { at: 'compare' }],
   ['models', 'Download models', 'See if a model fits this computer, then download it', 'ollama qwen llama local weights hugging face gguf', 'connections', { at: 'here' }],
   ['choose', 'Choose a model', 'Which model to start with, and the research behind it', 'research recommend papers claude', 'setup'],
@@ -73,11 +75,11 @@ const TOOLS = Object.fromEntries([
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
 // The desktop holds what people open every day. Start and search have everything.
-const DESKTOP = ['overview', 'reports', 'documents', 'assistant', 'health', 'tools', 'connections', 'data'];
+const DESKTOP = ['overview', 'reports', 'documents', 'assistant', 'health', 'tools', 'connections', 'bases'];
 const GROUPS = [
   ['Company', ['overview', 'production', 'customers', 'orders', 'stock', 'invoices']],
   ['Look and ask', ['reports', 'documents', 'assistant', TOOLS.query]],
-  ['Build', ['tools', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
+  ['Build', ['bases', TOOLS.train, 'tools', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', [TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
   ['Protect', ['permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
@@ -94,7 +96,7 @@ function menu() {
 }
 function hello() {
   const name = h('input', { required: true, maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', {}, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), role = h('select', {}, Object.entries(ROLES).map(([v, [t]]) => h('option', { value: v }, t))), error = h('p', { class: 'error', role: 'alert' }); let sample = true;
-  const go = async e => { e.preventDefault(); const body = { name: name.value, currency: currency.value, tax: tax.value || '0', sample }; try { S = await api('/api/desk/start', body); await setLook({ overview: ROLES[role.value][1] }).catch(() => {}); $('hello').hidden = true; ready(); launch('overview'); } catch (x) { error.textContent = x.message; } };
+  const go = async e => { e.preventDefault(); const body = { name: name.value, currency: currency.value, tax: tax.value || '0', sample }; try { S = await api('/api/desk/start', body); await setLook({ overview: ROLES[role.value][1] }).catch(() => {}); $('hello').hidden = true; ready(); } catch (x) { error.textContent = x.message; } };
   $('hello').replaceChildren(h('form', { onsubmit: go }, h('h1', {}, 'Welcome. What\'s your company called?'), h('label', {}, 'Company name', name), h('label', {}, 'What will you use it for first?', role), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax)), error, h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: e => { sample = false; e.target.form.requestSubmit(); sample = true; } }, 'Start empty'), h('button', { class: 'do main' }, 'Start with example records')), h('p', { class: 'dim' }, 'Example records are made up, so you can try everything. Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) name.focus();
 }
 // Without the key nothing can be shown, so the page says what to do and stays that way.
@@ -106,7 +108,7 @@ function locked() {
 // The desktop and Start hold the same groups. A tool opens its own page of an app.
 const group = ([name, all]) => h('section', { 'aria-label': name }, h('h3', {}, name), all.map(x => typeof x === 'string' ? entry(x) : tool(x)));
 const tool = t => h('button', { title: t.about, 'data-tool': t.id, onclick: t.go }, h('img', { class: 'thing', src: `/art/icons/${t.id}.jpg`, alt: '', draggable: false }), h('span', {}, t.name));
-function ready() { if (S.company) seek(); $('icons').replaceChildren(...(S.company ? DESKTOP.map(entry) : [])); dock(); tray(); }
+function ready() { if (S.company) { seek(); home(); } $('icons').replaceChildren(...(S.company ? DESKTOP.map(entry) : [])); dock(); tray(); }
 function film() {
   const box = $('film'), v = box.querySelector('video'), end = () => { if (box.classList.contains('over')) return; box.classList.add('over'); document.body.classList.remove('opening'); removeEventListener('keydown', end); setTimeout(() => { box.hidden = true; v.pause(); }, 1100); $('hello').querySelector('input')?.focus(); };
   if (calm) return; box.classList.remove('over'); box.hidden = false; document.body.classList.add('opening'); v.onended = v.onerror = end; v.src ||= '/art/film.mp4'; v.currentTime = 0; v.play().catch(end); box.querySelector('button').onclick = end; addEventListener('keydown', end);
@@ -126,5 +128,5 @@ let look = { theme: 'dark', density: 'compact', wallpaper: 'hall', overview: ['p
 function wear() { for (const k of ['theme', 'density', 'wallpaper']) document.documentElement.dataset[k] = look[k]; for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
 async function setLook(change) { const { file, error, ...now } = look; look = await api('/api/desk/look', { ...now, ...change }); wear(); if (S.company) for (const w of open.values()) w.update(); if (!$('panel').hidden) panel(); }
 if (!sessionStorage.getItem('seen')) { sessionStorage.setItem('seen', '1'); film(); }
-Promise.all([refresh(), api('/api/desk/look').then(l => { look = l; if (l.error) toast(l.error, true); }).catch(() => {})]).then(() => { wear(); let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } ready(); if (!S.company) hello(); else for (const id of (Array.isArray(was) ? was : ['overview']).filter(id => APPS[id])) launch(id); api('/api/desk/controls').then(s => { system = s; quick(); }).catch(() => {}); }).catch(e => { dock(); toast(e.message, true); });
+Promise.all([refresh(), api('/api/desk/look').then(l => { look = l; if (l.error) toast(l.error, true); }).catch(() => {})]).then(() => { wear(); let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } ready(); if (!S.company) hello(); else for (const id of (Array.isArray(was) ? was : []).filter(id => APPS[id])) launch(id); api('/api/desk/controls').then(s => { system = s; quick(); }).catch(() => {}); }).catch(e => { dock(); toast(e.message, true); });
 follow();
