@@ -37,6 +37,37 @@ class VerificationTests(TestCase):
                 self.assertEqual(collector.github(), active)
             self.assertEqual(reports.verification()["native"]["run"], run)
 
+    def test_queue_counts_only_idle_matching_hosts(self):
+        labels = ["self-hosted", "linux", "X64", "rattle-avx2"]
+        jobs = {"jobs": [dict(status="queued", labels=labels, created_at="start")]}
+
+        def runner(tags, busy=False, status="online"):
+            return dict(
+                name="private",
+                busy=busy,
+                status=status,
+                labels=[dict(name=x.lower()) for x in tags],
+            )
+
+        runners = [
+            runner(labels),
+            runner(labels, True),
+            runner(labels, status="offline"),
+            runner(labels[:-1]),
+        ]
+        with patch.object(
+            collector.subprocess,
+            "check_output",
+            side_effect=[
+                json.dumps(jobs),
+                json.dumps(dict(total_count=4, runners=runners)),
+            ],
+        ):
+            self.assertEqual(
+                collector.queue_info(1),
+                dict(created="start", registered=4, matching=3, idle=1),
+            )
+
     def test_refuse_invalid_reports(self):
         self.out.mkdir(parents=True)
         path = self.out / "native-run.json"

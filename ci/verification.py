@@ -67,6 +67,42 @@ def local():
     return failed
 
 
+def queue_info(run_id):
+    """Count eligible runner labels without exporting runner names or IDs."""
+
+    def api(path):
+        return json.loads(
+            subprocess.check_output(
+                ["gh", "api", f"repos/{REPO}/actions/{path}"],
+                text=True,
+                timeout=20,
+                cwd=ROOT,
+            )
+        )
+
+    jobs = api(f"runs/{int(run_id)}/jobs")["jobs"]
+    waiting = next((job for job in jobs if job["status"] == "queued"), None)
+    if not waiting:
+        return None
+    labels = {name.lower() for name in waiting["labels"]}
+    if "self-hosted" not in labels:
+        return None
+    inventory = api("runners?per_page=100")
+    if inventory["total_count"] != len(inventory["runners"]):
+        return None
+    matches = [
+        runner
+        for runner in inventory["runners"]
+        if labels <= {label["name"].lower() for label in runner["labels"]}
+    ]
+    return dict(
+        created=waiting["created_at"],
+        registered=inventory["total_count"],
+        matching=len(matches),
+        idle=sum(r["status"] == "online" and not r["busy"] for r in matches),
+    )
+
+
 def github():
     output = subprocess.check_output(
         [
@@ -90,7 +126,13 @@ def github():
     )
     runs = json.loads(output)
     current = runs[0] if runs else None
-    publish("native-run", dict(run=current))
+    queue = None
+    if current and current["status"] == "queued" and current.get("databaseId"):
+        try:
+            queue = queue_info(current["databaseId"])
+        except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
+            print("No runner inventory available", flush=True)
+    publish("native-run", dict(run=current, queue=queue))
     print(current, flush=True)
     return current and current["status"] != "completed"
 
