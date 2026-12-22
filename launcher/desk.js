@@ -46,9 +46,9 @@ function launch(id, go) {
     const el = h('section', { class: 'win', 'aria-label': app.name, tabIndex: -1 }), stage = $('windows').getBoundingClientRect(), n = open.size % 5;
     const width = Math.min(app.size[0], stage.width - 24), height = Math.min(app.size[1], stage.height - 24);
     Object.assign(el.style, { width: width + 'px', height: height + 'px', left: Math.max(12, Math.min((stage.width - width) / 2 + n * 24, stage.width - width - 12)) + 'px', top: Math.max(12, Math.min((stage.height - height) / 3 + n * 24, stage.height - height - 12)) + 'px' });
-    const head = h('header', {}, h('h2', {}, app.name), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
+    const head = h('header', {}, h('h2', {}, app.name), TOLD.includes(id) && id !== 'assistant' && h('button', { class: 'ai', title: 'AI and connections for this app', onclick: () => manual ? launch('connections') : beside(w) }, manual ? 'Connections' : 'AI'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
     el.append(head, h('div', { class: 'grip' })); w = { el, id, room, update: () => {} }; open.set(id, w);
-    const parts = app.make(w); el.insertBefore(h('div', { style: 'display:contents' }, parts.show), el.lastChild); w.update = parts.update || w.update; w.go = parts.go;
+    const parts = app.make(w); el.insertBefore(h('div', { class: 'parts' }, parts.show), el.lastChild); w.update = parts.update || w.update; w.go = parts.go;
     drag(head, el, false); drag(el.lastChild, el, true); head.ondblclick = e => e.target.closest('button') || fill(el);
     el.addEventListener('pointerdown', () => { if ($('windows').classList.contains('spread')) spread(false); front(id); }, true); $('windows').append(el); if (app.full) fill(el); w.update();
   }
@@ -391,6 +391,10 @@ function accounts(w) {
 const IDEAS = ['Scrap counts are on paper', 'Mill 2 keeps stopping', 'We retype orders from emails'];
 let picked = 0, results = [];
 function find(text) {
+  if (text.trimStart().startsWith('>')) {
+    const command = text.trimStart().slice(1).trim();
+    return [{sign: 'overview', name: command || 'Open stock', note:'Local command · Review changes before saving', go: () => localCommand(command || 'Open stock')}];
+  }
   const words = text.toLowerCase().trim(), all = []; if (!words) return all; const has = s => words.split(/\s+/).every(w => s.toLowerCase().includes(w));
   const add = (sign, name, note, go) => all.push({ sign, name, note, go });
   for (const [id, app] of Object.entries(APPS)) if (has(app.name)) add(id, app.name, 'App', () => launch(id));
@@ -401,10 +405,11 @@ function find(text) {
   for (const m of S.machines.filter(m => has(`${m.name} ${m.kind}`)).slice(0, 3)) add('production', m.name, { running: 'Running', stopped: `Stopped: ${m.stopped}`, free: 'Free' }[m.status], () => launch('production', { find: m.name }));
   const solve = { sign: 'solve', name: `Solve: ${text}`, note: 'Find out what to build for it', go: () => solveFor(text) }, asks = { sign: 'assistant', name: `Ask: ${text}`, note: 'The assistant answers from your records', go: () => launch('assistant', text) };
   const question = /^(who|what|which|how (many|much)|when|where|do we|is |are |show|list)\b/i.test(text) || /\?$/.test(text); all.splice(7);
+  if (manual) return [...all, solve];
   return all.length && words.split(/\s+/).length < 4 ? [...all, solve, asks] : question ? [asks, solve, ...all] : [solve, asks, ...all];
 }
 function seek() {
-  const box = h('input', { placeholder: 'Search, ask or describe a problem', 'aria-label': 'Search, ask or describe a problem', role: 'combobox', 'aria-controls': 'found', 'aria-expanded': 'false', autocomplete: 'off', maxLength: 4000, oninput: () => { picked = 0; show(); }, onkeydown: e => {
+  const box = h('input', { placeholder: 'Search, solve or type > for commands', 'aria-label': 'Search, ask or describe a problem', role: 'combobox', 'aria-controls': 'found', 'aria-expanded': 'false', autocomplete: 'off', maxLength: 4000, oninput: () => { picked = 0; show(); }, onkeydown: e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (results.length) { e.preventDefault(); picked = (picked + (e.key === 'ArrowDown' ? 1 : -1) + results.length) % results.length; show(); } } else if (e.key === 'Enter') { e.preventDefault(); run(results[picked]); } else if (e.key === 'Escape') { e.stopPropagation(); if (box.value) { box.value = ''; show(); } else { seekShut(); box.blur(); } } } });
   const list = h('div', { id: 'found', role: 'listbox', hidden: true, onpointerdown: e => e.preventDefault() }); box.onblur = () => { list.hidden = true; }; box.onfocus = () => show(); const run = r => { if (!r) return; box.value = ''; show(); seekShut(); r.go(); };
   function show() { results = S.company ? find(box.value) : []; list.hidden = !results.length; box.setAttribute('aria-expanded', String(!list.hidden)); list.replaceChildren(...results.map((r, i) => h('button', { role: 'option', id: 'r' + i, tabIndex: -1, 'aria-selected': String(i === picked), onpointermove: () => { if (picked !== i) { picked = i; list.querySelectorAll('button').forEach((b, n) => b.setAttribute('aria-selected', String(n === i))); } }, onclick: () => run(r) }, APPS[r.sign] ? tile(APPS[r.sign]) : h('span', { class: 'tile' }, icon(r.sign)), h('span', {}, h('b', {}, r.name), h('small', {}, r.note)), i === picked ? h('kbd', {}, 'Enter') : ''))); if (results.length) box.setAttribute('aria-activedescendant', 'r' + picked); else box.removeAttribute('aria-activedescendant'); list.children[picked]?.scrollIntoView({ block: 'nearest' }); }
@@ -440,7 +445,7 @@ function assistant(w) {
   function update() {
     const a = S.assistant, state = JSON.stringify([a.chat, a.cards, a.busy]);
     if (model.options.length !== a.models.length) { model.replaceChildren(...a.models.map(m => h('option', { value: m.id }, m.cloud ? m.label : `${m.label}, on this computer`))); const kept = localStorage.getItem('model'); if (a.models.some(m => m.id === kept)) model.value = kept; }
-    const chosen = a.models.find(m => m.id === model.value); consent.hidden = !chosen?.cloud; where.hidden = !chosen || chosen.cloud; where.textContent = `Your records stay on this computer.${chosen?.slow ? ' An answer can take minutes here.' : ''}`; send.disabled = manual || a.busy || !chosen;
+    const chosen = a.models.find(m => m.id === model.value); consent.hidden = !chosen?.remote; consent.lastChild.textContent = `Send the records it needs to ${chosen?.cloud ? 'Anthropic' : 'that server'}. This can cost money.`; where.hidden = !chosen || chosen.remote; where.textContent = `Your records stay on this computer.${chosen?.slow ? ' An answer can take minutes here.' : ''}`; send.disabled = manual || a.busy || !chosen;
     if (!chosen) { where.hidden = false; where.textContent = 'The assistant needs Claude Code, and a model in Ollama or a Claude account.'; }
     if (manual) { consent.hidden = true; where.hidden = false; where.textContent = 'Unavailable here: this Mac app keeps models off. Open RattleOS in a browser to ask.'; }
     if (state === seen) return; seen = state;
@@ -450,14 +455,14 @@ function assistant(w) {
     if (!a.chat.length) chat.append(h('div', { class: 'idle' }, h('h3', {}, 'Ask about your records'), h('p', { class: 'dim' }, 'It can look things up by itself. Anything that changes your records waits for your approval.'), h('div', { class: 'ideas' }, ['Who owes us money?', 'What should we reorder?', 'Invoice the newest order that has none'].map(q => h('button', { class: 'do small', onclick: () => ask(q) }, q)))));
     chat.scrollTop = chat.scrollHeight;
   }
-  watch(); return { update, go: text => { box.value = text; box.focus(); if (!models().find(m => m.id === model.value)?.cloud || agree.checked) ask(text); }, show: [chat, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) ask(box.value); } }, box, send, h('div', { class: 'more' }, model, consent, where))] };
+  watch(); return { update, go: text => { box.value = text; box.focus(); if (!models().find(m => m.id === model.value)?.remote || agree.checked) ask(text); }, show: [chat, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) ask(box.value); } }, box, send, h('div', { class: 'more' }, model, consent, where))] };
 }
 function permissions(w) {
   const body = h('div', { class: 'body' }), past = h('div', { class: 'past' });
   async function set(name, on) { try { S.permissions = await api('/api/desk/allow', { tools: S.permissions.filter(p => p.name === name ? on : p.allowed).map(p => p.name) }); } catch (e) { toast(e.message, true); } update(); }
   const row = p => h('label', { class: 'perm' }, h('input', { type: 'checkbox', class: 'switch', checked: p.allowed, onchange: e => set(p.name, e.target.checked) }), h('span', {}, h('b', {}, p.label), h('small', {}, p.about)), p.allowed ? mark('ok', 'Allowed') : mark('warn', p.changes ? 'Asks you first' : 'Blocked'));
   async function history() { try { const calls = await api('/api/desk/history'); past.replaceChildren(...calls.length ? calls.map(c => h('div', { class: 'todo' }, h('div', {}, c.label, h('small', {}, new Date(c.when).toLocaleString())), mark(...{ done: ['ok', 'Allowed'], blocked: ['bad', 'Blocked'], failed: ['warn', 'Allowed, but failed'] }[c.outcome]))) : [h('p', { class: 'dim' }, 'The assistant hasn\'t done anything yet.')]); } catch (e) { past.textContent = e.message; } }
-  function update() { const y = body.scrollTop; body.replaceChildren(h('p', { class: 'intro' }, 'This is what the assistant may do by itself. The Rattle rule decides about every call, and the words on the right are its answers. People who use this desktop aren\'t limited by it.'), h('h3', { class: 'part' }, 'Look things up'), ...S.permissions.filter(p => !p.changes).map(row), h('h3', { class: 'part' }, 'Change your records'), ...S.permissions.filter(p => p.changes).map(row), h('h3', { class: 'part' }, 'What it did'), past); body.scrollTop = y; history(); }
+  function update() { const y = body.scrollTop; body.replaceChildren(h('div', { class: `note halt ${S.assistant.stopped ? 'bad' : ''}` }, h('span', {}, S.assistant.stopped ? 'All AI is stopped. Every call is refused, also after a restart.' : 'Something wrong? This stops every AI at once, also in the middle of an answer.'), button(S.assistant.stopped ? 'Let AI work again' : 'Stop all AI', () => halt(!S.assistant.stopped), '')), h('p', { class: 'intro' }, 'This is what the assistant may do by itself. The Rattle rule decides about every call, and the words on the right are its answers. People who use this desktop aren\'t limited by it.'), h('h3', { class: 'part' }, 'Look things up'), ...S.permissions.filter(p => !p.changes).map(row), h('h3', { class: 'part' }, 'Change your records'), ...S.permissions.filter(p => p.changes).map(row), h('h3', { class: 'part' }, 'What it did'), past); body.scrollTop = y; history(); }
   return { show: body, update };
 }
 
@@ -497,3 +502,53 @@ async function setLook(change) { const { file, error, ...now } = look; look = aw
 if (!sessionStorage.getItem('seen')) { sessionStorage.setItem('seen', '1'); film(); }
 Promise.all([refresh(), api('/api/desk/look').then(l => { look = l; if (l.error) toast(l.error, true); }).catch(() => {})]).then(() => { wear(); let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } ready(); if (!S.company) hello(); else for (const id of (Array.isArray(was) ? was : ['overview']).filter(id => APPS[id])) launch(id); api('/api/desk/controls').then(s => { system = s; quick(); }).catch(() => {}); }).catch(e => { dock(); toast(e.message, true); });
 follow();
+
+// A leading > requests the fixed command parser. Only a click can commit a change.
+async function localCommand(text) {
+  try {
+    const w = last();
+    const action = await api('/api/desk/say', {text, context: {app:w?.id}});
+    if (action.kind === 'open' && Object.hasOwn(APPS, action.app))
+      return launch(action.app, {find:action.find || ''});
+    if (action.kind === 'window') {
+      if (action.what === 'desktop') return enter(action.value);
+      if (action.what === 'all') return spread(true);
+      if (!w) return toast('Open a window first.');
+      if (action.what === 'close') return shut(w.id);
+      if (action.what === 'minimize') return away(w.id);
+      if (action.what === 'maximize') {
+        if (!w.el.classList.contains('full')) { w.el.was = null; fill(w.el); }
+        return;
+      }
+      if (['left','right'].includes(action.what)) return fill(w.el, action.what);
+    }
+    if (action.kind === 'solve') return solveFor(text);
+    if (action.kind === 'look') return setLook({[action.key]:action.value});
+    if (action.kind !== 'do') {
+      if (action.kind === 'ask') return solveFor(text);
+      if (action.kind === 'control') return toast('Use Quick controls to change host settings.');
+      if (action.kind === 'halt') return toast('Use the AI stop switch to change this setting.');
+      return toast(action.say || 'Try a more specific command.');
+    }
+    const dialog = h('dialog', {class:'command-review', 'aria-label':'Review change'});
+    let decided = false;
+    async function decide(yes) {
+      if (decided) return;
+      decided = true;
+      dialog.close();
+      try {
+        const answer = await api('/api/desk/confirm', {id:action.id, yes});
+        if (yes) await refresh();
+        toast(answer.done);
+      } catch (e) { toast(e.message, true); }
+    }
+    dialog.append(h('small', {}, 'COMPANY RECORDS'), h('h2', {}, action.label),
+      h('dl', {}, action.details.flatMap(([key,value]) => [h('dt', {}, key), h('dd', {}, value)])),
+      h('p', {}, 'Review the exact change. Approval expires in two minutes.'),
+      h('div', {class:'ends'}, button('Cancel', () => decide(false)), button('Confirm once', () => decide(true), 'main')));
+    dialog.addEventListener('close', () => { if (!decided) decide(false); dialog.remove(); }, {once:true});
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector('button').focus();
+  } catch (e) { toast(e.message, true); }
+}

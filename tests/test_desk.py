@@ -183,7 +183,7 @@ class Assistant(unittest.TestCase):
         self.assertEqual(self.waiting(("create_order", {"customer": "a", "lines": []})), [])
         self.assertIn("Aquila Defense Systems", self.desk.chat[-1]["text"])
         self.desk.chat.append({"who": "assistant", "text": ""})
-        self.assertNotRegex("".join(self.desk.earlier()), "Aquila|nonsense")
+        self.assertNotRegex("".join(self.desk.earlier(False)), "Aquila|nonsense")
 
     def test_taking_a_permission_away_stops_the_assistant(self):
         self.desk.allow(["customers", "add_customer"])
@@ -207,7 +207,7 @@ class Assistant(unittest.TestCase):
         routes = self.desk.profile / "routes.json"
         self.desk.write_routes(routes, [{"name": "ship_order", "arguments": {"order": 50}}])
         lines = [
-            {"id": 1, "method": "initialize", "params": {"protocolVersion": desk.VERSION, "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+            {"id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
             {"method": "notifications/initialized"}, {"id": 2, "method": "tools/list", "params": {}},
             {"id": 3, "method": "tools/call", "params": {"name": "ship_order", "arguments": {"order": 49}}},
         ]
@@ -217,7 +217,7 @@ class Assistant(unittest.TestCase):
     def test_cloud_needs_consent_and_stopping_ends_everything(self):
         with self.assertRaisesRegex(ValueError, "Anthropic"):
             self.desk.ask({"text": "hi", "model": "away"})
-        with self.assertRaisesRegex(ValueError, "Pick a model"):
+        with self.assertRaisesRegex(ValueError, "isn't there any more"):
             self.desk.ask({"text": "hi", "model": "other"})
         shell = subprocess.Popen(["sh", "-c", "sleep 60 & echo $!; wait"], stdout=subprocess.PIPE, text=True, start_new_session=True)
         inner = int(shell.stdout.readline())

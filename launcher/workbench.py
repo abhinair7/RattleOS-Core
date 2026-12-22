@@ -34,10 +34,21 @@ def look(value):
     return whole
 
 
+def replace(path, value):
+    """Write a settings file so that after a crash it is either the old one or the new one."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    fresh = path.with_suffix(f".{secrets.token_hex(4)}")
+    with open(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:
+        stream.write(json.dumps(value, indent=2, ensure_ascii=False) + "\n")
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(fresh, path)
+
+
 class Workbench:
     def __init__(self, home, records, policy):
         self.file, self.records, self.policy = home / "desktop.json", records, policy
-        self.models, self.load, self.lock = {}, None, threading.Lock()
+        self.models, self.load, self.lock, self.trouble = {}, None, threading.Lock(), None
 
     # How the desktop looks, in a file that people can also edit and copy to other computers.
 
@@ -50,13 +61,7 @@ class Workbench:
             except (OSError, ValueError) as error:
                 return {**LOOK, "file": str(self.file), "error": f"desktop.json wasn't used: {error}"}
         whole = look({k: v for k, v in body.items() if k not in ("file", "error")})
-        self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        fresh = self.file.with_suffix(f".{secrets.token_hex(4)}")
-        with fresh.open("w") as stream:
-            stream.write(json.dumps(whole, indent=2) + "\n")
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(fresh, self.file)
+        replace(self.file, whole)
         return {**whole, "file": str(self.file)}
 
     # The company's records, to read
@@ -107,7 +112,7 @@ class Workbench:
             said = {"made": store.backup(self.records).name}
         elif body:
             said = store.restore(self.records, body.get("restore"))
-        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records)}
+        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), "trouble": self.trouble}
 
     def changes(self):
         """The newest entries of the change log."""
@@ -120,8 +125,9 @@ class Workbench:
         while True:
             try:
                 store.due(self.records)
+                self.trouble = None
             except (OSError, ValueError, sqlite3.Error) as error:
-                print(f"The backup failed: {error}")
+                self.trouble = f"The last backup failed. {error}"  # Every desktop shows this until one works again.
             time.sleep(3600)
 
     # Models on hardware

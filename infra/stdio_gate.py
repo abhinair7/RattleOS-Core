@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 
+from . import vault
 from .core import Port, Journal, canonical, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,13 +22,15 @@ CHECKER = ROOT / ".build/cargo/release/antt"
 LIMIT = 1048576  # The longest request. The kernel denies a longer one.
 REPLY = 16777216
 SERVERS = ("filesystem", "git", "fetch", "memory", "thinking")
+PACE = 120  # Calls a minute for everything that one desktop or setup starts, unless its route says otherwise.
+HALT = "stopped"  # While a file of this name is beside the routes, every gate refuses every call.
 VERSION = "2025-11-25"
 VERSIONS = (VERSION, "2025-06-18", "2025-03-26", "2024-11-05")
 
 
-def check_antt(arguments, result):
+def check_antt(arguments, result, rule="sys_mcp_call"):
     """Check the exact numeric call against the unmodified AnTT gate specification."""
-    require(result in (0, 1) and len(arguments) == 8)
+    require(result in (0, 1) and len(arguments) == {"sys_mcp_call": 8, "release_data": 3, "admit_trace": 8, "prefer_workflow": 8}[rule])
     require(all(type(x) is int and 0 <= x < 2**64 for x in arguments))
     lib = ROOT / "references/rattle/antt/lib"
     spec = (ROOT / "kernel/specs/Gate.antt").read_text()
@@ -47,7 +50,7 @@ def check_antt(arguments, result):
         (path / "src/Lib.antt").write_text(
             "from std.Path use refl, ◌≡◌\n"
             + spec
-            + f"\npub decision : sys_mcp_call {expr} ≡ {result}\ndecision = refl\n"
+            + f"\npub decision : {rule} {expr} ≡ {result}\ndecision = refl\n"
         )
         subprocess.run(
             [CHECKER, "check", "--no-cache", "src"],
@@ -131,17 +134,43 @@ def now():
     return int(time.time())
 
 
+def pin(tool):
+    """Changes whenever what a tool says about itself does. Its description is something that a model obeys."""
+    return hashlib.sha256(canonical({k: tool.get(k) for k in ("name", "description", "inputSchema")})).hexdigest()
+
+
 class Gate:
-    def __init__(self, port, journal, server, approvals):
+    def __init__(self, port, journal, server, approvals, app=None, route=None, halt=None, run=None, seen=()):
+        """A desktop app has a number, and the route lists the numbers that a person let use this connection.
+
+        Without an app, the route belongs to a single setup, which owns its own grant. `run` names one conversation, and `seen`
+        is what it already held when it began: "records" of the company, or text from "outside".
+        """
         self.port, self.journal, self.server = port, journal, server
         self.journal.db.execute(
             """CREATE TABLE IF NOT EXISTS gateway_calls(
             uid TEXT PRIMARY KEY, started INTEGER, server TEXT, tool TEXT,
-            source TEXT, admitted INTEGER)"""
+            source TEXT, admitted INTEGER, app INTEGER, run TEXT)"""
         )
+        has = [row[1] for row in self.journal.db.execute("PRAGMA table_info(gateway_calls)")]
+        for column in ("app INTEGER", "run TEXT"):
+            if column.split()[0] not in has:
+                self.journal.db.execute(f"ALTER TABLE gateway_calls ADD COLUMN {column}")
+        self.halt, self.run, self.seen, self.pace = halt, run, set(seen), (route or {}).get("pace", PACE)
+        require(type(self.pace) is int and 0 < self.pace <= 100000)
         # Every gate has a kernel of its own, so servers that a user adds can share a slot number.
         self.slot = SERVERS.index(server) if server in SERVERS else len(SERVERS)
-        self.owner = self.slot + 1
+        self.app, self.pins, self.flow = app, None, None
+        if app is None:
+            self.owner = self.caller = self.slot + 1
+        else:
+            # The grant belongs to an app that was let in. If the caller isn't one, the kernel sees two different numbers.
+            apps = route["apps"]
+            require(type(app) is int and 0 < app < 2**32 and all(type(a) is int and 0 < a < 2**32 for a in apps))
+            self.caller = app
+            self.owner = app if app in apps else (apps or [0])[0]
+            self.pins = route.get("pins")
+            self.flow = (int(app in route["private"]), route["remote"], int(app in route["consent"]))
         self.approvals = [canonical(p) for p in approvals]
         self.tools = set()
         self.stage = 0
@@ -149,6 +178,8 @@ class Gate:
 
     def grant(self):
         self.expires = now() + 3600
+        if not self.owner:  # Nobody was let in, so there is nothing to grant.
+            return
         require(
             self.port.call(66, self.slot, self.owner, 8, now(), self.expires) == 1,
             "The kernel refused a grant",
@@ -158,6 +189,16 @@ class Gate:
         """The policy names a tool with its exact arguments, or with "*" for any."""
         anything = {"name": call["name"], "arguments": "*"}
         return canonical(call) in self.approvals or canonical(anything) in self.approvals
+
+    def mixed(self):
+        """Whether this conversation holds both the company's records and text from outside.
+
+        Such text can carry instructions to send the records somewhere, and no model reliably tells those from a person's.
+        """
+        if self.run is None:
+            return False
+        rows = self.journal.db.execute("SELECT DISTINCT server FROM gateway_calls WHERE run=? AND admitted=1", (self.run,))
+        return len(self.seen | {"records" if server == "business" else "outside" for server, in rows}) == 2
 
     def handle(self, child, req):
         method = req["method"]
@@ -183,7 +224,10 @@ class Gate:
                         "clientInfo": {"name": "RattleOS", "version": "1"},
                     },
                 },
+                110,  # A server's first start can include a download.
             )
+            if "error" in reply:
+                return reply
             result = reply["result"]
             require("tools" in result["capabilities"])
             require(result["protocolVersion"] in VERSIONS)
@@ -197,8 +241,12 @@ class Gate:
             reply = exchange(
                 child, {"jsonrpc": "2.0", "id": rid, "method": method, "params": params}
             )
+            if "error" in reply:
+                return reply
             if cursor is None:
                 self.tools = set()
+            if self.pins is not None:  # One that changed since a person looked at it isn't even shown to the model.
+                reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.pins.get(t["name"]) == pin(t)]
             self.tools |= {item["name"] for item in reply["result"]["tools"]}
             return reply
         if method == "ping":
@@ -222,20 +270,30 @@ class Gate:
         if (
             now() >= self.expires
             and self.slot < 63
+            and self.owner
             and self.port.call(68, self.slot, self.owner, 8, self.expires - 1) == 1
         ):
             self.slot += 1
-            self.owner = self.slot + 1
+            if self.app is None:
+                self.owner = self.caller = self.slot + 1
             self.grant()
-        active = self.port.call(68, self.slot, self.owner, 8, now())
-        approved = int(self.approved(call))
+        active = self.port.call(68, self.slot, self.caller, 8, now())
+        halted = self.halt is not None and self.halt.exists()
+        approved = int(self.approved(call) and not halted)
+        released = mixed = 1
+        if self.flow is not None:
+            private, remote, consent = self.flow
+            mixed = int(remote and not private and self.mixed())
+            flow = (private | mixed, remote, consent)
+            released = self.port.call("release_data", *flow)
+            check_antt(flow, released, "release_data")
         args = (
             3,
-            self.owner,
+            self.caller,
             self.owner,
             int(call["name"] in self.tools),
             active,
-            approved,
+            approved & released,
             len(raw),
             LIMIT,
         )
@@ -250,18 +308,31 @@ class Gate:
             else "unknown"
         )
         source = "Policy replay" if child is None else client_label()
-        with self.journal.txn() as db:
+        at, fast = time.time_ns() // 1000000, False
+        with self.journal.txn() as db:  # Counted and written in one step, so gates that work side by side share one limit.
+            if verdict == 1 and child is not None:
+                fast = db.execute("SELECT COUNT(*) FROM gateway_calls WHERE admitted=1 AND started>?", (at - 60000,)).fetchone()[0] >= self.pace
+                verdict = 0 if fast else 1
             db.execute(
-                "INSERT INTO gateway_calls VALUES(?,?,?,?,?,?)",
-                (uid, time.time_ns() // 1000000, self.server, tool, source, verdict),
+                "INSERT INTO gateway_calls(uid,started,server,tool,source,admitted,app,run) VALUES(?,?,?,?,?,?,?,?)",
+                (uid, at, self.server, tool, source, verdict, self.app, self.run),
             )
         if verdict != 1:
             self.journal.transition(uid, 1, 4, 0)
-            return {
-                "jsonrpc": "2.0",
-                "id": rid,
-                "error": {"code": -32003, "message": "RattleOS sys_mcp_call denied. This setup does not allow this call."},
-            }
+            why = "RattleOS sys_mcp_call denied. This setup does not allow this call."
+            if halted:
+                why = "RattleOS refused. A person stopped all AI on this computer."
+            elif fast:
+                why = f"RattleOS refused. More than {self.pace} calls in a minute. Wait a minute."
+            elif self.caller != self.owner:
+                why = "RattleOS refused. This app isn't allowed to use this connection."
+            elif released != 1 and mixed and call["name"] in self.tools:
+                why = "RattleOS sys_mcp_call denied. This conversation holds company records and text from outside, so a person has to approve what is sent."
+            elif released != 1:
+                why = "RattleOS release_data denied. This app's data has to stay on this computer."
+            elif call["name"] not in self.tools:
+                why = "RattleOS refused. This connection has no such tool, or it changed since a person looked at it."
+            return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32003, "message": why}}
         ticket = self.journal.increment("ticket")
         binding = int(digest[:15], 16) or 1
 
@@ -302,11 +373,21 @@ def main(gate_factory=Gate):
     parser.add_argument("config", type=Path)
     parser.add_argument("server")
     parser.add_argument("--host-projection", action="store_true")
+    parser.add_argument("--errors", action="store_true", help="show what the server itself prints")
+    parser.add_argument("--app", type=int, help="the desktop app that this gate works for")
+    parser.add_argument("--run", help="the conversation that this gate works for")
+    parser.add_argument("--seen", choices=("records", "outside"), nargs="*", default=(), help="what that conversation already holds")
     args = parser.parse_args()
     routes = parse(args.config.read_bytes())  # An approved call may hold decimals.
     if args.server not in routes:
         parser.error(f"No route for {args.server}")
     cfg = routes[args.server]
+    if ("apps" in cfg) != (args.app is not None):
+        parser.error("This route needs an app" if "apps" in cfg else "This route has no apps")
+    try:
+        keys = {name: vault.get(reference) for name, reference in cfg.get("secrets", {}).items()}
+    except ValueError as error:
+        parser.error(str(error))
     binary = ROOT / (
         ".build/host/policy-host"
         if args.host_projection
@@ -317,12 +398,13 @@ def main(gate_factory=Gate):
     signal.signal(signal.SIGALRM, timeout)
     journal = Journal(args.config.parent / "audit.sqlite")
     with contextlib.closing(Port(binary, secrets.randbits(52) + 1, 0)) as port:
-        gate = gate_factory(port, journal, args.server, cfg["allow"])
+        gate = gate_factory(port, journal, args.server, cfg["allow"], *([args.app] if "apps" in cfg else [None]), route=cfg, halt=args.config.parent / HALT, run=args.run, seen=args.seen)
         env = {
             "PATH": os.defpath + ":/opt/homebrew/bin:/usr/local/bin",
             "HOME": str(args.config.parent),
             "PYTHONDONTWRITEBYTECODE": "1",
             **cfg.get("env", {}),
+            **keys,
         }
         child = subprocess.Popen(
             cfg["argv"],
@@ -331,7 +413,7 @@ def main(gate_factory=Gate):
             start_new_session=True,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=None if args.errors else subprocess.DEVNULL,
         )
         try:
             while True:

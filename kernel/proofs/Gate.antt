@@ -1,7 +1,7 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌<◌
 from std.Path use ◌≡◌, refl
 from Rattle.rattleos_core.specs.State use Grant, authorizes
-from Rattle.rattleos_core.specs.Gate use admit_setup, sys_mcp_call, dispatch_mcp_call, cancel_or_expire
+from Rattle.rattleos_core.specs.Gate use admit_setup, admit_trace, prefer_workflow, release_data, sys_mcp_call, dispatch_mcp_call, cancel_or_expire
 
 pub authorized_queue : (ring caller owner rights active approval len limit : ℕ) →
     sys_mcp_call ring caller owner rights active approval len limit ≡ 1 →
@@ -38,3 +38,32 @@ cloud_consent consent tools direct weights context available accepted = grind
 pub tool_consent : (remote consent tools direct weights context available : ℕ) →
     0 < tools → admit_setup remote consent tools direct weights context available ≡ 1 → direct ≡ 1
 tool_consent remote consent tools direct weights context available positive accepted = grind
+
+pub private_stays : (private remote consent : ℕ) →
+    0 < private → 0 < remote → release_data private remote consent ≡ 0
+private_stays private remote consent restricted away = grind
+
+pub remote_consent : (private remote consent : ℕ) →
+    0 < remote → release_data private remote consent ≡ 1 → (remote ≡ 1) × (consent ≡ 1)
+remote_consent private remote consent away accepted = grind
+
+pub local_release : (private consent : ℕ) → release_data private 0 consent ≡ 1
+local_release private consent = refl
+
+pub trace_bounds : (valid samples gap interval latency deadline peak ceiling : ℕ) →
+    admit_trace valid samples gap interval latency deadline peak ceiling ≡ 1 →
+    (valid ≡ 1) × (2 ≤ samples) × (0 < gap) × (gap ≤ interval) × (0 < deadline) × (latency ≤ deadline) × (peak < ceiling)
+trace_bounds valid samples gap interval latency deadline peak ceiling admitted = grind
+
+pub workflow_guard : (covered trusted local cost actions handoffs best transfers : ℕ) →
+    prefer_workflow covered trusted local cost actions handoffs best transfers ≡ 1 →
+    (covered ≡ 1) × (trusted ≡ 1) × (local ≡ 1) × (cost ≡ 0) × (actions ≤ best)
+workflow_guard covered trusted local cost actions handoffs best transfers chosen = grind
+
+pub workflow_tie : (actions handoffs transfers : ℕ) →
+    prefer_workflow 1 1 1 0 actions handoffs actions transfers ≡ 1 → handoffs < transfers
+workflow_tie actions handoffs transfers chosen = grind
+
+pub workflow_improves : (actions handoffs best transfers : ℕ) → actions < best →
+    prefer_workflow 1 1 1 0 actions handoffs best transfers ≡ 1
+workflow_improves actions handoffs best transfers better = grind

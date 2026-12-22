@@ -47,6 +47,9 @@ pub fn decide(op: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i
         41 => crypto_shield::retire_key(b, c, d, e),
         42 => crypto_shield::appraise_worker(b, c, d, e, f, g, h, i),
         43 => sys_gate::admit_setup(b, c, d, e, f, g, h),
+        44 => sys_gate::release_data(b, c, d),
+        45 => sys_gate::admit_trace(b, c, d, e, f, g, h, i),
+        46 => sys_gate::prefer_workflow(b, c, d, e, f, g, h, i),
         _ => 0,
     }
 }

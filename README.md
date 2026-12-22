@@ -2,6 +2,10 @@
 
 RattleOS Core implements a single-tenant userspace reference monitor for autonomous model workloads. It is a research implementation with an outstanding Linux Rattle verdict. Do not use it as the sole isolation boundary for untrusted workloads.
 
+## Native hardware studio
+
+[Build the Mac app](desktop/README.md) for the product workspace. [The engineering guide](docs/ENGINEERING.md) covers CAD exports, tool launch checks, local AI and the limits of workflow optimization. Original code is available under the [MIT license](LICENSE). Third-party licenses remain in force.
+
 ## The desktop
 
 Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop for a manufacturer opens in the browser. It opens on **Overview**, whose panels each person can choose and order for running a factory, serving models or building agents. Describe a problem in the search field, and **Solve** suggests whether to build a web page, an app, a workflow, an agent, an MCP connection or an API, and why. Ready-made apps cover production, customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
@@ -91,7 +95,7 @@ This example makes no network request and uses a synthetic rate card. Replace th
 - Kubernetes claims use the DRA v1 interface with a pinned CA, namespace, device class and signed single-use plan. A pool administrator must enforce TTL and billing caps independently. A claim receipt does not launch a pod. CXL and RDMA inventory informs placement. Physical peer DMA and accelerator execution require hardware-specific enforcement outside this repository.
 - The MCP endpoint supports one read-only immutable snapshot per authorized process. It requires Linux x86-64, Bubblewrap, unprivileged user namespaces, seccomp and a delegated systemd user scope. It never accepts a shell command. Additional servers require separate policy and containment review.
 
-The [architecture](rattle_repo_architecture.json) and [contracts](rattle_contract_spec.json) remain the design inputs. The checked-in implementations split each operation between Rattle decisions and the trusted effect adapters. The 45 function mappings are checked for consistency. Their full end-to-end specifications remain proof obligations.
+The [architecture](rattle_repo_architecture.json) and [contracts](rattle_contract_spec.json) remain the design inputs. The checked-in implementations split each operation between Rattle decisions and the trusted effect adapters. The 48 function mappings are checked for consistency. Their full end-to-end specifications remain proof obligations.
 
 ## Provenance
 

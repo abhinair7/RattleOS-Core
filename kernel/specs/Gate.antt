@@ -55,3 +55,17 @@ admit_setup remote consent tools direct weights context available =
     cond ((ltb 0 tools) && (cond (eqb direct 1) false true)) 0
       (cond ((eqb remote 1) && (eqb consent 1)) 1
         (cond ((eqb remote 0) && (ltb 0 weights) && (ltb 0 context) && (leb (weights + context) available)) 1 0))
+
+abbrev pub release_data : ℕ → ℕ → ℕ → ℕ
+release_data private remote consent =
+    cond (eqb remote 0) 1
+      (cond ((eqb remote 1) && (eqb consent 1) && (eqb private 0)) 1 0)
+
+abbrev pub admit_trace : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+admit_trace valid samples gap interval latency deadline peak ceiling =
+    cond ((eqb valid 1) && (leb 2 samples) && (ltb 0 gap) && (leb gap interval) && (ltb 0 deadline) && (leb latency deadline) && (ltb peak ceiling)) 1 0
+
+abbrev pub prefer_workflow : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ
+prefer_workflow covered trusted local cost actions handoffs best transfers =
+    cond ((eqb covered 1) && (eqb trusted 1) && (eqb local 1) && (eqb cost 0))
+        (cond (ltb actions best) 1 (cond ((eqb actions best) && (ltb handoffs transfers)) 1 0)) 0

@@ -63,6 +63,33 @@ def check():
             request("/api/desk/sql", 200, {"text": "SELECT name FROM company"})
             request("/api/desk/sql", 400, {"text": "DELETE FROM company"})
             request("/api/desk/backups", 200, {"make": True})
+            links = json.loads(request("/api/desk/connections", 200))
+            assert "production" in links["apps"]
+            request("/api/desk/connect", 403, {})
+            request("/api/desk/say", 403, {"text": "Open stock"}, token="")
+            go = json.loads(request("/api/desk/say", 200, {"text": "Open stock"}))
+            assert go["kind"] == "open" and go["app"] == "stock"
+            addition = {"text": "add a customer named Valley Tools"}
+
+            def count():
+                return len(json.loads(request("/api/desk", 200))["customers"])
+
+            before = count()
+
+            def propose():
+                change = json.loads(request("/api/desk/say", 200, addition))
+                assert change["kind"] == "do" and "Valley Tools" in str(
+                    change["details"]
+                )
+                return {"id": change["id"], "yes": True}
+
+            old = propose()
+            pending = propose()
+            request("/api/desk/confirm", 400, old)
+            assert count() == before
+            request("/api/desk/confirm", 200, pending)
+            request("/api/desk/confirm", 400, pending)
+            assert count() == before + 1
             request("/setup", 200)
             request("/api/scan", 200)
             for endpoint in (

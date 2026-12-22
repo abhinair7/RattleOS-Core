@@ -19,6 +19,10 @@ from .policy import PROJECT
 
 # What each theorem means. One that isn't here is still checked, and is shown by its own name.
 MEANS = {
+    "workflow_guard": "A replacement requires coverage, trust, local execution, zero cost and no extra launches",
+    "workflow_tie": "At equal launch counts, a replacement needs strictly fewer handoffs",
+    "workflow_improves": "An eligible workflow with fewer launches beats the incumbent",
+    "trace_bounds": "An accepted replay has a valid sequence flag, a bounded gap, latency within its deadline and a peak below its limit",
     "authorized_queue": "A tool runs only for its owner, with its permission and approval, and within the size limit",
     "attenuation": "A permission that is passed on never lasts longer or reaches further than the original",
     "no_second_dispatch": "A call that was already sent can't be sent again",
@@ -26,6 +30,9 @@ MEANS = {
     "ambiguous_cancel": "A call that is cancelled after it was sent is recorded as uncertain, never as undone",
     "local_capacity": "A local model starts only if its weights and its context fit in memory together",
     "cloud_consent": "Nothing goes to a cloud model without consent",
+    "private_stays": "Data that has to stay on this computer never goes to another one, whatever anyone agreed to",
+    "remote_consent": "Data goes to another computer only after someone agreed",
+    "local_release": "Work that stays on this computer needs no consent",
     "tool_consent": "A tool that no gate stands in front of needs its own consent",
     "bounded_copy": "A read never goes past its data or its buffer",
     "every_byte": "Every byte of an allowed read is inside its page",

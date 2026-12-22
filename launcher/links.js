@@ -1,0 +1,155 @@
+'use strict';
+/* Connections: which app may use which API, MCP server and model. The kernel's own answers are shown, not guesses. */
+let L; const TOLD = ['assistant', 'production', 'customers', 'orders', 'stock', 'invoices'], seers = new Set();
+const nameOf = app => APPS[app]?.name || app;
+async function links(path, body) { const r = await api('/api/desk/' + (path || 'connections'), body); if (r.connections) { L = r; for (const f of seers) f(); } return r; }
+const tried = async work => { try { return await work(); } catch (e) { toast(e.message, true); } };
+const PLACE = { '': 'The first that fits', here: 'This computer', mix: 'This computer, then elsewhere', server: 'Our own servers', cloud: 'Claude in the cloud' };
+const size = n => n == null ? 'Not known' : n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
+const stateOf = c => c.checking ? mark('warn', 'Checking…') : c.state === 'failed' ? mark('bad', 'Not working') : Object.values(c.tools).some(t => t.changed) ? mark('bad', 'Changed, look again') : c.state === 'ready' ? mark('ok', 'Working') : mark('warn', 'Not checked yet');
+const whereTo = c => c.remote ? 'Can send data to another computer' : 'Stays on this computer';
+
+// Letting an app in is the consent, so the question says what it means before it counts.
+function letIn(w, c, app, on) {
+  if (!on || !c.remote) return tried(() => links('use', { id: c.id, app, on }));
+  return new Promise(done => { const paint = () => { for (const f of seers) f(); done(); }; paint(); sheet(w, `Let ${nameOf(app)} use ${c.name}?`, [], () => links('use', { id: c.id, app, on: true, consent: true }), 'Allow', { show: h('p', {}, `${c.name} doesn’t run here, so ${nameOf(app)} may send it parts of your records. Tools set to Ask still show you each message first.`) }); });
+}
+function rulePick(app, more) {
+  const r = L.apps[app], models = S.assistant.models, pick = h('select', { 'aria-label': `Where ${nameOf(app)} runs its model`, onchange: () => set({ place: pick.value || null }) }, Object.entries(PLACE).map(([v, t]) => h('option', { value: v, disabled: r.private && v && v !== 'here' }, t)));
+  const set = change => tried(async () => { const next = { ...L.apps[app], ...change }; if (next.place) { const near = models.filter(m => m.place === 'here'), far = models.filter(m => m.remote && (next.place === 'mix' || m.place === next.place));
+    if (next.place === 'here' || next.place === 'mix') next.model = near.some(m => m.id === next.model) ? next.model : near[0]?.id || null; else next.model = far.some(m => m.id === next.model) ? next.model : far[0]?.id || null;
+    next.fallback = next.place === 'mix' ? (far.some(m => m.id === next.fallback) ? next.fallback : far[0]?.id || null) : null; if (!next.model || (next.place === 'mix' && !next.fallback)) throw Error(next.place === 'here' ? 'No model on this computer yet. Download one under Models here.' : 'There is no such model yet. Add a server, or sign in to Claude under Accounts.'); } else { next.model = next.fallback = null; }
+    if (!next.place || next.place === 'here') next.consent = false; await links('govern', { app, ...next }); }).then(() => { for (const f of seers) f(); });
+  pick.value = r.place || ''; if (!more) return pick;
+  const of = (key, list) => { const s = h('select', { 'aria-label': 'Model', onchange: () => set({ [key]: s.value }) }, list.map(m => h('option', { value: m.id }, m.label))); s.value = r[key]; return s; };
+  const far = r.place && r.place !== 'here';
+  return [h('label', {}, 'Its model runs on', pick), r.place && h('label', {}, r.place === 'mix' ? 'First choice' : 'Model', of('model', models.filter(m => m.place === (r.place === 'mix' ? 'here' : r.place)))), r.place === 'mix' && h('label', {}, 'If that doesn’t fit', of('fallback', models.filter(m => m.remote))),
+    far && h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: r.consent, onchange: e => set({ consent: e.target.checked }) }), 'Send the records it needs there without asking each time'),
+    h('label', { class: 'tick' }, h('input', { type: 'checkbox', class: 'switch', checked: r.private, onchange: e => tried(() => links('govern', { app, private: e.target.checked, ...(e.target.checked ? { consent: false, ...(far ? { place: null, model: null, fallback: null } : {}) } : {}) })).then(() => { for (const f of seers) f(); }) }), h('span', {}, 'Keep this app’s data on this computer'))];
+}
+function cell(w, c, app) {
+  const said = c.says[app], on = c.apps.includes(app), kept = L.apps[app].private && c.remote;
+  return h('input', { type: 'checkbox', checked: on, disabled: kept && !on, 'aria-label': `${nameOf(app)} may use ${c.name}`, title: said === 1 ? 'Rattle allows it' : said === 'private' ? 'Rattle blocks it: this app’s data stays here' : 'Rattle blocks it: not let in', onclick: e => { e.preventDefault(); letIn(w, c, app, !on); } });
+}
+
+function connections(w) {
+  const nav = h('nav', { 'aria-label': 'Connections' }), side = h('div'), root = h('div', { class: 'split wide' }, nav, side); let at = 'apps', timer, pulls = [], facts, asked = '', earlier;
+  const go = to => { at = to; side.scrollTop = 0; paint(); if (to === 'here') tried(async () => { pulls = await api('/api/desk/pulls'); paint(); }); if (to === 'before') tried(async () => { earlier = await api('/api/desk/earlier-settings'); paint(); }); };
+  const item = (id, name, note) => h('button', { 'aria-current': at === id ? 'page' : null, onclick: () => go(id) }, h('span', {}, name), note);
+  const remove = body => tried(async () => { const r = await links('disconnect', body); at = 'apps'; paint(); toast(`${r.removed[0]} was removed. You can take that back here for 10 minutes.`); });
+
+  function apps() {
+    return [h('div', { class: 'tools' }, h('h1', {}, 'Which app uses what'), h('span', { class: 'gap' }), button('Add a connection', () => go('add'), 'main')),
+      h('div', { class: 'body' }, h('table', { class: 'matrix' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'App'), h('th', { scope: 'col' }, 'Its model runs on'), h('th', { scope: 'col', class: 'mid' }, 'Data stays here'), L.connections.map(c => h('th', { scope: 'col', class: 'mid' }, h('button', { class: 'see', onclick: () => go(c.id) }, c.name))))),
+        h('tbody', {}, TOLD.map(app => h('tr', {}, h('td', { class: 'who' }, tile(APPS[app]), nameOf(app)), h('td', {}, rulePick(app)), h('td', { class: 'mid' }, rulePick(app, true).at(-1).querySelector('input')), L.connections.map(c => h('td', { class: 'mid' }, cell(w, c, app))))))),
+        L.connections.length ? h('p', { class: 'intro' }, 'Rattle decides again for every single call. Point at a box to see its answer.') : h('div', { class: 'empty' }, h('h3', {}, 'Nothing is connected yet'), h('p', { class: 'dim' }, 'Connect a tool your company uses, such as GitHub, a folder or your own API. Then tick the apps that may use it.'), button('Add a connection', () => go('add'), 'main')))];
+  }
+  function one(c) {
+    const mode = (name, t) => { const s = h('select', { 'aria-label': `${name} may run`, onchange: () => tried(() => links('use', { id: c.id, tools: { [name]: s.value } })) }, [['ask', 'Ask me first'], ['allow', 'Allow'], ['off', 'Off']].map(([v, l]) => h('option', { value: v }, l))); s.value = t.mode; return s; };
+    const tools = Object.entries(c.tools);
+    return [h('div', { class: 'tools' }, h('h1', {}, c.name), stateOf(c), h('span', { class: 'gap' }), button('Check again', () => tried(() => links('check', { id: c.id })), ''), button('Edit', () => edit(c), ''), button('Remove', () => remove({ id: c.id }), '')),
+      h('div', { class: 'body' }, c.said && h('p', { class: 'note bad' }, c.said), h('p', { class: 'intro' }, [c.target || c.folder, whereTo(c), c.key ? `Key in the ${c.key === 'environment' ? 'environment' : L.keeper || 'key store'}` : null].filter(Boolean).join('. ') + '.'),
+        h('h3', { class: 'part' }, 'Apps that may use it'), h('div', { class: 'ticks' }, TOLD.map(app => h('label', { class: 'tick' }, cell(w, c, app), nameOf(app)))),
+        h('h3', { class: 'part' }, `What it can do${tools.length ? `: ${many(tools.length, 'tool')}` : ''}`),
+        tools.length ? grid([['Tool', ([n, t]) => [h('b', {}, n), h('small', { class: 'under' }, t.about)], 'main'], ['It says', ([, t]) => t.changed ? mark('bad', 'Changed since you looked') : t.reads ? 'Only reads' : 'Can change things', 'hide'], ['May run', ([n, t]) => mode(n, t), 'acts']], tools, null, 'loose') : h('p', { class: 'dim' }, c.checking ? 'Asking it what it offers…' : 'It hasn’t said yet. Check it again.'),
+        tools.length > 0 && h('p', { class: 'intro' }, '“Only reads” is the server’s own claim, and nobody has verified it.'))];
+  }
+  function edit(c) {
+    const fields = [['name', 'Name', { value: c.name, required: true, maxLength: 60 }]]; if (c.kind === 'ready' && c.folder) fields.push(['folder', 'Folder', { value: c.folder }]); if (c.kind !== 'ready') fields.push(['target', c.kind === 'program' ? 'Command' : 'Address', { value: c.target, required: true }], ['key', c.key ? 'New key, or leave empty' : 'Key, if it needs one', { type: 'password' }]);
+    sheet(w, `Edit ${c.name}`, fields, v => links('connect', { id: c.id, ...v, ...(c.kind === 'program' && v.key ? { variable: c.variable || 'API_KEY' } : {}) }), 'Save');
+  }
+  const add = async (values, extra = {}) => { const r = await links('connect', { ...extra, ...values }); at = r.id; paint(); watch(); };
+  const NOTE = 'Keys go into this computer’s key store and never into a file. Write env:NAME to read a variable instead.';
+  function adding() {
+    const ready = r => h('button', { class: 'place', disabled: !!r.missing, onclick: () => r.folder || r.key ? sheet(w, `Connect ${r.name}`, [...(r.folder ? [['folder', r.folder, { required: true, placeholder: '/Users/you/Documents' }]] : []), ...(r.key ? [['key', r.key, { type: 'password', required: true }]] : [])], v => add(v, { ready: r.id }), 'Connect', r.key && { show: h('small', {}, NOTE) }) : tried(() => add({}, { ready: r.id })) }, h('span', {}, h('b', {}, r.name), h('small', {}, r.missing ? `Needs ${r.missing}, which isn’t installed` : r.about)));
+    const local = () => { const box = h('input', { type: 'checkbox' }); return { box, show: h('div', { class: 'under' }, h('label', { class: 'tick' }, box, 'It works only on this computer and passes nothing on'), h('small', {}, NOTE)) }; };
+    const own = [['An MCP server on the network', 'Its address starts with https://', () => { const l = local(); sheet(w, 'Connect an MCP server', [['name', 'Name', { required: true, maxLength: 60 }], ['target', 'Address', { required: true, placeholder: 'https://tools.example.com/mcp' }], ['key', 'Key, if it needs one', { type: 'password' }]], v => add(v, { kind: 'remote', local: l.box.checked }), 'Connect', l); }],
+      ['An MCP server as a program', 'A command that starts it on this computer', () => { const l = local(); sheet(w, 'Connect a program', [['name', 'Name', { required: true, maxLength: 60 }], ['target', 'Command', { required: true, placeholder: 'npx -y some-mcp-server' }], ['variable', 'Variable for its key', { placeholder: 'API_KEY' }], ['key', 'Key, if it needs one', { type: 'password' }]], v => add(v, { kind: 'program', local: l.box.checked }), 'Connect', l); }],
+      ['An API with an OpenAPI file', 'Its operations are read from the file', () => file.click()],
+      ['An API, by hand', 'List only the operations you need', () => { const ops = h('textarea', { rows: 5, required: true, 'aria-label': 'Operations', placeholder: 'GET /parts/{id}\nPOST /orders' }); sheet(w, 'Connect an API', [['name', 'Name', { required: true, maxLength: 60 }], ['target', 'Address', { required: true, placeholder: 'https://erp.example.com/api' }], ['key', 'Key, if it needs one', { type: 'password' }]], v => add(v, { kind: 'api', operations: ops.value.trim().split('\n').map(l => { const [method, ...path] = l.trim().split(/\s+/); return { method, path: path.join(' ') }; }) }), 'Connect', { show: h('div', { class: 'under' }, h('label', {}, 'Operations, one on each line', ops), h('small', {}, NOTE)) }); }],
+      ['A model server', 'Such as vLLM or Ollama on rented or own GPUs', () => sheet(w, 'Add a model server', [['name', 'Name', { required: true, maxLength: 60, placeholder: 'Rented GPUs' }], ['url', 'Address', { required: true, placeholder: 'https://gpu.example.com' }], ['key', 'Key, if it needs one', { type: 'password' }]], async v => { await links('serve', v); await refresh(); at = 'servers'; paint(); }, 'Add', { show: h('small', {}, NOTE) })]];
+    const file = h('input', { type: 'file', accept: '.json,application/json', hidden: true, onchange: () => tried(async () => { const text = await file.files[0].text(); file.value = ''; const spec = await api('/api/desk/openapi', { text }); const boxes = spec.operations.map(o => h('input', { type: 'checkbox', checked: o.method === 'GET' }));
+      sheet(w, 'Connect this API', [['name', 'Name', { required: true, maxLength: 60, value: spec.name || '' }], ['target', 'Address', { required: true, value: /^https?:/.test(spec.base || '') ? spec.base : '' }], ['key', 'Key, if it needs one', { type: 'password' }]], v => add(v, { kind: 'api', operations: spec.operations.filter((o, i) => boxes[i].checked) }), 'Connect', { show: h('div', { class: 'under' }, h('small', {}, 'Operations the AI may see. The ones that change something start unticked.'), h('div', { class: 'pickops' }, spec.operations.map((o, i) => h('label', { class: 'tick' }, boxes[i], h('span', {}, h('code', {}, `${o.method} ${o.path}`), ' ', o.about)))), h('small', {}, NOTE)) }); }) });
+    return [h('div', { class: 'tools' }, h('h1', {}, 'Add a connection')), h('div', { class: 'body' }, L.ready.length > 0 && [h('h3', { class: 'part' }, 'Ready to use'), h('div', { class: 'people' }, L.ready.map(ready))], h('h3', { class: 'part' }, 'Your own'), h('div', { class: 'people' }, own.map(([n, t, f]) => h('button', { class: 'place', onclick: f }, h('span', {}, h('b', {}, n), h('small', {}, t))))), file, h('p', { class: 'intro' }, 'A new connection can’t be used until you tick an app for it, and its tools ask you first. The gate checks what goes to a program, but doesn’t confine the program itself, so connect only software you trust. Signing in through a provider’s web page (OAuth) isn’t supported yet.'))];
+  }
+  function here() {
+    const near = S.assistant.models.filter(m => m.place === 'here'), box = h('input', { value: asked, placeholder: 'qwen3.5:9b', 'aria-label': 'Name of a model', oninput: () => { asked = box.value; } });
+    const look = () => tried(async () => { facts = null; facts = await api('/api/desk/facts', { name: asked.trim() }); paint(); }), pull = (name, what) => tried(async () => { pulls = await api('/api/desk/pulls', { name, what }); if (what === 'remove') await refresh(); paint(); watch(); });
+    const running = pulls.filter(p => !['done', 'cancelled'].includes(p.state)), f = facts, FIT = { yes: ['ok', 'Fits'], tight: ['warn', 'Fits, but tightly'], no: ['bad', 'Doesn’t fit'], unknown: ['warn', 'Can’t tell'] };
+    return [h('div', { class: 'tools' }, h('h1', {}, 'Models on this computer')), h('div', { class: 'body' },
+      near.length ? grid([['Model', m => m.label, 'main'], ['Name', m => h('code', {}, m.id), 'hide'], ['', m => button('Remove', () => sheet(w, `Remove ${m.label}?`, [], () => pull(m.id, 'remove'), 'Remove', { show: h('p', {}, 'Its file is deleted from this computer. You can download it again later.') })), 'acts']], near) : h('p', { class: 'none' }, 'No model is here yet.'),
+      running.map(p => h('div', { class: 'todo' }, h('div', {}, p.name, h('small', {}, p.error || ({ waiting: 'Starting', checking: 'Checking the file' }[p.state] || `${size(p.done)} of ${size(p.total)}${p.speed ? `, ${size(p.speed)} a second` : ''}`)), h('progress', { max: p.total || 1, value: p.done || 0 })), button('Cancel', () => pull(p.name, 'cancel')))),
+      h('h3', { class: 'part' }, 'Download another'), h('form', { class: 'get', onsubmit: e => { e.preventDefault(); look(); } }, box, h('button', { class: 'do' }, 'See if it fits'), button('Browse the library', () => visit('https://ollama.com/library'), 'plain')),
+      f && [h('div', { class: 'spec boxed' }, [['Download', size(f.bytes)], ['Parameters', f.parameters ? `${(f.parameters / 1e9).toFixed(1)} billion` : 'Not known'], ['Precision', f.precision || 'Not known'], ['Longest text', f.max_context ? `${f.max_context.toLocaleString()} tokens` : 'Not known'], ['Safe here', f.context_safe ? `${f.context_safe.toLocaleString()} tokens` : 'Not known'], ['Speed, estimated', f.speed ? `${f.speed.low} to ${f.speed.high} tokens a second` : 'Not known'], ['Free disk', size(f.disk_free)]].map(([k, v]) => h('span', {}, k + ' ', h('b', {}, v)))),
+        h('div', { class: `note ${f.fits === 'no' ? 'bad' : ''}` }, h('span', {}, mark(...FIT[f.fits]), '  ', f.why), f.installed ? 'Already here' : button(`Download ${size(f.bytes)}`, () => pull(f.name), 'main'))],
+      h('p', { class: 'intro' }, 'One model can’t be split between this computer and a cloud GPU. Choose “This computer, then elsewhere” for an app to use both, one after the other.'))];
+  }
+  function servers() { return [h('div', { class: 'tools' }, h('h1', {}, 'Model servers'), h('span', { class: 'gap' }), button('Add a model server', () => go('add'), 'main')), h('div', { class: 'body' }, L.servers.length ? grid([['Server', s => [s.name, h('small', {}, s.url)], 'main'], ['Models', s => (s.models || []).join(', '), 'hide'], ['', s => button('Remove', () => remove({ server: s.id })), 'acts']], L.servers) : h('p', { class: 'none' }, 'No server yet. Add one that runs on your own or rented GPUs, such as vLLM.'))]; }
+  function before() { return [h('div', { class: 'tools' }, h('h1', {}, 'Earlier settings')), h('div', { class: 'body' }, h('p', { class: 'intro' }, 'Every change keeps a copy of the settings before it, without keys. Going back also brings back which app could use what.'), !earlier ? h('p', { class: 'none' }, 'Loading…') : earlier.length ? grid([['Until', v => new Date(v.when).toLocaleString(), 'main'], ['Connections', v => v.connections.map(c => `${c.name}${c.apps.length ? ` (${c.apps.map(nameOf).join(', ')})` : ''}`).join('; ') || 'None'], ['', v => button('Go back', () => tried(async () => { await links('earlier-settings', { version: v.id }); go('apps'); toast('Those settings are back.'); })), 'acts']], earlier) : h('p', { class: 'none' }, 'Nothing has changed yet.'))]; }
+
+  function paint() {
+    if (!L) return side.replaceChildren(h('p', { class: 'none' }, 'Loading…')); if (side.querySelector(':focus')?.matches('input:not([type=checkbox]),textarea')) return;
+    const found = L.connections.find(c => c.id === at), y = side.querySelector('.body')?.scrollTop, near = S.assistant.models.filter(m => m.place === 'here').length; if (!found && !['apps', 'add', 'here', 'servers', 'before'].includes(at)) at = 'apps';
+    nav.replaceChildren(item('apps', 'Which app uses what'), h('h3', {}, 'APIs and MCP servers'), ...L.connections.map(c => item(c.id, c.name, h('i', { class: c.checking || c.state === 'new' ? 'dim' : c.state === 'failed' || Object.values(c.tools).some(t => t.changed) ? 'bad' : 'ok', title: stateOf(c).textContent }, c.checking ? '…' : c.state === 'failed' ? 'Failed' : Object.keys(c.tools).length))), item('add', 'Add…'), h('h3', {}, 'Models'), item('here', 'On this computer', h('small', {}, near)), item('servers', 'Our own servers', h('small', {}, L.servers.length)), h('h3', {}, 'History'), item('before', 'Earlier settings'));
+    const said = [L.error && h('div', { class: 'note bad' }, L.error, button('Earlier settings', () => go('before'))), L.removed.length > 0 && h('div', { class: 'note' }, `${L.removed[0]} was removed.`, button('Undo', () => tried(() => links('undo', {}))))].filter(Boolean);
+    side.replaceChildren(...said, ...(found ? one(found) : { apps, add: adding, here, servers, before }[at]())); const b = side.querySelector('.body'); if (b && y) b.scrollTop = y;
+  }
+  async function watch() { clearTimeout(timer); if (!open.has('connections')) return; const live = pulls.some(p => ['waiting', 'downloading', 'checking'].includes(p.state)); if (L?.connections.some(c => c.checking) || live) { if (at === 'here') await tried(async () => { pulls = await api('/api/desk/pulls'); if (!pulls.some(p => ['waiting', 'downloading', 'checking'].includes(p.state))) await refresh(); }); await tried(() => links()); timer = setTimeout(watch, 1000); } }
+  seers.add(paint); w.closed = () => { seers.delete(paint); clearTimeout(timer); };
+  tried(() => links()).then(watch); return { show: root, update: () => { if (L) paint(); }, go: to => { if (to.at) go(to.at); } };
+}
+
+/* The panel beside each business app: its model, its connections and a question about what it shows */
+function beside(w) {
+  const old = w.el.querySelector('aside'); if (old) { old.remove(); w.el.classList.remove('sided'); seers.delete(w.side); return; }
+  const box = h('aside', { 'aria-label': `AI in ${nameOf(w.id)}` }), ask = h('input', { placeholder: `Ask about ${nameOf(w.id).toLowerCase()}`, 'aria-label': 'Your question', maxLength: 4000 }), agree = h('input', { type: 'checkbox' }); let timer, seen = 0;
+  const send = async () => { const text = ask.value.trim(); if (!text) return; await tried(async () => { S.assistant = await api('/api/desk/ask', { text, app: w.id, consent: agree.checked }); ask.value = ''; paint(); watch(); }); };
+  async function watch() { clearTimeout(timer); if (!w.el.contains(box)) return; await tried(async () => { S.assistant = await api('/api/desk/assistant'); }); paint(); tray(); if (S.assistant.busy) timer = setTimeout(watch, 700); else if (seen !== S.assistant.chat.length) { seen = S.assistant.chat.length; refresh(); } }
+  const said = h('div', { class: 'heard', 'aria-live': 'polite' }), rule = h('div', { class: 'rules' });
+  function paint() {
+    if (!L || box.contains(document.activeElement) && document.activeElement.matches('select')) return; const r = L.apps[w.id], mine = L.connections.filter(c => c.says[w.id] === 1), far = !r.private && r.place !== 'here';
+    rule.replaceChildren(h('h3', {}, 'Connections'), ...L.connections.map(c => h('label', { class: 'tick' }, cell(w, c, w.id), h('span', {}, c.name), c.state === 'failed' && mark('bad', 'Not working'))), !L.connections.length && h('p', { class: 'dim' }, 'None yet.'), h('button', { class: 'plain', onclick: () => launch('connections', { at: L.connections.length ? 'apps' : 'add' }) }, L.connections.length ? 'Manage connections' : 'Add a connection'), h('h3', {}, 'Model'), ...rulePick(w.id, true).filter(Boolean), far && !r.consent && S.assistant.models.some(m => m.remote) && h('label', { class: 'tick' }, agree, 'This time, a model elsewhere may see the records it needs'));
+    const turns = S.assistant.chat.filter(t => t.app === w.id).slice(-2), waiting = S.assistant.cards.filter(c => c.state === 'waiting').length;
+    said.replaceChildren(...turns.map(t => h('div', { class: `said ${t.who} ${t.failed ? 'error' : ''}` }, t.text || mark('warn', 'Working…'), t.why && t.text ? h('small', { class: 'under dim' }, `${t.model}. ${t.why}`) : '')), waiting ? h('button', { class: 'plain', onclick: () => launch('assistant') }, `${waiting} to approve`) : '');
+  }
+  w.side = paint; seers.add(paint); box.append(rule, said, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); send(); } }, ask, h('button', { class: 'do main', disabled: manual }, 'Ask'))); w.el.append(box); w.el.classList.add('sided'); paint(); tried(() => links()); watch();
+}
+
+/* One switch for all AI */
+async function halt(on) { await tried(async () => { S.assistant = await api('/api/desk/halt', { on }); await refresh(); toast(on ? 'All AI is stopped. Nothing it asks for gets through.' : 'AI can work again.'); }); }
+APPS.connections = { name: 'Connections', size: [1120, 720], icon: '', make: connections };
+
+// The native shell keeps grants read-only and makes no requests to tool servers.
+function connectionReport() {
+  const body = h('div', { class: 'body', 'aria-live': 'polite' });
+  let pending = false;
+  async function read() {
+    if (pending) return;
+    pending = true;
+    try {
+      const data = await api('/api/desk/connections');
+      const rows = Object.entries(data.apps).map(([app, rule]) => {
+        const cells = data.connections.map(c => {
+          const answer = c.says[app];
+          return h('td', {}, mark(answer === 1 ? 'ok' : 'warn',
+            answer === 1 ? 'Allowed' : answer === 'private' ? 'Private' : 'Denied'));
+        });
+        return h('tr', {}, h('td', { class: 'who' }, nameOf(app)),
+          h('td', {}, rule.private ? 'Local only' : 'Policy applies'),
+          h('td', {}, PLACE[rule.place || ''] || 'Unassigned'), ...cells);
+      });
+      body.replaceChildren(h('h1', {}, 'Connections'),
+        h('p', { class: 'intro' }, 'Rattle checks app ownership and data release separately. Each tool still needs its own permission. Models are off in this window.'),
+        ...(data.error ? [h('p', { class: 'error' }, data.error)] : []),
+        h('table', { class: 'matrix' },
+          h('thead', {}, h('tr', {}, ['App', 'Data', 'Configured placement', ...data.connections.map(c => c.name)].map(label => h('th', {scope:'col'}, label)))),
+          h('tbody', {}, rows)),
+        h('p', {class:'dim'}, data.connections.length ? 'Read-only policy snapshot' : 'No company connections configured.'),
+        button('Refresh decisions', read));
+    } catch (e) {
+      body.replaceChildren(h('p', {class:'error'}, e.message), button('Retry', read));
+    } finally { pending = false; }
+  }
+  return {show: body, update: read};
+}
+if (manual) APPS.connections.make = connectionReport;

@@ -18,6 +18,8 @@ class CompanyHandler(launcher.Handler):
             "/api/desk/do",
             "/api/desk/load",
             "/api/desk/solve",
+            "/api/desk/say",
+            "/api/desk/confirm",
             "/api/desk/controls",
         }:
             return self.reply(
@@ -36,6 +38,7 @@ class CompanyHandler(launcher.Handler):
                 "/",
                 "/api/desk",
                 "/api/desk/history",
+                "/api/desk/connections",
                 "/api/desk/assistant",
                 "/api/desk/controls",
                 "/api/desk/changed",

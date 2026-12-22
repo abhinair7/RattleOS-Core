@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 PREBUILT = ROOT / "prebuilt"
 PLATFORM = sys.platform + "-" + platform.machine().lower()
 CHECKER = ".build/cargo/release/antt"  # The gate asks it about every tool call. The download has it.
-INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal"}
+INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal", "hear": ".build/hear"}
 
 
 def digest(path):
@@ -29,6 +29,7 @@ def sources_digest():
         *sorted((ROOT / "kernel").glob("*.rt")),
         ROOT / "runtime/src/main.rt",
         ROOT / "infra/fabric/metal.swift",
+        ROOT / "infra/voice/hear.swift",
         ROOT / "ci/host.py",
         ROOT / "ci/prebuilt.py",
         ROOT / "rust-toolchain.toml",

@@ -477,5 +477,17 @@
   "admit_setup": {
     "opcode": 43,
     "args": ["remote", "consent", "tools", "direct", "weights", "context", "available"]
+  },
+  "release_data": {
+    "opcode": 44,
+    "args": ["private", "remote", "consent"]
+  },
+  "admit_trace": {
+    "opcode": 45,
+    "args": ["valid", "samples", "gap", "interval", "latency", "deadline", "peak", "ceiling"]
+  },
+  "prefer_workflow": {
+    "opcode": 46,
+    "args": ["covered", "trusted", "local", "cost", "actions", "handoffs", "best", "transfers"]
   }
 }

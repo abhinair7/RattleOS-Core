@@ -542,6 +542,34 @@
           ],
           "side_channel_guard": "FIXED_MANIFEST_ONLY",
           "hazard_prevented": "Unsandboxed MCP startup and inherited privilege leakage"
+        },
+        {
+          "name": "release_data",
+          "requires": [],
+          "ensures": [
+            "Return 1 if remote = 0 or if remote = 1, consent = 1 and private = 0. Return 0 otherwise.",
+            "The decision grants no capability and sends no data."
+          ],
+          "side_channel_guard": "PRIVATE_DATA_STAYS_LOCAL",
+          "hazard_prevented": "Remote release of private data or release without required consent"
+        },
+        {
+          "requires": [],
+          "ensures": [
+            "Return 1 exactly for a validity flag of 1, at least two samples, a positive gap within its interval, a positive deadline meeting latency and peak below ceiling."
+          ],
+          "hazard_prevented": "Accepting a replay with sample loss, excessive latency or a thermal limit violation",
+          "name": "admit_trace",
+          "side_channel_guard": "PUBLIC_TRACE_METRICS"
+        },
+        {
+          "requires": [],
+          "ensures": [
+            "Return 1 exactly for covered, trusted, local flags equal to 1 and cost zero when (actions, handoffs) is lexicographically smaller than (best, transfers)."
+          ],
+          "hazard_prevented": "Choosing an inadmissible shortcut or replacing a better incumbent",
+          "name": "prefer_workflow",
+          "side_channel_guard": "PUBLIC_PLAN_METRICS"
         }
       ]
     },

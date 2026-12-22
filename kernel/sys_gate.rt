@@ -143,3 +143,43 @@ fn launcher_bounds_and_consent() {
     assert!(admit_setup(1, 1, 5, 0, 0, 0, 0) == 0);
     assert!(admit_setup(1, 1, 5, 1, 0, 0, 0) == 1);
 }
+
+/// Allow local use. Remote release requires consent and nonprivate data.
+#[total]
+pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
+    ensures { result ≡ specs.gate.release_data private remote consent }
+{
+    if remote == 0 { 1 } else
+    if remote == 1 && consent == 1 && private == 0 { 1 } else { 0 }
+}
+
+/// Replay only. Never authorizes motion or supplies hardware interlocks.
+#[total]
+pub fn admit_trace(valid: u64, samples: u64, gap: u64, interval: u64, latency: u64, deadline: u64, peak: u64, ceiling: u64) -> u64
+    ensures { result ≡ specs.gate.admit_trace valid samples gap interval latency deadline peak ceiling }
+{
+    if valid == 1 && samples >= 2 && gap > 0 && gap <= interval && deadline > 0 && latency <= deadline && peak < ceiling { 1 } else { 0 }
+}
+
+#[test]
+fn trace_limits() {
+    assert!(admit_trace(1, 2, 10, 10, 4, 4, 79, 80) == 1);
+    assert!(admit_trace(1, 2, 10, 10, 4, 4, 80, 80) == 0);
+    assert!(admit_trace(0, 2, 10, 10, 4, 4, 79, 80) == 0);
+}
+
+/// Replace the incumbent only with an admissible, strictly better workflow.
+#[total]
+pub fn prefer_workflow(covered: u64, trusted: u64, local: u64, cost: u64, actions: u64, handoffs: u64, best: u64, transfers: u64) -> u64
+    ensures { result ≡ specs.gate.prefer_workflow covered trusted local cost actions handoffs best transfers }
+{
+    if covered == 1 && trusted == 1 && local == 1 && cost == 0 &&
+        (actions < best || (actions == best && handoffs < transfers)) { 1 } else { 0 }
+}
+
+#[test]
+fn reject_unsafe_shortcut() {
+    assert!(prefer_workflow(1, 0, 1, 0, 1, 0, 2, 1) == 0);
+    assert!(prefer_workflow(1, 1, 1, 0, 2, 0, 2, 1) == 1);
+    assert!(prefer_workflow(1, 1, 1, 0, 2, 1, 2, 1) == 0);
+}

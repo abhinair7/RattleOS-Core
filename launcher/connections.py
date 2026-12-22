@@ -1,0 +1,667 @@
+"""Which desktop app may use which API or MCP server, and where its model runs.
+
+Everything here is in connections.json, which people can also edit and copy to other computers. Keys aren't in it.
+What the file says is only a request. The kernel decides again for every call, in the gate that stands in front of each server.
+"""
+
+import copy
+import json
+import os
+from pathlib import Path
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+import time
+
+from infra import vault
+from infra.stdio_gate import LIMIT, VERSION, pin
+from infra.web import Call, Failed, place
+from . import gateway
+from .policy import PROJECT
+from .workbench import replace
+
+# Numbers that the kernel compares. Never give one to another app, because the journal keeps them.
+APPS = {"assistant": 1, "production": 2, "customers": 3, "orders": 4, "stock": 5, "invoices": 6, "solve": 7}
+PROBE = 4096  # Settings, which look at what a server offers. Its route allows no call.
+KINDS = ("ready", "program", "remote", "api")
+MODES = ("allow", "ask", "off")
+PLACES = ("here", "cloud", "server", "mix")
+RULE = {"place": None, "model": None, "fallback": None, "private": False, "consent": False}
+SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+VERSIONS = 40  # Earlier settings that are kept, so that any change to them can be taken back.
+KEEP = 600  # Seconds in which a removal can be undone. Then its key goes too.
+# Servers with an address of their own, checked on 2026-12-22. `key` says what a person needs for it.
+READY = [
+    {"id": "filesystem", "kind": "ready", "name": "Files", "about": "Read a folder on this computer, and change it if you allow that", "needs": "npx", "folder": "Folder"},
+    {"id": "git", "kind": "ready", "name": "Git", "about": "The history and changes of a repository on this computer", "needs": "uvx", "folder": "Repository"},
+    {"id": "memory", "kind": "ready", "name": "Notes", "about": "Remember facts between conversations, in a file on this computer", "needs": "npx"},
+    {"id": "fetch", "kind": "ready", "name": "Web pages", "about": "Read a page on the web as text", "needs": "uvx"},
+    {"id": "github", "kind": "remote", "name": "GitHub", "about": "Code, issues and pull requests", "target": "https://api.githubcopilot.com/mcp/", "key": "A GitHub access token"},
+    {"id": "hugging-face", "kind": "remote", "name": "Hugging Face", "about": "Find models, datasets and papers", "target": "https://huggingface.co/mcp"},
+    {"id": "microsoft-learn", "kind": "remote", "name": "Microsoft Learn", "about": "Microsoft's documentation", "target": "https://learn.microsoft.com/api/mcp"},
+]
+
+
+class Session:
+    """A conversation with one server through the gate, for things that a person started."""
+
+    def __init__(self, words, seconds=150):
+        self.child = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.timer = threading.Timer(seconds, self.child.kill)
+        self.timer.start()
+        self.count, self.said = 0, []
+        self.reader = threading.Thread(target=self.drain, daemon=True)
+        self.reader.start()
+
+    def drain(self):
+        with self.child.stderr as errors:
+            for line in iter(lambda: errors.readline(4096), ""):
+                self.said.append(line)
+                del self.said[:-32]
+
+    def __enter__(self):
+        try:
+            hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "RattleOS desktop", "version": "1"}}
+            self.server = self.ask("initialize", hello).get("serverInfo") or {}
+            self.write({"method": "notifications/initialized"})
+            return self
+        except BaseException:
+            self.__exit__()
+            raise
+
+    def __exit__(self, *_):
+        self.timer.cancel()
+        try:
+            self.child.stdin.close()
+        except OSError:
+            pass
+        try:
+            self.child.wait(8)
+        except subprocess.TimeoutExpired:
+            self.child.terminate()
+            try:
+                self.child.wait(3)
+            except subprocess.TimeoutExpired:
+                self.child.kill()
+                self.child.wait()
+        self.child.stdout.close()
+        self.reader.join(timeout=2)
+
+    def write(self, packet):
+        try:
+            self.child.stdin.write(json.dumps({"jsonrpc": "2.0", **packet}) + "\n")
+            self.child.stdin.flush()
+        except (OSError, ValueError):
+            raise RuntimeError(self.why()) from None
+
+    def why(self):
+        """What the server itself said last, without our own trace after it."""
+        self.child.wait(5) if self.child.poll() is None else None
+        time.sleep(.05)
+        lines = []
+        for line in self.said:
+            if line.startswith("Traceback"):
+                break
+            lines.append(line.strip())
+        last = next((line for line in reversed(lines) if line), "It gave no reason.")
+        return f"It didn't start, or stopped. {last.split('error: ', 1)[-1][-300:]}"
+
+    def ask(self, method, params, raw=False):
+        self.count += 1
+        self.write({"id": self.count, "method": method, "params": params})
+        line = self.child.stdout.readline()
+        if not line:
+            raise RuntimeError(self.why())
+        reply = json.loads(line)
+        if raw:
+            return reply
+        if "error" in reply:
+            raise RuntimeError(str(reply["error"].get("message"))[:300])
+        return reply["result"]
+
+    def tools(self):
+        out, cursor = [], None
+        while len(out) < 512:
+            page = self.ask("tools/list", {} if cursor is None else {"cursor": cursor})
+            out += page["tools"]
+            cursor = page.get("nextCursor")
+            if not cursor:
+                break
+        return out
+
+
+def slug(name, taken):
+    base = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:32] or "connection"
+    return next(s for s in (base, *(f"{base}-{n}" for n in range(2, 999))) if s not in taken)
+
+
+def text(value, what, most=200):
+    if not isinstance(value, str) or not value.strip() or len(value) > most or re.search(r"[\x00-\x08\x0b-\x1f]", value):
+        raise ValueError(f"{what} is needed, in at most {most:,} characters.")
+    return value.strip()
+
+
+def openapi(source):
+    """The operations that an OpenAPI 3 description lists. It is a file from someone else, so it is only read."""
+    try:
+        doc = json.loads(source)
+        paths = doc["paths"].items()
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        raise ValueError("That isn't an OpenAPI description in JSON. If you have it as YAML, export it as JSON first.") from None
+
+    def follow(node, depth=0):
+        """Put what a reference points to in its place, as far as a model needs it."""
+        if depth > 8:
+            return {}
+        if isinstance(node, dict):
+            if isinstance(node.get("$ref"), str):
+                found = doc
+                for part in node["$ref"].lstrip("#/").split("/"):
+                    found = found.get(part.replace("~1", "/").replace("~0", "~"), {}) if isinstance(found, dict) else {}
+                return follow(found, depth + 1)
+            return {k: follow(v, depth + 1) for k, v in node.items() if k not in ("example", "examples", "xml", "externalDocs")}
+        return [follow(v, depth + 1) for v in node] if isinstance(node, list) else node
+
+    out, names = [], set()
+    for path, item in paths:
+        for method in ("get", "post", "put", "patch", "delete"):
+            op = item.get(method) if isinstance(item, dict) else None
+            if not isinstance(op, dict):
+                continue
+            fields = {}
+            for p in map(follow, [*(item.get("parameters") or []), *(op.get("parameters") or [])]):
+                if p.get("in") in ("path", "query") and isinstance(p.get("name"), str):
+                    key = re.sub(r"[^A-Za-z0-9_-]", "_", p["name"])[:64]
+                    fields[key] = {"in": p["in"], "key": p["name"], "type": (p.get("schema") or {}).get("type", "string"),
+                                   "description": str(p.get("description") or "")[:300], "required": p["in"] == "path" or p.get("required") is True}
+            body = ((follow(op.get("requestBody") or {}).get("content") or {}).get("application/json") or {}).get("schema")
+            if body:
+                fields["body"] = {**body, "in": "body", "type": body.get("type", "object"), "required": (follow(op["requestBody"]).get("required") is True)}
+            words = re.sub(r"[^A-Za-z0-9_-]+", "_", str(op.get("operationId") or f"{method}_{path}")).strip("_")[:56] or method
+            name = next(n for n in (words, *(f"{words}_{i}" for i in range(2, 999))) if n not in names)
+            names.add(name)
+            out.append({"name": name, "method": method.upper(), "path": path, "about": str(op.get("summary") or op.get("description") or "")[:300], "fields": fields})
+    if not out:
+        raise ValueError("The description lists no operations.")
+    if len(out) > 128:
+        raise ValueError(f"The description lists {len(out)} operations. A model can't choose well among so many. Leave the 128 or fewer that you need.")
+    servers = doc.get("servers") or [{}]
+    return {"name": str((doc.get("info") or {}).get("title") or "")[:60], "base": servers[0].get("url") if isinstance(servers[0], dict) else None, "operations": out}
+
+
+def operations(items):
+    """Check operations that a person wrote, such as {"method": "GET", "path": "/parts/{id}", "name": "part"}."""
+    if not isinstance(items, list) or not 0 < len(items) <= 128:
+        raise ValueError("List between 1 and 128 operations.")
+    out, names = [], set()
+    for item in items:
+        method, path = str(item.get("method", "GET")).upper(), text(item.get("path"), "A path", 1000)
+        if method not in ("GET", "POST", "PUT", "PATCH", "DELETE") or not path.startswith("/") or re.search(r"[\s#]|//|(^|/)\.\.?(/|$)", path):
+            raise ValueError(f"{method} {path} isn't an operation. Write one such as GET /parts/{{id}}")
+        fields = {}
+        for key, about in (item.get("fields") or {}).items():
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key) or about.get("in") not in ("path", "query", "body"):
+                raise ValueError(f"{key} has to be in the path, the query or the body.")
+            fields[key] = about
+        for key in re.findall(r"\{([A-Za-z0-9_.-]+)\}", path):
+            fields.setdefault(re.sub(r"[^A-Za-z0-9_-]", "_", key), {"in": "path", "key": key, "type": "string", "required": True})
+        if method in ("POST", "PUT", "PATCH"):
+            fields.setdefault("body", {"in": "body", "type": "object", "required": False})
+        name = item.get("name") or re.sub(r"[^A-Za-z0-9_-]+", "_", f"{method.lower()}_{path}").strip("_")[:56]
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(name)) or name in names:
+            raise ValueError(f"Give each operation a short name of its own. {name} can't be used.")
+        names.add(name)
+        out.append({"name": name, "method": method, "path": path, "about": str(item.get("about") or "")[:300], "fields": fields})
+    return out
+
+
+class Connections:
+    def __init__(self, home, name, policy, changed=lambda: None):
+        self.home, self.policy, self.changed = home, policy, changed
+        self.file = home / "connections.json"
+        self.tag = name  # Another folder's company has its own keys.
+        self.profile = gateway.Profile(name, policy.projection)
+        self.routes = self.profile.folder / "connections.json"
+        self.lock, self.checking = threading.RLock(), {}
+
+    # The file
+
+    def load(self, path=None):
+        empty = {"connections": [], "apps": {}, "servers": [], "removed": []}
+        try:
+            held = json.loads((path or self.file).read_text())
+        except FileNotFoundError:
+            return empty
+        except (OSError, ValueError) as error:
+            raise ValueError(f"connections.json can't be read, so no connection is used. {error}") from None
+        try:
+            held = {**empty, **held}
+            seen = set()
+            for c in held["connections"]:
+                assert SLUG.fullmatch(c["id"]) and c["id"] not in seen and c["id"] != "business" and c["kind"] in KINDS, f"connection {c.get('id')}"
+                seen.add(c["id"])
+                assert set(c["apps"]) <= set(APPS) and all(t["mode"] in MODES for t in c["tools"].values()), f"what {c['id']} may do"
+                if c["kind"] in ("remote", "api"):
+                    place(c["target"])
+            for app, rule in held["apps"].items():
+                assert app in APPS and set(rule) <= set(RULE), f"the rule for {app}"
+                assert all(type(rule.get(k, False)) is bool for k in ("private", "consent")) and rule.get("place") in (None, *PLACES), f"the rule for {app}"
+            for s in held["servers"]:
+                assert SLUG.fullmatch(s["id"]), "a model server"
+                place(s["url"])
+        except (AssertionError, KeyError, TypeError, AttributeError, ValueError) as error:
+            raise ValueError(f"connections.json has a mistake, so no connection is used: {error}") from None
+        return held
+
+    def write(self, held):
+        late = [r for r in held["removed"] if time.time() - r["when"] > KEEP]
+        held["removed"] = [r for r in held["removed"] if r not in late]
+        self.remember()
+        replace(self.file, held)
+        for r in late:
+            self.forget(r["what"])
+        self.changed()
+
+    def remember(self):
+        """Keep the settings as they are now, before they change. Keys were never in them."""
+        if self.file.is_file():
+            place = self.home / "connections-before"
+            place.mkdir(mode=0o700, exist_ok=True)
+            now = self.file.read_bytes()
+            held = sorted(place.glob("*.json"))
+            if not held or held[-1].read_bytes() != now:
+                (place / f"{time.time_ns() // 1000000}.json").write_bytes(now)
+                for old in held[:-(VERSIONS - 1)]:
+                    old.unlink()
+
+    def versions(self):
+        out = []
+        for path in sorted((self.home / "connections-before").glob("*.json"), reverse=True):
+            try:
+                held = json.loads(path.read_text())
+                out.append({"id": path.stem, "when": int(path.stem), "connections": [
+                    {"name": c["name"], "apps": c["apps"]} for c in held["connections"]], "private": [a for a, r in held.get("apps", {}).items() if r.get("private")]})
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+        return out
+
+    def restore(self, body):
+        """Go back to earlier settings, also when the file of today can't be read. The ones of now are kept first."""
+        ident = str(body.get("version"))
+        path = self.home / "connections-before" / f"{ident}.json"
+        if not re.fullmatch(r"\d{1,16}", ident) or not path.is_file():
+            raise ValueError("Those settings aren't there any more.")
+        with self.lock:
+            held = self.load(path)
+            try:
+                waiting = self.load()["removed"]
+            except ValueError:
+                waiting = []
+            back = {c["id"] for c in held["connections"]}
+            held["removed"] = [r for r in waiting if r["what"]["id"] not in back]
+            self.write(held)
+        return self.view()
+
+    def forget(self, item):
+        for reference in item.get("secrets", {}).values():
+            vault.drop(reference)
+
+    def tidy(self):
+        """When RattleOS starts, finish the removals whose time to undo has passed."""
+        try:
+            with self.lock:
+                held = self.load()
+                if any(time.time() - r["when"] > KEEP for r in held["removed"]):
+                    self.write(held)
+        except (OSError, ValueError):
+            pass
+
+    def one(self, held, ident, among="connections"):
+        found = next((c for c in held[among] if c["id"] == ident), None)
+        if not found:
+            raise ValueError("That connection isn't there any more.")
+        return found
+
+    # Where data goes
+
+    @staticmethod
+    def remote(c):
+        """1 if using it can send data to another computer.
+
+        A program, or an address on this computer, counts as that until a person says otherwise, since both can pass data on.
+        """
+        if c["kind"] in ("remote", "api") and place(c["target"]):
+            return 1
+        if c["kind"] == "ready":
+            return int(c["builtin"] == "fetch")
+        return int(c.get("local") is not True)
+
+    def route(self, c, held, allow=None, probe=False):
+        """What the gate needs to know: how to start the server, and who may do what with it."""
+        env, argv = {"PATH": os.environ.get("PATH", os.defpath)}, None
+        if c["kind"] == "ready":
+            argv = self.profile.program(c["builtin"]) + {"filesystem": [c.get("folder")], "git": ["--repository", c.get("folder")]}.get(c["builtin"], [])
+            if c["builtin"] == "memory":
+                env["MEMORY_FILE_PATH"] = str(self.home / f"{c['id']}.jsonl")
+        elif c["kind"] == "program":
+            words = shlex.split(c["target"])
+            argv = [shutil.which(words[0]) or words[0], *words[1:]]
+            env["HOME"] = str(Path.home())  # The person's own program may keep its settings there.
+        elif c["kind"] == "remote":
+            argv = [sys.executable, str(PROJECT / "apps/remote.py"), c["target"], c.get("header") or "Authorization"]
+        else:
+            spec = self.profile.folder / f"api-{c['id']}.json"
+            replace(spec, {"base": c["target"], "header": c.get("header"), "operations": c["operations"]})
+            argv = [sys.executable, str(PROJECT / "apps/web_api.py"), str(spec)]
+        out = {"argv": argv, "env": env, "secrets": c.get("secrets", {}), "remote": self.remote(c)}
+        if probe:
+            return {**out, "allow": [], "apps": [PROBE], "private": [], "consent": [PROBE]}
+        apps = [APPS[a] for a in c["apps"]]
+        return {
+            **out, "apps": apps, "consent": apps,  # Letting an app in is the consent, and the page says so where a person does it.
+            "private": [n for a, n in APPS.items() if self.rule(a, held)["private"]],
+            "allow": [{"name": n, "arguments": "*"} for n, t in c["tools"].items() if t["mode"] == "allow"] if allow is None else allow,
+            "pins": {n: t["pin"] for n, t in c["tools"].items() if t["mode"] != "off"},
+        }
+
+    def gate(self, routes, ident, app, errors=False, talk=()):
+        words = [sys.executable, str(gateway.GATE), str(routes), ident, "--app", str(app), *talk]
+        return words + ["--errors"] * errors + ["--host-projection"] * self.policy.projection
+
+    def verdicts(self, held):
+        """The kernel's answer for each app and connection: 1 for yes, "app" or "private" for why not."""
+        out = {}
+        with self.policy.port() as port:
+            for c in held["connections"]:
+                for app, number in APPS.items():
+                    granted = number if app in c["apps"] else next((APPS[a] for a in c["apps"]), 0)
+                    released = port.call("release_data", int(self.rule(app, held)["private"]), self.remote(c), int(app in c["apps"]))
+                    owns = port.call("sys_mcp_call", 3, number, granted, 1, 1, 1, 64, LIMIT)
+                    out[c["id"], app] = "app" if owns != 1 else "private" if released != 1 else 1
+        return out
+
+    def config(self, app, talk=()):
+        """The servers that an app's assistant is started with. Each has a gate that knows which app it works for."""
+        with self.lock:
+            held = self.load()
+            said = self.verdicts(held)
+            mine = [c for c in held["connections"] if said[c["id"], app] == 1 and any(t["mode"] != "off" for t in c["tools"].values())]
+            replace(self.routes, {c["id"]: self.route(c, held) for c in mine})
+        return {c["id"]: self.gate(self.routes, c["id"], APPS[app], talk=talk) for c in mine}
+
+    # Looking
+
+    def view(self):
+        try:
+            held, error = self.load(), None
+        except ValueError as problem:
+            held, error = {"connections": [], "apps": {}, "servers": [], "removed": []}, str(problem)
+        said = self.verdicts(held)
+        shown = []
+        for c in held["connections"]:
+            item = {k: v for k, v in c.items() if k not in ("secrets", "operations", "removed")}
+            item["key"] = bool(c.get("secrets")) and ("environment" if any(r.startswith("env:") for r in c["secrets"].values()) else "keychain")
+            item["remote"], item["checking"] = self.remote(c), c["id"] in self.checking
+            item["says"] = {app: said[c["id"], app] for app in APPS}
+            shown.append(item)
+        have = {c.get("builtin") for c in held["connections"]}
+        return {
+            "error": error, "file": str(self.file), "keeper": vault.keeper(), "connections": shown,
+            "ready": [{**r, "missing": r["needs"] if r.get("needs") and not shutil.which(r["needs"]) else None} for r in READY if r["id"] not in have],
+            "apps": {app: self.rule(app, held) for app in APPS},
+            "servers": [{**{k: v for k, v in s.items() if k != "secrets"}, "key": bool(s.get("secrets"))} for s in held["servers"]],
+            "removed": [r["what"]["name"] for r in held["removed"][-1:] if time.time() - r["when"] < KEEP],
+        }
+
+    # Changing
+
+    def key(self, item, name, value):
+        """Keep a key for an item. `env:NAME` reads a variable of that name instead."""
+        value = text(value, "A key", 1500)
+        reference = value if vault.VARIABLE.fullmatch(value) else f"{self.tag}/{item['id']}/{name}"
+        if reference != value:
+            vault.put(reference, value)
+        else:
+            vault.get(reference)
+        item.setdefault("secrets", {})[name] = reference
+
+    def save(self, body):
+        """Add a connection, or change the address, key or name of one. Then look at what it offers."""
+        with self.lock:
+            held = self.load()
+            old = self.one(held, body["id"]) if body.get("id") else None
+            c = copy.deepcopy(old) if old else {"id": None, "kind": body.get("kind"), "apps": [], "tools": {}, "state": "new", "said": ""}
+            ready = next((r for r in READY if r["id"] == body.get("ready")), None)
+            if not old and ready:
+                c.update(kind=ready["kind"], name=ready["name"], about=ready["about"])
+                body = {"target": ready.get("target"), **body}
+            if c["kind"] not in KINDS:
+                raise ValueError("Pick what to connect.")
+            if body.get("name") or "name" not in c:
+                c["name"] = text(body.get("name"), "A name", 60)
+            taken = {x["id"] for x in held["connections"]} | {r["what"]["id"] for r in held["removed"]} | {"business"}
+            c["id"] = c["id"] or slug(c["name"], taken)
+            if c["kind"] == "ready":
+                if not old:
+                    if not ready or not ready.get("needs"):
+                        raise ValueError("Pick what to connect.")
+                    c["builtin"] = ready["id"]
+                needs = next(r for r in READY if r["id"] == c["builtin"])
+                if not shutil.which(needs["needs"]):
+                    raise ValueError(f"{needs['name']} needs {needs['needs']}, which isn't installed on this computer.")
+                if needs.get("folder") and (body.get("folder") or not old):
+                    folder = Path(text(body.get("folder"), needs["folder"], 1000)).expanduser()
+                    if not folder.is_dir():
+                        raise ValueError(f"There is no folder {folder}.")
+                    if self.home.resolve() in [folder.resolve(), *folder.resolve().parents] or folder.resolve() in self.home.resolve().parents:
+                        raise ValueError("Pick a folder that doesn't hold RattleOS's own records.")
+                    c["folder"] = str(folder.resolve())
+            elif body.get("target") or not old:
+                target = text(body.get("target"), "A command" if c["kind"] == "program" else "An address", 2000)
+                if c["kind"] == "program":
+                    try:
+                        words = shlex.split(target)
+                    except ValueError:
+                        raise ValueError("The command has an unclosed quote.") from None
+                    if not shutil.which(words[0]):
+                        raise ValueError(f"{words[0]} isn't installed on this computer.")
+                else:
+                    place(target)
+                if old and target != old.get("target") and c.get("secrets") and not body.get("key"):
+                    raise ValueError("Enter the key again. The old one was given for another address.")
+                c["target"] = target
+            if c["kind"] != "ready" and "local" in body:
+                c["local"] = body["local"] is True
+            if c["kind"] == "api" and (body.get("operations") or not old):
+                c["operations"] = operations(body.get("operations"))
+            if body.get("header"):
+                if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", str(body["header"])) or body["header"].lower() in ("host", "content-length", "connection", "transfer-encoding"):
+                    raise ValueError("That isn't the name of a header for a key.")
+                c["header"] = body["header"]
+            if body.get("key"):
+                name = "RATTLEOS_KEY"
+                if c["kind"] == "program":
+                    name = str(body.get("variable") or "")
+                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON", "NODE_")):
+                        raise ValueError("Name the variable that the program reads its key from, such as API_KEY.")
+                self.key(c, name, body["key"])
+            c["state"], c["said"] = "new", ""
+            if old:
+                held["connections"][held["connections"].index(old)] = c
+            else:
+                held["connections"].append(c)
+            self.write(held)
+        self.check({"id": c["id"]})
+        return {**self.view(), "id": c["id"]}
+
+    def check(self, body):
+        """Start the server and ask what it offers. The page follows along."""
+        ident = body.get("id")
+        with self.lock:
+            self.one(self.load(), ident)
+            if ident in self.checking:
+                return self.view()
+            job = self.checking[ident] = threading.Thread(target=self.look, args=(ident,), daemon=True)
+        job.start()
+        return self.view()
+
+    def look(self, ident):
+        temporary = self.profile.folder / f"look-{ident}.json"
+        try:
+            held = self.load()
+            c = self.one(held, ident)
+            if c["kind"] == "ready" and not Path(self.profile.program(c["builtin"])[-1]).exists():
+                words, extra = self.profile.install(c["builtin"])
+                done = subprocess.run(words, env={**os.environ, **extra}, capture_output=True, text=True, timeout=600)
+                if done.returncode:
+                    raise RuntimeError(f"It couldn't be installed. {(done.stderr.strip().splitlines() or ['No reason given.'])[-1][-300:]}")
+            replace(temporary, {ident: self.route(c, held, probe=True)})
+            with Session(self.gate(temporary, ident, PROBE, errors=True)) as session:
+                offered = session.tools()
+            known, news = gateway.DEFAULTS.get(c.get("builtin"), "").split(), {}
+            for tool in offered:
+                name = str(tool["name"])
+                if not re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", name):
+                    continue
+                was = c["tools"].get(name)
+                fresh = {"mode": "allow" if name in known and not self.remote(c) else "ask", "pin": pin(tool), "reads": (tool.get("annotations") or {}).get("readOnlyHint") is True or name in known,
+                         "about": " ".join(str(tool.get("description") or "").split())[:400]}
+                if was:  # What a person chose stays, unless the tool isn't what they looked at any more.
+                    fresh["mode"] = was["mode"] if was["pin"] == fresh["pin"] or was["mode"] == "off" else "ask"
+                    if was["pin"] != fresh["pin"] or was.get("changed"):
+                        fresh["changed"] = True
+                news[name] = fresh
+            result = {"tools": news, "state": "ready", "said": "" if news else "It answered, but offers no tools."}
+        except (OSError, ValueError, RuntimeError, KeyError, TypeError, subprocess.SubprocessError) as error:
+            result = {"state": "failed", "said": str(error)[-400:] or type(error).__name__}
+        finally:
+            temporary.unlink(missing_ok=True)
+        with self.lock:
+            try:
+                held = self.load()
+                self.one(held, ident).update(result, checked=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                self.write(held)
+            except (OSError, ValueError):
+                pass  # It was removed while this looked at it.
+            finally:
+                # Mark complete only once readers can observe the durable verdict.
+                self.checking.pop(ident, None)
+
+    def allow(self, body):
+        """Let apps use a connection, or say what its tools may do."""
+        with self.lock:
+            held = self.load()
+            c = self.one(held, body.get("id"))
+            if "app" in body:
+                app = body["app"]
+                if app not in APPS or app == "solve":
+                    raise ValueError("Unknown app")
+                if body.get("on") is True:
+                    if self.remote(c) and body.get("consent") is not True:
+                        raise ValueError(f"Agree that {app.capitalize()} may send records to {c['name']} first.")
+                    if self.remote(c) and self.rule(app, held)["private"]:
+                        raise ValueError(f"{app.capitalize()} keeps its data on this computer, and {c['name']} doesn't run here. Change that rule first.")
+                    c["apps"] = sorted({*c["apps"], app}, key=APPS.get)
+                else:
+                    c["apps"] = [a for a in c["apps"] if a != app]
+            for name, mode in (body.get("tools") or {}).items():
+                if name not in c["tools"] or mode not in MODES:
+                    raise ValueError("Unknown tool")
+                c["tools"][name]["mode"] = mode
+                c["tools"][name].pop("changed", None)
+            self.write(held)
+        return self.view()
+
+    def rule(self, app, held=None):
+        return {**RULE, **(held or self.load())["apps"].get(app, {})}
+
+    def govern(self, body):
+        """Where an app's model runs, and whether its data may leave this computer."""
+        app = body.get("app")
+        if app not in APPS:
+            raise ValueError("Unknown app")
+        with self.lock:
+            held = self.load()
+            rule = {**self.rule(app, held), **{k: body[k] for k in RULE if k in body}}
+            if rule["place"] not in (None, *PLACES) or any(type(rule[k]) is not bool for k in ("private", "consent")) or any(rule[k] is not None and not isinstance(rule[k], str) for k in ("model", "fallback")):
+                raise ValueError("That isn't a rule.")
+            held["apps"][app] = rule
+            self.write(held)
+        return self.view()
+
+    def remove(self, body):
+        with self.lock:
+            held = self.load()
+            among = "servers" if body.get("server") else "connections"
+            item = self.one(held, body.get("server") or body.get("id"), among)
+            held[among].remove(item)
+            held["removed"].append({"when": time.time(), "from": among, "what": item})
+            self.write(held)
+        return self.view()
+
+    def undo(self, body):
+        with self.lock:
+            held = self.load()
+            if not held["removed"]:
+                raise ValueError("There is nothing to undo.")
+            last = held["removed"].pop()
+            held[last["from"]].append(last["what"])
+            self.write(held)
+        return self.view()
+
+    # The person's own model servers
+
+    def serve(self, body):
+        """Add a server that people run themselves, such as vLLM on rented GPUs."""
+        with self.lock:
+            held = self.load()
+            url = re.sub(r"/v1/?$", "", text(body.get("url"), "An address", 1000).rstrip("/"))
+            place(url)
+            name = text(body.get("name"), "A name", 60)
+            s = {"id": slug(name, {x["id"] for x in held["servers"]} | {r["what"]["id"] for r in held["removed"]}), "name": name, "url": url}
+            if body.get("key"):
+                self.key(s, "SERVER_KEY", body["key"])
+            try:
+                s["models"] = self.offered(s)
+            except (Failed, ValueError) as error:
+                self.forget(s)
+                raise ValueError(str(error)) from None
+            held["servers"].append(s)
+            self.write(held)
+        return self.view()
+
+    def offered(self, s):
+        headers = {"Content-Type": "application/json"}
+        if s.get("secrets"):
+            headers["Authorization"] = f"Bearer {vault.get(s['secrets']['SERVER_KEY'])}"
+        with Call("GET", s["url"] + "/v1/models", headers, timeout=15) as call:
+            try:
+                names = [str(m["id"]) for m in json.loads(call.check().read(4_000_000))["data"]][:200]
+            except (ValueError, KeyError, TypeError):
+                raise Failed("It answered, but not with a list of models.") from None
+        # An empty request costs nothing, and shows whether the assistant can talk to it.
+        with Call("POST", s["url"] + "/v1/messages", headers, b"{}", 15) as call:
+            if call.status in (404, 405, 501):
+                raise Failed("It has models, but not the Messages API (/v1/messages) that the assistant uses. Recent versions of vLLM and Ollama have it.", call.status)
+            if call.status in (401, 403):
+                call.check()
+        if not names:
+            raise Failed("It answered, but serves no models.")
+        return names
+
+    def models(self):
+        """Every model on the person's own servers, as the assistant's list has them."""
+        try:
+            held = self.load()
+        except ValueError:
+            return []
+        return [{"id": f"{s['id']}:{m}", "label": f"{m} on {s['name']}", "cloud": False, "place": "server", "remote": True, "server": s["id"], "model": m}
+                for s in held["servers"] for m in s.get("models", [])]
+
+    def server(self, ident):
+        """The address and key for one server, for the program that talks to it."""
+        s = self.one(self.load(), ident, "servers")
+        return s["url"], vault.get(s["secrets"]["SERVER_KEY"]) if s.get("secrets") else "none"

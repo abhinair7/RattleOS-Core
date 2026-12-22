@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 TOKEN = secrets.token_urlsafe(24)
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
-    "/desk.js": (HERE / "desk.js", "text/javascript"),
+    **{f"/{name}.js": (HERE / f"{name}.js", "text/javascript") for name in ("desk", "links", "ears")},
     "/art/film.mp4": (HERE.parent / "art/film.mp4", "video/mp4"),
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
 }
@@ -742,7 +742,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(self), geolocation=()")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",

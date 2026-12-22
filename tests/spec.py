@@ -4,7 +4,7 @@ from pathlib import Path
 a = json.loads(Path("rattle_repo_architecture.json").read_text())
 c = json.loads(Path("rattle_contract_spec.json").read_text())
 entries = {row["function"]: row for row in a["contracts"]}
-assert len(entries) == len(a["contracts"]) == 45
+assert len(entries) == len(a["contracts"]) == 48
 names = set()
 for sub in c["subsystems"]:
     for entry in sub["functions"]:
@@ -28,7 +28,7 @@ for name, proof in [("mmu", "Mmu"), ("sys_gate", "Gate")]:
     )
 for path in Path("kernel/proofs").glob("*.antt"):
     assert not re.search(r"\baxiom\b|\?\w+", path.read_text())
-print("45 JSON function mappings, contract annotations and review copies checked")
+print(f"{len(entries)} JSON function mappings, contract annotations and review copies checked")
 
 # The contract resolver sees public aliases, not the names of child modules.
 root = Path("kernel/specs")
@@ -44,7 +44,7 @@ uses = [
     for path in Path("kernel").glob("*.rt")
     for alias, function in re.findall(r"\bspecs\.(\w+)\.(\w+)", path.read_text())
 ]
-assert len(uses) == 44
+assert len(uses) == 47
 for alias, function in uses:
     assert alias in aliases, f"Missing public contract alias {alias}"
     module = aliases[alias]

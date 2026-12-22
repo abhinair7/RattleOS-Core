@@ -3,6 +3,8 @@
 import os, subprocess, pathlib, sys
 
 for module, old, new, goal in [
+    ("Gate", "(eqb trusted 1)", "(eqb trusted 0)", "workflow_guard"),
+    ("Gate", "(ltb peak ceiling)", "(leb peak ceiling)", "trace_bounds"),
     (
         "Mmu",
         "(leb count (initialized - offset))",
@@ -10,7 +12,8 @@ for module, old, new, goal in [
         "bounded_copy",
     ),
     ("Gate", "(eqb right 1)", "(eqb right 0)", "authorized_queue"),
-    ("Gate", "(eqb consent 1)", "(eqb consent 0)", "cloud_consent"),
+    ("Gate", "(eqb consent 1)) 1", "(eqb consent 0)) 1", "cloud_consent"),
+    ("Gate", " && (eqb private 0)", "", "private_stays"),
     ("Shield", "(counter + 1)", "(counter)", "advance"),
 ]:
     result = subprocess.run(

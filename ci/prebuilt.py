@@ -36,6 +36,10 @@ if sys.platform == "darwin":
     subprocess.run([*swift, "infra/fabric/metal.swift", "-o", folder / "metal"], cwd=ROOT, check=True)
     subprocess.run(["strip", folder / "metal"], check=True)
     subprocess.run(["codesign", "--force", "--sign", "-", folder / "metal"], check=True)
+    # Only macOS 26 has the speech model. On an older one the program says so.
+    subprocess.run([*swift, "-parse-as-library", "infra/voice/hear.swift", "-o", folder / "hear"], cwd=ROOT, check=True)
+    subprocess.run(["strip", folder / "hear"], check=True)
+    subprocess.run(["codesign", "--force", "--sign", "-", folder / "hear"], check=True)
 for path in folder.iterdir():
     if str(Path.home()).encode() in path.read_bytes():
         raise RuntimeError(f"{path.name} holds this computer's home folder")

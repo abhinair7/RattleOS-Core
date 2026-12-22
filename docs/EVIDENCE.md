@@ -4,10 +4,10 @@ The completed local runs used an ARM64 Mac. No Linux Rattle executable or produc
 
 | Check | Result and scope |
 |---|---|
-| Rattle grammar | Nine files and 80 extracted bodies accepted by the upstream AnTT grammar. Four parser controls passed. |
-| Standalone AnTT | 75 declarations across nine modules accepted with no holes. Includes definitions and proof terms. |
-| Negative controls | A one-byte overread, a missing right, inverted cloud consent and a reused counter each caused its intended theorem to fail. |
-| Native kernel behavior | Seven tests on the Rust-compatible projection of the Rattle source. |
+| Rattle grammar | Nine files and 85 extracted bodies accepted by the upstream AnTT grammar. Four parser controls passed. |
+| Standalone AnTT | 85 declarations across nine modules accepted with no holes. Includes definitions and proof terms. |
+| Negative controls | A one-byte overread, a missing right, inverted cloud consent, removal of the privacy check , a reused counter, an unsafe trace and an untrusted workflow each caused its intended theorem to fail. |
+| Native kernel behavior | Nine tests on the Rust-compatible projection of the Rattle source. Both the host and the macOS ARM64 prebuilt passed 16 opcode 44 cases covering binary inputs, destination 2 and u64 boundaries. |
 | Host integration | Unit tests for the launcher, its gate and the choice of tools, the prebuilt programs, a 256 KiB page, invalid tags, signed authorization changes, pricing, correlated IPC, migration and provider fixtures. |
 | Rust | Three tests and Linux x86-64 target checking with all features. No physical token was contacted. |
 | Bazel | Dependency analysis for the library, binary and test suite. The standalone specification test passed. |

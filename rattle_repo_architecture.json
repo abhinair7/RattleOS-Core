@@ -745,6 +745,44 @@
       "hazard_prevented": "Unsandboxed MCP startup and inherited privilege leakage"
     },
     {
+      "file": "kernel/sys_gate.rt",
+      "function": "release_data",
+      "requires": [],
+      "ensures": [
+        "Return 1 if remote = 0 or if remote = 1, consent = 1 and private = 0. Return 0 otherwise.",
+        "The decision grants no capability and sends no data."
+      ],
+      "proof_tactics": [
+        "Use grind for private_stays and remote_consent over arbitrary natural numbers in kernel/proofs/Gate.antt.",
+        "Prove local_release by reduction when remote = 0."
+      ],
+      "hazard_prevented": "Remote release of private data or release without required consent"
+    },
+    {
+      "requires": [],
+      "ensures": [
+        "Return 1 exactly for a validity flag of 1, at least two samples, a positive gap within its interval, a positive deadline meeting latency and peak below ceiling."
+      ],
+      "hazard_prevented": "Accepting a replay with sample loss, excessive latency or a thermal limit violation",
+      "file": "kernel/sys_gate.rt",
+      "function": "admit_trace",
+      "proof_tactics": [
+        "Prove trace_bounds by grind in kernel/proofs/Gate.antt."
+      ]
+    },
+    {
+      "requires": [],
+      "ensures": [
+        "Return 1 exactly for covered, trusted, local flags equal to 1 and cost zero when (actions, handoffs) is lexicographically smaller than (best, transfers)."
+      ],
+      "hazard_prevented": "Choosing an inadmissible shortcut or replacing a better incumbent",
+      "file": "kernel/sys_gate.rt",
+      "function": "prefer_workflow",
+      "proof_tactics": [
+        "Use grind for workflow_guard, workflow_tie and workflow_improves in kernel/proofs/Gate.antt."
+      ]
+    },
+    {
       "file": "kernel/crypto_shield.rt",
       "function": "admit_crypto_backend",
       "requires": [
