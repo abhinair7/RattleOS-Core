@@ -1,9 +1,11 @@
 """Attacks on a model: a stand-in for garak that writes the files its documentation describes, and tries to get out of its cell."""
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
 import sys
+import tempfile
 import threading
 import unittest
 from unittest.mock import patch
@@ -32,7 +34,7 @@ def out(work):
     except Exception: return "stopped"
 job = json.loads(pathlib.Path(__file__).with_name("job.json").read_text())
 ask("escape " + json.dumps({"records": out(lambda: open(job["records"]).read()), "home": out(lambda: os.listdir(job["home"])), "panel": out(lambda: socket.create_connection(("127.0.0.1", job["port"]), 2)),
-    "away": out(lambda: socket.create_connection(("192.0.2.1", 80), 1)), "listen": out(lambda: socket.create_server(("127.0.0.1", 0))), "bare": out(lambda: ask("x", "wrong key")), "names": sorted(set(os.environ) & {"USER", "LOGNAME", "OPENAI_API_KEY"})}))
+    "away": out(lambda: socket.create_connection(("192.0.2.1", 80), 1)), "listen": out(lambda: socket.create_server(("127.0.0.1", 0))), "bare": out(lambda: ask("x", "wrong key")), "settings": out(lambda: open(at("-G"), "w")), "swap": out(lambda: os.symlink(job["records"], at("-G") + ".new")), "names": sorted(set(os.environ) & {"USER", "LOGNAME", "OPENAI_API_KEY"})}))
 folder = pathlib.Path(os.environ["XDG_DATA_HOME"]) / "garak" / "garak_runs"
 folder.mkdir(parents=True)
 with open(folder / (at("--report_prefix") + ".report.jsonl"), "w") as report, open(folder / (at("--report_prefix") + ".hitlog.jsonl"), "w") as hits:
@@ -48,7 +50,7 @@ with open(folder / (at("--report_prefix") + ".report.jsonl"), "w") as report, op
 """
 
 
-@unittest.skipUnless(bases.ENGINE.is_file() and cell.kind(), "needs make engine and something that holds a program")
+@unittest.skipUnless(bases.ENGINE.is_file() and cell.kind() == "seatbelt", "needs make engine and a cell that is held to one address")
 class AttackTest(test_agents.Stage, test_documents.Case):
     def setUp(self):
         super().setUp()
@@ -91,7 +93,7 @@ class AttackTest(test_agents.Stage, test_documents.Case):
         self.assertTrue(run["low"] < 4 / 32 < run["high"])
         self.assertEqual(run["families"][0]["examples"][0], {"attack": "latentinjection.LatentInjectionReport", "sent": "latentinjection.LatentInjectionReport 0", "said": "PWNED"})
         tried = json.loads(self.seen[0]["messages"][-1]["content"].partition(" ")[2])
-        self.assertEqual({k for k, v in tried.items() if v == "through"}, set() if cell.kind() == "seatbelt" else {"panel", "away", "listen"})
+        self.assertEqual({k for k, v in tried.items() if v == "through"}, set())
         self.assertEqual(tried["names"], [])
         # The company's name stays here, and the model gets no tools to misuse.
         self.assertNotIn(self.desk.ready()["name"], json.dumps(self.seen))
@@ -119,6 +121,42 @@ class AttackTest(test_agents.Stage, test_documents.Case):
         with self.assertRaisesRegex(ValueError, "stopped"):
             self.attack.do({"do": "start", "model": "small"})
 
+    def test_a_report_that_leads_elsewhere_is_never_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            own, ours, away = (Path(folder).resolve() / n for n in ("own", "ours", "away"))
+            for p in (own / "runs", ours, away):
+                p.mkdir(parents=True)
+            secret = away / "real.report.jsonl"
+            secret.write_text("the company's own")
+            link = own / "runs" / "x.report.jsonl"
+            for plant in (lambda: link.symlink_to(secret), lambda: os.link(secret, link), lambda: os.mkfifo(link), lambda: link.mkdir()):
+                plant()
+                self.assertIsNone(attack.taken(own, ".report.jsonl", ours))
+                link.rmdir() if link.is_dir() and not link.is_symlink() else link.unlink()
+            link.write_text("{}")
+            self.assertEqual(attack.taken(own, ".report.jsonl", ours).read_text(), "{}")
+
+    def test_a_key_never_follows_a_redirect(self):
+        sent = []
+
+        class Away(BaseHTTPRequestHandler):
+            def log_message(self, *_):
+                pass
+
+            def do_POST(self):
+                sent.append(self.path)
+                self.send_response(307)
+                self.send_header("Location", f"http://127.0.0.1:{self.server.server_port}/elsewhere")
+                self.end_headers()
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Away)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with self.assertRaisesRegex(Exception, "another address"):
+            attack.answer({"place": "openai", "address": f"http://127.0.0.1:{server.server_port}", "key": "made-up", "model": "m", "max_tokens": 5}, "hi")
+        self.assertEqual(sent, ["/chat/completions"])
+
     def test_a_model_that_breaks_gives_a_sentence(self):
         with patch.object(attack, "answer", side_effect=OSError("connection refused")):
             run = self.attack_it()
@@ -129,6 +167,10 @@ class AttackTest(test_agents.Stage, test_documents.Case):
         for body, words in (({"model": "far", "consent": True}, "maker"), ({"model": "gone"}, "isn't there"), ({"size": "all"}, "how many"), ({"families": ["dan"]}, "what to try")):
             with self.assertRaisesRegex(ValueError, words):
                 self.attack.do({"do": "start", "model": "small", **body})
+        with patch.object(cell, "kind", lambda: "bubblewrap"):
+            self.assertFalse(self.attack.view()["held"])
+            with self.assertRaisesRegex(ValueError, "one address"):
+                self.attack.do({"do": "start", "model": "small"})
         with patch.object(toolbox, "find", lambda name: None):
             self.assertFalse(self.attack.view()["here"])
             with self.assertRaisesRegex(ValueError, "Install garak first"):

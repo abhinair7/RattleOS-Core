@@ -28,6 +28,14 @@ def ours(net=False, write=()):
     return {"net": net, "list": [str(here)], "read": [str(here / "apps"), str(here / "infra")], "write": list(write)}
 
 
+def reach(cell):
+    """What a cell may reach: nothing, everything, only other computers ("away"), or one port of this computer. All else is refused."""
+    net = cell.get("net") if cell.get("net") is not None else False
+    if type(net) is bool or type(net) is str and net == "away" or type(net) is int and 0 < net < 65536:
+        return net
+    raise ValueError("What this cell may reach can't be read, so nothing starts in it.")
+
+
 def database(file):
     """What SQLite writes for one database, and nothing beside it."""
     return [str(file) + end for end in ("", "-wal", "-shm", "-journal")]
@@ -86,11 +94,12 @@ def seatbelt(cell, argv, own):
                   # Python looks for a module by listing the folder that holds it. That gives names, not what is in them.
                   *[f"(allow file-read* (literal {quoted(p)}))" for p in real(cell.get("list", ()))],
                   f"(allow file-read* {under([*reads, *writes])})", f"(allow file-write* {under(writes)} (literal \"/dev/null\") (literal \"/dev/tty\"))"]
-    if not cell.get("net") or isinstance(cell["net"], int) and cell["net"] is not True:
+    net = reach(cell)
+    if type(net) is int or not net:
         rules.append("(deny network*)")
-        if cell.get("net"):  # One port of this computer, and nothing else.
-            rules.append(f'(allow network-outbound (remote ip "localhost:{cell["net"]}"))')
-    elif cell["net"] == "away":  # It works with another computer, so nothing that listens on this one is its business.
+        if net:  # One port of this computer, and nothing else.
+            rules.append(f'(allow network-outbound (remote ip "localhost:{net}"))')
+    elif net == "away":  # It works with another computer, so nothing that listens on this one is its business.
         rules.append('(deny network-outbound (remote ip "localhost:*"))')
         rules.append("(deny network-bind network-inbound)")
     # The allowlist uses real paths. A profile may link to a shared tools
@@ -105,9 +114,10 @@ def seatbelt(cell, argv, own):
 def bubblewrap(cell, argv, own):
     home, there = Path.home().resolve(), lambda paths: [p for p in paths if Path(p).exists()]
     words = [shutil.which("bwrap"), "--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--cap-drop", "ALL"]
-    if isinstance(cell.get("net"), int) and cell["net"] is not True:
+    net = reach(cell)
+    if type(net) is int:
         raise ValueError("A cell on Linux has the whole network or none. It can't be held to one port.")
-    words += [] if cell.get("net") else ["--unshare-net"]
+    words += [] if net else ["--unshare-net"]
     if cell.get("loose"):
         words += ["--bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
         for path in there(real([*(home / s for s in SECRETS), *cell.get("hide", ())])):

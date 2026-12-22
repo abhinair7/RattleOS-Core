@@ -13,7 +13,7 @@ function standing(w, { label, view, aside, build }) {
   const ready = (async () => { if (!build) return root.classList.add('photo'); try { const { Studio } = await import('/three/studio.js'); if (!w.el.isConnected) return; show = new Studio(place, { ...view[2], from: seat(view)[1], at: view[0] }); model = await build(show); show.onlost = flat; show.back = () => show.fly(...seat(at ? aside : view)); return model; } catch (e) { console.warn(e); flat(); } })();
   // In a low window the list scrolls instead of running into the words.
   const fit = new ResizeObserver(() => { chapters.style.maxHeight = `${Math.max(96, chapters.offsetTop + chapters.offsetHeight - words.offsetTop - words.offsetHeight - 16)}px`; }); fit.observe(root); fit.observe(words);
-  const wasClosed = w.closed; w.closed = () => { wasClosed?.(); fit.disconnect(); show?.end(); };
+  w.closed = () => { fit.disconnect(); show?.end(); };
   function fillIn() { const c = all.find(x => x.id === at); if (!c || c.stay && told === at) return; title.textContent = c.title; drawer.classList.toggle('wide', !!c.wide); const y = inside.scrollTop; inside.replaceChildren(...[c.draw()].flat(4).filter(x => x != null && x !== false && x !== true && x !== '')); const same = inside.querySelector('h2,h3'); if (same?.firstChild?.textContent === c.title) same.remove(); inside.scrollTop = told === at ? y : 0; told = at; }
   function open(id) {
     const from = at; at = all.some(c => c.id === id) && id !== at ? id : ''; drawer.hidden = !at; root.classList.toggle('opened', !!at); for (const b of chapters.children) b.setAttribute('aria-expanded', String(b.dataset.id === at));

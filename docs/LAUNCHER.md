@@ -60,6 +60,23 @@ The Builder takes a problem in plain words, says what is worth building and what
 
 It isn't part of the Rattle kernel or its proofs. The kernel decides before anything is built from your data, and again on every step that runs.
 
+### What an agent's model reads
+
+A model answers worse as its input grows ([Chroma](https://www.trychroma.com/research/context-rot),
+[Lost in the Middle](https://arxiv.org/abs/2307.03172)), and a server that runs out of room drops the start of the conversation
+without saying so. `engine/src/room.rs` keeps that from happening, with rules and no model:
+
+- Above 60% of the room, the oldest results are set aside until 40% is left. The newest three stay for as long as they fit.
+- Nothing is lost. The model sees each result's number and beginning, and `read_again` gives it back, whole or around some words.
+  This tool is offered only once there is something to read again, since a changed list makes the server read everything anew.
+- How many tokens a text takes is measured on what the model reports, not assumed.
+- The same call with the same result is answered with "you have this". At the third one the agent has to answer.
+- Figures and part numbers of the answer that stand in nothing it read are named beside it. It may have worked them out, so this
+  is a reason to look and not a verdict.
+
+The ideas come from [Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) and
+[Manus](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus).
+
 ### Attack a model
 
 In Security, “Attack your AI model” runs [garak](https://github.com/NVIDIA/garak), NVIDIA's open source scanner for language models, against a model on this computer. garak is a separate program, and RattleOS neither includes nor needs it. If it's there, it runs in a locked cell: it can reach the model's port on this computer and nothing else, and write only to its own folder. `engine/src/attack.rs` reads its report and gives every result with a margin of error. garak's authors say that its scores aren't a benchmark, and the window says so too.

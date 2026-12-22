@@ -122,6 +122,30 @@ class AgentsTest(Stage, test_documents.Case):
         self.desk.bases.do({"do": "undo", "id": self.base})
         self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
 
+    def test_a_long_run_fits_the_model_and_loses_nothing(self):
+        for i in range(60):
+            self.desk.bases.do({"do": "add", "id": self.base, "table": "Stock", "values": {"Part": f"BRG-{1000 + i} deep groove bearing, sealed on both sides", "Count": i}})
+        look = lambda n: [("find_rows", {"table": "Stock", "sort": "Part", "limit": n})]
+        run = self.go([look(30 + n) for n in range(8)] + [[("read_again", {"result": 1, "words": "BRG-1003"})], "There are 3 of BRG-1003, and 9999 of BRG-7777."], tables={self.base: {"Stock": ["find"]}}, context=4096, max_tokens=512, steps=20)
+        sent = [len(json.dumps(body["messages"])) for _, _, body in Model.asked]
+        self.assertEqual(run["stopped"], None, run["answer"])
+        self.assertTrue(all("What bearing" in json.dumps(body["messages"][:2]) for _, _, body in Model.asked))
+        self.assertGreater(run["aside"], 0)
+        self.assertGreater(run["saved"], 0)
+        self.assertLess(max(sent), 4096 * 5)
+        names = [[t["function"]["name"] for t in body["tools"]] for _, _, body in Model.asked]
+        self.assertEqual((names[0], names[-1]), (["find_rows"], ["find_rows", "read_again"]))
+        self.assertIn("BRG-1003", Model.asked[-1][2]["messages"][-1]["content"])
+        # Figures that stand in nothing it read are named. No model is asked for that.
+        self.assertEqual(run["unseen"], ["9999", "brg-7777"])
+
+    def test_an_agent_that_goes_in_circles_has_to_answer(self):
+        same = [("find_rows", {"table": "Stock"})]
+        run = self.go([same] * 4 + ["It is SKF-7014."], tables={self.base: {"Stock": ["find"]}}, steps=30)
+        self.assertEqual((run["stopped"], run["answer"], len(run["steps"])), ("circles", "It is SKF-7014.", 4))
+        self.assertIn("same as result 1", Model.asked[2][2]["messages"][-1]["content"])
+        self.assertNotIn("tools", Model.asked[-1][2])
+
     def test_it_can_only_do_what_was_ticked(self):
         tables = {self.base: {"Stock": ["find"]}}
         run = self.go([[("add_row", {"table": "Stock", "values": {"Part": "x"}}), ("read_web_page", {"address": "https://example.com"}), ("search_documents", {"question": "x"}), ("other__tool", {})], "No."], tables=tables)

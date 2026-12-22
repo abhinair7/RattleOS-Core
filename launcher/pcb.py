@@ -27,7 +27,7 @@ RULES = ("Someone describes a circuit board. Fill in the form with what they ask
 SHOWN = [("Read the pressure of two hydraulic lines and send it to our PLC over Modbus. It sits in a hot cabinet, 60 degrees. Show when it has power.", {"name": "Hydraulic pressure board", "temperature": 0, "loops": 2, "inputs": 0, "lamps": 1, "bus": True, "ambient": 60, "missing": []}),
          ("A board with wifi that switches a relay when a door contact at 24V closes, and tells us when the store gets too warm", {"name": "Store door board", "temperature": 1, "loops": 0, "inputs": 1, "lamps": 0, "bus": False, "ambient": 50, "missing": ["Wi-Fi", "Relay"]})]
 # Words that nearly always mean a block. A small model overlooks some, so a person is told when they don't match.
-HINTS = {"temperature": r"temperature|too (hot|warm|cold)|how (hot|warm|cold)|overheat|thermometer", "loops": r"4 ?(-|–|to) ?20 ?ma|(pressure|flow|level) (sensor|transmitter|meter)", "inputs": r"limit switch|proximity|24 ?v (input|signal|contact)|door contact", "lamps": r"\bled\b|\blamps?\b|status light|a light", "bus": r"modbus|rs-?485|\bplc\b"}
+HINTS = {"temperature": r"temperature|too (hot|warm|cold)|how (hot|warm|cold)|overheat|thermometer", "loops": r"4 ?(-|–|to) ?20 ?ma|(pressure|flow|level) (sensor|transmitter|meter)", "inputs": r"limit switch|proximity|24 ?v (input|signal|contact)|door contact", "lamps": r"\bleds?\b|\blamps?\b|\blights?\b(?! ?(sensor|barrier|curtain))", "bus": r"modbus|rs-?485|\bplc\b"}
 OUTSIDE = 1000  # At most one board in this many may miss a limit
 
 
@@ -78,21 +78,28 @@ OTHERS = {"Wi-Fi": r"wi-?fi|wlan|wireless", "Bluetooth": r"bluetooth|\bble\b", "
 NUMBER = re.compile(r"(?<![\w.,-])(\d{1,2}|" + "|".join(COUNTS) + r")(?![\w.,]*\d)(?! ?(?:(?:v|volts?|ma|a|amps?|°|degrees?|c|mm|cm|k?hz|bars?|%|percent|to|–)\b|°|%|-))", re.I)
 
 
+# "No lamps or Modbus" rules out both. "No more than two lamps" rules out nothing.
+NOT = re.compile(r"\b(?:no|not|without|never|neither|nor|\w+n[’']t)\b(?! (?:more|less|fewer|later|only|sure)\b)", re.I)
+UNTIL = re.compile(r"[.;:]|\b(?:but|just|only|and|yet|however|instead)\b|,(?![^.;:]*\b(?:n?or)\b)", re.I)
+
+
 def plain(text):
     """Read a description by fixed rules. No model is needed, and the same words always give the same board."""
     text = " ".join(text.split())
-    signs, spans = [(k, m) for k, sign in HINTS.items() for m in re.finditer(sign, text, re.I)], []
+    out = [(m.end(), end.start() if (end := UNTIL.search(text, m.end())) else len(text)) for m in NOT.finditer(text)]
+    wanted = lambda sign: [m for m in re.finditer(sign, text, re.I) if not any(a <= m.start() < b for a, b in out)]
+    signs, spans = [(k, m) for k, sign in HINTS.items() for m in wanted(sign)], {}
     # A number belongs to the block that is nearest to it inside its own part of the sentence.
     for found in NUMBER.finditer(text):
-        near = [(min(abs(m.start() - found.end()), abs(found.start() - m.end())), k) for k, m in signs if not re.search(r"[.;,:]|\band\b", text[min(m.end(), found.end()) : max(m.start(), found.start())], re.I)]
+        near = [(min(abs(m.start() - found.end()), abs(found.start() - m.end())), k, m.start()) for k, m in signs if not re.search(r"[.;,:()]|\band\b", text[min(m.end(), found.end()) : max(m.start(), found.start())], re.I)]
         if near and min(near)[0] <= 30:
-            spans.append((min(near)[1], COUNTS.get(found[1].lower()) or int(found[1])))
-    wish = {k: 0 for k in BLOCKS}
-    for k in BLOCKS:
-        if any(s == k for s, _ in signs):
-            wish[k] = min(max([n for s, n in spans if s == k], default=1) or 1, BLOCKS[k][2])
+            _, k, at = min(near)
+            spans.setdefault(k, {})[at] = max(spans.get(k, {}).get(at, 0), COUNTS.get(found[1].lower()) or int(found[1]))
+    # Two limit switches and two proximity sensors are four inputs.
+    asked = {k: (sum(spans[k].values()) if k in spans else int(any(s == k for s, _ in signs))) for k in BLOCKS}
     warm = re.search(r"(?:up to|ambient|around it|air|hall|room)\D{0,24}?(\d{2}) ?(?:°|degrees)", text, re.I)
-    return {"name": "", "model": "", "missing": [name for name, sign in OTHERS.items() if re.search(sign, text, re.I)][:6], "doubts": [], "wish": {**wish, "bus": any(k == "bus" for k, _ in signs), "ambient": min(max(int(warm[1]), 20), 70) if warm else 50}}
+    return {"name": "", "model": "", "missing": [name for name, sign in OTHERS.items() if wanted(sign)][:6], "doubts": [], "over": {k: n for k, n in asked.items() if n > BLOCKS[k][2]},
+            "wish": {**{k: min(n, BLOCKS[k][2]) for k, n in asked.items()}, "bus": any(k == "bus" for k, _ in signs), "ambient": min(max(int(warm[1]), 20), 70) if warm else 50}}
 
 
 def words(desk, body):

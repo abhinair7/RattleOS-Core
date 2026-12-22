@@ -77,5 +77,5 @@ function boards(w) {
   }
   at3.say('Looking for probes and projects…', ''); let wanted;
   (async () => { try { d = await api('/api/desk/boards'); } catch (e) { return at3.say('Boards didn’t open.', e.message); } if (kept.path) { try { p = await ask('open', { path: kept.path }); await look(); } catch { } } draw(); if (wanted) to(wanted); })();
-  const shut = w.closed; w.closed = () => { clearTimeout(timer); shut?.(); }; return { show: at3.root, go: g => { const k = typeof g === 'string' ? g : g.at; if (TABS[k]) { if (d) to(k); else wanted = k; } } };
+  w.closed = () => clearTimeout(timer); return { show: at3.root, go: g => { const k = typeof g === 'string' ? g : g.at; if (TABS[k]) { if (d) to(k); else wanted = k; } } };
 }

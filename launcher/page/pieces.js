@@ -2,8 +2,12 @@
 /* Pieces that the apps share */
 // `columns` is [heading, cell, class]. The arrow keys move between rows, and Enter does what a double click does.
 // With `sort`, a heading that has a value function as its fourth part puts the rows in that order.
+function ordered(columns, rows, sort) {
+  const by = sort && columns.find(c => c[0] === sort.at)?.[3]; if (!by) return rows;
+  return [...rows].sort((a, b) => { const x = by(a), y = by(b); return (x == null) - (y == null) || (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * (sort.down ? -1 : 1); });
+}
 function grid(columns, rows, enter, more = '', sort) {
-  const by = sort && columns.find(c => c[0] === sort.at)?.[3]; if (by) rows = [...rows].sort((a, b) => { const x = by(a), y = by(b); return (x == null) - (y == null) || (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * (sort.down ? -1 : 1); });
+  rows = ordered(columns, rows, sort);
   const heading = ([t, , c, value]) => sort && value ? h('th', { class: c, scope: 'col', 'aria-sort': sort.at === t ? sort.down ? 'descending' : 'ascending' : null }, h('button', { type: 'button', title: 'Sort', onclick: () => { sort.down = sort.at === t ? !sort.down : /num|date/.test(c); sort.at = t; sort.again(); } }, t)) : h('th', { class: c, scope: 'col' }, t);
   const go = (e, r) => { const at = e.currentTarget; if (e.target !== at) return; const to = { ArrowDown: at.nextSibling, ArrowUp: at.previousSibling, Home: at.parentNode.firstChild, End: at.parentNode.lastChild }[e.key]; if (to) { e.preventDefault(); at.tabIndex = -1; to.tabIndex = 0; to.focus(); } else if (e.key === 'Enter' && enter) { e.preventDefault(); enter(r); } };
   return h('table', { class: more }, h('thead', {}, h('tr', {}, columns.map(heading))), h('tbody', {}, rows.map((r, i) => h('tr', { tabIndex: i ? -1 : 0, onkeydown: e => go(e, r), ondblclick: e => enter && !e.target.closest('button,input') && enter(r) }, columns.map(([, cell, c]) => h('td', { class: c }, cell(r)))))));

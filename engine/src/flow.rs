@@ -111,7 +111,7 @@ fn origins(steps: &[&Value], order: &[usize], before: &[Vec<(usize, &str)>], pla
         let own = match text(s, "kind") {
             "rows" => Some(match s["with"]["table"].as_str() { Some(t) if !t.contains("{{") => format!("table:{t}"), _ => "table:".into() }),
             "search" => Some("documents".into()), "page" => Some("web".into()), "ask" => Some("ai".into()), "tool" => Some(format!("tool:{}", text(s, "tool"))),
-            "person" => { mine.data.clear(); Some("person".into()) }
+            "person" => { mine.data.clear(); if let Some(e) = &each { mine.data.extend(e.data.iter().cloned()) } Some("person".into()) } // Its result holds the items and how many there were.
             _ => None,
         };
         mine.data.extend(own);

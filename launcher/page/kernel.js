@@ -63,7 +63,7 @@ function proof(w) {
       ['ask', 'Ask it anything', 'Change every part of the question', '', question], ['proofs', 'What is proven', seen?.proof ? seen.proof.ok ? `${seen.proof.theorems.length} theorems hold` : 'Not established' : 'Check it now', seen?.proof && !seen.proof.ok && 'bad', theorems]]);
   }
   w.kernel = async () => { try { log = await api('/api/desk/kernel', {}); } catch (e) { return toast(e.message, true); } chapters(); };
-  verdicts.add(w.kernel); const ended = w.closed; w.closed = () => { ended?.(); verdicts.delete(w.kernel); }; chapters(); w.kernel(); ask();
+  verdicts.add(w.kernel); w.closed = () => verdicts.delete(w.kernel); chapters(); w.kernel(); ask();
   return { show: at.root, go: k => { if (['decisions', 'ask', 'proofs'].includes(k.at) && at.at !== k.at) at.open(k.at); } };
 }
 

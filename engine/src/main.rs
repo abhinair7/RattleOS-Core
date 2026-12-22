@@ -26,6 +26,7 @@ mod model;
 mod net;
 mod parquet;
 mod queue;
+mod room;
 mod serve;
 mod sqlite;
 mod stats;

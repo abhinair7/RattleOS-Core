@@ -50,7 +50,7 @@ function launch(id, go) {
     const width = Math.min(app.size[0], stage.width - 24), height = Math.min(app.size[1], stage.height - 24);
     Object.assign(el.style, { width: width + 'px', height: height + 'px', left: Math.max(12, Math.min((stage.width - width) / 2 + n * 24, stage.width - width - 12)) + 'px', top: Math.max(12, Math.min((stage.height - height) / 3 + n * 24, stage.height - height - 12)) + 'px' });
     const head = h('header', {}, h('h2', {}, app.bare ? '' : app.name), !['assistant', 'setup'].includes(id) && h('button', { class: 'ai', title: `Ask about what this window shows (${cmd}J)`, onclick: () => manual ? launch('connections') : beside(w) }, manual ? 'Connections' : 'Ask AI'), !['proof', 'setup'].includes(id) && h('button', { class: 'ai rat', title: 'What the Rattle kernel allows and decided here', onclick: () => rattle(w) }, 'Rattle'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
-    el.append(head, h('div', { class: 'grip' })); w = { el, id, room, update: () => {} }; open.set(id, w);
+    el.append(head, h('div', { class: 'grip' })); const ends = []; w = { el, id, room, update: () => {}, set closed(f) { ends.push(f); }, get closed() { return () => ends.splice(0).forEach(f => f()); } }; open.set(id, w);
     const parts = app.make(w); el.insertBefore(h('div', { class: 'parts' }, parts.show), el.lastChild); w.update = parts.update || w.update; w.go = parts.go;
     drag(head, el, false); drag(el.lastChild, el, true); head.ondblclick = e => e.target.closest('button') || fill(el);
     el.addEventListener('pointerdown', () => { if ($('windows').classList.contains('spread')) spread(false); front(id); }, true); $('windows').append(el); if (app.full) fill(el); w.update();
@@ -60,7 +60,7 @@ function launch(id, go) {
 function front(id) { for (const w of open.values()) w.el.classList.toggle('front', w.id === id); const w = open.get(id); if (w) w.el.style.zIndex = ++layer; dock(); }
 const last = () => [...open.values()].filter(w => w.room === room && !w.el.classList.contains('away')).sort((a, b) => b.el.style.zIndex - a.el.style.zIndex)[0];
 function away(id) { open.get(id).el.classList.add('away'); front(last()?.id); }
-function shut(id) { const w = open.get(id); w.closed?.(); open.delete(id); w.el.remove(); front(last()?.id); }
+function shut(id) { const w = open.get(id); w.closed(); open.delete(id); w.el.remove(); front(last()?.id); }
 function place(el, l, t, w, hh) { Object.assign(el.style, { left: l + 'px', top: t + 'px', width: w + 'px', height: hh + 'px' }); }
 function fill(el, side) {
   const b = $('windows').getBoundingClientRect(), now = [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];

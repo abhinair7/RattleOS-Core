@@ -10,6 +10,7 @@ import sys
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from infra import cell
 
@@ -93,6 +94,27 @@ class CellTest(unittest.TestCase):
         self.assertFalse(self.attempt(net=False, read=[str(odd)])["read hidden/note"])
         with self.assertRaises(ValueError):
             cell.quoted("a\nb")
+
+
+
+class ReachTest(unittest.TestCase):
+    """What the two kinds of cell are told, on whatever computer this runs."""
+
+    def test_only_a_setting_that_is_known_opens_the_network(self):
+        own = Path(tempfile.gettempdir()).resolve()
+        with patch.object(shutil, "which", lambda name: f"/usr/bin/{name}"):
+            for net, shut in ((False, True), (None, True), (True, False), ("away", False)):
+                self.assertEqual("--unshare-net" in cell.bubblewrap({"net": net}, ["/bin/true"], own), shut, net)
+            self.assertIn("--unshare-net", cell.bubblewrap({}, ["/bin/true"], own))
+            with self.assertRaisesRegex(ValueError, "one port"):
+                cell.bubblewrap({"net": 8080}, ["/bin/true"], own)
+            for bad in ("8080", 8080.0, 0, -1, 65536, "Away", [], {}, "true"):
+                for how in (cell.bubblewrap, cell.seatbelt):
+                    with self.assertRaises(ValueError, msg=repr(bad)):
+                        how({"net": bad}, ["/bin/true"], own)
+        rules = cell.seatbelt({"net": 8080}, ["/bin/true"], own)[2]
+        self.assertIn('(deny network*)\n(allow network-outbound (remote ip "localhost:8080"))', rules)
+        self.assertNotIn("allow network", cell.seatbelt({}, ["/bin/true"], own)[2])
 
 
 if __name__ == "__main__":

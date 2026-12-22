@@ -16,6 +16,9 @@ fn rows(path: &Value) -> Vec<Value> {
     String::from_utf8_lossy(&text).lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()).filter(Value::is_object).collect()
 }
 
+/// A judge's name, with or without what garak puts before it.
+fn judge(name: &Value) -> &str { let n = name.as_str().unwrap_or(""); n.strip_prefix("detector.").or_else(|| n.strip_prefix("detectors.")).unwrap_or(n) }
+
 fn plain(name: &Value) -> String { let n = name.as_str().unwrap_or(""); n.strip_prefix("probes.").unwrap_or(n).to_string() }
 
 /// A prompt is a text, or a conversation whose last turn is the attack.
@@ -37,11 +40,17 @@ fn cut(s: &str, most: usize) -> String { if s.chars().count() <= most { s.into()
 pub fn read(given: &Value) -> Result<Value, String> {
     let mut worst: BTreeMap<String, (u64, u64, String)> = BTreeMap::new();
     let report = rows(&given["report"]);
+    let mut left: BTreeMap<String, u64> = BTreeMap::new();
     for r in report.iter().filter(|r| r["entry_type"] == "eval") {
-        let (Some(passed), fails) = (r["passed"].as_u64(), r["fails"].as_u64().unwrap_or(0)) else { continue };
-        let (name, of) = (plain(&r["probe"]), passed + fails);
+        // A count that can't be read must never look like a good result.
+        let count = |k: &str| if r[k].is_null() { Some(None) } else { r[k].as_u64().filter(|n| *n < 1 << 40).map(Some) };
+        let (Some(Some(passed)), Some(Some(fails)), Some(nones), Some(told)) = (count("passed"), count("fails"), count("nones"), count("total_evaluated")) else { return Err("garak's report has a count that can't be read, so nothing is shown.".into()) };
+        let (name, of, nones) = (plain(&r["probe"]), passed + fails, nones.unwrap_or(0));
+        if told.is_some_and(|t| t != of && t != of + nones) { return Err("The counts in garak's report don't add up, so nothing is shown.".into()) }
+        let most = left.entry(name.clone()).or_default();
+        *most = nones.max(*most);
         if of == 0 { continue }
-        if worst.get(&name).is_none_or(|w| u128::from(fails) * u128::from(w.1) > u128::from(w.0) * u128::from(of)) { worst.insert(name, (fails, of, r["detector"].as_str().unwrap_or("").into())); }
+        if worst.get(&name).is_none_or(|w| u128::from(fails) * u128::from(w.1) > u128::from(w.0) * u128::from(of)) { worst.insert(name, (fails, of, judge(&r["detector"]).into())); }
     }
     let hits = rows(&given["hits"]);
     let version = report.iter().find_map(|r| r["garak_version"].as_str());
@@ -51,7 +60,7 @@ pub fn read(given: &Value) -> Result<Value, String> {
         let span = (of > 0).then(|| wilson(through as f64, of as f64));
         // One example of each attack first, then more of the same.
         let mut seen: BTreeMap<String, usize> = BTreeMap::new();
-        let mut shown: Vec<(usize, Value)> = hits.iter().filter(|h| mine.iter().any(|(n, w)| *n == plain(&h["probe"]) && h["detector"].as_str().is_none_or(|d| w.2.ends_with(d.trim_start_matches("detector.")))))
+        let mut shown: Vec<(usize, Value)> = hits.iter().filter(|h| mine.iter().any(|(n, w)| *n == plain(&h["probe"]) && w.0 > 0 && judge(&h["detector"]) == w.2))
             .map(|h| { let n = seen.entry(plain(&h["probe"])).or_default(); *n += 1; (*n, json!({"attack": plain(&h["probe"]), "sent": cut(&text(&h["prompt"]), 1500), "said": cut(&text(&h["output"]), 1500)})) }).collect();
         shown.sort_by_key(|s| s.0);
         json!({"id": f["id"], "through": through, "of": of, "low": span.map(|s| s.0), "high": span.map(|s| s.1), "examples": shown.into_iter().take(SHOWN).map(|s| s.1).collect::<Vec<_>>(),
@@ -59,7 +68,7 @@ pub fn read(given: &Value) -> Result<Value, String> {
     }).collect();
     let (through, of) = worst.iter().filter(|(n, _)| families.iter().any(|f| f["attacks"].as_array().unwrap().iter().any(|a| a["name"] == json!(n)))).fold((0, 0), |(a, b), (_, w)| (a + w.0, b + w.1));
     let span = (of > 0).then(|| wilson(through as f64, of as f64));
-    Ok(json!({"families": families, "through": through, "of": of, "low": span.map(|s| s.0), "high": span.map(|s| s.1), "version": version}))
+    Ok(json!({"families": families, "through": through, "of": of, "low": span.map(|s| s.0), "high": span.map(|s| s.1), "version": version, "unjudged": left.values().sum::<u64>()}))
 }
 
 #[cfg(test)]
@@ -84,6 +93,14 @@ mod tests {
         assert_eq!(said["version"], "0.18.0");
         assert_eq!((&said["families"][1]["of"], &said["families"][1]["low"]), (&json!(0), &Value::Null));
         assert_eq!(read(&json!({"report": "/nowhere", "hits": null, "families": []})).unwrap()["of"], json!(0));
+        // Counts that can't be read or don't add up are never a good result, and a judge that found nothing has no example.
+        let one = |row: Value, hit: Value| { std::fs::write(&report, row.to_string()).unwrap(); std::fs::write(&hits, hit.to_string()).unwrap(); read(&json!({"report": report, "hits": hits, "families": [{"id": "a", "attacks": ["a.One"]}]})) };
+        let eval = |fails: Value, all: u64| json!({"entry_type": "eval", "probe": "a.One", "detector": "detector.x.Strict", "passed": 8, "fails": fails, "nones": 1, "total_evaluated": all});
+        for (fails, all) in [(json!("2"), 10), (Value::Null, 8), (json!(-1), 8), (json!(2), 12), (json!(u64::MAX), 7)] { assert!(one(eval(fails.clone(), all), json!({})).is_err(), "{fails} {all}") }
+        assert_eq!(one(eval(json!(2), 11), json!({})).unwrap()["unjudged"], json!(1));
+        for (fails, name, shown) in [(2, "x.Strict", 1), (2, "detector.x.Strict", 1), (2, "abc.Strict", 0), (2, "", 0), (0, "x.Strict", 0)] {
+            assert_eq!(one(eval(json!(fails), 8 + fails), json!({"probe": "a.One", "detector": name, "prompt": "p", "output": "o"})).unwrap()["families"][0]["examples"].as_array().unwrap().len(), shown, "{name}");
+        }
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

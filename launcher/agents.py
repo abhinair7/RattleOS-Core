@@ -160,7 +160,7 @@ class Agents:
             raise ValueError("Pick a model on this computer or on your own server.")
         holds = bool(self.desk.carried(body, chosen["remote"], text, rules))
         job = {"name": "Agent", "subject": APPS[APP], "ask": text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
-               "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600)}, "model": self.model(chosen, body)}
+               "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": self.model(chosen, body)}
         job["bases"] = self.tables(body.get("tables") or {})
         if body.get("hosts"):
             job["web"] = {"hosts": self.sites(body["hosts"])}
@@ -296,10 +296,12 @@ class Agents:
             done = event["done"]
             step = next(s for s in reversed(run["steps"]) if s["id"] == done["id"])
             step.update(state=done.get("state") or ("done" if done.get("ok") else "failed"), said=done["said"])
+        elif "room" in event:
+            run["room"] = event["room"]
         elif "note" in event or "say" in event:
             run["steps"].append({"id": "", "label": event.get("note") or event["say"], "state": "note"})
         elif "answer" in event:
-            run.update({k: event[k] for k in ("answer", "read", "wrote", "stopped")}, sources=[{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event["sources"]])
+            run.update({k: event[k] for k in ("answer", "read", "wrote", "stopped", "unseen", "aside", "saved")}, sources=[{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event["sources"]])
             with self.lock:
                 self.turns = (job["history"] + [{"role": "user", "text": job["ask"]}, {"role": "assistant", "text": event["answer"]}])[-12:]
         elif "error" in event:

@@ -69,6 +69,15 @@ class Boards(unittest.TestCase):
         self.assertEqual(wish("Read 3 pressure transmitters (4-20 mA) and two limit switches, RS-485 to the PLC, hall up to 60 °C"), {"loops": 3, "inputs": 2, "bus": True, "ambient": 60})
         self.assertEqual(wish("I want six 24 V inputs, a status light and Modbus. It sits in air of 45 degrees."), {"inputs": 6, "lamps": 1, "bus": True, "ambient": 45})
         self.assertEqual(pcb.plain("Drive a stepper motor over wifi")["missing"], ["Wi-Fi", "a motor driver"])
+        self.assertEqual(wish("Two limit switches and two proximity sensors"), {"inputs": 4, "ambient": 50})
+        self.assertEqual(wish("Two status LEDs"), {"lamps": 2, "ambient": 50})
+        self.assertEqual(wish("One pressure sensor. No status lamps or Modbus"), {"loops": 1, "ambient": 50})
+        self.assertEqual(wish("No temperature sensors, lamps or Modbus, but two limit switches"), {"inputs": 2, "ambient": 50})
+        self.assertEqual(wish("No lamps, two limit switches"), {"inputs": 2, "ambient": 50})
+        self.assertEqual(wish("No more than two lamps, and it doesn't need a PLC"), {"lamps": 2, "ambient": 50})
+        self.assertEqual(pcb.plain("Three lamps without wifi")["missing"], [])
+        many = pcb.plain("Eight 24 V inputs")
+        self.assertEqual((many["wish"]["inputs"], many["over"]), (6, {"inputs": 8}))
         self.assertEqual(pcb.words(None, {"words": "four temperature sensors"})["wish"]["temperature"], 4)  # It asks nothing of the desktop, so no model runs.
 
     def test_a_zip_holds_only_plain_names(self):

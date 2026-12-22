@@ -7,6 +7,7 @@ use crate::base::{Base, word};
 use crate::find::Index;
 use crate::kernel::Kernel;
 use crate::model::Model;
+use crate::room::{Room, unseen};
 use crate::serve::now;
 use crate::web::{escaped, host, plain, request};
 use serde_json::{Map, Value, json};
@@ -16,7 +17,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
-const LONGEST: usize = 20_000; // Characters of one tool's answer that the model sees.
+const REPEATS: usize = 3; // The same call with the same result this often again, and it is going round in circles.
 
 pub fn tell(event: Value) {
     let mut out = std::io::stdout().lock();
@@ -153,6 +154,7 @@ impl<'a> Run<'a> {
             "change_row" => format!("Change row {} in {}", input["id"], of("table")),
             "read_web_page" => format!("Read {}", of("address")),
             "person" => input["question"].as_str().unwrap_or("").into(),
+            "read_again" => format!("Read result {} again", input["result"]),
             "search_web" => format!("Searched the web for “{}”", of("words")),
             other => { let (server, tool) = other.split_once("__").unwrap_or(("", other)); format!("{}: {tool}", self.job["servers"].as_array().into_iter().flatten().find(|s| s["id"] == json!(server)).and_then(|s| s["name"].as_str()).unwrap_or(server)) }
         }
@@ -307,7 +309,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let job: Value = serde_json::from_str(&first).map_err(|_| "The job can't be read.")?;
     let mut run = Run::open(&job, program, input)?;
     let mut model = Model { set: &job["model"], plain: false };
-    let tools = run.tools()?;
+    let mut tools = run.tools()?;
     let asked = word(&job, "ask")?;
     let rules = told(word(&job, "rules")?, !tools.is_empty(), run.index.is_some());
     let mut talk: Vec<Value> = job["history"].as_array().cloned().unwrap_or_default();
@@ -325,22 +327,40 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let limit = |k: &str, usual: u64| job["limits"][k].as_u64().unwrap_or(usual);
     let (steps, seconds, tokens) = (limit("steps", 12), limit("seconds", 600), limit("tokens", 200_000));
     let (mut read, mut wrote, mut told, mut number) = (0, 0, false, 0);
-    let finish = |text: String, run: &Run, read: u64, wrote: u64, stopped: Option<&str>| {
+    let mut room = Room::new(job["limits"]["context"].as_u64().unwrap_or(32_768), job["model"]["max_tokens"].as_u64().unwrap_or(1500));
+    let (mut before, mut circles) = (BTreeMap::<String, usize>::new(), 0); // Each call that was made, with the number of its result.
+    let earlier = talk.len() - 1;
+    let given = |run: &Run, talk: &[Value], room: &Room, text: &str| {
+        // What it said itself on the way isn't what it was told.
+        let mut all: Vec<&str> = vec![&rules];
+        all.extend(talk.iter().enumerate().filter(|(i, m)| *i < earlier || m["role"] == "user").filter_map(|(_, m)| m["text"].as_str()));
+        all.extend(room.held.iter().map(String::as_str));
+        all.extend(run.sources.iter().filter_map(|s| s["name"].as_str()));
+        unseen(text, &all)
+    };
+    let finish = |text: String, run: &Run, room: &Room, unseen: Vec<String>, read: u64, wrote: u64, stopped: Option<&str>| {
         let cited: Vec<Value> = run.sources.iter().enumerate().filter(|(i, _)| text.contains(&format!("[{}]", i + 1)) || text.contains(&format!("[{},", i + 1)) || text.contains(&format!(", {}]", i + 1))).map(|(i, s)| { let mut s = s.clone(); s["number"] = json!(i + 1); s }).collect();
-        json!({"answer": text, "sources": cited, "given": run.sources.len(), "read": read, "wrote": wrote, "seconds": (started.elapsed() - run.waited).as_secs_f64(), "stopped": stopped})
+        json!({"answer": text, "sources": cited, "given": run.sources.len(), "read": read, "wrote": wrote, "seconds": (started.elapsed() - run.waited).as_secs_f64(), "stopped": stopped, "unseen": unseen, "aside": room.aside.len(), "saved": room.saved.round()})
     };
     for turn in 0..=steps {
-        if (started.elapsed() - run.waited).as_secs() >= seconds { return Ok(finish("It ran out of time.".into(), &run, read, wrote, Some("time"))) }
-        if read + wrote >= tokens { return Ok(finish("It used up its tokens.".into(), &run, read, wrote, Some("tokens"))) }
+        if (started.elapsed() - run.waited).as_secs() >= seconds { return Ok(finish("It ran out of time.".into(), &run, &room, Vec::new(), read, wrote, Some("time"))) }
+        if read + wrote >= tokens { return Ok(finish("It used up its tokens.".into(), &run, &room, Vec::new(), read, wrote, Some("tokens"))) }
         // At the last step it has to answer with what it has.
-        let last = turn == steps;
+        let last = turn == steps || circles >= REPEATS;
         if last && steps > 0 { talk.push(json!({"role": "user", "text": "Stop here. Answer with what you have, and say what is missing."})) }
-        let said = model.ask(&rules, &talk, if last { &[] } else { &tools }, None)?;
+        room.fit(&rules, if last { &[] } else { &tools }, &mut talk, earlier)?;
+        // The tool to read a result again comes once there is one. The server reads everything anew then either way.
+        if room.reads() && tools.last().is_none_or(|t| t["name"] != "read_again") { tools.push(Room::tool()) }
+        let able: &[Value] = if last { &[] } else { &tools };
+        tell(json!({"room": {"share": room.share(&rules, able, &talk), "aside": room.aside.len()}}));
+        let said = model.ask(&rules, &talk, able, None)?;
+        room.learn(&rules, able, &talk, said.read);
         if model.plain && !told { told = true; tell(json!({"note": "This model sets its own temperature."})) }
         (read, wrote) = (read + said.read, wrote + said.wrote);
         if said.calls.is_empty() || last {
             let text = if said.text.is_empty() { "The model gave no answer.".to_string() } else { said.text };
-            return Ok(finish(text, &run, read, wrote, if said.cut { Some("length") } else if last && steps > 0 { Some("steps") } else { None }));
+            let unseen = given(&run, &talk, &room, &text);
+            return Ok(finish(text, &run, &room, unseen, read, wrote, if said.cut { Some("length") } else if circles >= REPEATS { Some("circles") } else if last && steps > 0 { Some("steps") } else { None }));
         }
         if !said.text.is_empty() { tell(json!({"say": said.text})) }
         // Ollama numbers the calls of each turn from 0, so they get numbers of their own.
@@ -349,10 +369,21 @@ pub fn run(program: &Path) -> Result<Value, String> {
         for c in &calls {
             let (id, name) = (c["id"].as_str().unwrap_or(""), c["name"].as_str().unwrap_or(""));
             tell(json!({"step": {"id": id, "tool": name, "label": run.label(name, &c["input"]), "input": c["input"]}}));
-            let (text, state) = match run.use_tool(id, name, &c["input"], &mut model) { Ok(Done::Text(t)) => (t, "done"), Ok(Done::Refused(t)) => (t, "refused"), Err(t) => (t, "failed") };
-            let short: String = if text.chars().count() > LONGEST { text.chars().take(LONGEST).collect::<String>() + "\n(The rest was cut off.)" } else { text };
-            tell(json!({"done": {"id": id, "state": state, "said": short.chars().take(600).collect::<String>()}}));
-            talk.push(json!({"role": "tool", "id": id, "name": name, "text": short, "failed": state != "done"}));
+            let message = json!({"role": "tool", "id": id, "name": name});
+            let (mut message, state) = if name == "read_again" {
+                // It was given this once already, so nothing new leaves or comes in.
+                match room.again(&c["input"]) { Ok((held, text)) => { let mut m = message; m["text"] = json!(text); m["held"] = json!(held); (m, "done") } Err(why) => { let mut m = message; m["text"] = json!(why); (m, "failed") } }
+            } else {
+                let (text, state) = match run.use_tool(id, name, &c["input"], &mut model) { Ok(Done::Text(t)) => (t, "done"), Ok(Done::Refused(t)) => (t, "refused"), Err(t) => (t, "failed") };
+                let call = format!("{name} {}", c["input"]);
+                match before.get(&call).copied().filter(|&n| room.held[n] == text) {
+                    Some(n) if !room.aside.contains(&n) => { circles += 1; let mut m = message; m["text"] = json!(format!("This is the same as result {}, which you have. Don't ask for it again. Use other words or another tool, or answer.", n + 1)); (m, state) }
+                    _ => { before.insert(call, room.held.len()); (room.keep(message, text), state) }
+                }
+            };
+            message["failed"] = json!(state != "done");
+            tell(json!({"done": {"id": id, "state": state, "said": message["text"].as_str().unwrap_or("").chars().take(600).collect::<String>()}}));
+            talk.push(message);
         }
     }
     unreachable!("the last turn always answers")
