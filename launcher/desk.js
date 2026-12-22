@@ -18,6 +18,7 @@ const APPS = {
   tune: { name: 'Best setup', art: 'models', size: [1060, 760], icon: 'M4 7H14M18 7H20M4 17H8M12 17H20M16 5V9M10 15V19', make: w => tune(w) },
   scale: { name: 'Scale', art: 'servers', size: [1060, 760], icon: 'M4 20V14M10 20V10M16 20V6M22 20H2', make: w => scale(w) },
   machine: { name: 'Machining', art: 'production', size: [1240, 800], icon: 'M4 20h16M6 20V8h12v12M9 4h6v7h-6zM12 11v5', make: w => machining(w) },
+  pcb: { name: 'Board designer', art: 'compute', size: [1240, 800], icon: 'M4 5h16v14H4zM8 9h5v5H8zM13 11h4M8 17h9M17 8v3', make: w => pcbDesk(w) },
   boards: { name: 'Boards', art: 'compute', size: [1000, 760], icon: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', make: w => boards(w) },
   data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
   bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
@@ -57,6 +58,7 @@ let changes, warned, judged, agentWaits = 0, flowWaits = 0; async function follo
 
 /* The desktop */
 const TOOLS = Object.fromEntries([
+  ['pcb', 'Design a circuit board', 'Say what it has to do, and get files that a factory can make', 'pcb altium kicad gerber electronics schematic hardware sensor modbus rs-485', 'pcb'],
   ['train', 'Train a model', 'Predict a column of your own data, tested on rows it never saw', 'machine learning ml forecast classification regression predict', 'bases', { at: 'train' }],
   ['compare', 'Compare models', 'Score models on questions from your own records', 'evaluation evals benchmark accuracy quality ab test', 'connections', { at: 'compare' }],
   ['models', 'Download models', 'See if a model fits this computer, then download it', 'ollama qwen llama local weights hugging face gguf', 'connections', { at: 'here' }],
@@ -77,7 +79,7 @@ const DESKTOP = ['overview', 'reports', 'documents', 'assistant', 'health', 'too
 const GROUPS = [
   ['Company', ['overview', 'production', 'customers', 'orders', 'stock', 'invoices']],
   ['Look and ask', ['reports', 'documents', 'assistant', TOOLS.query]],
-  ['Build', ['flows', 'bases', TOOLS.train, 'tools', 'boards', 'machine', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
+  ['Build', ['flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
   ['Protect', ['shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],

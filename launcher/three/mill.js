@@ -119,16 +119,21 @@ export function mill(studio) {
     rim.forEach((k, i) => { sp[i * 6 + 1] = Math.max(top[k], -high); }); for (const x of ['position', 'normal', 'color']) stock.g.attributes[x].needsUpdate = true; stock.walls.attributes.position.needsUpdate = true; stock.g.computeBoundingSphere(); stock.walls.computeBoundingSphere();
   }
   // Show the moment t of the run. Going back starts over, which takes a few milliseconds.
-  function go(t) {
-    const s = stock; if (!s) return null; const f = s.frames; let a = 0, b = f.length - 1; while (a < b) { const m = (a + b) >> 1; f[m].t < t ? a = m + 1 : b = m; } const want = t <= 0 ? -1 : f[a].t <= t ? a : a - 1; let changed = false;
-    if (want < s.on) { wipe(); changed = true; } while (s.on < want) { const c = bytes(f[++s.on]); for (let i = 0; i < c.length; i += 2) { const k = c[i]; s.top[k] = -c[i + 1] / 65535 * s.high; s.col[k * 3] = .8; s.col[k * 3 + 1] = .815; s.col[k * 3 + 2] = .83; } changed ||= c.length > 0; } if (changed || t <= 0) lay();
+  function go(t, still) {
+    const s = stock; if (!s) return null; const f = s.frames; let a = 0, b = f.length - 1; while (a < b) { const m = (a + b) >> 1; f[m].t < t ? a = m + 1 : b = m; } const want = t <= 0 ? -1 : f[a].t <= t ? a : a - 1; let changed = false; if (still) return moved(t, f, want);
+    if (want < s.on) { wipe(); changed = true; } while (s.on < want) { const c = bytes(f[++s.on]); for (let i = 0; i < c.length; i += 2) { const k = c[i]; s.top[k] = -c[i + 1] / 65535 * s.high; s.col[k * 3] = .8; s.col[k * 3 + 1] = .815; s.col[k * 3 + 2] = .83; } changed ||= c.length > 0; } if (changed || t <= 0) lay(); return moved(t, f, want);
+  }
+  function moved(t, f, want) {
+    const s = stock;
     const from = f[Math.max(0, want)], to = f[Math.min(f.length - 1, want + 1)], k = to.t > from.t ? some((t - from.t) / (to.t - from.t)) : 1, p = from.at.map((v, i) => (v + (to.at[i] - v) * k) / 10); fit(s.tools[to.tool] || { wide: 10 }); reach(p[0] - s.x, p[2], p[1] - s.y); s.now = to; studio.wake(); return to;
   }
   function reach(x, z, y) { bridge.position.z = -y; slide.position.x = x; ram.position.y = base + (stock?.high || 2) + z + HOLD + out; }
+  // Lift the spindle away from the part, to show it.
+  const park = k => { const f = stock?.now; if (f) reach(f.at[0] / 10 - stock.x, f.at[2] / 10 + 34 * ease(k), f.at[1] / 10 - stock.y + 30 * ease(k)); studio.wake(); };
   // How far the cabinet has opened, from 0 to 1
   let apart = 0, goal = 0; function set(k) { apart = k; for (const p of shell) { const door = p.late < 0, e = ease(some(door ? k / .35 : (k - .3 - p.late) / (.62 - p.late))); p.g.position.copy(p.away).multiplyScalar(e); p.g.visible = door ? k < .97 : e < .995; } for (const s of shell.filter(p => p.late < 0)) if (k > .45) s.g.position.z = ease(some((k - .45) / .5)) * 190; desk.position.x = 118 + ease(some((k - .3) / .6)) * 26; }
   const doors = k => { goal = k; studio.wake(); };
   studio.each.push(dt => { if (Math.abs(goal - apart) > .001) { set(matchMedia('(prefers-reduced-motion:reduce)').matches ? goal : apart + Math.sign(goal - apart) * Math.min(Math.abs(goal - apart), dt / 1.9)); return true; } });
   for (const d of [M.glass]) d.side = T.DoubleSide; reach(0, 26, 0); fit({ wide: 20 }); set(0); write({}); studio.scene.add(root);
-  return { root, named, load, go, doors, write, fit, get stock() { return stock; }, turn: a => { spin.rotation.y += a; }, get tip() { return ram.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, -HOLD - out, 0)); } };
+  return { root, named, load, go, doors, park, open(k) { goal = k; set(k); }, get apart() { return apart; }, write, fit, get stock() { return stock; }, turn: a => { spin.rotation.y += a; }, get tip() { return ram.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, -HOLD - out, 0)); } };
 }

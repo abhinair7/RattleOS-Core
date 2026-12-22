@@ -42,14 +42,16 @@ export class Studio {
   // The background is the window's own colour, so the object stands in the window and not in a picture of one.
   paper() { const c = getComputedStyle(this.place).backgroundColor.match(/[\d.]+/g) || [16, 20, 24]; this.dark = c[0] < 128; this.scene.background = new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, T.SRGBColorSpace); this.floor.material.color.set(this.dark ? 0x14181d : 0xc9ccd1); this.wake(); }
   size() {
-    const w = Math.max(2, this.place.clientWidth), h = Math.max(2, this.place.clientHeight), dpr = Math.min(devicePixelRatio, 2) * this.fine; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
+    if (this.filming) return; const w = Math.max(2, this.place.clientWidth), h = Math.max(2, this.place.clientHeight), dpr = Math.min(devicePixelRatio, 2) * this.fine; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
     for (const t of [this.one, ...this.sum]) t.setSize(w * dpr, h * dpr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.wake();
   }
-  wake() { this.shot = 0; if (!this.going) { this.going = true; requestAnimationFrame(t => this.frame(t)); } }
+  wake() { this.shot = 0; if (!this.going && !this.filming) { this.going = true; requestAnimationFrame(t => this.frame(t)); } }
   // Where the lamps stand for one shot. The first shot has them in the middle of their boxes.
   light(n) {
     const g = i => n ? (n * [0.754877666, 0.569840291, 0.819172513, 0.671043607][i] + 0.5) % 1 : 0.5, eye = this.controls.target, d = this.camera.position.distanceTo(eye), reach = Math.min(this.reach, Math.max(d * 0.75, 0.0001)), key = new T.Vector3(-6 + 7 * (g(0) - .5), 9 + 3 * (g(1) - .5), 5 + 6 * (g(2) - .5)), side = new T.Vector3(11, 5 + 9 * (g(1) - .5), 2 + 5 * (g(3) - .5));
     const sky = (a, b) => { const z = Math.sqrt(a), r = Math.sqrt(1 - a); return new T.Vector3(r * Math.cos(6.2832 * b), Math.max(z, 0.12), r * Math.sin(6.2832 * b)); }, where = [key, side, sky(n ? g(0) : 0.72, n ? g(1) : 0.1), sky(n ? g(2) : 0.55, n ? g(3) : 0.62)], power = [2.1, 0.55, 0.75, 0.75];
+    if (this.filming) { // The main lamp is always on and the other three take turns, three times as bright. Over a whole frame that adds up to the same.
+      const i = 1 + n % 3; where[1] = where[i]; power[1] = power[i] * 3; }
     this.lamps.forEach((l, i) => { l.intensity = power[i]; l.position.copy(where[i].normalize().multiplyScalar(this.reach * 3).add(eye)); l.target.position.copy(eye); const s = l.shadow.camera; s.left = s.bottom = -reach; s.right = s.top = reach; s.near = this.reach; s.far = this.reach * 5; l.shadow.normalBias = reach * 0.0009; s.updateProjectionMatrix(); });
   }
   frame(t) {
@@ -59,12 +61,17 @@ export class Studio {
     this.slow = gap > 45 && !this.shot ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 5 && this.fine > .4) { this.fine *= .72; this.slow = 0; this.size(); }
     for (const m of [...this.moves]) if (m(t)) this.moves.splice(this.moves.indexOf(m), 1);
     this.controls.update(); for (const f of this.each) if (f(dt, t)) this.shot = 0;
-    const c = this.camera, d = c.position.distanceTo(this.controls.target), n = this.shot, w = this.one.width, h = this.one.height; c.near = Math.max(d * 0.02, 0.001); c.far = d * 6 + this.reach * 6; c.updateProjectionMatrix();
-    if (n) c.setViewOffset(w, h, (n * 0.7548776662) % 1 - 0.5, (n * 0.5698402909) % 1 - 0.5, w, h); this.light(n); if (!n) this.pins?.forEach(f => f());
-    this.r.setRenderTarget(this.one); this.r.render(this.scene, c); c.clearViewOffset();
-    const [from, to] = this.sum; this.add.uniforms.a.value = from.texture; this.add.uniforms.b.value = this.one.texture; this.add.uniforms.w.value = 1 / (n + 1); this.pass(this.add, to); this.sum.reverse(); this.show.uniforms.a.value = to.texture; this.pass(this.show, null);
+    if (!this.shot) this.pins?.forEach(f => f()); this.expose(this.shot, this.one.width, this.one.height); this.develop();
     this.shot++; if (this.moves.length || this.shot < SHOTS) { this.going = true; requestAnimationFrame(x => this.frame(x)); } else this.then = 0;
   }
+  // One exposure of the picture, added to those before it, and then the picture itself.
+  expose(n, w, h) {
+    const c = this.camera, d = c.position.distanceTo(this.controls.target); c.near = Math.max(d * 0.02, 0.001); c.far = d * 6 + this.reach * 6; c.updateProjectionMatrix();
+    if (n) c.setViewOffset(w, h, (n * 0.7548776662) % 1 - 0.5, (n * 0.5698402909) % 1 - 0.5, w, h); this.light(n);
+    this.r.setRenderTarget(this.one); this.r.render(this.scene, c); c.clearViewOffset();
+    const [from, to] = this.sum; this.add.uniforms.a.value = from.texture; this.add.uniforms.b.value = this.one.texture; this.add.uniforms.w.value = 1 / (n + 1); this.pass(this.add, to); this.sum.reverse();
+  }
+  develop() { this.show.uniforms.a.value = this.sum[0].texture; this.pass(this.show, null); }
   pass(material, to) { this.quad.material = material; this.r.setRenderTarget(to); this.r.render(this.cover, this.flat); }
   // A note that stays with a point on the object.
   pin(point, el) { el.classList.add('pin3'); this.place.append(el); const p = typeof point === 'function' ? null : new T.Vector3(...point), move = () => { const q = (p ? p.clone() : new T.Vector3(...point())).project(this.camera), w = this.place.clientWidth, h = this.place.clientHeight, x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * h; el.hidden = q.z > 1 || x < 0 || x > w || y < 30 || y > h; el.style.transform = `translate(${x}px,${y}px)`; }; (this.pins ||= []).push(move); this.wake(); return el; }

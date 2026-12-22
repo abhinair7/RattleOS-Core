@@ -20,7 +20,7 @@ function machining(w) {
   const tick2 = () => { if (!playing || !w.el.isConnected) return; seek(time + .1 * speed); if (time >= d.seconds) playing = false; keys(); setTimeout(tick2, 100); };
   function inside(yes, view = 'in') { if (!model) return; if (yes && !open3) { open3 = true; model.doors(1); show.fly(...VIEWS[view], 2200); } else if (!yes) { open3 = false; model.doors(0); show.fly(...VIEWS.out, 2000); } keys(); }
   function keys() {
-    bar.replaceChildren(...[d && h('button', { class: 'do main', onclick: () => play(!playing) }, playing ? 'Pause' : time >= d.seconds - .01 ? 'Play again' : 'Play'), d && slider, d && at, d && choose(String(speed), [['1', 'Real speed'], ['10', '10 times'], ['60', '60 times']], v => { speed = +v; }, { 'aria-label': 'Speed' }), !d && h('span', { style: 'flex:1' }), model && button(open3 ? 'Close it' : 'Open it up', () => inside(!open3), ''), model && open3 && button('Closer', () => show.fly(...VIEWS.near), '')].filter(Boolean));
+    bar.replaceChildren(...[d && h('button', { class: 'do main', onclick: () => play(!playing) }, playing ? 'Pause' : time >= d.seconds - .01 ? 'Play again' : 'Play'), d && slider, d && at, d && choose(String(speed), [['1', 'Real speed'], ['10', '10 times'], ['60', '60 times']], v => { speed = +v; }, { 'aria-label': 'Speed' }), !d && h('span', { style: 'flex:1' }), model && button(open3 ? 'Close it' : 'Open it up', () => inside(!open3), ''), model && open3 && button('Closer', () => show.fly(...VIEWS.near), ''), model && d && button('Make a film', filmIt, '')].filter(Boolean));
   }
   async function check(more = {}) {
     busy = true; paint(); try { const said = await api('/api/desk/cut', { ...set, ...(more.sample ? { sample: true } : { text }), block: set.block || undefined }); d = said; if (said.text) { text = said.text; name = said.name; } lines = text.split(/\r?\n/); time = 0; pinned = null; model?.load(d); } catch (e) { toast(e.message, true); } busy = false; paint(); keys(); if (d) seek(0);
@@ -45,6 +45,32 @@ function machining(w) {
       h('section', {}, h('h2', {}, 'What it takes'), h('dl', {}, [['Cutting', long(d.cutting)], ['Moving without cutting', long(d.seconds - d.cutting)], ['Taken away', `${d.removed.toFixed(1)} cm³`], ['Most power, estimated', `${kw(d.peak)}, line ${d.peak_line}`]].flatMap(([a, b]) => [h('dt', {}, a), h('dd', {}, b)])), d.block_guessed && h('p', { class: 'dim' }, 'The size of the block was guessed, so the power is too. Set it below.'), d.guessed.length > 0 && h('p', { class: 'bad' }, `The program doesn’t say how wide tool ${d.guessed.join(' and ')} is. Set it below.`)),
       h('details', { open: d.guessed.length > 0 || d.block_guessed }, h('summary', {}, 'Block, tools and machine'), h('div', { class: 'grid2' }, h('label', {}, 'Metal', choose(set.metal, METALS, v => { set.metal = v; check(); })), num('Spindle, kW', set.power / 1000, v => { set.power = v * 1000; check(); }, { min: .1 }), ['Starts at X', 'Starts at Y', 'Width', 'Length', 'Height'].map((l, i) => num(`${l}, mm`, +block[i].toFixed(2), v => { set.block = [...block]; set.block[i] = v; check(); })), ['X', 'Y', 'Z'].map((l, i) => num(`Reach ${l}, mm`, set.travel[i], v => { set.travel[i] = v; check(); }, { min: 1 })), Object.entries(d.tools).map(([n, t]) => num(`Tool ${n}, mm wide`, t.wide, v => { set.tools[n] = { wide: v, ball: t.ball }; check(); }, { min: .1 })))),
       h('div', { class: 'ends', style: 'justify-content:start' }, button('Open another', () => picker.click(), ''), button('Copy the command', () => copy(`rattleos cut ${quoted(name)} --metal ${set.metal} --power ${set.power} --travel ${set.travel.join(' ')} --block ${block.join(' ')}`), '')));
+  }
+  // A short film of this program on this machine. Each shot says where the camera goes and what happens.
+  function filmIt() {
+    sheet(w, 'Make a film of this run?', [['size', 'Size', { choices: ['Full HD', '4K, takes about four times as long'] }]], v => { shoot(v.size.startsWith('4K')); }, 'Make it', { show: h('p', { class: 'dim' }, 'About 17 seconds: the machine opens, cuts the part and shows it. It is made on this computer, and nothing is sent.') });
+  }
+  async function shoot(big) {
+    const { film } = await import('/three/film.js'), was = time, wasOpen = open3, [x0, y0, bw, bl, bh] = d.block, wide = Math.max(bw, bl) / 10, top3 = 12 + bh / 10, near = Math.max(9, wide), end = d.frames.at(-1).t, say = d.wrong.length ? 'This program would crash.' : `It runs without a crash, in ${long(d.seconds)}.`; let off = false;
+    const run = (a, b) => (k, first) => { model.go(a + (b - a) * k, !first); model.turn(2.4); }, bar3 = h('div', { class: 'making' }, h('b', {}, 'Filming'), h('progress', { max: 1, value: 0 }), h('span', { class: 'dim' }, ''), button('Stop', () => { off = true; }, '')); play(false); pin.style.visibility = 'hidden'; stage.append(bar3); const began = performance.now();
+    const shots = [
+      { seconds: 3, from: [[8, 34, 0], [250, 24, 300]], to: [[4, 40, 0], [172, 62, 300]], fov: [26, 24], lens: .6, move: k => { if (k === 0) { model.go(0); model.open(0); } }, words: ['title'] },
+      { seconds: 3.4, from: [[0, 30, 0], [-70, 92, 236]], to: [[0, 20, 0], [38, 60, 104]], fov: [32, 30], lens: .35, move: k => model.open(Math.min(1, k * 1.15)) },
+      { seconds: 2.8, from: [[0, top3 + 1, 0], [near * 2.6, top3 + near * .8, near * 2.2]], to: [[0, top3, 0], [near * 1.9, top3 + near * 1.1, near * 2.5]], fov: [24, 24], lens: .22, move: run(end * .02, end * .3), ease: k => k },
+      { seconds: 2.8, from: [[0, top3, 0], [-near * 2.1, top3 + near * .55, near * 1.7]], to: [[0, top3 - .5, 0], [-near * 1.2, top3 + near * .75, near * 2.2]], fov: [22, 20], lens: .26, move: run(end * .3, end * .9), ease: k => k },
+      { seconds: 5, from: [[0, top3 - .6, 0], [near * 2.3, top3 + near * .7, near * 1.5]], to: [[0, top3 - .8, 0], [near * .2, top3 + near * 1.35, near * 2.3]], fov: [22, 20], lens: .2, move: (k, first) => { if (first) model.go(end); model.park(Math.min(1, k * 3)); }, words: ['end'] }];
+    const words = (x, W, H, s, k, all) => {
+      const v = Math.min(1, all * 24) * Math.min(1, (1 - all) * 24); if (v < 1) { x.fillStyle = `rgba(0,0,0,${1 - v})`; x.fillRect(0, 0, W, H); }
+      if (!s.words) return; const u = H / 1080, up = Math.min(1, Math.max(0, (k - .22) * 5)) * Math.min(1, (1 - k) * 7), title = s.words[0] === 'title'; x.save(); x.globalAlpha = up; const g = x.createLinearGradient(0, H * .62, 0, H); g.addColorStop(0, 'rgba(6,8,10,0)'); g.addColorStop(1, 'rgba(6,8,10,.82)'); x.fillStyle = g; x.fillRect(0, H * .62, W, H * .38);
+      x.fillStyle = '#f4f6f7'; x.textBaseline = 'alphabetic'; x.font = `600 ${64 * u}px "Helvetica Neue",Arial,sans-serif`; x.fillText(title ? (name.replace(/\.\w{1,5}$/, '') || 'This program').slice(0, 40) : say, 96 * u, H - 148 * u); x.font = `400 ${32 * u}px "Helvetica Neue",Arial,sans-serif`; x.fillStyle = '#c3cbd1'; x.fillText(title ? `${d.block.slice(2).join(' by ')} mm, ${many(Object.keys(d.tools).length, 'tool')}` : `Worked out before cutting. The Rattle kernel ${d.kernel.said ? 'accepts' : 'refuses'} it.`, 96 * u, H - 92 * u); x.restore();
+    };
+    try {
+      const made = await film(show, shots, { wide: big ? 3840 : 1920, high: big ? 2160 : 1080, shutter: 18, words, stopped: () => off || !w.el.isConnected, told: v => { bar3.children[1].value = v; const left = (performance.now() - began) / 1000 * (1 / v - 1); bar3.children[2].textContent = v > .04 ? `About ${long(Math.max(1, left))} left` : ''; } });
+      if (made) shown(made);
+    } catch (e) { toast(e.message, true); } finally { bar3.remove(); pin.style.visibility = ''; if (model) { model.park(0); model.open(wasOpen ? 1 : 0); seek(was); show.wake(); } }
+  }
+  function shown(made) {
+    const url = URL.createObjectURL(made), title = `${name.replace(/\.\w{1,5}$/, '') || 'machining'}.mp4`, over = h('div', { class: 'screening' }, h('video', { src: url, controls: true, autoplay: true, muted: true, loop: true, playsinline: true, 'aria-label': 'The film' }), h('div', { class: 'ends' }, h('span', { class: 'dim' }, `${(made.size / 1e6).toFixed(1)} MB, only on this computer`), button('Close', () => { over.remove(); URL.revokeObjectURL(url); }, ''), h('a', { class: 'do main', href: url, download: title }, 'Save the film'))); stage.append(over);
   }
   async function build() {
     try {

@@ -195,6 +195,23 @@ def do_cut(o):
     return said, "\n".join([*lines, f"kernel: {said['kernel']['call']}, {'holds up' if said['kernel']['said'] else 'refused'}"])
 
 
+def do_board(o):
+    """Designs a circuit board and checks it. Exits 1 if the kernel refuses it."""
+    from launcher import pcb
+    said = pcb.design(policy(), {**{k: getattr(o, k) for k in pcb.BLOCKS}, "bus": o.bus, "volts": o.volts, "ambient": o.ambient}, o.seed, o.boards)
+    files, check, trial = said.pop("files"), said["check"], said["trial"]
+    o.failed = not said["kernel"]["said"]
+    if o.out:
+        place = Path(o.out)
+        place.mkdir(parents=True, exist_ok=True)
+        for name, text in files.items():
+            (place / name).write_text(text)
+    lines = [f"{said['width']:.0f} x {said['height']:.0f} mm, {len(said['parts']) - 4} parts, {check['copper']:.0f} mm of copper, {len(said['vias'])} vias"]
+    lines += [f"{trial['good']:,} of {trial['boards']:,} simulated boards stay inside every limit (95%: {trial['low']:.2%} to {trial['high']:.2%})"]
+    lines += [f"written to {o.out}: {', '.join(files)}"] if o.out else []
+    return said, "\n".join([*lines, f"kernel: {said['kernel']['call']}, {'holds up' if said['kernel']['said'] else 'refused'}"])
+
+
 def do_drill(o):
     """Tries to break in, as an AI tool that was taken over would. Exits 1 if anything got through."""
     from types import SimpleNamespace
@@ -333,6 +350,15 @@ def main(words=None):
     s.add_argument("--metal", default="aluminium", help="aluminium, steel, stainless, titanium, brass or plastic")
     s.add_argument("--power", type=float, default=15000, help="what the spindle has, in watts")
     s.add_argument("--travel", type=float, nargs=3, default=[600, 500, 450], metavar=("X", "Y", "Z"), help="how far the machine reaches, in mm")
+    s = add("board", do_board, "Design a circuit board from tested blocks, check it and simulate it. Exits 1 if it doesn't hold up")
+    for name, about in (("temperature", "temperature sensors"), ("loops", "4 to 20 mA inputs"), ("inputs", "24 V inputs"), ("lamps", "status lamps")):
+        s.add_argument(f"--{name}", type=int, default=0, help=f"how many {about}")
+    s.add_argument("--bus", action="store_true", help="talk to a PLC over RS-485")
+    s.add_argument("--volts", type=float, default=24.0, help="the supply, 12 to 24")
+    s.add_argument("--ambient", type=float, default=50.0, help="the hottest air around it, in °C")
+    s.add_argument("--seed", type=int, default=1, help="another number gives another layout")
+    s.add_argument("--boards", type=int, default=10000, help="how many boards to simulate")
+    s.add_argument("--out", metavar="FOLDER", help="write the factory's files here")
     s = add("records", do_records, "Run one operation on the company's records, such as: records stock")
     s.add_argument("operation")
     s.add_argument("values", nargs="*", help="name=value")
