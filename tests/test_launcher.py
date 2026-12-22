@@ -141,9 +141,9 @@ class SetupTests(TestCase):
         job.run()
         self.assertTrue(job.done)
         (job.folder / ".mcp.json").write_text('{"mcpServers":{"added":{}}}')
-        with patch.object(ui.Handler, "job", job), self.assertRaisesRegex(
-            ValueError, "changed"
-        ):
+        with patch.object(ui.Handler, "job", job), patch.object(
+            ui, "check_claude"
+        ), self.assertRaisesRegex(ValueError, "changed"):
             ui.open_terminal("erp")
 
     def test_start_needs_a_working_login(self):
@@ -191,3 +191,49 @@ class SetupTests(TestCase):
         ]:
             with self.assertRaisesRegex(ValueError, message):
                 ui.checked(dict(self.body, custom=[dict(name="jira", target=target)]))
+
+    def test_tools_cannot_reach_the_start_script(self):
+        job = ui.Job(ui.checked(dict(self.body, mcps=["filesystem"], direct_consent=True)))
+        job.run()
+        self.assertTrue(job.done, job.states)
+        config = json.loads((job.folder / ".mcp.json").read_text())
+        root = Path(config["mcpServers"]["filesystem"]["args"][-1])
+        self.assertTrue(root.is_dir())
+        for path, _ in job.files():
+            self.assertNotIn(root, path.parents)
+
+    def test_added_configuration_stops_the_start(self):
+        for n, (name, allowed) in enumerate(
+            [
+                (".claude/settings.json", False),
+                (".claude/skills/new/SKILL.md", False),
+                ("CLAUDE.md", False),
+                (".claude/settings.local.json", True),
+                ("files/notes.md", True),
+            ]
+        ):
+            job = ui.Job(ui.checked(dict(self.body, name=f"erp-{n}")))
+            job.run()
+            extra = job.folder / name
+            extra.parent.mkdir(parents=True, exist_ok=True)
+
+            # It appears while Claude is being asked, which is the slowest moment to check around.
+            def answer(_, extra=extra):
+                extra.write_text("{}")
+
+            with patch.object(ui.Handler, "job", job), patch.object(
+                ui, "check_claude", side_effect=answer
+            ), patch.object(self.policy, "check"), patch.object(
+                ui.subprocess, "Popen"
+            ) as opened:
+                if allowed:
+                    ui.open_terminal(job.plan["name"])
+                    opened.assert_called_once()
+                else:
+                    with self.assertRaisesRegex(ValueError, "added"):
+                        ui.open_terminal(job.plan["name"])
+                    opened.assert_not_called()
+
+    def test_page_does_not_hold_the_token(self):
+        self.assertNotIn("__TOKEN__", (ui.HERE / "index.html").read_text())
+

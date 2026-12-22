@@ -199,7 +199,8 @@ def skill_file(name, text):
 
 
 def servers(folder, chosen, custom, has_repo):
-    files = str(folder / "repo") if has_repo else str(folder)
+    # Never the setup's own folder: a tool that can write there could change what start.sh runs.
+    files = str(folder / ("repo" if has_repo else "files"))
     known = {
         "filesystem": ("npx", ["-y", "@modelcontextprotocol/server-filesystem", files]),
         "git": ("uvx", ["mcp-server-git", "--repository", files]),
@@ -474,6 +475,8 @@ class Job:
         yield folder / "start.sh", start_script(plan)
 
     def write(self, _state):
+        if not self.plan["repo"]:
+            (self.folder / "files").mkdir()
         for path, content in self.files():
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("x") as stream:
@@ -543,7 +546,17 @@ def open_terminal(name):
         LOCAL if job.plan["provider"] == "cloud" else local_models(),
         CONTEXT_GB,
     )
+    if job.plan["provider"] == "cloud":
+        check_claude(job.plan["model"])
+    # Last, so that nothing slow comes between checking the files and running them.
     script = ROOT / name / "start.sh"
+    expected_files = {path for path, _ in job.files()}
+    # Claude Code writes settings.local.json itself, when its user approves something.
+    expected_files.add(job.folder / ".claude/settings.local.json")
+    settings = [p for p in (job.folder / ".claude").rglob("*") if not p.is_dir() or p.is_symlink()]
+    settings += job.folder.glob("CLAUDE*.md")
+    if not expected_files.issuperset(settings):
+        raise ValueError("Setup files have been added since approval")
     for path, expected in job.files():
         if (
             path.resolve() != path
@@ -551,8 +564,6 @@ def open_terminal(name):
             or path.read_bytes() != expected.encode()
         ):
             raise ValueError("Setup files have changed since approval")
-    if job.plan["provider"] == "cloud":
-        check_claude(job.plan["model"])
     if sys.platform == "darwin":
         command = ["open", "-a", "Terminal", str(script)]
     else:
@@ -567,6 +578,14 @@ def open_terminal(name):
             )
         command = [terminal, "--" if "gnome" in terminal else "-e", str(script)]
     subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)
+
+
+def open_page(link):
+    """Open the link through a file that only this user can read, since others can see a command's arguments."""
+    page = Path(tempfile.mkdtemp(prefix="rattleos-")) / "open.html"
+    page.touch(mode=0o600)
+    page.write_text(f"<!DOCTYPE html><title>RattleOS</title><script>location.replace({json.dumps(link)})</script>")
+    webbrowser.open(page.as_uri())
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -592,7 +611,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def is_ours(self, needs_token):
-        """Other websites can reach this port too. They can't know the token, nor use our host name."""
+        """Other websites and users of this computer can reach this port too.
+
+        They can't know the token. The setup page doesn't hold it, and gets it from the link that we open.
+        """
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"localhost:{port}", f"127.0.0.1:{port}"):
             return False
@@ -606,7 +628,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {"error": "Not allowed."})
         if path == "/":
             view = "preview.html" if self.preview is not None else "index.html"
-            page = (HERE / view).read_text().replace("__TOKEN__", TOKEN)
+            page = (HERE / view).read_text()
+            if self.preview is not None:  # That token only reads the preview.
+                page = page.replace("__TOKEN__", TOKEN)
             return self.reply(200, page.encode(), "text/html")
         if self.preview is not None:
             if path == "/api/verification":
@@ -711,9 +735,10 @@ if __name__ == "__main__":
         Handler.preview = snapshot(ROOT / options.preview_cloud, POLICY)
     server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
     address = f"http://127.0.0.1:{server.server_port}"
-    print(f"RattleOS is at {address}. Press Ctrl+C to stop.", flush=True)
+    link = address if options.preview_cloud is not None else f"{address}/#{TOKEN}"
+    print(f"RattleOS is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
     if not options.no_open:
-        webbrowser.open(address)
+        open_page(link)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

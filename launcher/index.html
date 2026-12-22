@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="token" content="__TOKEN__">
 <title>RattleOS setup</title>
 <style>
 :root{--bg:#f6f7fb;--panel:#fff;--raise:#f7f8fd;--line:#dfe3ec;--edge:#bfc5d6;--cyan:#5045d9;--amber:#995800;--red:#b82748;
@@ -141,14 +140,17 @@ footer{margin-top:28px;color:var(--dim);font-size:15px}footer a{color:var(--cyan
 </div>
 <script>
 'use strict';
-const $ = id => document.getElementById(id), token = document.querySelector('meta[name=token]').content;
+const $ = id => document.getElementById(id);
+// The launcher's link carries the token after its #, which browsers never send. This tab keeps it for reloads.
+if (location.hash.length > 1) { sessionStorage.setItem('token', location.hash.slice(1)); history.replaceState(null, '', location.pathname); }
+const token = sessionStorage.getItem('token') || '', needsLink = 'Open the link that the launcher printed when it started.';
 const pick = { provider: null, model: null, accelerator: null, repo: '', mcps: new Set(), custom: [], skills: [] };
 let sys;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const slug = text => text.toLowerCase().replace(/\.md$/, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 async function api(path, body) {
   const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }), data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'The launcher refused that.'); return data;
+  if (r.status === 403) throw new Error(needsLink); if (!r.ok) throw new Error(data.error || 'The launcher refused that.'); return data;
 }
 function option(type, group, title, notes, on, change, off) {
   const l = el('label', 'opt' + (off ? ' off' : '')), i = el('input'), d = el('div');
@@ -261,7 +263,7 @@ $('open').onclick = async () => {
 $('again').onclick = () => { $('progress').hidden = true; $('review').hidden = false; $('go').disabled = false; const n = $('name'); n.value = slug(n.value).replace(/-\d+$/, '') + '-' + (2 + Math.floor(Math.random() * 97)); render(); };
 
 (async () => {
-  try { if (location.protocol === 'file:' || token.startsWith('__')) throw 0; sys = await api('/api/scan'); }
+  try { if (location.protocol === 'file:') throw 0; if (!token) throw new Error(needsLink); sys = await api('/api/scan'); }
   catch (e) { $('found').textContent = e.message || 'The launcher isn’t running yet.'; $('offline').hidden = false; return; }
   pick.accelerator = sys.accelerators[0]?.id || null;
   $('policy').textContent = sys.policy + ' · setup preflight only. Linux proof verdict pending.';
