@@ -1,0 +1,184 @@
+#!/usr/bin/env python3
+"""The RattleOS command line. The desktop's Terminal runs these same commands."""
+
+import argparse
+import json
+from pathlib import Path
+import sys
+import time
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+from apps import business, store  # noqa: E402
+from launcher import bench, capacity, nodes  # noqa: E402
+from launcher.policy import HOST, RUNTIME, Policy  # noqa: E402
+
+
+def policy():
+    chosen = Policy(HOST.is_file())
+    if not chosen.binary.is_file():
+        raise ValueError("The Rattle kernel isn't built here. Run python3 launch.py once.")
+    return chosen
+
+
+def table(rows, heads):
+    rows = [heads, *[[str(c) for c in r] for r in rows]]
+    wide = [max(len(r[i]) for r in rows) for i in range(len(heads))]
+    number = [all(r[i][:1].isdigit() or r[i] == "-" for r in rows[1:]) for i in range(len(heads))]
+    return "\n".join("  ".join(c.rjust(w) if n else c.ljust(w) for c, w, n in zip(r, wide, number)).rstrip() for r in rows)
+
+
+def short(value, places=1):
+    return "-" if value is None else f"{value:,.{places}f}"
+
+
+def options_for(o):
+    keys = ("prompt", "output", "concurrency", "itl_ms", "ttft_ms", "utilization", "reserve_gb", "watts", "weights", "kv")
+    return {k: getattr(o, k) for k in keys if getattr(o, k) is not None}
+
+
+def do_plan(o):
+    with policy().port() as port:
+        found = capacity.plan(capacity.model(o.model), options_for(o), port)
+    m = found["model"]
+    text = f"{m['repo']} @ {m['revision'][:12]}  {m['kind']}  {m['params'] / 1e9:.1f}B params  {m['stored'] / 1e9:.1f} GB  {m['attention']}  {m['precision']}\n\n"
+    text += table([[r["name"], r["count"], short(r["weights"] / 1e9), short(r["cache"] / 1e9), short(r["spare"] / 1e9), short(r["most"], 0), short(r["ttft_ms"]), short(r["itl_ms"], 2),
+                    short(r["rate"], 0), "fits" if r["ok"] else "no: " + r["why"]] for r in found["rows"]],
+                  ["hardware", "gpus", "weights/gpu", "kv/gpu", "spare/gpu", "max conc", "ttft>= ms", "itl>= ms", "tok/s<=", "verdict"])
+    return found, text
+
+
+def do_emit(o):
+    with policy().port() as port:
+        files = capacity.emit(capacity.model(o.model), options_for(o), o.gpu, o.count, port)
+    if o.out:
+        folder = Path(o.out).expanduser()
+        folder.mkdir(parents=True, exist_ok=False)
+        for name, text in files.items():
+            (folder / name).write_text(text)
+        return {"folder": str(folder), "files": sorted(files)}, "\n".join(str(folder / n) for n in sorted(files))
+    if o.file and o.file not in files:
+        raise ValueError(f"This plan has {', '.join(sorted(files))}.")
+    return files, files[o.file] if o.file else "\n".join(f"==> {n} <==\n{t}" for n, t in files.items())
+
+
+def do_gpus(_):
+    rows = capacity.HARDWARE
+    return rows, table([[c["id"], c["name"], c["gb"], short(c["bandwidth"] / 1e12, 2), short(c["flops"] and c["flops"] / 1e12, 0), c["watts"] or "-", c["source"]] for c in rows],
+                       ["id", "name", "gb", "tb/s", "bf16 tflops", "watts", "source"])
+
+
+def do_nodes(o):
+    if o.host:
+        found = nodes.read(o.host)
+    else:
+        with_devices = policy().devices()
+        found = {"here": nodes.here(with_devices), "ssh": nodes.hosts()}
+    return found, json.dumps(found, indent=2)
+
+
+def do_bench(o):
+    load = bench.Load({k: v for k, v in vars(o).items() if k in ("url", "model", "requests", "prompt", "output", "concurrency", "rate", "mode", "key") and v is not None})
+    load.run()
+    r = load.view()
+    if r["error"]:
+        raise ValueError(r["error"])
+    line = lambda name, s: [name, *(short(s[k], 2) for k in ("p50", "p90", "p99", "p999", "max"))] if s else [name, *"-----"]
+    text = table([line("ttft ms", r["ttft"]), line("itl ms", r["itl"]), line("e2e ms", r["e2e"])], ["", "p50", "p90", "p99", "p99.9", "max"])
+    return r, text + f"\n\n{r['finished']} of {r['asked']} finished, {r['failed']} failed. {r['throughput']:,.1f} tok/s over {r['seconds']:.1f} s, {r['mode']} loop."
+
+
+def do_gate(o):
+    chosen, times = policy(), []
+    with chosen.port() as port:
+        for i in range(o.calls):
+            began = time.perf_counter()
+            port.call("sys_mcp_call", 3, 1, 1, 1, 1, i % 2, 64, 65536)
+            times.append(time.perf_counter() - began)
+    s = bench.spread(times)
+    return {"engine": chosen.mode, "decision_ms": s, "rule": chosen.rule()}, f"{chosen.mode}, {s['n']:,} decisions over a pipe\np50 {s['p50'] * 1000:.1f} us  p99 {s['p99'] * 1000:.1f} us  p99.9 {s['p999'] * 1000:.1f} us  max {s['max'] * 1000:.1f} us\n\n{chosen.rule()}"
+
+
+def do_records(o):
+    values = {}
+    for pair in o.values:
+        key, sign, value = pair.partition("=")
+        if not sign:
+            raise ValueError("Write each value as name=value.")
+        try:
+            values[key] = json.loads(value)
+        except ValueError:
+            values[key] = value
+    if o.operation not in business.OPERATIONS:
+        raise ValueError("The operations are " + ", ".join(business.OPERATIONS))
+    found = business.run(Path(o.home).expanduser() / "company/company.sqlite", o.operation, values)
+    return found, json.dumps(found, indent=2, ensure_ascii=False)
+
+
+def do_backups(o):
+    file = Path(o.home).expanduser() / "company/company.sqlite"
+    if o.restore:
+        said = store.restore(file, o.restore)
+        return said, f"Restored {o.restore}. What was there before is in {said['kept']}."
+    if o.make:
+        made = store.backup(file)
+        return {"made": made.name}, f"Made and checked {made}"
+    if o.check:
+        held = store.verify(file)
+        return held, "Intact. " + ", ".join(f"{n:,} {t}" for t, n in held.items())
+    held = store.backups(file)
+    return held, "\n".join(f"{b['name']}  {b['size'] / 1024:,.0f} KB" for b in held) or "None yet."
+
+
+def main(words=None):
+    p = argparse.ArgumentParser(prog="rattleos", description="Plan, serve, measure and run. Every command takes --json.")
+    p.add_argument("--home", default="~/RattleOS", help="where the company's records are kept")
+    every = argparse.ArgumentParser(add_help=False)
+    every.add_argument("--json", action="store_true", help="print JSON for another program")
+    sizes = argparse.ArgumentParser(add_help=False)
+    sizes.add_argument("model", help="a Hugging Face model, such as Qwen/Qwen3-32B")
+    for name, (_, _, usual) in capacity.LIMITS.items():
+        sizes.add_argument("--" + name.replace("_", "-"), type=float if name in ("itl_ms", "ttft_ms", "utilization", "reserve_gb") else int, help=f"usually {usual:g}")
+    sizes.add_argument("--weights", choices=capacity.WEIGHTS)
+    sizes.add_argument("--kv", choices=capacity.KV)
+    subs = p.add_subparsers(dest="command", metavar="command", required=True)
+    add = lambda name, go, about, *parents: (lambda s: (s.set_defaults(go=go), s)[1])(subs.add_parser(name, help=about, description=about, parents=[every, *parents]))
+    add("plan", do_plan, "How many GPUs a model needs, with latency floors", sizes)
+    s = add("emit", do_emit, "Write vLLM, SGLang, Slurm, Kubernetes and Terraform files", sizes)
+    s.add_argument("--gpu", required=True, choices=[c["id"] for c in capacity.HARDWARE])
+    s.add_argument("--count", required=True, type=int)
+    s.add_argument("--file", help="print one file only")
+    s.add_argument("--out", help="a new folder for the files")
+    add("gpus", do_gpus, "The hardware table and where each figure comes from")
+    s = add("nodes", do_nodes, "This computer, or one from your SSH config")
+    s.add_argument("host", nargs="?")
+    s = add("bench", do_bench, "Time every token of a running model server")
+    s.add_argument("url")
+    s.add_argument("--model", required=True)
+    for name, kind in (("requests", int), ("prompt", int), ("output", int), ("concurrency", int), ("rate", float)):
+        s.add_argument("--" + name, type=kind)
+    s.add_argument("--mode", choices=("closed", "open"))
+    s.add_argument("--key", help="the environment variable that holds the key")
+    s = add("gate", do_gate, "The Rattle rule for tool calls, and how long a decision takes")
+    s.add_argument("--calls", type=int, default=2000)
+    s = add("records", do_records, "Run one operation on the company's records, such as: records stock")
+    s.add_argument("operation")
+    s.add_argument("values", nargs="*", help="name=value")
+    s = add("backups", do_backups, "List, make, check or restore copies of the company's records")
+    which = s.add_mutually_exclusive_group()
+    which.add_argument("--make", action="store_true")
+    which.add_argument("--check", action="store_true", help="check the records and the change log")
+    which.add_argument("--restore", metavar="NAME")
+    o = p.parse_args(words)
+    try:
+        data, text = o.go(o)
+    except (ValueError, OSError, RuntimeError, PermissionError, EOFError) as error:
+        print(f"rattleos: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(data, indent=2, ensure_ascii=False) if o.json else text)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

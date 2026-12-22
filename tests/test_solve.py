@@ -71,7 +71,7 @@ class Controls(unittest.TestCase):
 
     def test_accounts_name_nobody(self):
         with patch.object(controls.shutil, "which", return_value="/bin/x"), patch.object(controls, "ask", return_value='{"loggedIn": true, "email": "a@b.example"}'):
-            self.assertEqual(controls.accounts(), {"claude": "in", "github": "in"})
+            self.assertEqual(controls.accounts(), {"claude": "in", "github": "in", "icons": {}})
             with self.assertRaises(ValueError):
                 controls.sign_in({"id": "gmail; ls"})
 

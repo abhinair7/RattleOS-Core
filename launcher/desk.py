@@ -25,6 +25,7 @@ from . import controls, gateway
 from .activity import activity
 from .policy import PROJECT
 from .solve import APPROACHES, solve
+from .workbench import Workbench
 
 NAME = "company"
 LATE = "The model on this computer took longer than five minutes. Close apps that use a lot of graphics or memory, or pick a Claude model."
@@ -65,6 +66,7 @@ class Desk:
         self.rules = threading.RLock()  # Held while the assistant's permissions are read and written.
         self.chat, self.cards, self.child, self.stopped = [], {}, None, None
         self.draft, self.planner = {"busy": False, "text": ""}, None
+        self.bench = Workbench(home, self.file, policy)
         atexit.register(self.close)
 
     # The company
@@ -253,7 +255,7 @@ class Desk:
             config.write_text(json.dumps({"mcpServers": {"business": {"command": command, "args": args}}}, indent=2) + "\n")
             today = date.today().strftime("%A %d %B %Y")
             rules = RULES.format(company=company["name"], currency=company["currency"], denied=DENIED, today=today)
-            earlier = [f"{turn['who']}: {turn['text']}" for turn in self.chat[-12:-1] if turn["text"]]
+            earlier = self.earlier()
             env = self.surroundings(model)
             with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryFile("w+") as asked, tempfile.TemporaryFile("w+") as errors:
                 asked.write("\n".join(earlier))
@@ -283,6 +285,10 @@ class Desk:
             message.update(text=str(error)[-400:], failed=True)
         finally:
             self.busy = False
+
+    def earlier(self):
+        """What a model is told of the chat so far. A note's details name records, which it may not be allowed to look up."""
+        return [f"{turn['who']}: {turn.get('told', turn['text'])}" for turn in self.chat[-12:-1] if turn["text"]]
 
     def stop(self):
         """End the assistant and everything that it started: Claude Code, the gate and its server."""
@@ -330,7 +336,7 @@ class Desk:
         try:
             exact, shown, seal = business.propose(self.file, name, arguments)
         except business.Refused as error:
-            self.chat.append({"who": "note", "text": f"{label} can't be done: {error}"})
+            self.chat.append({"who": "note", "text": f"{label} can't be done: {error}", "told": f"{label} couldn't be prepared. The person sees why."})
             return
         same = [c for c in self.cards.values() if (c["seal"], c["state"]) == (seal, "waiting")]
         if not same:
@@ -353,7 +359,8 @@ class Desk:
             except Exception as error:
                 card.update(state="failed", said=str(error)[-300:])
         said = {"done": f"approved, and it is done: {card['said']}", "declined": "declined"}.get(card["state"], f"approved, but it failed: {card['said']}")
-        self.chat.append({"who": "note", "text": f"{card['label']} was {said}"})
+        told = {"done": "approved, and it is done", "declined": "declined"}.get(card["state"], "approved, but it failed")
+        self.chat.append({"who": "note", "text": f"{card['label']} was {said}", "told": f"{card['label']} was {told}."})
         return self.view()
 
     def once(self, name, arguments, seal):
@@ -382,6 +389,16 @@ class Desk:
         text = answer["result"]["content"][0]["text"]
         return answer["result"]["isError"], text if answer["result"]["isError"] else json.loads(text)["done"]
 
+    def changed(self):
+        """A small answer that differs whenever the records, the assistant or its approvals do. Every open desktop asks for it."""
+        try:
+            facts = self.file.stat()
+            stamp = f"{facts.st_mtime_ns:x}-{facts.st_size:x}"
+        except FileNotFoundError:
+            stamp = ""
+        with self.lock:
+            return {"records": stamp, "busy": self.busy, "waiting": sum(c["state"] == "waiting" for c in self.cards.values())}
+
     def history(self):
         """What the gate has decided, newest first."""
         try:
@@ -402,9 +419,12 @@ class Desk:
 
     def get(self, path):
         pages = {
-            "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history,
+            "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/changed": self.changed,
             "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
+            **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
+        if path not in pages:
+            raise LookupError(path)
         return pages[path]()
 
     def post(self, path, body):
@@ -414,5 +434,6 @@ class Desk:
             "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
+            **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},
         }
         return actions[path](body)

@@ -15,6 +15,8 @@ import random
 import re
 import sqlite3
 
+from . import store
+
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS company(id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, currency TEXT NOT NULL,
@@ -39,6 +41,7 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     machine INTEGER NOT NULL REFERENCES machines, quantity INTEGER NOT NULL CHECK(quantity>0), good INTEGER NOT NULL DEFAULT 0,
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
+MIGRATIONS = (SCHEMA, store.LOG)  # Only ever add to the end. A step that shipped never changes.
 MOST = 10**9  # The largest price in whole units and the largest quantity.
 
 
@@ -47,11 +50,7 @@ class Refused(ValueError):
 
 
 def connect(path):
-    db = sqlite3.connect(path, timeout=10, isolation_level=None)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA foreign_keys=ON")
-    db.executescript(SCHEMA)
-    return db
+    return store.open_file(path, MIGRATIONS)
 
 
 def rows(db, sql, *values):
@@ -513,7 +512,7 @@ def accepts(name, arguments):
         raise Refused(f"This needs {', '.join(needed) or 'nothing'} and accepts {', '.join(fields) or 'nothing'}.")
 
 
-def run(path, name, arguments, approved=None):
+def run(path, name, arguments, approved=None, who="person"):
     """Do one operation, entirely or not at all. `approved` is the seal of what a person saw and agreed to."""
     accepts(name, arguments)
     with closing(connect(path)) as db:
@@ -524,6 +523,8 @@ def run(path, name, arguments, approved=None):
             if approved is not None and seal(name, arguments, details(db, name, arguments)[1]) != approved:
                 raise Refused("The records changed after this was shown, so nothing was done. Ask again.")
             result = OPERATIONS[name][0](db, **arguments)
+            if OPERATIONS[name][1]:
+                store.note(db, who, name, arguments, result["done"] if isinstance(result, dict) and "done" in result else "")
         except BaseException:
             db.execute("ROLLBACK")
             raise
@@ -664,6 +665,7 @@ def load(path, kind, content):
                     why = str(error) if isinstance(error, Refused) else "Something is missing."
                     raise Refused(f"Row {number}: {why} Nothing was added.") from None
                 count += 1
+            store.note(db, "person", f"import_{kind}", {"rows": count}, f"Added {count} {kind}.")
         except BaseException:
             db.execute("ROLLBACK")
             raise
@@ -687,6 +689,7 @@ def start(path, name, currency="USD", tax=0, sample=False):
             db.execute("INSERT INTO company VALUES(1,?,?,?,?)", (name, currency, tax, bool(sample)))
             if sample:
                 invent(db)
+            store.note(db, "person", "start", {"name": name, "sample": bool(sample)}, "Set up the company.")
         except BaseException:
             db.execute("ROLLBACK")
             raise

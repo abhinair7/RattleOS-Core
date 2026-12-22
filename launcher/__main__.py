@@ -30,9 +30,11 @@ TOKEN = secrets.token_urlsafe(24)
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
     "/desk.js": (HERE / "desk.js", "text/javascript"),
-    "/art/hall.jpg": (HERE.parent / "art/hall.jpg", "image/jpeg"),
     "/art/film.mp4": (HERE.parent / "art/film.mp4", "video/mp4"),
+    **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
 }
+# Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
+FRACTIONS = {"/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
@@ -719,20 +721,32 @@ class Handler(BaseHTTPRequestHandler):
     desk = None
     preview = None
 
+    protocol_version = "HTTP/1.1"
+    timeout = 75  # An idle connection closes after this many seconds.
+
+    def version_string(self):
+        return "RattleOS"
+
     def log_message(self, *_):
         pass
 
     def reply(self, status, body, kind="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
+        if self.command == "POST" and status in (403, 405, 413):
+            self.send_header("Connection", "close")  # The body wasn't read, so the connection can't be used again.
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Frame-Options", "SAMEORIGIN")  # The desktop shows the setup page in a window.
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Opener-Policy", "same-origin")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'self'",
+            "default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
         )
         self.end_headers()
         self.wfile.write(data)
@@ -741,7 +755,13 @@ class Handler(BaseHTTPRequestHandler):
         """A picture, a script or the film, which some browsers only play when they can ask for a part of it."""
         if not file.is_file():
             return self.reply(404, {"error": "Not found."})
-        size = file.stat().st_size
+        facts = file.stat()
+        size, tag = facts.st_size, f'"{facts.st_mtime_ns:x}-{facts.st_size:x}"'
+        if self.headers.get("If-None-Match") == tag:
+            self.send_response(304)
+            self.send_header("ETag", tag)
+            self.send_header("Cache-Control", "no-cache")
+            return self.end_headers()
         part = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", self.headers.get("Range", ""))
         first = int(part[1]) if part else 0
         last = min(int(part[2]), size - 1) if part and part[2] else size - 1
@@ -751,6 +771,9 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(last - first + 1))
         self.send_header("Accept-Ranges", "bytes")
+        self.send_header("ETag", tag)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         if part:
             self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
         self.send_header("Cache-Control", "no-cache")
@@ -766,7 +789,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.wfile.write(piece)
                     left -= len(piece)
         except (BrokenPipeError, ConnectionResetError):
-            pass  # The browser has enough of it.
+            self.close_connection = True  # The browser has enough of it.
 
     def is_ours(self, needs_token):
         """Other websites and users of this computer can reach this port too.
@@ -804,9 +827,11 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/preview":
                 return self.reply(200, self.preview)
             return self.reply(404, {})
-        if path in ("/api/desk", *(f"/api/desk/{page}" for page in ("assistant", "history", "plan", "controls", "accounts"))):
+        if path == "/api/desk" or path.startswith("/api/desk/"):
             try:
                 return self.reply(200, self.desk.get(path))
+            except LookupError:
+                return self.reply(404, {"error": "Not found."})
             except (OSError, ValueError, RuntimeError, EOFError, sqlite3.Error) as error:
                 return self.reply(503, {"error": f"The desktop couldn't read its records. {error}"})
         if path == "/api/scan":
@@ -829,7 +854,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
             if not 0 < size <= 4_000_000:
                 return self.reply(413, {"error": "Invalid request size"})
-            body = decode(self.rfile.read(size), 4_000_000)
+            body = decode(self.rfile.read(size), 4_000_000, fractions=self.path in FRACTIONS)
             if self.path.startswith("/api/desk/"):
                 return self.reply(200, self.desk.post(self.path, body))
             if self.path == "/api/setup":
@@ -908,6 +933,8 @@ if __name__ == "__main__":
             parser.error("Invalid setup name")
         Handler.preview = snapshot(ROOT / options.preview_cloud, POLICY)
     Handler.desk = Desk(ROOT, POLICY, assistant_models, admit_assistant)
+    if Handler.preview is None and not options.review:
+        threading.Thread(target=Handler.desk.bench.keep, daemon=True).start()
     server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
     address = f"http://127.0.0.1:{server.server_port}"
     link = f"{address}/#{TOKEN}"

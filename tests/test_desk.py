@@ -179,6 +179,11 @@ class Assistant(unittest.TestCase):
     def test_a_change_that_cannot_be_meant_gets_no_card(self):
         self.assertEqual(self.waiting(("set_stock", {"product": "nonsense", "stock": 1})), [])
         self.assertIn("no product called nonsense", self.desk.chat[-1]["text"])
+        # The reason can name records, so only the person sees it.
+        self.assertEqual(self.waiting(("create_order", {"customer": "a", "lines": []})), [])
+        self.assertIn("Aquila Defense Systems", self.desk.chat[-1]["text"])
+        self.desk.chat.append({"who": "assistant", "text": ""})
+        self.assertNotRegex("".join(self.desk.earlier()), "Aquila|nonsense")
 
     def test_taking_a_permission_away_stops_the_assistant(self):
         self.desk.allow(["customers", "add_customer"])

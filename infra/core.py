@@ -22,7 +22,7 @@ def canonical(value):
     ).encode()
 
 
-def decode(raw, limit=65536):
+def decode(raw, limit=65536, fractions=False):
     require(0 < len(raw) <= limit)
 
     def unique(items):
@@ -32,11 +32,15 @@ def decode(raw, limit=65536):
     def reject(_):
         raise ValueError("unsupported JSON scalar")
 
+    def fraction(text):
+        number = float(text)
+        return number if abs(number) < 2**53 else reject(text)
+
     value = json.loads(
         raw.decode("utf-8"),
         object_pairs_hook=unique,
         parse_constant=reject,
-        parse_float=reject,
+        parse_float=fraction if fractions else reject,
     )
 
     def bounded(v, level):

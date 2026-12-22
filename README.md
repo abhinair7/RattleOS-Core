@@ -4,7 +4,17 @@ RattleOS Core implements a single-tenant userspace reference monitor for autonom
 
 ## The desktop
 
-Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop for a manufacturer opens in the browser. It starts with one field. Describe a problem there, and it suggests whether to build a web page, an app, a workflow, an agent, an MCP connection or an API, and why. Ready-made apps cover production, customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
+Open [RattleOS.command](RattleOS.command) on macOS or run `python3 launch.py`. A desktop for a manufacturer opens in the browser. It opens on **Overview**, whose panels each person can choose and order for running a factory, serving models or building agents. Describe a problem in the search field, and **Solve** suggests whether to build a web page, an app, a workflow, an agent, an MCP connection or an API, and why. Ready-made apps cover production, customers, orders, stock and invoices. An assistant can look things up in them. A change it wants to make waits on a card until someone approves it. **AI setup** suggests a model for a job, with the research behind it, and sets up models, tools, a GitHub repository and skills.
+
+For engineers there are three more apps. **Compute** plans how many GPUs a model needs, writes vLLM, SGLang, Slurm, Kubernetes and Terraform files, and times every token of a running server. **Data** has read-only SQL, the change log and backups. **Proof** runs the proof checker over the kernel's rules and checks that the system is healthy. It also says what isn't proven yet. The same tools work in a terminal, and each command takes `--json`:
+
+```sh
+./rattleos plan Qwen/Qwen3-32B --concurrency 32
+./rattleos bench http://127.0.0.1:11434/v1 --model qwen3.5:4b
+./rattleos backups --check
+```
+
+A change is on the disk and in the log before anyone is told that it happened. The log is a chain of hashes, so an edited entry shows. A copy is made every hour in which something changed, and opened and checked before it counts. Tests kill the writer again and again to check that nothing it reported is lost. A real power cut hasn't been tested. `desktop.json` in the home folder holds the theme, row height and panels, and can be edited by hand.
 
 Records stay in one file on the computer. With a Claude model, the records that a question needs go to Anthropic, after consent.
 

@@ -1,0 +1,183 @@
+"""What the desktop's technical apps ask for: capacity plans, load tests, machines, the records as SQL, proofs, and how the desktop looks."""
+
+from contextlib import closing
+import json
+import os
+from pathlib import Path
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.request
+
+from apps import store
+from . import bench, capacity, nodes, proofs
+
+PANELS = ("production", "dispatch", "stock", "stops", "invoices", "calls", "sales", "models", "bench", "health")
+LOOK = {"theme": "dark", "density": "compact", "wallpaper": "hall", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
+CHOICES = {"theme": ("dark", "light"), "density": ("compact", "comfortable"), "wallpaper": ("hall", "servers", "plain")}
+ROWS = 500
+READS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, 33}  # 33 is SQLITE_RECURSIVE.
+
+
+def look(value):
+    """A complete and valid look, or a ValueError that names what is wrong."""
+    if not isinstance(value, dict) or not set(value) <= set(LOOK):
+        raise ValueError(f"The settings are {', '.join(LOOK)}.")
+    whole = {**LOOK, **value}
+    for key, allowed in CHOICES.items():
+        if whole[key] not in allowed:
+            raise ValueError(f"{key} has to be {' or '.join(allowed)}.")
+    shown = whole["overview"]
+    if not isinstance(shown, list) or not all(isinstance(p, str) for p in shown) or len(set(shown)) != len(shown) or not set(shown) <= set(PANELS):
+        raise ValueError(f"overview is a list of {', '.join(PANELS)}, each at most once.")
+    return whole
+
+
+class Workbench:
+    def __init__(self, home, records, policy):
+        self.file, self.records, self.policy = home / "desktop.json", records, policy
+        self.models, self.load, self.lock = {}, None, threading.Lock()
+
+    # How the desktop looks, in a file that people can also edit and copy to other computers.
+
+    def look(self, body=None):
+        if body is None:
+            try:
+                return {**look(json.loads(self.file.read_text())), "file": str(self.file)}
+            except FileNotFoundError:
+                return {**LOOK, "file": str(self.file)}
+            except (OSError, ValueError) as error:
+                return {**LOOK, "file": str(self.file), "error": f"desktop.json wasn't used: {error}"}
+        whole = look({k: v for k, v in body.items() if k not in ("file", "error")})
+        self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        fresh = self.file.with_suffix(f".{secrets.token_hex(4)}")
+        with fresh.open("w") as stream:
+            stream.write(json.dumps(whole, indent=2) + "\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(fresh, self.file)
+        return {**whole, "file": str(self.file)}
+
+    # The company's records, to read
+
+    def open_records(self):
+        if not self.records.is_file():
+            raise ValueError("Set up the company first.")
+        db = sqlite3.connect(self.records.as_uri() + "?mode=ro", uri=True, timeout=5)
+        db.set_authorizer(lambda action, *_: sqlite3.SQLITE_OK if action in READS else sqlite3.SQLITE_DENY)
+        return db
+
+    def schema(self):
+        with closing(self.open_records()) as db:
+            tables = db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+            return {"file": str(self.records), "tables": [
+                {"name": name, "sql": sql, "rows": db.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0],
+                 "columns": [d[0] for d in db.execute(f'SELECT * FROM "{name}" LIMIT 0').description]} for name, sql in tables]}
+
+    def sql(self, body):
+        """Run one statement that only reads. The file is opened read-only, and SQLite refuses every other action too."""
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 20000:
+            raise ValueError("Write one SELECT statement.")
+        began = time.perf_counter()
+        with closing(self.open_records()) as db:
+            db.set_progress_handler(lambda: time.perf_counter() - began > 5, 10000)
+            try:
+                found = db.execute(text)
+                rows = found.fetchmany(ROWS + 1)
+            except (sqlite3.Error, sqlite3.Warning) as error:
+                said = str(error)
+                if "not authorized" in said or "prohibited" in said:
+                    said = "This view only reads. Change records in the apps, or with rattleos records, so that every rule applies."
+                elif said == "interrupted":
+                    said = "Stopped after 5 seconds."
+                raise ValueError(said) from None
+            if not found.description:
+                raise ValueError("This view only reads. Write a SELECT statement.")
+            return {"columns": [d[0] for d in found.description], "rows": [[c if isinstance(c, (int, float, str, type(None))) else "(binary)" for c in r] for r in rows[:ROWS]],
+                    "more": len(rows) > ROWS, "ms": (time.perf_counter() - began) * 1000}
+
+    def backups(self, body=None):
+        """List the copies. `make` adds one, and `restore` puts one back after keeping what is there now."""
+        said = {}
+        if body and body.get("make") is True:
+            if not self.records.is_file():
+                raise ValueError("Set up the company first.")
+            said = {"made": store.backup(self.records).name}
+        elif body:
+            said = store.restore(self.records, body.get("restore"))
+        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records)}
+
+    def changes(self):
+        """The newest entries of the change log."""
+        with closing(self.open_records()) as db:
+            return [dict(zip(("id", "at", "who", "operation", "arguments", "result", "hash"), row))
+                    for row in db.execute("SELECT id, at, who, operation, arguments, result, hash FROM changes ORDER BY id DESC LIMIT 200")]
+
+    def keep(self):
+        """Make a copy every hour in which something changed, for as long as RattleOS runs."""
+        while True:
+            try:
+                store.due(self.records)
+            except (OSError, ValueError, sqlite3.Error) as error:
+                print(f"The backup failed: {error}")
+            time.sleep(3600)
+
+    # Models on hardware
+
+    def model(self, repo):
+        with self.lock:
+            kept = self.models.get(repo)
+        if not kept or time.monotonic() - kept[0] > 600:
+            kept = (time.monotonic(), capacity.model(repo))
+            with self.lock:
+                self.models[repo] = kept
+        return kept[1]
+
+    def plan(self, body):
+        with self.policy.port() as port:
+            return capacity.plan(self.model(body.get("model")), body, port)
+
+    def emit(self, body):
+        with self.policy.port() as port:
+            return capacity.emit(self.model(body.get("model")), body, body.get("hardware"), body.get("count"), port)
+
+    def bench(self, body=None):
+        if body is None:
+            return self.load.view() if self.load else {"state": "idle"}
+        with self.lock:
+            if body.get("stop") is True:
+                if self.load:
+                    self.load.stopped.set()
+            elif self.load and self.load.state in ("warming", "running"):
+                raise ValueError("A test is still running.")
+            else:
+                self.load = bench.Load(body)
+                threading.Thread(target=self.load.run, daemon=True).start()
+        return self.load.view() if self.load else {"state": "idle"}
+
+    def nodes(self, body=None):
+        if body is None:
+            return {"here": nodes.here(self.policy.devices()), "ssh": nodes.hosts()}
+        return nodes.read(body.get("host"))
+
+    def served(self):
+        """The models that Ollama has on this computer, and which of them are in memory now."""
+        def ask(path):
+            with urllib.request.urlopen(f"http://127.0.0.1:11434/api/{path}", timeout=3) as answer:
+                return json.loads(answer.read(4_000_000)).get("models") or []
+        try:
+            held, live = ask("tags"), {m["name"]: m for m in ask("ps")}
+        except (OSError, ValueError):
+            return {"running": False, "models": []}
+        return {"running": True, "models": [
+            {"name": m["name"], "size": m.get("size"), "params": (m.get("details") or {}).get("parameter_size"), "precision": (m.get("details") or {}).get("quantization_level"),
+             "memory": live[m["name"]].get("size") if m["name"] in live else None, "graphics": live[m["name"]].get("size_vram") if m["name"] in live else None,
+             "context": live[m["name"]].get("context_length") if m["name"] in live else None} for m in sorted(held, key=lambda m: (m["name"] not in live, m["name"]))]}
+
+    def pages(self):
+        return {"look": self.look, "schema": self.schema, "backups": self.backups, "changes": self.changes, "bench": self.bench, "nodes": self.nodes, "served": self.served, "health": lambda: proofs.health(self.policy, self.records), "assurance": lambda: proofs.assurance(self.policy, self.records)}
+
+    def actions(self):
+        return {"look": self.look, "sql": self.sql, "backups": self.backups, "capacity": self.plan, "emit": self.emit, "bench": self.bench, "nodes": self.nodes}

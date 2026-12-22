@@ -37,7 +37,7 @@ def answer(path, method, params, approved=None):
     if method == "tools/list":
         return {"tools": list(tools())}
     try:
-        result, failed = json.dumps(readable(business.run(path, params["name"], params.get("arguments", {}), approved))), False
+        result, failed = json.dumps(readable(business.run(path, params["name"], params.get("arguments", {}), approved, "assistant"))), False
     except business.Refused as error:
         result, failed = str(error), True
     return {"content": [{"type": "text", "text": result}], "isError": failed}

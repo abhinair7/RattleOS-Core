@@ -4,9 +4,12 @@ Nothing here involves a model. Each action is one fixed command, and nothing fro
 except a volume from 0 to 100. What the system doesn't let a program switch opens the right page of its settings.
 """
 
+import base64
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 import json
 import os
+import plistlib
 from pathlib import Path
 import re
 import shutil
@@ -23,6 +26,9 @@ SETTINGS = {
     "battery": ("x-apple.systempreferences:com.apple.Battery-Settings.extension", "ms-settings:batterysaver", "power"),
     "printers": ("x-apple.systempreferences:com.apple.Print-Scan-Settings.extension", "ms-settings:printers", "printers"),
 }
+# A maker's icon is only ever the one inside that maker's own app on this computer.
+MAKERS = {"Claude": "Claude", "GitHub": "GitHub Desktop", "ChatGPT": "ChatGPT", "Codex": "Codex", "Outlook": "Microsoft Outlook",
+          "Microsoft Teams": "Microsoft Teams", "Slack": "Slack", "Google Drive": "Google Drive"}
 SIGN_IN = {"claude": ("claude", "auth", "login"), "github": ("gh", "auth", "login", "--web")}
 
 
@@ -121,6 +127,30 @@ def change(body):
     return read()
 
 
+def picture(app):
+    """An installed Mac app's own icon as a data address, or None."""
+    for folder in (Path("/Applications"), Path.home() / "Applications"):
+        inside = folder / f"{app}.app/Contents"
+        try:
+            name = plistlib.loads((inside / "Info.plist").read_bytes())["CFBundleIconFile"]
+            source = inside / "Resources" / (name if name.endswith(".icns") else name + ".icns")
+            with tempfile.TemporaryDirectory() as made:
+                small = Path(made) / "icon.png"
+                if source.is_file() and ask("sips", "-s", "format", "png", "-Z", "128", str(source), "--out", str(small)) is not None:
+                    return "data:image/png;base64," + base64.b64encode(small.read_bytes()).decode()
+        except (OSError, ValueError, KeyError):
+            pass
+    return None
+
+
+@lru_cache(1)
+def pictures():
+    if not MAC:
+        return {}
+    with ThreadPoolExecutor(4) as pool:
+        return {name: icon for name, icon in zip(MAKERS, pool.map(picture, MAKERS.values())) if icon}
+
+
 def accounts():
     """Which sign-ins are saved on this computer. The names behind them stay with those programs."""
     def saved(tool, *words):
@@ -132,7 +162,7 @@ def accounts():
             signed = json.loads(claude.result() or "{}").get("loggedIn") is True
         except ValueError:
             signed = False
-        return {"claude": "missing" if not shutil.which("claude") else "in" if signed else "out", "github": github.result()}
+        return {"claude": "missing" if not shutil.which("claude") else "in" if signed else "out", "github": github.result(), "icons": pictures()}
 
 
 def sign_in(body):
