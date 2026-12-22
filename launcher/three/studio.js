@@ -15,7 +15,7 @@ function room() {
 
 export class Studio {
   constructor(place, { near = 1, far = 400, from = [60, 55, 80], at = [0, 0, 0], floor = 0, reach = 60, fov = 32 } = {}) {
-    this.T = T; this.place = place; this.reach = reach; this.shot = 0; this.moves = []; this.live = true; this.each = [];
+    this.T = T; this.place = place; this.reach = reach; this.shot = 0; this.fine = 1; this.slow = 0; this.moves = []; this.live = true; this.each = [];
     const r = this.r = new T.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.shadowMap.autoUpdate = true; r.toneMapping = T.NoToneMapping;
     this.canvas = r.domElement; this.canvas.tabIndex = 0; place.append(this.canvas);
     this.scene = new T.Scene(); const pm = new T.PMREMGenerator(r); this.scene.environment = pm.fromScene(room(), 0.015).texture; pm.dispose();
@@ -36,12 +36,13 @@ export class Studio {
       void main(){vec3 c=clamp(curve(texture2D(a,u).rgb*gain),0.,1.);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c+(grain(gl_FragCoord.xy)-.5)/255.,1.);}` });
     this.paper(); this.see = new ResizeObserver(() => this.size()); this.see.observe(place); this.size();
     this.watch = new IntersectionObserver(e => { this.live = e[0].isIntersecting; if (this.live) this.wake(); }); this.watch.observe(place);
+    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.live = false; this.onlost?.(); });
     this.pointing(); this.wake();
   }
   // The background is the window's own colour, so the object stands in the window and not in a picture of one.
   paper() { const c = getComputedStyle(this.place).backgroundColor.match(/[\d.]+/g) || [16, 20, 24]; this.dark = c[0] < 128; this.scene.background = new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, T.SRGBColorSpace); this.floor.material.color.set(this.dark ? 0x14181d : 0xc9ccd1); this.wake(); }
   size() {
-    const w = Math.max(2, this.place.clientWidth), h = Math.max(2, this.place.clientHeight), dpr = Math.min(devicePixelRatio, 2); this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
+    const w = Math.max(2, this.place.clientWidth), h = Math.max(2, this.place.clientHeight), dpr = Math.min(devicePixelRatio, 2) * this.fine; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
     for (const t of [this.one, ...this.sum]) t.setSize(w * dpr, h * dpr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.wake();
   }
   wake() { this.shot = 0; if (!this.going) { this.going = true; requestAnimationFrame(t => this.frame(t)); } }
@@ -53,7 +54,9 @@ export class Studio {
   }
   frame(t) {
     this.going = false; if (this.gone || !this.live) return;
-    const dt = Math.min(0.05, (t - (this.then || t)) / 1000); this.then = t;
+    const gap = this.then ? t - this.then : 0, dt = Math.min(0.05, gap / 1000); this.then = t;
+    // On a slow or busy computer a moving picture gets coarser, so that it keeps moving.
+    this.slow = gap > 45 && !this.shot ? this.slow + 1 : Math.max(0, this.slow - .5); if (this.slow > 5 && this.fine > .4) { this.fine *= .72; this.slow = 0; this.size(); }
     for (const m of [...this.moves]) if (m(t)) this.moves.splice(this.moves.indexOf(m), 1);
     this.controls.update(); for (const f of this.each) if (f(dt, t)) this.shot = 0;
     const c = this.camera, d = c.position.distanceTo(this.controls.target), n = this.shot, w = this.one.width, h = this.one.height; c.near = Math.max(d * 0.02, 0.001); c.far = d * 6 + this.reach * 6; c.updateProjectionMatrix();
@@ -64,7 +67,7 @@ export class Studio {
   }
   pass(material, to) { this.quad.material = material; this.r.setRenderTarget(to); this.r.render(this.cover, this.flat); }
   // A note that stays with a point on the object.
-  pin(point, el) { el.classList.add('pin3'); this.place.append(el); const p = new T.Vector3(...point), move = () => { const q = p.clone().project(this.camera), w = this.place.clientWidth, h = this.place.clientHeight, x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * h; el.hidden = q.z > 1 || x < 0 || x > w || y < 30 || y > h; el.style.transform = `translate(${x}px,${y}px)`; }; (this.pins ||= []).push(move); this.wake(); return el; }
+  pin(point, el) { el.classList.add('pin3'); this.place.append(el); const p = typeof point === 'function' ? null : new T.Vector3(...point), move = () => { const q = (p ? p.clone() : new T.Vector3(...point())).project(this.camera), w = this.place.clientWidth, h = this.place.clientHeight, x = (q.x + 1) / 2 * w, y = (1 - q.y) / 2 * h; el.hidden = q.z > 1 || x < 0 || x > w || y < 30 || y > h; el.style.transform = `translate(${x}px,${y}px)`; }; (this.pins ||= []).push(move); this.wake(); return el; }
   // Move the camera, as a person walks up to a thing.
   fly(at, from, ms = 1100) {
     const a0 = this.controls.target.clone(), f0 = this.camera.position.clone(), a1 = new T.Vector3(...at), f1 = new T.Vector3(...from), d0 = f0.distanceTo(a0), d1 = f1.distanceTo(a1), v0 = f0.clone().sub(a0).normalize(), v1 = f1.clone().sub(a1).normalize(); let start; this.moves.length = 0; if (calm) ms = 1;

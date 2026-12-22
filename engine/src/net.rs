@@ -43,6 +43,35 @@ impl Net {
         out.into_iter().map(|y| self.middle + self.spread * y).collect()
     }
 
+    /// Backpropagation: add to `slope` how much this row's loss rises with each weight. `drop` may leave a unit out, or scale it.
+    /// The tests compare every one of these numbers with the loss measured on both sides of the weight.
+    fn slope(&self, input: &[f64], truth: f64, classes: usize, mut drop: impl FnMut(f64) -> f64, slope: &mut [Vec<f64>]) {
+        let last = self.layers.len() - 1;
+        let mut seen = vec![input.to_vec()];
+        for (i, l) in self.layers.iter().enumerate() {
+            let mut out = l.out(&seen[i], i == last);
+            if i != last { for x in &mut out { *x = drop(*x) } }
+            seen.push(out);
+        }
+        let out = &seen[last + 1];
+        let mut error: Vec<f64> = if classes == 0 { vec![out[0] - (truth - self.middle) / self.spread] } else {
+            let top = out.iter().copied().fold(f64::MIN, f64::max);
+            let sum: f64 = out.iter().map(|o| (o - top).exp()).sum();
+            out.iter().enumerate().map(|(k, o)| (o - top).exp() / sum - f64::from(k == truth as usize)).collect()
+        };
+        for i in (0..=last).rev() {
+            let (l, input) = (&self.layers[i], &seen[i]);
+            let mut back = vec![0.0; l.wide];
+            for (u, &e) in error.iter().enumerate().filter(|(_, e)| **e != 0.0) {
+                let at = u * (l.wide + 1);
+                for j in 0..l.wide { slope[i][at + j] += e * input[j]; back[j] += e * l.weights[at + j] }
+                slope[i][at + l.wide] += e;
+            }
+            // A unit that gave nothing passes nothing back.
+            error = back.iter().zip(input).map(|(b, x)| if *x > 0.0 { *b } else { 0.0 }).collect();
+        }
+    }
+
     /// Learn from the rows in `learn`. `classes` is 0 for an amount. `loss` says how wrong the network is on rows kept for that,
     /// and the best version seen is the one that is kept.
     pub fn fit(bins: Vec<usize>, table: &[Vec<u8>], truth: &[f64], learn: &[usize], classes: usize, mut next: impl FnMut(usize) -> usize, loss: impl Fn(&Net) -> f64) -> Net {
@@ -61,36 +90,13 @@ impl Net {
         let copy = |net: &Net| net.layers.iter().map(|l| l.weights.clone()).collect::<Vec<_>>();
         let (mut best, mut kept, mut since, mut turn) = (loss(&net), copy(&net), 0, 0);
         let mut order = learn.to_vec();
-        let last = net.layers.len() - 1;
         for _ in 0..(3_000_000 / learn.len()).clamp(8, 200) {
             for i in (1..order.len()).rev() { order.swap(i, (chance() * (i + 1) as f64) as usize) }
             for some in order.chunks(BATCH) {
                 for s in &mut slope { s.fill(0.0) }
                 for &r in some {
-                    let mut seen = vec![net.input(&table[r])];
-                    for (i, l) in net.layers.iter().enumerate() {
-                        let mut out = l.out(&seen[i], i == last);
-                        // Leaving some units out each time keeps any one of them from learning rows by heart.
-                        if i != last { for x in &mut out { if chance() < DROP { *x = 0.0 } else { *x /= 1.0 - DROP } } }
-                        seen.push(out);
-                    }
-                    let out = &seen[last + 1];
-                    let mut error: Vec<f64> = if classes == 0 { vec![out[0] - (truth[r] - middle) / spread] } else {
-                        let top = out.iter().copied().fold(f64::MIN, f64::max);
-                        let sum: f64 = out.iter().map(|o| (o - top).exp()).sum();
-                        out.iter().enumerate().map(|(k, o)| (o - top).exp() / sum - f64::from(k == truth[r] as usize)).collect()
-                    };
-                    for i in (0..=last).rev() {
-                        let (l, input) = (&net.layers[i], &seen[i]);
-                        let mut back = vec![0.0; l.wide];
-                        for (u, &e) in error.iter().enumerate().filter(|(_, e)| **e != 0.0) {
-                            let at = u * (l.wide + 1);
-                            for j in 0..l.wide { slope[i][at + j] += e * input[j]; back[j] += e * l.weights[at + j] }
-                            slope[i][at + l.wide] += e;
-                        }
-                        // A unit that gave nothing passes nothing back.
-                        error = back.iter().zip(input).map(|(b, x)| if *x > 0.0 { *b } else { 0.0 }).collect();
-                    }
+                    // Leaving some units out each time keeps any one of them from learning rows by heart.
+                    net.slope(&net.input(&table[r]), truth[r], classes, |x| if chance() < DROP { 0.0 } else { x / (1.0 - DROP) }, &mut slope);
                 }
                 turn += 1;
                 let (fade, fade2) = (1.0 - 0.9f64.powi(turn), 1.0 - 0.999f64.powi(turn));
@@ -126,5 +132,50 @@ impl Net {
             wide = l.weights.len() / (wide + 1);
         }
         (net.bins.len() == columns && !net.layers.is_empty() && wide == outputs).then_some(net)
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How wrong the network is on one row, worked out forwards only.
+    fn loss(net: &Net, x: &[f64], truth: f64, classes: usize) -> f64 {
+        let last = net.layers.len() - 1;
+        let out = net.layers.iter().enumerate().fold(x.to_vec(), |x, (i, l)| l.out(&x, i == last));
+        if classes == 0 { return (out[0] - (truth - net.middle) / net.spread).powi(2) / 2.0 }
+        let top = out.iter().copied().fold(f64::MIN, f64::max);
+        out.iter().map(|o| (o - top).exp()).sum::<f64>().ln() - (out[truth as usize] - top)
+    }
+
+    /// Every slope is compared with the change in loss when only that weight moves a little, up and down.
+    #[test]
+    fn backpropagation_matches_measured_slopes() {
+        let mut seed = 7u64;
+        let mut next = move || { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; (seed >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0 };
+        for classes in [0usize, 2, 5] {
+            let sizes = [6, 9, 7, classes.max(1)];
+            let layers = sizes.windows(2).map(|s| Layer { wide: s[0], weights: (0..s[1] * (s[0] + 1)).map(|_| next()).collect() }).collect();
+            let mut net = Net { bins: vec![], layers, middle: 3.0, spread: 2.0 };
+            let mut reached = 0;
+            for row in 0..24 {
+                let x: Vec<f64> = (0..6).map(|_| next()).collect();
+                let truth = if classes == 0 { 3.0 + 4.0 * next() } else { f64::from(row % classes as u32) };
+                let mut slope: Vec<Vec<f64>> = net.layers.iter().map(|l| vec![0.0; l.weights.len()]).collect();
+                net.slope(&x, truth, classes, |x| x, &mut slope);
+                reached += usize::from(slope[0].iter().any(|s| s.abs() > 1e-6));
+                for i in 0..net.layers.len() { for j in 0..net.layers[i].weights.len() {
+                    let (was, h) = (net.layers[i].weights[j], 1e-6);
+                    net.layers[i].weights[j] = was + h; let up = loss(&net, &x, truth, classes);
+                    net.layers[i].weights[j] = was - h; let down = loss(&net, &x, truth, classes);
+                    net.layers[i].weights[j] = was;
+                    let measured = (up - down) / (2.0 * h);
+                    assert!((measured - slope[i][j]).abs() < 1e-6 * (1.0 + measured.abs()), "classes {classes} layer {i} weight {j}: {} against {measured}", slope[i][j]);
+                } }
+            }
+            // Units can all be off for one row, and then nothing should pass back. For most rows something has to.
+            assert!(reached > 12, "classes {classes}: only {reached} of 24 rows reached the first layer");
+        }
     }
 }

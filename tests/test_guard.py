@@ -7,6 +7,7 @@ import sqlite3
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 from apps import business, store
 from infra import cell
@@ -94,6 +95,31 @@ class GuardTest(unittest.TestCase):
         self.assertEqual([t["what"] for t in said["drill"]["tries"] if not t["held"]], [])
         self.assertFalse((Path.home() / ".rattleos-drill").exists())
         self.assertEqual({c["id"] for c in said["cells"]}, {"business", "documents"})
+
+    @unittest.skipUnless(cell.kind(), "This computer has nothing that holds a program")
+    def test_each_stage_of_a_real_break_in_rests_on_an_attempt(self):
+        shield = self.desk.shield
+        self.assertEqual({s["state"] for s in shield.case()["stages"]}, {"yours", "untried"})
+        self.assertEqual([s["state"] for s in shield.drill()["case"]["stages"]], ["yours"] + ["stopped"] * 5)
+        ids = [t["id"] for t in shield.last["tries"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        for t in shield.last["tries"]:
+            t["held"] = t["id"] != "panel"
+        self.assertEqual([s["state"] for s in shield.case()["stages"]], ["yours", "stopped", "through", "stopped", "stopped", "stopped"])
+
+    def test_without_a_cell_the_attempts_get_through_and_it_says_so(self):
+        with mock.patch("launcher.shield.cell.kind", return_value=None):
+            stages = self.desk.shield.drill()["case"]["stages"]
+        self.assertNotIn("stopped", [s["state"] for s in stages])
+
+    def test_many_refusals_in_a_minute_stand_out(self):
+        def rows(where, values, limit):
+            return [(str(i), 1_000_000 + i * gap, "business", "x", 0, 0, "app", None) for i in range(9)][::-1]
+        for gap, found in ((1000, 1), (30_000, 0)):
+            with mock.patch.object(self.desk.kernel, "rows", rows):
+                alarms = self.desk.shield.alarms()
+            self.assertEqual(len(alarms), found)
+        self.assertEqual(self.desk.shield.alarms(), [])
 
 
 if __name__ == "__main__":

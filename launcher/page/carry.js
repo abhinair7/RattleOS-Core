@@ -1,7 +1,7 @@
 'use strict';
 /* Take rows out of one window and drop them on something that can use them. The kernel is asked before anything can be dropped. */
 const TAKERS = { assistant: ['Ask about it', 'assistant'], flows: ['Use it in a workflow', 'api'], agents: ['Give it to an agent', 'agent'], bases: ['Make a table of it', 'bases'] };
-const cellsAt = r => [...r.cells].filter((c, i) => !c.matches('.acts,.pic') && !r.closest('table').tBodies[0]?.rows[0]?.cells[i]?.matches('.acts,.pic'));
+const cellsAt = r => [...r.cells].filter((c, i) => !c.matches('.acts,.pic,.row') && (r.parentNode.tagName !== 'TBODY' || i || !/^$/.test(r.closest('table').tHead?.rows[0]?.cells[0]?.innerText.trim() ?? 'x')) && !(r.parentNode.tagName === 'THEAD' && !i && !c.innerText.trim()) && !r.closest('table').tBodies[0]?.rows[0]?.cells[i]?.matches('.acts,.pic'));
 const inCell = c => { const small = c.querySelector('small'), more = small ? small.innerText.trim().replace(/\s+/g, ' ') : '', all = c.innerText.trim().replace(/\s+/g, ' '); return [more && all.endsWith(more) ? all.slice(0, -more.length).trim() : all, more && all.endsWith(more) ? more : '']; };
 function lifted(table, rows, from) {
   const heads = table.tHead ? cellsAt(table.tHead.rows[0]).map(c => c.innerText.trim()) : [], pairs = rows.map(r => cellsAt(r).map(inCell)).filter(r => r.some(c => c[0])); if (!pairs.length) return null;
@@ -11,10 +11,10 @@ function lifted(table, rows, from) {
 }
 const tabbed = (d, most = 11000) => { const lines = [d.columns, ...d.rows].map(r => r.map(c => c.replace(/\t/g, ' ')).join('\t')); let text = '', n = 0; for (const l of lines) { if (text.length + l.length > most) break; text += `${l}\n`; n++; } return n < lines.length ? `${text}(The first ${n - 1} of ${d.rows.length} rows)` : text.trim(); };
 const sheeted = d => [d.columns, ...d.rows].map(r => r.map(c => /[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c).join(',')).join('\n');
-const mayTake = from => api('/api/desk/carry', { from, model: localStorage.getItem('model') });
+const mayTake = (from, text) => api('/api/desk/carry', { from, text, model: localStorage.getItem('model') });
 async function give(to, d) {
   try {
-    const said = (await mayTake(d.from))[to]; if (!said.ok) return toast(said.why, true);
+    const said = (await mayTake(d.from, tabbed(d)))[to]; if (!said.ok) return toast(said.why, true);
     if (to !== 'bases') return launch(to, { take: d });
     const made = await api('/api/desk/bases', { do: 'create', name: `${APPS[d.from].name}, ${new Date().toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`.replace(/:/g, '.'), table: APPS[d.from].name, csv: sheeted(d) });
     launch('bases', { id: made.id, table: made.tables?.[0]?.name || APPS[d.from].name }); toast('It is a table of your own now. The original didn’t change.');

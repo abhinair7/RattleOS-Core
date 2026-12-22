@@ -30,6 +30,7 @@ from .agents import Agents
 from .flows import Flows
 from .bases import Bases, ENGINE
 from .care import Care
+from . import machining
 from .boards import Boards
 from .kernel import Kernel
 from .scale import Scale
@@ -128,6 +129,7 @@ class Desk:
         self.scale = Scale(self.home, self.bases.exports, self.toolbox.terminal)
         self.agents = Agents(self)
         self.flows = Flows(self)
+        self.dropped, self.salt = {}, secrets.token_bytes(16)  # Which window a dropped line came from. Only fingerprints are kept.
         self.tune = Tune(self.home, self)
         self.ears = Listening(self.state)
         self.spoken = {}  # Changes that someone spoke, until they say or click yes.
@@ -307,6 +309,7 @@ class Desk:
         if screen and screen["window"] not in OPEN and not model and not self.links.rule(app)["place"]:
             model = next((m["id"] for m in self.choices() if not m["remote"]), None)
         chosen = self.chosen(app, model, body.get("consent") is True)
+        self.carried({}, chosen["remote"], question, screen["text"] if screen else "")
         if screen and chosen["remote"] and screen["window"] not in OPEN:
             raise ValueError("This window can show documents or data that stay on this computer. Use a model here, or ask without the window.")
         if not self.ready():
@@ -330,6 +333,11 @@ class Desk:
         window = body.get("from")
         if not isinstance(window, str) or not window:
             raise ValueError("Say which window it comes from.")
+        for p in self.prints(str(body.get("text") or "")[:20_000]):
+            if self.dropped.get(p, "orders") in OPEN:  # A line that was private once stays private.
+                self.dropped[p] = window
+        while len(self.dropped) > 200_000:
+            self.dropped.pop(next(iter(self.dropped)))
         models, private = self.choices(), window not in OPEN
         picked = next((m for m in models if m["id"] == body.get("model")), None)
         near = next((m for m in models if m["place"] == "here"), None)
@@ -346,14 +354,21 @@ class Desk:
                     out[app] = {"ok": True, "why": f"{model['label']} may read it, once you agree" if away else "Stays on this computer"}
         return out
 
-    @staticmethod
-    def carried(body, remote):
-        """Rows that were dropped into a task came from these windows. Private ones never go to a model somewhere else."""
+    def prints(self, text):
+        """Fingerprints of the lines of a text. Very short lines say nothing about where they came from."""
+        lines = (" ".join(line.split()) for line in str(text).splitlines())
+        return [hashlib.blake2b(line.encode(), key=self.salt, digest_size=12).digest() for line in lines if len(line) >= 8]
+
+    def carried(self, body, remote, *texts):
+        """Did rows of the company come along in this? The page says so, and the server knows the lines again even if the page
+        forgot. Private ones never go to a model somewhere else."""
         windows = body.get("from") or []
         if not isinstance(windows, list) or not all(isinstance(w, str) for w in windows):
             raise ValueError("What was dropped in can't be read.")
-        if remote and not set(windows) <= OPEN:
+        known = {self.dropped[p] for text in texts for p in self.prints(text) if p in self.dropped} | set(windows)
+        if remote and not known <= OPEN:
             raise ValueError("What you dropped in stays on this computer. Pick a model here.")
+        return bool(known)
 
     @staticmethod
     def screen(given):
@@ -844,7 +859,7 @@ class Desk:
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

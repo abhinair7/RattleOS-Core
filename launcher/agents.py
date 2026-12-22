@@ -158,7 +158,7 @@ class Agents:
         chosen = self.desk.chosen(APP, body.get("model"), body.get("consent") is True)
         if chosen["place"] == "cloud":
             raise ValueError("Pick a model on this computer or on your own server.")
-        self.desk.carried(body, chosen["remote"])
+        holds = self.desk.carried(body, chosen["remote"], text, rules)
         job = {"name": "Agent", "subject": APPS[APP], "ask": text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
                "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600)}, "model": self.model(chosen, body)}
         job["bases"] = self.tables(body.get("tables") or {})
@@ -177,7 +177,7 @@ class Agents:
             if not follows:
                 self.turns = []
             self.same, self.why = same, None
-            job["history"] = list(self.turns)
+            job["history"], job["holds"] = list(self.turns), holds
             run = self.run = {"id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
         threading.Thread(target=self.work, args=(job, run, body, chosen, sorted(wanted)), daemon=True).start()
         return {"run": run}
@@ -243,7 +243,7 @@ class Agents:
                 job["knowledge"] = self.index(wanted, body, run)
             if body.get("connections") is True:
                 # The gate can't see what the engine reads, so it is told to expect everything that this agent could have read.
-                talk = ["--run", run["id"], "--seen", "outside", *(["records"] if wanted or job["bases"] or job["history"] else [])]
+                talk = ["--run", run["id"], "--seen", "outside", *(["records"] if wanted or job["bases"] or job["history"] or job["holds"] else [])]
                 # A tool skips the wait only if it said that it reads when a person allowed it. The gate hides it once it says anything else.
                 reading = self.desk.links.reading()
                 job["servers"] = [{"id": ident, "name": self.desk.named(ident), "words": words, **reading[ident]} for ident, words in self.desk.links.config(APP, talk).items()]

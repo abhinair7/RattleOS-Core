@@ -143,7 +143,7 @@ class Flows:
                 raise ValueError("Pick a model on this computer or on your own server.")
             job["model"] = self.desk.agents.model(chosen, {**USUAL, "temperature": 0, "max_tokens": 2000, "context": 8192})
         remote = bool(chosen and chosen["remote"])
-        self.desk.carried(body, remote)
+        self.desk.carried(body, remote, *map(str, given.values()), json.dumps(flow, ensure_ascii=False).replace("\\n", "\n").replace("\\t", "\t"))
         wanted = body.get("documents")
         readable = self.desk.documents.readable(APP, remote)
         wanted = sorted(readable if wanted is None else wanted) if "search" in kinds else []

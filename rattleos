@@ -178,6 +178,42 @@ def do_tune(o):
     return found, table(rows, ["", "model", "search", "passages", "size", "sort", "temp", "right", "95%", "seconds"]) + f"\n\n{found['verdict']}, p = {found['p']:.4f}, difference {found['gap']:+.1%} ({found['low']:+.1%} to {found['high']:+.1%}) on {found['kept']} questions held back"
 
 
+def do_cut(o):
+    """Checks a milling program. Exits 1 if it would crash, so a build can stop on it."""
+    from launcher import machining
+    given = {"metal": o.metal, "power": o.power, "travel": o.travel}
+    if o.block:
+        given["block"] = o.block
+    said = machining.check(policy(), Path(o.file).read_text(errors="replace"), given)
+    said.pop("frames")
+    o.failed = not said["kernel"]["said"]
+    m, s = divmod(round(said["seconds"]), 60)
+    lines = [f"{m} min {s:02d} s, {said['removed']:.1f} cm³ removed, at most {said['peak'] / 1000:.1f} kW (line {said['peak_line']})"]
+    lines += [f"line {w['line']}: {w['says']}" if w["line"] else w["says"] for w in said["wrong"]]
+    lines += ["the block's size was guessed, so power is too. Give it with --block"] if said["block_guessed"] else []
+    lines += [f"tool {n} has no width in the program, so 10 mm was used" for n in said["guessed"]]
+    return said, "\n".join([*lines, f"kernel: {said['kernel']['call']}, {'holds up' if said['kernel']['said'] else 'refused'}"])
+
+
+def do_drill(o):
+    """Tries to break in, as an AI tool that was taken over would. Exits 1 if anything got through."""
+    from types import SimpleNamespace
+    from launcher.desk import named
+    from launcher.kernel import Kernel
+    from launcher.shield import Shield
+    from launcher.connections import Connections
+
+    home, kernel = Path(o.home).expanduser().resolve(), policy()
+    desk = SimpleNamespace(home=home / "company", file=home / "company/company.sqlite", policy=kernel, profile=Connections(home / "company", named(home), kernel).profile.folder)
+    desk.kernel, shield = Kernel(desk), Shield(desk)
+    shield.last = {"at": time.time(), "tries": [*shield.program(), *shield.calls()]}
+    tries, case = shield.last["tries"], shield.case()
+    o.failed = not all(t["held"] for t in tries)
+    words = {"stopped": "stopped", "through": "GOT THROUGH", "yours": "yours to close", "untried": "not tried"}
+    text = [table([("stopped" if t["held"] else "GOT THROUGH", t["what"], t["why"]) for t in tries], ("result", "attempt", "how")), "", f"{case['name']} ({case['by']})", table([(words[s["state"]], s["name"], s["yours"]) for s in case["stages"]], ("here", "stage", "what stays with you"))]
+    return {"drill": shield.last, "case": case}, "\n".join(text)
+
+
 def do_flow(o):
     """Checks a workflow file and says what it would use. Running one needs the desktop, where a person sees each change."""
     from launcher.flows import engine
@@ -288,8 +324,15 @@ def main(words=None):
     s.add_argument("--seconds", type=int, help="the longest it may take")
     s.add_argument("--send", action="append", metavar="HOST", help="allow the documents in the file to go to this server")
     s.add_argument("--key", action="append", metavar="HOST=VARIABLE", help="the environment variable that holds the key for this server")
+    add("drill", do_drill, "Try to break in, stage by stage as in a real case. Exits 1 if anything gets through")
     s = add("flow", do_flow, "Check a workflow file: that it ends, that every value exists and the most it can use")
     s.add_argument("file")
+    s = add("cut", do_cut, "Check a milling program (G-code): time, power and where it would crash. Exits 1 if it would")
+    s.add_argument("file")
+    s.add_argument("--block", type=float, nargs=5, metavar=("X", "Y", "WIDTH", "LENGTH", "HEIGHT"), help="the block in mm, with its top at Z0. Without it, just big enough for what is cut")
+    s.add_argument("--metal", default="aluminium", help="aluminium, steel, stainless, titanium, brass or plastic")
+    s.add_argument("--power", type=float, default=15000, help="what the spindle has, in watts")
+    s.add_argument("--travel", type=float, nargs=3, default=[600, 500, 450], metavar=("X", "Y", "Z"), help="how far the machine reaches, in mm")
     s = add("records", do_records, "Run one operation on the company's records, such as: records stock")
     s.add_argument("operation")
     s.add_argument("values", nargs="*", help="name=value")

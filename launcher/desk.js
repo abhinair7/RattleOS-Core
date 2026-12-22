@@ -17,6 +17,7 @@ const APPS = {
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
   tune: { name: 'Best setup', art: 'models', size: [1060, 760], icon: 'M4 7H14M18 7H20M4 17H8M12 17H20M16 5V9M10 15V19', make: w => tune(w) },
   scale: { name: 'Scale', art: 'servers', size: [1060, 760], icon: 'M4 20V14M10 20V10M16 20V6M22 20H2', make: w => scale(w) },
+  machine: { name: 'Machining', art: 'production', size: [1240, 800], icon: 'M4 20h16M6 20V8h12v12M9 4h6v7h-6zM12 11v5', make: w => machining(w) },
   boards: { name: 'Boards', art: 'compute', size: [1000, 760], icon: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', make: w => boards(w) },
   data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
   bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
@@ -76,7 +77,7 @@ const DESKTOP = ['overview', 'reports', 'documents', 'assistant', 'health', 'too
 const GROUPS = [
   ['Company', ['overview', 'production', 'customers', 'orders', 'stock', 'invoices']],
   ['Look and ask', ['reports', 'documents', 'assistant', TOOLS.query]],
-  ['Build', ['flows', 'bases', TOOLS.train, 'tools', 'boards', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
+  ['Build', ['flows', 'bases', TOOLS.train, 'tools', 'boards', 'machine', 'solve', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
   ['Protect', ['shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],

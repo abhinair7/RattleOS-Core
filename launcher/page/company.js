@@ -16,7 +16,7 @@ function machines(w) {
   // The picture follows the row that is picked, and starts at the one that needs someone.
   const side = h('figure', { class: 'shot' }), pick = m => {
     watched = m.id; [...table.tBodies[0].rows].forEach((r, i) => r.classList.toggle('picked', found[i] === m)); const src = photo('machines', `${m.name} ${m.kind}`), j = m.job;
-    side.replaceChildren(...[src && h('img', { src, alt: m.kind || m.name }), h('figcaption', {}, h('span', {}, h('b', {}, m.name), h('small', {}, m.kind)), h('span', { class: 'right' }, mark(...{ running: ['ok', 'Running'], stopped: ['bad', m.stopped], free: ['', 'Free'] }[m.status]), h('small', {}, j ? `${j.good} of ${j.quantity} ${j.product}` : 'Nothing planned')))].filter(Boolean));
+    side.replaceChildren(...[src && h('img', { src, alt: m.kind || m.name }), /mill/i.test(m.kind) && h('button', { class: 'do small turn', onclick: () => launch('machine', { id: m.id }) }, 'See it in 3D'), h('figcaption', {}, h('span', {}, h('b', {}, m.name), h('small', {}, m.kind)), h('span', { class: 'right' }, mark(...{ running: ['ok', 'Running'], stopped: ['bad', m.stopped], free: ['', 'Free'] }[m.status]), h('small', {}, j ? `${j.good} of ${j.quantity} ${j.product}` : 'Nothing planned')))].filter(Boolean));
   };
   [...table.tBodies[0].rows].forEach((r, i) => { r.addEventListener('click', e => { if (!e.target.closest('button')) { r.focus(); pick(found[i]); } }); r.addEventListener('focus', () => pick(found[i])); });
   if (found.length) pick(found.find(m => m.id === watched) || found[0]);
