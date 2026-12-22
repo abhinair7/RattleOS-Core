@@ -1,23 +1,28 @@
 'use strict';
 /* Boards: open a project, build it, put it on the chip, read what the chip says, and find the line that crashed */
 function boards(w) {
-  const TABS = { project: 'Project', chip: 'Chip', crash: 'Crash' }, body = h('div', { class: 'body report' }), tabs = h('div', { class: 'tabs', role: 'tablist' });
+  const TABS = { project: 'Project', chip: 'Chip', crash: 'Crash' }, body = h('div');
   const kept = JSON.parse(localStorage.getItem('board') || '{}'), keep = more => { Object.assign(kept, more); localStorage.setItem('board', JSON.stringify(kept)); };
   let at = 'project', d, p, made, seen, crash, timer; const ask = (what, more) => api('/api/desk/boards', { do: what, ...more }), size = n => n < 1024 ? `${n} B` : `${(n / 1024).toFixed(n < 10240 ? 1 : 0)} KB`;
   // The board, which shows what the tab is about. Without 3D graphics the window works as before.
-  const stage = h('div', { class: 'stage3 bench', role: 'group', 'aria-label': 'A typical board for this kind of chip. Drag to turn it, scroll to come closer.' }), notes = { cpu: h('button', { onclick: () => to('project') }), swd: h('button', { onclick: () => to('chip') }) }; let show, model;
-  const VIEWS = { project: [[0, -1, 1], [34, 52, 72]], chip: [[25, 0, -5], [52, 24, 30]], crash: [[2, 0, 1], [17, 17, 22]] }, to = k => { at = k; draw(); }, look3 = () => { if (!show || show.at === at) return; show.at = at; show.fly(...VIEWS[at]); };
+  const notes = { cpu: h('button', { onclick: () => to('project') }), swd: h('button', { onclick: () => to('chip') }) }; let show;
+  const VIEWS = { project: [[0, -1, 1], [34, 52, 72]], chip: [[25, 0, -5], [52, 24, 30]], crash: [[2, 0, 1], [17, 17, 22]] };
+  const at3 = standing(w, { label: 'A typical board for this kind of chip. Drag to turn it, scroll to come closer.', view: [[-25, 1, 1], [6, 62, 104], { floor: -6.6, reach: 46, near: 5, far: 200, fov: 30 }], aside: [[27, -2, 4], [62, 66, 92]], build: async made3 => {
+    const { board } = await import('/three/board.js'), c = target().chip, model = board(made3, c ? { chip: c.length > 9 ? [c.slice(0, 9), c.slice(9)] : [c] } : {}); show = made3; notes.cpu.className = notes.swd.className = 'pin3';
+    show.pin([2, 1.6, 0], notes.cpu); show.pin([30.6, 5.4, -7], notes.swd); show.onpick = hit => { const k = { cpu: 'crash', swd: 'chip', flash: 'project', usb: 'chip', reset: 'chip' }[hit.id]; if (k) return to(k); const b = new show.T.Box3().setFromObject(hit.object).getCenter(new show.T.Vector3()); show.fly([b.x, 0, b.z], [b.x + 9, 13, b.z + 17]); }; told(); return model;
+  } });
+  const to = k => { if (at3.at !== k) at3.open(k); };
+  function face() {
+    const probe = d.probes[0], errors = made?.problems.filter(x => x.kind === 'error').length;
+    at3.say(p ? `${p.name}${p.chip ? ` on ${p.chip}` : ''}` : 'Open a project, put it on the chip.', p ? seen && !seen.error ? `${size(seen.flash)} of flash${p.sizes.flash ? `, ${Math.round(100 * seen.flash / p.sizes.flash)}% of the chip` : ''}. ${probe ? `${probe.name} is connected.` : 'No probe is connected.'}` : 'Build it, and it can go on the chip.' : 'SEGGER Embedded Studio, Rust, PlatformIO or Make. When the program crashes, you get the line it stopped at.', button(p ? 'Build it' : 'Open a project', () => to('project'), 'main'), p && probe && seen && button('Put it on the chip', () => to('chip'), ''));
+    at3.chapters([['project', 'Project', errors ? `${many(errors, 'error')} to fix` : p ? p.kind || 'A folder' : 'None open', errors ? 'bad' : '', () => { at = 'project'; page(); return body; }, true], ['chip', 'Chip', probe ? `${probe.name} connected` : 'No probe connected', '', () => { at = 'chip'; page(); return body; }, true], ['crash', 'Crash', 'Find the line it stopped at', '', () => { at = 'crash'; page(); return body; }, true]]);
+  }
   function told() {
     const f = seen && !seen.error && p?.sizes.flash ? `, flash ${Math.round(100 * seen.flash / p.sizes.flash)}% full` : '', probe = d?.probes[0];
     notes.cpu.replaceChildren(h('b', {}, target().chip || 'Your chip'), h('span', {}, crash && !crash.error && at === 'crash' ? 'It stopped here' : `${p ? p.name : 'No project open'}${f}`)); notes.swd.replaceChildren(h('b', {}, probe ? probe.name : 'Debug port'), h('span', { class: probe ? 'ok' : '' }, probe ? 'Connected' : 'No probe connected')); show?.wake();
   }
-  async function build3() {
-    try { const [{ Studio }, { board }] = await Promise.all([import('/three/studio.js'), import('/three/board.js')]); if (!w.el.isConnected) return; const c = target().chip; show = new Studio(stage, { from: VIEWS[at][1], at: VIEWS[at][0], floor: -6.6, reach: 46, near: 5, far: 200, fov: 30 }); show.at = at; model = board(show, c ? { chip: c.length > 9 ? [c.slice(0, 9), c.slice(9)] : [c] } : {});
-      show.pin([2, 1.6, 0], notes.cpu); show.pin([30.6, 5.4, -7], notes.swd); show.onpick = hit => { const k = { cpu: 'crash', swd: 'chip', flash: 'project', usb: 'chip', reset: 'chip' }[hit.id]; if (k) to(k); else { const b = new show.T.Box3().setFromObject(hit.object).getCenter(new show.T.Vector3()); show.fly([b.x, 0, b.z], [b.x + 9, 13, b.z + 17]); show.at = ''; } }; told();
-    } catch (e) { console.warn(e); stage.remove(); }
-  }
   const put = (...x) => body.replaceChildren(...h('div', {}, ...x.flat(3).filter(y => y != null && y !== false && y !== true)).childNodes), when = t => new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-  const draw = () => { clearTimeout(timer); tabs.replaceChildren(...Object.entries(TABS).map(([k, t]) => h('button', { role: 'tab', 'aria-selected': String(k === at), onclick: () => { at = k; draw(); } }, t))); ({ project, chip, crash: crashed })[at](); told(); look3(); };
+  const page = () => { clearTimeout(timer); ({ project, chip, crash: crashed })[at](); told(); }, draw = () => { face(); if (at3.at) page(); };
   const busy = async (b, words, work) => { const was = b.textContent; b.disabled = true; b.textContent = words; try { return await work(); } catch (e) { toast(e.message, true); } finally { b.disabled = false; b.textContent = was; } };
   const file = () => kept.file && p?.programs.some(x => x.path === kept.file) ? kept.file : p?.programs[0]?.path;
   const target = () => ({ chip: kept.chip || p?.chip || '', speed: kept.speed || 4000 });
@@ -37,7 +42,7 @@ function boards(w) {
     const build = button('Build', () => busy(build, 'Building…', async () => { made = await ask('build', { path: p.path, configuration: pick ? pick.value : undefined }); p.programs = made.programs; if (made.ok) keep({ file: null }); await look(); draw(); }), 'main');
     const errors = made?.problems.filter(x => x.kind === 'error') || [];
     put(h('header', {}, h('button', { class: 'plain', onclick: () => { p = null; draw(); } }, 'Other project'), h('h1', {}, p.name), h('p', {}, [p.kind || 'A folder', p.chip && `for ${p.chip}`].filter(Boolean).join(', '))),
-      p.kind ? h('p', { class: 'acts' }, pick, build, seen && !seen.error && button('Go to the chip', () => { at = 'chip'; draw(); }, '')) : h('p', { class: 'why' }, 'RattleOS doesn’t know how to build this one. Build it yourself, and the program shows up here.'),
+      p.kind ? h('p', { class: 'acts' }, pick, build, seen && !seen.error && button('Go to the chip', () => to('chip'), '')) : h('p', { class: 'why' }, 'RattleOS doesn’t know how to build this one. Build it yourself, and the program shows up here.'),
       p.kind === 'SEGGER Embedded Studio' && !d.studio && h('p', { class: 'dim next' }, 'Building needs SEGGER Embedded Studio. ', h('button', { class: 'plain', onclick: () => launch('tools') }, 'Get it in Tools'), ' Companies need a licence from SEGGER for it.'),
       made && part(made.ok ? 'Built' : errors.length ? `${many(errors.length, 'error')} to fix` : 'The build stopped', '', made.problems.length > 0 && grid([['Problem', x => x.says, 'main'], ['Where', x => `${x.file.split('/').pop()}:${x.line}`, 'mono'], ['', x => mark(x.kind === 'error' ? 'bad' : 'warn', x.kind === 'error' ? 'Error' : 'Warning')]], made.problems), h('details', { class: 'how', open: !made.ok && !errors.length }, h('summary', {}, 'Everything the build said'), h('pre', {}, `$ ${made.command}\n\n${made.text}`))),
       p.programs.length > 0 && part('Program', '', h('p', { class: 'acts' }, h('select', { 'aria-label': 'Program file', onchange: async e => { keep({ file: e.target.value }); await look(); draw(); } }, p.programs.map(x => h('option', { value: x.path, selected: x.path === file() }, `${x.name}, ${when(x.at)}`)))),
@@ -56,9 +61,9 @@ function boards(w) {
       part('Put on chips from here', '', d.flashes.length ? grid([['Program', x => x.program, 'main'], ['Chip', x => x.chip, 'mono'], ['When', x => when(x.at)], ['Flash', x => size(x.flash), 'num'], ['', x => x.before.length > 0 && button('Put the old one back', () => sheet(w, 'Put the old program back?', [], async () => { await ask('back', { id: x.id }); toast('The old program is on the chip again.'); }, 'Put it back', { show: h('p', {}, `The chip gets what it had before ${when(x.at)}, and starts it at once.`) }), ''), 'acts stay']], d.flashes) : h('p', { class: 'dim' }, 'Nothing yet.')));
     listen(); again();
   }
-  const again = () => { timer = setTimeout(async () => { if (open.get('boards') !== w || at !== 'chip') return; listen(); try { const n = await api('/api/desk/boards'); if (JSON.stringify(n.probes) !== JSON.stringify(d.probes) || n.jlink !== d.jlink) { d = n; return draw(); } } catch { } again(); }, 3000); };
-  async function listen() { const place = body.querySelector('.heard'); if (!place) return; const { text } = await ask('said').catch(() => ({ text: '' })); if (!text) return; const broken = /CFSR|HARD ?FAULT/i.test(text); let pre = place.querySelector('pre'); if (!pre) place.replaceChildren(h('h2', {}, 'What the chip says'), pre = h('pre', { tabIndex: 0 }), h('p', { class: 'acts' })); const end = pre.scrollTop + pre.clientHeight > pre.scrollHeight - 30; pre.textContent = text; if (end) pre.scrollTop = pre.scrollHeight; place.querySelector('.acts').replaceChildren(broken ? button('It crashed. Explain it', () => { at = 'crash'; draw(); explain(text.slice(-6000)); }, 'main') : ''); }
-  async function explain(text) { try { crash = { ...await ask('crash', { text, ...against() }), text }; } catch (e) { crash = { error: e.message, text }; } if (at === 'crash') { crashed(); told(); } }
+  const again = () => { timer = setTimeout(async () => { if (open.get('boards') !== w || at3.at !== 'chip') return; listen(); try { const n = await api('/api/desk/boards'); if (JSON.stringify(n.probes) !== JSON.stringify(d.probes) || n.jlink !== d.jlink) { d = n; return draw(); } } catch { } again(); }, 3000); };
+  async function listen() { const place = body.querySelector('.heard'); if (!place) return; const { text } = await ask('said').catch(() => ({ text: '' })); if (!text) return; const broken = /CFSR|HARD ?FAULT/i.test(text); let pre = place.querySelector('pre'); if (!pre) place.replaceChildren(h('h2', {}, 'What the chip says'), pre = h('pre', { tabIndex: 0 }), h('p', { class: 'acts' })); const end = pre.scrollTop + pre.clientHeight > pre.scrollHeight - 30; pre.textContent = text; if (end) pre.scrollTop = pre.scrollHeight; place.querySelector('.acts').replaceChildren(broken ? button('It crashed. Explain it', () => { to('crash'); explain(text.slice(-6000)); }, 'main') : ''); }
+  async function explain(text) { try { crash = { ...await ask('crash', { text, ...against() }), text }; } catch (e) { crash = { error: e.message, text }; } if (at3.at === 'crash') { crashed(); told(); } }
   const against = () => kept.against && d.flashes.some(x => x.id === kept.against) ? { id: kept.against } : { file: file() };
   function crashed() {
     const box = h('textarea', { rows: 6, class: 'mono', spellcheck: false, 'aria-label': 'Registers', placeholder: 'CFSR = 0x00008200\nBFAR = 0x40023830\nPC = 0x080012A4\nLR = 0x08000B31' }, crash?.text || ''), c = crash, first = c?.causes?.[0], where = x => x?.file ? `${x.file}, line ${x.line}` : x?.function ? `${x.function}, ${x.offset} bytes in` : x?.address;
@@ -70,7 +75,7 @@ function boards(w) {
         h('p', { class: 'acts' }, h('button', { class: 'do main' }, 'Explain'), Object.assign(button('Read it from the chip', e => busy(e.currentTarget, 'Reading…', async () => { crash = await ask('catch', { ...target(), ...against() }); crashed(); }), ''), { type: 'button', disabled: !d.jlink || !d.probes.length }))),
       h('p', { class: 'dim next' }, 'Reading it from the chip stops the chip, and it stays stopped until you reset it. For Arm Cortex-M3 and later.'));
   }
-  body.append(h('p', { class: 'none' }, 'Looking for probes and projects…'));
-  (async () => { try { d = await api('/api/desk/boards'); } catch (e) { return body.replaceChildren(h('p', { class: 'none bad' }, e.message)); } if (kept.path) { try { p = await ask('open', { path: kept.path }); await look(); } catch { } } draw(); build3(); })();
-  w.closed = () => { clearTimeout(timer); show?.end(); }; return { show: [tabs, stage, body], go: g => { const k = typeof g === 'string' ? g : g.at; if (TABS[k]) { at = k; if (d) draw(); } } };
+  at3.say('Looking for probes and projects…', ''); let wanted;
+  (async () => { try { d = await api('/api/desk/boards'); } catch (e) { return at3.say('Boards didn’t open.', e.message); } if (kept.path) { try { p = await ask('open', { path: kept.path }); await look(); } catch { } } draw(); if (wanted) to(wanted); })();
+  const shut = w.closed; w.closed = () => { clearTimeout(timer); shut?.(); }; return { show: at3.root, go: g => { const k = typeof g === 'string' ? g : g.at; if (TABS[k]) { if (d) to(k); else wanted = k; } } };
 }

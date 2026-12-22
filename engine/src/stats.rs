@@ -92,7 +92,7 @@ pub fn enough(spread: f64, gap: f64) -> f64 { ((Z95 + Z80) / gap).powi(2) * spre
 
 /// Which test rows count as separate evidence.
 pub struct Units {
-    pub sizes: Vec<usize>, // Rows that follow each other and belong together, such as one donor's.
+    pub sizes: Vec<usize>, // Rows that follow each other and belong together, such as one batch's.
 }
 
 pub struct Estimate {

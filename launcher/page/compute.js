@@ -1,9 +1,7 @@
 'use strict';
 /* Compute: what a model needs, what a server really does, and what machines there are */
 function compute(w) {
-  const stage = h('div', { style: 'display:contents' }), tabs = h('div', { class: 'tabs hall', role: 'tablist' }); let timer, at;
-  const pages = { plan: ['Plan', planner], test: ['Load test', tester], machines: ['Machines', fleet] };
-  const show = id => { clearTimeout(timer); at = id; tabs.replaceChildren(...Object.entries(pages).map(([k, [name]]) => h('button', { role: 'tab', 'aria-selected': String(k === id), onclick: () => show(k) }, name))); stage.replaceChildren(...pages[id][1]()); };
+  const front = standing(w, { label: 'Compute' }); let timer; const saved = key => JSON.parse(localStorage.getItem(key) || '{}');
   const field = (label, props, kind = '') => { const i = props.choices ? h('select', {}, props.choices.map(([v, t]) => h('option', { value: v, selected: v === props.value }, t))) : h('input', { spellcheck: false, autocomplete: 'off', ...props }); return [i, h('label', { class: kind }, label, i)]; };
   const n = (v, d = 1) => v == null ? '–' : v.toLocaleString(undefined, { minimumFractionDigits: d, maximumFractionDigits: d }), gb = v => n(v / 1e9);
   function planner() {
@@ -41,7 +39,7 @@ function compute(w) {
       out.replaceChildren(...[h('div', { class: 'spec' }, h('b', { class: v.state === 'failed' ? 'bad' : '' }, state), h('span', {}, 'Finished ', h('b', {}, `${v.finished} of ${v.asked}`)), h('span', {}, 'Failed ', h('b', { class: v.failed ? 'bad' : '' }, v.failed)), h('span', {}, 'Output ', h('b', {}, `${n(v.throughput)} tokens/s`)), h('span', {}, 'Time ', h('b', {}, `${n(v.seconds)} s`)), v.per_chunk && v.per_chunk > 1.05 ? h('span', {}, `Each message carried ${n(v.per_chunk, 2)} tokens, so ITL is per message`) : null), v.error ? h('p', { class: 'none bad', role: 'alert' }, v.error) : null,
         v.ttft ? grid([['Milliseconds', r => r[0], 'main'], ...[['Mean', 'mean'], ['p50', 'p50'], ['p90', 'p90'], ['p99', 'p99'], ['p99.9', 'p999'], ['Max', 'max']].map(([t, k]) => [t, r => ms(r[1], k), 'num']), ['Samples', r => r[1] ? r[1].n.toLocaleString() : '–', 'num']], [row('Time to first token (TTFT)', v.ttft), row('Between tokens (ITL)', v.itl), row('Whole answer', v.e2e)]) : null, ...v.why.map(t => h('p', { class: 'none bad' }, t)), v.ttft && v.ttft.n < 1000 ? h('p', { class: 'none' }, `With ${many(v.ttft.n, 'request')}, percentiles above p${v.ttft.n < 10 ? 50 : v.ttft.n < 100 ? 90 : 99} are close to the maximum. ${v.mode === 'open' ? 'Times count from when each request was due.' : ''}`) : null].filter(Boolean));
     }
-    async function watch() { clearTimeout(timer); if (at !== 'test' || !open.has('compute')) return; try { const v = await api('/api/desk/bench'); paint(v); if (v.state === 'warming' || v.state === 'running') timer = setTimeout(watch, 500); } catch (e) { toast(e.message, true); } }
+    async function watch() { clearTimeout(timer); await null; if (front.at !== 'test' || !open.has('compute')) return; try { const v = await api('/api/desk/bench'); paint(v); if (v.state === 'warming' || v.state === 'running') timer = setTimeout(watch, 500); } catch (e) { toast(e.message, true); } }
     watch(); return [form, out];
   }
   function fleet() {
@@ -51,5 +49,15 @@ function compute(w) {
     api('/api/desk/nodes').then(d => { out.replaceChildren(h('h3', { class: 'part' }, 'This computer'), ...card(d.here), h('h3', { class: 'part' }, 'From your SSH config'), d.ssh.length ? h('div', {}, d.ssh.map(name => { const box = h('div'); return h('div', {}, h('div', { class: 'todo' }, h('code', {}, name), button('Read', async () => { box.replaceChildren(h('p', { class: 'none' }, 'Connecting…')); try { box.replaceChildren(...card(await api('/api/desk/nodes', { host: name }))); } catch (e) { box.replaceChildren(h('p', { class: 'none bad' }, e.message)); } })), box); })) : h('p', { class: 'dim' }, 'No machines are named in ~/.ssh/config. Add one there and it shows up here. Nothing is connected to until you press Read.')); }).catch(e => out.replaceChildren(h('p', { class: 'none bad' }, e.message)));
     return [out];
   }
-  w.closed = () => clearTimeout(timer); show('plan'); return { show: [tabs, stage], go: k => { if (k.test) { localStorage.setItem('test', JSON.stringify({ ...JSON.parse(localStorage.getItem('test') || '{}'), url: 'http://127.0.0.1:11434/v1', model: k.test })); show('test'); } else show(k); } };
+  // The answer first: the fitting hardware that draws the least power, for the load that was last planned.
+  const START = { model: 'Qwen/Qwen3-32B', prompt: 4096, output: 512, concurrency: 32, ttft_ms: 500, itl_ms: 25, weights: 'published', kv: 'bf16', utilization: .9, reserve_gb: 2, watts: 1200 };
+  const chapters = here => front.chapters([['plan', 'Plan hardware', 'Any model, any load', '', planner, true, true], ['test', 'Time a real server', 'Every token, from a server that runs', '', tester, true, true], ['machines', 'Machines', here ? [here.chip || here.system, here.memory && `${n(here.memory / 2 ** 30, 0)} GiB`].filter(Boolean).join(', ') : 'This computer and your servers', '', fleet, true]]);
+  async function answer() {
+    const ask = { ...START, ...saved('plan') }, name = ask.model.split('/').pop();
+    try { const { rows } = await api('/api/desk/capacity', ask), fits = rows.filter(r => r.ok && r.watts && r.spare >= 0).sort((a, b) => a.watts - b.watts), best = fits[0]; if (!best) throw Error(`Nothing we know holds ${name} for ${ask.concurrency} at once with these targets.`);
+      front.say(`${best.count} × ${best.name} runs ${name}.`, `That is enough for ${many(ask.concurrency, 'request')} at once. It draws ${n(best.watts / 1000)} kW, the least of the ${fits.length} that fit, and no first word can come sooner than ${n(best.ttft_ms, 0)} ms.`, button('Change the load', () => front.open('plan'), 'main'), button('Time a real server', () => front.open('test'), '')); } catch (e) { front.say('What does your model need?', e.message, button('Plan hardware', () => front.open('plan'), 'main')); }
+  }
+  front.picture('/art/servers.jpg'); front.say('What does your model need?', 'Reading the plan…'); chapters(); answer(); api('/api/desk/nodes').then(d => chapters(d.here)).catch(() => {}); addEventListener('focus', answer);
+  w.closed = () => { clearTimeout(timer); removeEventListener('focus', answer); };
+  return { show: front.root, go: k => { if (k.test) localStorage.setItem('test', JSON.stringify({ ...saved('test'), url: 'http://127.0.0.1:11434/v1', model: k.test })); const to = k.test ? 'test' : k; if (front.at !== to) front.open(to); } };
 }

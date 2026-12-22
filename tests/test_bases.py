@@ -129,41 +129,41 @@ class BasesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "at least 50"):
             self.do("train", target="Checked")
 
-    def test_a_network_learns_and_keeps_donors_together(self):
-        made = self.held.do({"do": "create", "sample": "cultures"})["id"]
-        ask = lambda what, **more: self.held.do({"do": what, "id": made, "table": "Runs", **more})
+    def test_a_network_learns_and_keeps_heats_together(self):
+        made = self.held.do({"do": "create", "sample": "castings"})["id"]
+        ask = lambda what, **more: self.held.do({"do": what, "id": made, "table": "Castings", **more})
         for way in ("trees", "network"):
-            said = ask("train", target="Viability", way=way, together="Donor", skip=["Released"])
-            self.assertEqual((said["way"], said["together"], said["groups"]), (way, "Donor", 60))
+            said = ask("train", target="Strength", way=way, together="Heat", skip=["Passed"])
+            self.assertEqual((said["way"], said["together"], said["groups"]), (way, "Heat", 60))
             self.assertTrue(said["better"], way)
-            self.assertNotIn("Donor", [m["name"] for m in said["matters"]])
-            guess = lambda heat: ask("predict", model=said["id"], values={"Temperature": heat, "pH": 7.2, "Oxygen": 42, "Glucose": 5, "Seeding density": .7, "Medium": "B"})["guess"]
-            self.assertGreater(guess(37), guess(39))
-        self.assertEqual(ask("train", target="Viability", way="network", together="Donor", skip=["Released"])["error"], said["error"])
-        # Fewer mistakes than guessing, but a dozen donors in the test are too few to rule out chance. So it isn't claimed.
-        said = ask("train", target="Released", way="network", together="Donor", skip=["Viability"])
+            self.assertNotIn("Heat", [m["name"] for m in said["matters"]])
+            guess = lambda pour: ask("predict", model=said["id"], values={"Pour temperature": pour, "Magnesium": .35, "Cooling rate": 42, "Silicon": 7, "Degassing": 7, "Alloy": "B"})["guess"]
+            self.assertGreater(guess(720), guess(755))
+        self.assertEqual(ask("train", target="Strength", way="network", together="Heat", skip=["Passed"])["error"], said["error"])
+        # Fewer mistakes than guessing, but a dozen heats in the test are too few to rule out chance. So it isn't claimed.
+        said = ask("train", target="Passed", way="network", together="Heat", skip=["Strength"])
         self.assertLess(said["error"], said["simple"])
         self.assertFalse(said["better"])
         low, high = said["low"], said["high"]
         self.assertTrue(0 <= low < said["error"] < high <= 1)
 
-    def test_mixing_donors_looks_better_than_it_is(self):
-        # Each donor has a level of its own, and X only says which donor it is. For a new donor it says nothing.
+    def test_mixing_heats_looks_better_than_it_is(self):
+        # Each heat has a level of its own, and X only says which heat it is. For a new heat it says nothing.
         dice, rows = random.Random(3), []
-        for donor in range(12):
+        for heat in range(12):
             level, x = dice.gauss(0, 1), dice.gauss(0, 1)
-            rows += [f"D{donor},{x + dice.gauss(0, .01):.3f},{level + dice.gauss(0, .2):.3f}" for _ in range(30)]
+            rows += [f"H{heat},{x + dice.gauss(0, .01):.3f},{level + dice.gauss(0, .2):.3f}" for _ in range(30)]
         dice.shuffle(rows)
-        made = self.held.do({"do": "create", "name": "Levels", "csv": "Donor,X,Level\n" + "\n".join(rows) + "\n"})["id"]
+        made = self.held.do({"do": "create", "name": "Levels", "csv": "Heat,X,Level\n" + "\n".join(rows) + "\n"})["id"]
         ask = lambda **more: self.held.do({"do": "train", "id": made, "table": self.held.view()["bases"][0]["tables"][0]["name"], "target": "Level", "way": "trees", **more})
-        mixed, kept = ask(skip=["Donor"]), ask(together="Donor")
+        mixed, kept = ask(skip=["Heat"]), ask(together="Heat")
         self.assertEqual((mixed["better"], kept["better"], kept["gap"]["test"]), (True, False, "groups"))
 
     def test_groups_need_enough_values(self):
-        made = self.held.do({"do": "create", "sample": "cultures"})["id"]
-        ask = lambda what, **more: self.held.do({"do": what, "id": made, "table": "Runs", **more})
+        made = self.held.do({"do": "create", "sample": "castings"})["id"]
+        ask = lambda what, **more: self.held.do({"do": what, "id": made, "table": "Castings", **more})
         with self.assertRaisesRegex(ValueError, "at least 10"):
-            ask("train", target="Viability", together="Medium")
+            ask("train", target="Strength", together="Alloy")
 
     def test_a_giveaway_column_is_pointed_out(self):
         lines = "\n".join(f"{i % 7},{'late' if i % 3 else 'fine'},{'yes' if i % 3 else 'no'}" for i in range(400))

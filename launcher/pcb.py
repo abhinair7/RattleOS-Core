@@ -1,4 +1,5 @@
-"""Circuit boards from plain words. A model on this computer only fills in a short form: which blocks, and how many. The engine
+"""Circuit boards from plain words. Fixed rules read the words into a short form: which blocks, and how many. A model on this
+computer may read them instead when the person picks one. The engine
 (engine/src/pcb.rs) draws the circuit from datasheets, places and joins the parts, and measures the result. The Rattle kernel
 decides whether it holds up. A model never chooses a pin, a value or a wire."""
 
@@ -26,7 +27,7 @@ RULES = ("Someone describes a circuit board. Fill in the form with what they ask
 SHOWN = [("Read the pressure of two hydraulic lines and send it to our PLC over Modbus. It sits in a hot cabinet, 60 degrees. Show when it has power.", {"name": "Hydraulic pressure board", "temperature": 0, "loops": 2, "inputs": 0, "lamps": 1, "bus": True, "ambient": 60, "missing": []}),
          ("A board with wifi that switches a relay when a door contact at 24V closes, and tells us when the store gets too warm", {"name": "Store door board", "temperature": 1, "loops": 0, "inputs": 1, "lamps": 0, "bus": False, "ambient": 50, "missing": ["Wi-Fi", "Relay"]})]
 # Words that nearly always mean a block. A small model overlooks some, so a person is told when they don't match.
-HINTS = {"temperature": r"temperature|too (hot|warm|cold)|how (hot|warm|cold)|overheat|thermometer", "loops": r"4 ?(-|–|to) ?20 ?ma", "inputs": r"limit switch|proximity|24 ?v (input|signal|contact)|door contact", "lamps": r"\bled\b|\blamps?\b|status light|a light", "bus": r"modbus|rs-?485|\bplc\b"}
+HINTS = {"temperature": r"temperature|too (hot|warm|cold)|how (hot|warm|cold)|overheat|thermometer", "loops": r"4 ?(-|–|to) ?20 ?ma|(pressure|flow|level) (sensor|transmitter|meter)", "inputs": r"limit switch|proximity|24 ?v (input|signal|contact)|door contact", "lamps": r"\bled\b|\blamps?\b|status light|a light", "bus": r"modbus|rs-?485|\bplc\b"}
 OUTSIDE = 1000  # At most one board in this many may miss a limit
 
 
@@ -71,11 +72,36 @@ def doubts(text, wish):
     return [k for k, sign in HINTS.items() if re.search(sign, text, re.I) and not wish[k]]
 
 
+COUNTS = {"a": 1, "an": 1, "one": 1, "single": 1, "two": 2, "both": 2, "pair": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
+# What people ask for that has no tested block here yet, by the words they use for it.
+OTHERS = {"Wi-Fi": r"wi-?fi|wlan|wireless", "Bluetooth": r"bluetooth|\bble\b", "Ethernet": r"ethernet|\blan\b|network port", "a relay": r"relay", "a motor driver": r"motor|stepper|servo", "a display": r"display|screen|\blcd\b|\boled\b", "a battery": r"batter(y|ies)", "a mobile network": r"\blte\b|\b[45]g\b|\bgsm\b|\bsim\b", "GPS": r"\bgps\b|\bgnss\b", "a camera": r"camera", "a memory card": r"\bsd\b|memory card", "a buzzer": r"buzzer|alarm sound|siren", "a CAN bus": r"\bcan ?bus\b|canopen", "a button": r"push ?button|\bbuttons?\b"}
+NUMBER = re.compile(r"(?<![\w.,-])(\d{1,2}|" + "|".join(COUNTS) + r")(?![\w.,]*\d)(?! ?(?:(?:v|volts?|ma|a|amps?|°|degrees?|c|mm|cm|k?hz|bars?|%|percent|to|–)\b|°|%|-))", re.I)
+
+
+def plain(text):
+    """Read a description by fixed rules. No model is needed, and the same words always give the same board."""
+    text = " ".join(text.split())
+    signs, spans = [(k, m) for k, sign in HINTS.items() for m in re.finditer(sign, text, re.I)], []
+    # A number belongs to the block that is nearest to it inside its own part of the sentence.
+    for found in NUMBER.finditer(text):
+        near = [(min(abs(m.start() - found.end()), abs(found.start() - m.end())), k) for k, m in signs if not re.search(r"[.;,:]|\band\b", text[min(m.end(), found.end()) : max(m.start(), found.start())], re.I)]
+        if near and min(near)[0] <= 30:
+            spans.append((min(near)[1], COUNTS.get(found[1].lower()) or int(found[1])))
+    wish = {k: 0 for k in BLOCKS}
+    for k in BLOCKS:
+        if any(s == k for s, _ in signs):
+            wish[k] = min(max([n for s, n in spans if s == k], default=1) or 1, BLOCKS[k][2])
+    warm = re.search(r"(?:up to|ambient|around it|air|hall|room)\D{0,24}?(\d{2}) ?(?:°|degrees)", text, re.I)
+    return {"name": "", "model": "", "missing": [name for name, sign in OTHERS.items() if re.search(sign, text, re.I)][:6], "doubts": [], "wish": {**wish, "bus": any(k == "bus" for k, _ in signs), "ambient": min(max(int(warm[1]), 20), 70) if warm else 50}}
+
+
 def words(desk, body):
-    """Turn a description into the form. It may be a company's own product, so it is read on this computer only."""
+    """Turn a description into the form: by rules, or by a model on this computer when the person picks one."""
     text = body.get("words")
     if not isinstance(text, str) or not 8 <= len(text.strip()) <= 2000:
         raise ValueError("Describe the board in a sentence or two.")
+    if not body.get("model"):
+        return plain(text)
     if desk.halted():
         raise ValueError("All AI is stopped. Start it again first.")
     here = [m["id"] for m in desk.agents.models() if m["place"] == "here" and not m["remote"]]

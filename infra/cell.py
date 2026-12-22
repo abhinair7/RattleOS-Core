@@ -86,8 +86,10 @@ def seatbelt(cell, argv, own):
                   # Python looks for a module by listing the folder that holds it. That gives names, not what is in them.
                   *[f"(allow file-read* (literal {quoted(p)}))" for p in real(cell.get("list", ()))],
                   f"(allow file-read* {under([*reads, *writes])})", f"(allow file-write* {under(writes)} (literal \"/dev/null\") (literal \"/dev/tty\"))"]
-    if not cell.get("net"):
+    if not cell.get("net") or isinstance(cell["net"], int) and cell["net"] is not True:
         rules.append("(deny network*)")
+        if cell.get("net"):  # One port of this computer, and nothing else.
+            rules.append(f'(allow network-outbound (remote ip "localhost:{cell["net"]}"))')
     elif cell["net"] == "away":  # It works with another computer, so nothing that listens on this one is its business.
         rules.append('(deny network-outbound (remote ip "localhost:*"))')
         rules.append("(deny network-bind network-inbound)")
@@ -103,6 +105,8 @@ def seatbelt(cell, argv, own):
 def bubblewrap(cell, argv, own):
     home, there = Path.home().resolve(), lambda paths: [p for p in paths if Path(p).exists()]
     words = [shutil.which("bwrap"), "--die-with-parent", "--new-session", "--unshare-pid", "--unshare-ipc", "--unshare-uts", "--cap-drop", "ALL"]
+    if isinstance(cell.get("net"), int) and cell["net"] is not True:
+        raise ValueError("A cell on Linux has the whole network or none. It can't be held to one port.")
     words += [] if cell.get("net") else ["--unshare-net"]
     if cell.get("loose"):
         words += ["--bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]

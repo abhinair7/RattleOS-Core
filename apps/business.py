@@ -226,6 +226,67 @@ def stops(db, machine=""):
     )
 
 
+def pegged(db):
+    """What each open order still waits for. The oldest order takes from stock first, then from what is being made, soonest first."""
+    stock = {product["name"]: product["stock"] for product in products(db)}
+    coming = {}
+    for job in work_orders(db, open_only=True):
+        coming.setdefault(job["product"], []).append(dict(job, left=job["quantity"] - job["good"]))
+    out = []
+    for order in sorted(orders(db, status="open"), key=lambda o: (o["day"], o["id"])):
+        need, waits = {}, []
+        for line in order["lines"]:
+            need[line["product"]] = need.get(line["product"], 0) + line["quantity"]
+        for name, count in need.items():
+            here = min(count, stock.get(name, 0))
+            stock[name] = stock.get(name, 0) - here
+            short, made = count - here, []
+            if not short:
+                continue
+            missing = short
+            for job in coming.get(name, []):
+                part = min(missing, job["left"])
+                if part:
+                    job["left"] -= part
+                    missing -= part
+                    made.append({"work_order": job["id"], "machine": job["machine"], "quantity": part, "due": job["due"], "late": job["status"] == "late"})
+            waits.append({"product": name, "short": short, "coming": made, "missing": missing})
+        out.append({"order": order["id"], "customer": order["customer"], "day": order["day"], "total": order["total"], "waits": waits})
+    return out
+
+
+def needs(db, plan=None):
+    """What needs a person, with the money that hangs on it, most first. Everything here is counted from the records."""
+    plan, out = pegged(db) if plan is None else plan, []
+    waiting = lambda test: [o for o in plan if any(test(c) for w in o["waits"] for c in w["coming"])]  # noqa: E731
+    add = lambda kind, held, **facts: out.append({"kind": kind, "money": sum(o["total"] for o in held), "orders": [o["order"] for o in held], **facts})  # noqa: E731
+    owed = {}
+    for invoice in invoices(db, status="overdue"):
+        owed.setdefault(invoice["customer"], []).append(invoice)
+    for customer, bills in owed.items():
+        out.append({"kind": "owed", "money": sum(b["total"] for b in bills), "orders": [], "customer": customer, "invoices": [b["id"] for b in bills], "since": min(b["due"] for b in bills)})
+    stopped = {}
+    for machine in machines(db):
+        if machine["status"] == "stopped":
+            stopped[machine["name"]] = machine
+            add("stopped", waiting(lambda c, name=machine["name"]: c["machine"] == name), machine=machine["name"], since=machine["since"], reason=machine["stopped"], product=(machine["job"] or {}).get("product"))
+    jobs = work_orders(db, open_only=True)
+    for job in jobs:
+        if job["status"] == "late" and job["machine"] not in stopped:
+            add("late", waiting(lambda c, ident=job["id"]: c["work_order"] == ident), work_order=job["id"], machine=job["machine"], product=job["product"], since=job["due"])
+    for order in plan:
+        if any(w["missing"] for w in order["waits"]):
+            add("missing", [order], customer=order["customer"], since=order["day"])
+    ready = [o for o in plan if not o["waits"]]
+    if ready:
+        add("ship", ready, since=ready[0]["day"])
+    made = {job["product"] for job in jobs}
+    for product in products(db, low_only=True):
+        if product["name"] not in made:
+            add("low", [], product=product["name"], since="")
+    return sorted(out, key=lambda n: (-n["money"], ["stopped", "late", "missing", "owed", "ship", "low"].index(n["kind"]), n["since"]))
+
+
 def summary(db):
     """What to look at first."""
     unpaid = invoices(db, status="unpaid")
@@ -241,7 +302,10 @@ def summary(db):
             WHERE o.status!='cancelled' GROUP BY 1"""
         ).fetchall()
     )
+    plan = pegged(db)
     return {
+        "needs": needs(db, plan),
+        "waits": [order for order in plan if order["waits"]],
         "unpaid": sum(invoice["total"] for invoice in unpaid),
         "overdue": sum(invoice["total"] for invoice in late),
         "overdue_invoices": late,
@@ -564,6 +628,23 @@ def run(path, name, arguments, approved=None, who="person"):
             raise
         db.execute("COMMIT")
         return result
+
+
+# The line that shows each thing that is asked for. A workflow puts the source of a value beside it, and only a name may decide where.
+LINES = {
+    "add_customer": {"name": "Name", "contact": "Person", "email": "Email", "phone": "Phone"},
+    "add_product": {"name": "Name", "price": "Price each", "sku": "Code", "stock": "In stock", "reorder_at": "Warn at"},
+    "set_stock": {"product": "Product", "stock": "New count"},
+    "set_reorder": {"product": "Product", "reorder_at": "New level"},
+    "update_customer": {"customer": "Customer", "contact": "Person", "email": "Email", "phone": "Phone"},
+    "create_order": {"customer": "Customer", "lines": "Product"},
+    "add_machine": {"name": "Name", "kind": "Kind"},
+    "stop_machine": {"machine": "Machine", "reason": "Reason"},
+    "restart_machine": {"machine": "Machine"},
+    "create_work_order": {"product": "Product", "quantity": "Product", "machine": "Machine", "due": "Due"},
+    "report_output": {"work_order": "Work order", "good": "Good parts to add", "scrap": "Scrap to add"},
+    "ship_order": {"order": "Order"}, "cancel_order": {"order": "Order"}, "create_invoice": {"order": "Order", "due_in_days": "Due in days"}, "mark_paid": {"invoice": "Invoice"},
+}
 
 
 def seal(name, arguments, shown):

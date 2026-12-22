@@ -67,7 +67,7 @@ function fill(el, side) {
   el.classList.remove('full'); if (el.was && !side) { place(el, ...el.was); el.was = null; return; }
   el.was ||= now; if (side === 'left') place(el, 0, 0, b.width / 2, b.height); else if (side === 'right') place(el, b.width / 2, 0, b.width / 2, b.height); else { place(el, 0, 0, b.width, b.height); el.classList.add('full'); }
 }
-addEventListener('resize', () => { for (const w of open.values()) if (w.el.classList.contains('full')) { const b = $('windows').getBoundingClientRect(); place(w.el, 0, 0, b.width, b.height); } });
+addEventListener('resize', () => { const b = $('windows').getBoundingClientRect(); for (const { el } of open.values()) if (el.classList.contains('full')) place(el, 0, 0, b.width, b.height); else { const wide = Math.min(el.offsetWidth, b.width - 24), high = Math.min(el.offsetHeight, b.height - 24); place(el, Math.max(12, Math.min(el.offsetLeft, b.width - wide - 12)), Math.max(12, Math.min(el.offsetTop, b.height - high - 12)), wide, high); } });
 function drag(handle, el, size) {
   handle.addEventListener('pointerdown', e => {
     if (e.target.closest('button') || e.button) return; handle.setPointerCapture(e.pointerId); const x = e.clientX, y = e.clientY; let l = el.offsetLeft, t = el.offsetTop, w = el.offsetWidth, hh = el.offsetHeight, moved = false;

@@ -1,0 +1,23 @@
+/* Instruments, as in a car or a control room. A needle has weight, so it swings to its value and settles. Only the part of the scale
+   where something has to be done has a colour. */
+import { T, stuff, drawn } from './studio.js';
+import { turned, metals, kit } from './metal.js';
+
+const FROM = Math.PI * 1.25, SWEEP = Math.PI * 1.5;
+// `list` has {id, name, unit, red, marks, at}: red is where the scale starts to need someone, from 0 to 1, marks are the numbers on it,
+// and at is [x, y, size] for an instrument that doesn't stand in line with the others.
+export function dials(studio, list) {
+  const all = new T.Group(), light = !studio.dark, { steel, chrome, black, dark } = metals(light), { add } = kit(all); studio.scene.add(all); studio.floor.visible = false;
+  const print = d => drawn(1024, 1024, (x, w) => { const c = w / 2; x.fillStyle = light ? '#e9e6df' : '#121211'; x.fillRect(0, 0, w, w); x.translate(c, c); const at = v => -(FROM - v * SWEEP); x.lineCap = 'butt';
+    if (d.red != null) { x.strokeStyle = light ? '#c2410c' : '#f0600f'; x.lineWidth = 15; x.beginPath(); x.arc(0, 0, 421, at(d.red), at(1)); x.stroke(); }
+    const n = (d.marks.length - 1) * 10; for (let i = 0; i <= n; i++) { const a = at(i / n), big = i % 10 === 0, mid = i % 5 === 0; x.strokeStyle = light ? '#1b1a18' : big ? '#f1ede4' : '#a29d93'; x.lineWidth = big ? 9 : mid ? 5 : 3; x.beginPath(); x.moveTo(Math.cos(a) * 428, Math.sin(a) * 428); const r = big ? 366 : mid ? 388 : 402; x.lineTo(Math.cos(a) * r, Math.sin(a) * r); x.stroke(); }
+    x.fillStyle = light ? '#1b1a18' : '#f1ede4'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.font = '400 66px -apple-system,"Segoe UI",sans-serif'; d.marks.forEach((m, i) => { const a = at(i / (d.marks.length - 1)); x.fillText(m, Math.cos(a) * 300, Math.sin(a) * 300); }); x.font = '400 58px -apple-system,"Segoe UI",sans-serif'; x.fillText(d.name, 0, 318); x.fillStyle = light ? '#5b574f' : '#a8a398'; x.font = '400 42px -apple-system,"Segoe UI",sans-serif'; if (d.unit) x.fillText(d.unit, 0, 380); }, true);
+  const bezel = turned([[4.02, .1], [4.1, .95], [4.3, 1.15], [4.62, 1.15], [4.86, .92], [4.95, .5], [4.95, -.6]], .07), inner = turned([[3.98, .02], [4.0, .14], [4.06, .7]], .02), glass = new T.CircleGeometry(4.08, 128).translate(0, 0, .86), blade = new T.Shape(); blade.moveTo(-.16, -1.05); blade.lineTo(.16, -1.05); blade.lineTo(.1, .2); blade.lineTo(.028, 3.42); blade.lineTo(-.028, 3.42); blade.lineTo(-.1, .2); blade.closePath();
+  const needleShape = new T.ExtrudeGeometry(blade, { depth: .05, bevelEnabled: true, bevelSize: .015, bevelThickness: .02, bevelSegments: 2 }), cap = turned([[0, .5], [.34, .5], [.44, .42], [.46, .1]], .04, 64), gap = 10.4;
+  const made = list.map((d, i) => { const g = new T.Group(); if (d.at) { g.position.set(d.at[0], d.at[1], 0); g.scale.setScalar(d.at[2]); } else g.position.set((i - (list.length - 1) / 2) * gap, 0, 0); g.userData = { id: d.id, name: d.about || d.name }; all.add(g); add(bezel, steel, g); add(inner, black, g); add(new T.CylinderGeometry(4.6, 4.2, 1.6, 96).rotateX(Math.PI / 2).translate(0, 0, -1.2), dark, g);
+    const face = print(d); add(new T.CircleGeometry(4.05, 128), stuff({ map: face, roughness: .9, metalness: 0, specularIntensity: .25 }), g, false).position.z = .04; const arm = new T.Group(); arm.position.z = .36; g.add(arm); add(needleShape, stuff({ color: light ? 0x1a1917 : 0xf4f1ea, roughness: .42, emissive: light ? 0 : 0x4a4843 }), arm); add(cap, chrome, g);
+    const pane = add(glass, new T.MeshPhysicalMaterial({ color: 0x000000, transparent: true, opacity: .1, roughness: .05, metalness: 0, specularIntensity: 1, envMapIntensity: 1, depthWrite: false }), g, false); pane.receiveShadow = false; pane.raycast = () => {}; return { g, arm, now: 0, speed: 0, want: 0 }; });
+  const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, lay = m => { m.arm.rotation.z = FROM - Math.PI / 2 - m.now * SWEEP; }; made.forEach(lay);
+  studio.each.push(dt => { let moving = false; for (const m of made) if (Math.abs(m.want - m.now) > .0004 || Math.abs(m.speed) > .002) { moving = true; if (calm) { m.now = m.want; m.speed = 0; } else for (let left = Math.min(dt, .04); left > 0; left -= .004) { const s = Math.min(left, .004); m.speed += ((m.want - m.now) * 46 - m.speed * 9.5) * s; m.now = Math.max(-.012, Math.min(1.012, m.now + m.speed * s)); } lay(m); } return moving; });
+  return { all, gap, set(i, v) { const m = made[i]; if (!m || v == null) return; const to = Math.max(0, Math.min(1, v)); if (Math.abs(to - m.want) < .002) return; m.want = to; studio.wake(); } };
+}

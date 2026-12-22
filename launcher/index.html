@@ -6,28 +6,28 @@
 <title>RattleOS setup</title>
 <style>
 :root{--small:12px;--small-line:16px;--body:14px;--body-line:20px;--lead:17px;--lead-line:24px;--title:26px;--title-line:32px}
-:root{color-scheme:dark;--bg:#10151a;--panel:#10151a;--raise:#1b252f;--well:#0b0f13;--line:#2b3640;--edge:#5f6e7b;--cyan:#86c8ff;--amber:#ffab73;--red:#ffab73;--go:#76dcb9;--on:#10151a;--sel:#1f3344;
---text:#e6edf3;--dim:#acbac7;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,"Cantarell","Ubuntu","Noto Sans",sans-serif;--mono:ui-monospace,SFMono-Regular,"Cascadia Mono","DejaVu Sans Mono",Menlo,monospace}
-[data-theme=light]{color-scheme:light;--bg:#fbfcfc;--panel:#fbfcfc;--raise:#eceff2;--well:#fff;--line:#d6dce1;--edge:#7b8894;--cyan:#0a5cab;--amber:#a63f08;--red:#a63f08;--go:#0f6e4b;--on:#fff;--sel:#d9e8f6;--text:#12181d;--dim:#4a5762}
+:root{color-scheme:dark;--bg:#161615;--panel:#161615;--raise:#2b2a28;--well:#0e0e0d;--line:#33322f;--edge:#7a7771;--cyan:#f1efeb;--amber:#ff8f4a;--red:#ff8f4a;--go:#b3afa7;--on:#161615;--sel:#201f1e;--hero:40px;--hero-line:48px;
+--text:#f1efeb;--dim:#b3afa7;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,"Cantarell","Ubuntu","Noto Sans",sans-serif;--mono:ui-monospace,SFMono-Regular,"Cascadia Mono","DejaVu Sans Mono",Menlo,monospace}
+[data-theme=light]{color-scheme:light;--bg:#f4f3f1;--panel:#f4f3f1;--raise:#dedbd5;--well:#fff;--line:#d3cfc8;--edge:#7d7971;--cyan:#161615;--amber:#a83c00;--red:#a83c00;--go:#55524c;--on:#fff;--sel:#e9e7e3;--text:#161615;--dim:#55524c}
 *{box-sizing:border-box}
 body{margin:0;color:var(--text);font:var(--body)/var(--body-line) var(--ui);-webkit-font-smoothing:antialiased;background:var(--bg)}
 button,input,textarea{font:inherit;color:inherit}
-.wrap{max-width:1200px;margin:0 auto;padding:20px 20px 40px}
+.wrap{max-width:1200px;margin:0 auto;padding:24px 32px 40px}
 header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:18px 40px;margin-bottom:12px}
-b,strong{font-weight:500}h1{font-size:var(--title);line-height:var(--title-line);margin:0 0 4px;font-weight:400;text-wrap:balance}
-header p{margin:0;color:var(--dim);max-width:56ch}
+b,strong{font-weight:500}h1{font-size:var(--hero);line-height:var(--hero-line);margin:0 0 8px;font-weight:400;text-wrap:balance}
+header p{margin:0;font-size:var(--lead);line-height:var(--lead-line);max-width:62ch}
 .stay{display:flex;gap:10px;align-items:center;margin-top:14px;cursor:pointer}.stay input{accent-color:var(--cyan);width:16px;height:16px;margin:0}
 #advice .btn{margin:0 10px 6px 0}#advice .best{border-color:var(--cyan)}#advice h3{margin-top:18px}#advice p{margin:10px 0 0}#advice ul{margin:0;padding-left:18px}#advice li{margin-bottom:9px}#advice small{display:block;font-size:var(--body);color:var(--dim)}#advice a{color:var(--cyan)}
 .presets{display:flex;flex-wrap:wrap;gap:10px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
-section{padding:16px 0 20px;border-top:1px solid var(--line)}
+section{padding:18px 0 22px}
 .opt>div{min-width:0}
-h2{font-size:var(--lead);line-height:var(--lead-line);margin:0;font-weight:500}
+h2{font-size:var(--title);line-height:var(--title-line);margin:0;font-weight:400}
 .why{max-width:68ch;margin:2px 0 12px;color:var(--dim)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,236px),1fr));gap:8px}
-.opt{display:flex;gap:12px;padding:8px 10px;border:1px solid var(--line);border-radius:4px;cursor:pointer;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,236px),1fr));gap:0 28px}
+.opt{display:flex;gap:12px;padding:10px 0;border:0;border-top:1px solid var(--line);cursor:pointer;min-width:0}
 .opt:hover{border-color:var(--edge)}
-.opt:has(:checked){border-color:var(--cyan);background:var(--sel)}
+.opt:has(:checked){border-color:var(--cyan)}
 .opt:has(:focus-visible){outline:2px solid var(--cyan);outline-offset:2px}
 .opt.off{cursor:not-allowed;opacity:.62}
 .opt input{accent-color:var(--cyan);margin:2px 0 0;width:14px;height:14px;flex:none}
@@ -99,7 +99,7 @@ footer{margin-top:20px;color:var(--dim)}footer a{color:var(--cyan)}
 <body>
 <div class="wrap">
   <header>
-    <div><h1>Configure your AI workspace</h1><p id="found">Checking what this computer has…</p></div>
+    <div><h1>What should this AI be able to do?</h1><p id="found">Checking what this computer has…</p></div>
     <div class="presets" id="presets" hidden>
       <button class="btn" data-preset="local">Use a local model</button>
       <button class="btn" data-preset="cloud">Choose cloud</button>

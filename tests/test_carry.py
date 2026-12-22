@@ -27,7 +27,7 @@ class Carry(test_documents.Case):
             self.desk.ask({"text": "Sum it", "model": "away", "consent": True, "screen": {"window": "bases", "name": "Databases", "text": "a", "picked": ""}})
 
     def test_the_server_knows_private_rows_again_when_the_page_forgot(self):
-        self.desk.carry({"from": "bases", "text": "Donor\tViability\nD001 secret\t77.6"})
+        self.desk.carry({"from": "bases", "text": "Batch\tScore\nD001 secret\t77.6"})
         self.assertTrue(self.desk.carried({}, False, "Sum this up:\n  D001 secret 77.6"))
         with self.assertRaisesRegex(ValueError, "stays on this computer"):
             self.desk.carried({}, True, "Sum this up:\nD001 secret\t77.6")

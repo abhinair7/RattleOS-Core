@@ -274,7 +274,7 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
     if let Some(d) = by {
         order.sort_by(|&a, &b| match (&rows[a][d], &rows[b][d]) { (Cell::Text(x), Cell::Text(y)) => x.cmp(y), _ => a.cmp(&b) });
     }
-    // Rows of one donor, patient or batch resemble each other. All of them go to the same side, or the test would be too easy.
+    // Rows of one heat, machine or batch resemble each other. All of them go to the same side, or the test would be too easy.
     let together = given["together"].as_str().map(|n| t.columns.iter().position(|c| c.name == n && c.name != goal.name).ok_or("Pick the column that says which rows belong together.")).transpose()?;
     let (mut test, mut check, mut tune, mut learn): (Vec<usize>, Vec<usize>, Vec<usize>, Vec<usize>) = Default::default();
     let mut units = Units { sizes: Vec::new() };

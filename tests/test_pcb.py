@@ -63,6 +63,14 @@ class Boards(unittest.TestCase):
         self.assertEqual(pcb.doubts("See if the room gets too hot, and tell our PLC", none), ["temperature", "bus"])
         self.assertEqual(pcb.doubts("See if the room gets too hot, and tell our PLC", {**none, "temperature": 1, "bus": True}), [])
 
+    def test_words_are_read_by_rules_without_any_model(self):
+        wish = lambda text: {k: v for k, v in pcb.plain(text)["wish"].items() if v}  # noqa: E731
+        self.assertEqual(wish("Measure the temperature at two spots, send it to our PLC over Modbus, and show with a light that it runs."), {"temperature": 2, "lamps": 1, "bus": True, "ambient": 50})
+        self.assertEqual(wish("Read 3 pressure transmitters (4-20 mA) and two limit switches, RS-485 to the PLC, hall up to 60 °C"), {"loops": 3, "inputs": 2, "bus": True, "ambient": 60})
+        self.assertEqual(wish("I want six 24 V inputs, a status light and Modbus. It sits in air of 45 degrees."), {"inputs": 6, "lamps": 1, "bus": True, "ambient": 45})
+        self.assertEqual(pcb.plain("Drive a stepper motor over wifi")["missing"], ["Wi-Fi", "a motor driver"])
+        self.assertEqual(pcb.words(None, {"words": "four temperature sensors"})["wish"]["temperature"], 4)  # It asks nothing of the desktop, so no model runs.
+
     def test_a_zip_holds_only_plain_names(self):
         said = pcb.packed("Hot / cold", self.board["files"])
         self.assertEqual(said["name"], "hot-cold")

@@ -24,14 +24,14 @@ WINDOWS = {
     "invoices": ("invoices", "create_invoice", "mark_paid"),
     "production": ("machines", "work_orders", "stops", "add_machine", "stop_machine", "restart_machine", "create_work_order", "report_output"),
 }
-# Each part of the rule, as [what must be true, its argument numbers].
+# Each part of the rule, as [what must be true, how the arguments show it, what to say when it isn't].
 PARTS = (
-    ("It comes from an app, not from the system itself", lambda a: a[0] == 3),
-    ("This app was let in to the connection", lambda a: a[1] == a[2]),
-    ("The tool is one that a person looked at", lambda a: a[3] == 1),
-    ("Its permission is still valid", lambda a: a[4] == 1),
-    ("It is allowed, by a setting or by a person", lambda a: a[5] == 1),
-    ("It isn't empty, and fits the size limit", lambda a: 0 < a[6] <= a[7]),
+    ("It comes from an app, not from the system itself", lambda a: a[0] == 3, "The system itself asked, and only apps may."),
+    ("This app was let in to the connection", lambda a: a[1] == a[2], "This app was never let in to the connection."),
+    ("The tool is one that a person looked at", lambda a: a[3] == 1, "No person ever looked at this tool."),
+    ("Its permission is still valid", lambda a: a[4] == 1, "Its permission had run out."),
+    ("It is allowed, by a setting or by a person", lambda a: a[5] == 1, "Neither a setting nor a person allowed it."),
+    ("It isn't empty, and fits the size limit", lambda a: 0 < a[6] <= a[7], "It was empty, or larger than the limit."),
 )
 WHY = {
     "stopped": "A person had stopped all AI.", "pace": "The kernel allowed it, and the gate stopped it for coming too fast.", "app": "This app isn't allowed to use this connection.",
@@ -104,7 +104,7 @@ class Kernel:
                 check_antt(flow, release, "release_data")
             check_antt(args, said)
             checked = (time.perf_counter() - began) * 1000 - took / 1000
-        return {"said": said, "released": release, "micros": took, "checked": checked, "parts": [{"what": what, "held": holds(args)} for what, holds in PARTS]}
+        return {"said": said, "released": release, "micros": took, "checked": checked, "parts": [{"what": what, "held": holds(args), "else": otherwise} for what, holds, otherwise in PARTS]}
 
     def again(self, body):
         """Put a decision to the kernel again, with the same numbers."""
@@ -128,5 +128,5 @@ class Kernel:
         flow = (int(body.get("private") is True), int(body.get("remote") is True), int(body.get("consent") is True))
         with self.desk.policy.port() as port:
             released = port.call("release_data", *flow)
-        args = (3, 1, 1 if on("app") else 2, on("tool"), on("valid"), on("approved") & released, size, LIMIT)
+        args = (3 if on("caller") else 0, 1, 1 if on("app") else 2, on("tool"), on("valid"), on("approved") & released, size, LIMIT)
         return {**self.judge(args, flow), "call": args, "flow": flow, "limit": LIMIT}

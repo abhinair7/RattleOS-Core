@@ -41,6 +41,12 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 - Recording that a machine stopped or restarted only writes it down. Nothing here controls a machine.
 - Creating an invoice doesn't send it, and marking one as paid moves no money.
 
+### What needs you
+
+Overview shows one thing at a time: the one that is worth the most money right now. `needs()` in `apps/business.py` lists what customers owe past its date, machines that stand still, orders that can ship, orders that can't and why, late work orders and low stock, and sorts them by the money that hangs on them. No model is involved. “Everything on one screen” brings back the dense board.
+
+Who gets the stock follows the usual rule of material planning, called pegging. The oldest open order takes what is on the shelf first, and after that the planned work orders, soonest first. What is left is missing, and planned nowhere. `pegged()` does this for Overview, Orders and Stock.
+
 ### From a problem to what to build
 
 The Builder takes a problem in plain words, says what is worth building and what speaks against it, and builds it: a table, a workflow, or the task for an agent. `engine/src/plan.rs` does the thinking, with the problems it knows in `engine/src/plan.json`. No model runs, so nothing leaves the computer and the same words give the same answer.
@@ -53,6 +59,10 @@ The Builder takes a problem in plain words, says what is worth building and what
 - A workflow that it builds uses no AI, reads the whole table, and runs when you click it.
 
 It isn't part of the Rattle kernel or its proofs. The kernel decides before anything is built from your data, and again on every step that runs.
+
+### Attack a model
+
+In Security, “Attack your AI model” runs [garak](https://github.com/NVIDIA/garak), NVIDIA's open source scanner for language models, against a model on this computer. garak is a separate program, and RattleOS neither includes nor needs it. If it's there, it runs in a locked cell: it can reach the model's port on this computer and nothing else, and write only to its own folder. `engine/src/attack.rs` reads its report and gives every result with a margin of error. garak's authors say that its scores aren't a benchmark, and the window says so too.
 
 ### What comes from the labs' papers
 
@@ -67,6 +77,10 @@ Each method went into the part it fixes, in Rust, and works without a model. A m
 | Anthropic, [Contextual Retrieval](https://www.anthropic.com/engineering/contextual-retrieval) | Tried and left out. With each passage's heading added, the page was found within six passages exactly as often on our 40 field questions, and came first slightly less often. |
 
 xAI publishes model cards with results, and we found no method in them to build.
+
+### Words into a board
+
+The Board designer reads a description by fixed rules: which blocks, how many, and what has no tested block yet, such as Wi-Fi or a motor driver. The same words always give the same board. A model on this computer can read unusual wording instead, if you pick one. It opens on an example that has already been laid out.
 
 ### Type
 

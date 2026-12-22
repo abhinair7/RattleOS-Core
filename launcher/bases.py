@@ -58,21 +58,20 @@ def readings(count=2000):
     return "\n".join(lines) + "\n"
 
 
-def cultures(donors=60):
-    """Made-up cell culture runs, in which each donor's cells grow in their own way and pH and glucose work together."""
-    dice, lines = random.Random(11), ["Donor,Medium,Temperature,pH,Oxygen,Glucose,Seeding density,Viability,Released"]
-    for donor in range(donors):
-        own = dice.gauss(0, 3)
+def castings(heats=60):
+    """Made-up castings from 60 heats, in which each melt has a strength of its own, and magnesium and silicon work together."""
+    dice, lines = random.Random(11), ["Heat,Alloy,Pour temperature,Magnesium,Cooling rate,Silicon,Degassing,Strength,Passed"]
+    for heat in range(heats):
+        own = dice.gauss(0, 10)
         for _ in range(dice.randint(8, 16)):
-            heat, ph, air, sugar, seed = dice.gauss(37, .7), dice.gauss(7.2, .15), dice.gauss(40, 8), dice.uniform(1, 9), dice.uniform(.2, 1.2)
-            medium = dice.choice(["A", "B", "C"])
-            alive = 91 + own - 3 * (heat - 37) ** 2 - 180 * (ph - 7.2 - .02 * (sugar - 5)) ** 2 - .01 * (air - 42) ** 2 + 2 * (medium == "B") + dice.gauss(0, 1.5)
-            alive = max(20, min(99, alive))
-            lines.append(f"D{donor + 1:03},{medium},{heat:.2f},{ph:.2f},{air:.1f},{sugar:.2f},{seed:.2f},{alive:.1f},{'yes' if alive > 88 else 'no'}")
+            pour, magnesium, cooling, silicon, gas = dice.gauss(720, 14), dice.gauss(.35, .03), dice.gauss(40, 8), dice.uniform(6.5, 7.5), dice.uniform(2, 12)
+            alloy = dice.choice(["A", "B", "C"])
+            strength = 300 + own - 10 * ((pour - 720) / 20) ** 2 - 15_000 * (magnesium - .35 - .032 * (silicon - 7)) ** 2 - .033 * (cooling - 42) ** 2 + 7 * (alloy == "B") + dice.gauss(0, 5)
+            lines.append(f"H{heat + 1:03},{alloy},{pour:.0f},{magnesium:.3f},{cooling:.1f},{silicon:.2f},{gas:.1f},{strength:.0f},{'yes' if strength > 290 else 'no'}")
     return "\n".join(lines) + "\n"
 
 
-SAMPLES = {"machines": ("Machine readings (made up)", "Readings", readings), "cultures": ("Cell cultures (made up)", "Runs", cultures)}
+SAMPLES = {"machines": ("Machine readings (made up)", "Readings", readings), "castings": ("Castings (made up)", "Castings", castings)}
 MAY = ("find", "add", "edit", "remove")
 VERSION = re.compile(r"\d{8}-\d{6}")
 

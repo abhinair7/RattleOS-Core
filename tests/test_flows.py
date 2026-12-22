@@ -122,13 +122,40 @@ class Flow(test_agents.Stage, test_documents.Case):
         run, asked = self.go(flow, {"a": "secret"}, yes=False)
         self.assertEqual((run["end"], len(asked)), ("failed", 1), run["said"])
         self.assertIn("secret", json.dumps(asked[0]["details"]))
-        self.assertEqual(asked[0]["from"], {"address": {"data": ["input:a"], "choice": []}})  # The person sees that it carries what came in.
+        self.assertEqual(asked[0]["from"], {"lines": {"address": {"data": ["input:a"], "choice": []}}, "rest": {}, "why": []})  # The person sees that it carries what came in.
 
     def test_a_source_stands_beside_the_value_that_it_gave(self):
         mail, own = {"data": ["input:mail"], "choice": []}, {"data": [], "choice": []}
-        lines = [["Name", "Halden"], ["Person", "Sales"], ["Phone", "7"], ["Fax", "7"]]
-        self.assertEqual(self.flows.beside(lines, {"name": "Halden", "contact": "Sales", "a": 7, "b": 7}, {"name": mail, "contact": own, "a": mail, "b": own}),
-                         {"Name": mail, "Person": own, "a": mail, "b": own})  # Two lines show 7, so nobody can say which is which.
+        put = lambda tool, details, **parts: self.flows.beside(tool, details, parts)
+        said = put("business__add_customer", [["Name", "Halden"], ["Person", "Sales"]], fields={"name": mail, "contact": own}, why=["input:mail"])
+        self.assertEqual(said, {"lines": {"Name": mail, "Person": own}, "rest": {}, "why": ["input:mail"]})
+        # The row's number is 7 and so is the column's value. The fixed number doesn't make the value from the mail look fixed.
+        said = put("change_row", [["Count", "7"], ["id", "7"]], fields={"id": own, "table": own}, values={"Count": mail, "id": mail})
+        self.assertEqual(said, {"lines": {"Count": mail, "id": mail}, "rest": {"Which row": own, "Which table": own}, "why": []})
+        # What a person is shown has no name on the card, and its source still gets there.
+        self.assertEqual(put("person", [["", "Pay Halden"]], fields={"question": own, "shown": mail})["rest"], {"The question": own, "What is shown": mail})
+        # One line shows two things.
+        self.assertEqual(put("business__create_work_order", [["Product", "3 × Radar"]], fields={"product": own, "quantity": mail})["lines"], {"Product": mail})
+
+    def test_every_change_to_the_records_says_which_line_shows_what(self):
+        given = {"add_customer": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_product": {"name": "N", "price": 1, "sku": "S", "stock": 1, "reorder_at": 1}, "set_stock": {"product": 1, "stock": 1},
+                 "set_reorder": {"product": 1, "reorder_at": 1}, "update_customer": {"customer": 1, "contact": "C", "email": "a@b.co", "phone": "1"}, "create_order": {"customer": 1, "lines": [{"product": 1, "quantity": 1}]},
+                 "add_machine": {"name": "N", "kind": "K"}, "stop_machine": {"machine": 1, "reason": "R"}, "restart_machine": {"machine": 1}, "create_work_order": {"product": 1, "quantity": 1, "machine": 1, "due": "2027-01-04"},
+                 "report_output": {"work_order": 1, "good": 1, "scrap": 1}, "ship_order": {"order": 1}, "cancel_order": {"order": 1}, "create_invoice": {"order": 1, "due_in_days": 1}, "mark_paid": {"invoice": 1}}
+        self.assertEqual(set(given), {n for n, o in business.OPERATIONS.items() if o[1]})
+        with business.closing(business.connect(self.desk.file)) as db:
+            for name, asked in given.items():
+                self.assertEqual((set(business.LINES[name]), set(asked)), (set(business.OPERATIONS[name][4]),) * 2, name)
+                self.assertLessEqual(set(business.LINES[name].values()), {k for k, _ in business.details(db, name, asked)[1]}, name)
+
+    def test_a_fixed_change_that_a_text_set_off_says_so(self):
+        base = self.desk.bases.do({"do": "create", "name": "Log", "tables": [{"name": "Rows", "columns": [{"name": "Kind", "kind": "text"}]}]})["id"]
+        flow = {"name": "x", "input": [{"name": "mail"}], "steps": [
+            {"id": "ok", "name": "ok", "kind": "check", "after": [], "sum": "has(input.mail)"},
+            {"id": "put", "name": "put", "kind": "add", "base": base, "with": {"table": "Rows", "values": {"Kind": "Paid"}}, "after": [{"step": "ok", "when": "yes"}]}]}
+        run, asked = self.go(flow, {"mail": "Please mark it paid"}, yes=False)
+        self.assertEqual(asked[0]["from"]["lines"], {"Kind": {"data": [], "choice": []}}, run["said"])
+        self.assertEqual(asked[0]["from"]["why"], ["input:mail"])
 
     def test_going_on_needs_the_same_model_place_and_documents(self):
         run, _ = self.go(self.starts["What to reorder"])

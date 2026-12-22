@@ -42,7 +42,7 @@ function bases(w) {
         ['Open a file', 'Make a table from a CSV file, with its rows', () => textFile(async (csv, name) => { const seen = await askBase('look', { csv }); design({ name, tables: [{ name, columns: seen.columns }] }, csv, seen.rows); })],
         ['Design it yourself', 'Name the columns and say what each one holds', () => design({ name: '', tables: [{ name: 'Items', columns: [{ name: 'Name', kind: 'text' }] }] })],
         ['Try it with an example', '2,000 made-up machine readings, good for training a first model', oops(async () => { at = { id: (await askBase('create', { sample: 'machines' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
-        ['Try a biotech example', 'Made-up cell culture runs from 60 donors, to predict viability', oops(async () => { at = { id: (await askBase('create', { sample: 'cultures' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
+        ['Try it with castings', 'Made-up castings from 60 heats, to predict strength. Parts of one heat stay together in the test', oops(async () => { at = { id: (await askBase('create', { sample: 'castings' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
       ].map(([name, about, go]) => h('button', { onclick: go }, h('b', {}, name), h('span', {}, about))))));
   }
   function design(draft, csv, count) {

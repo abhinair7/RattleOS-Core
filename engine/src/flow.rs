@@ -120,12 +120,17 @@ fn origins(steps: &[&Value], order: &[usize], before: &[Vec<(usize, &str)>], pla
     from
 }
 
-/// For each thing that a step sends or writes, where it comes from.
-fn parted(s: &Value, place: &HashMap<&str, usize>, from: &[From]) -> Value {
+/// For each thing that a step sends or writes, where it comes from, and `why`: all that decided that this step runs, and how often.
+/// A value that is fixed in the plan can still be written because a text from outside said so. Whoever approves it has to see that.
+fn parted(s: &Value, place: &HashMap<&str, usize>, from: &[From], own: &From) -> Value {
     let each = items(s, place, from);
     let of = |v: &Value| { let mut reads = Vec::new(); let _ = within(v, &mut reads); brought(&reads, place, from, each.as_ref()).show() };
-    let with = s["with"].as_object().into_iter().flatten();
-    with.flat_map(|(k, v)| match v { Value::Object(o) if k == "values" => o.iter().map(|(k, v)| (k.clone(), of(v))).collect::<Vec<_>>(), v => vec![(k.clone(), of(v))] }).collect::<Map<_, _>>().into()
+    let named = |v: &Value| v.as_object().into_iter().flatten().map(|(k, v)| (k.clone(), of(v))).collect::<Map<_, _>>();
+    let why: BTreeSet<&String> = own.choice.iter().chain(each.iter().flat_map(|e| e.data.iter().chain(&e.choice))).collect();
+    // A table may have a column that is called "table" or "id", so what goes into a row is kept apart.
+    let (mut fields, values) = (named(&s["with"]), named(&s["with"]["values"]));
+    if s["with"]["values"].is_object() { fields.remove("values"); }
+    json!({"fields": fields, "values": values, "why": why})
 }
 
 struct Plan { order: Vec<usize>, uses: Value, from: Vec<From>, parts: Vec<Value> }
@@ -207,7 +212,7 @@ fn plan(flow: &Value) -> Result<Plan, Vec<Value>> {
         match text(s, "kind") { "ask" => models += times * s["tries"].as_u64().unwrap_or(2).clamp(1, 3), "person" => people += 1, "sum" | "check" => {} "add" | "change" => { tools += times; people += times } _ => tools += times }
     }
     let from = origins(&steps, &order, &before, &place);
-    let parts = steps.iter().map(|s| parted(s, &place, &from)).collect();
+    let parts = steps.iter().zip(&from).map(|(s, own)| parted(s, &place, &from, own)).collect();
     if wrong.is_empty() { Ok(Plan { from, parts, order, uses: json!({"models": models, "tools": tools, "people": people, "steps": steps.len()}) }) } else { Err(wrong) }
 }
 
@@ -407,9 +412,11 @@ mod tests {
         let p = plan(&flow(steps)).unwrap();
         let set = |s: &BTreeSet<String>| s.iter().cloned().collect::<Vec<_>>().join(" ");
         assert_eq!((set(&p.from[0].data), set(&p.from[3].data), set(&p.from[3].choice)), ("ai input:text".into(), "person".into(), "ai input:text".into()));
-        assert_eq!(p.parts[4]["Who"]["data"], json!(["ai", "input:text"]));
-        assert_eq!(p.parts[4]["Price"]["data"], json!(["table:Prices"]));
-        assert_eq!(p.parts[4]["Kind"], json!({"data": [], "choice": []}));
+        assert_eq!(p.parts[4]["values"]["Who"]["data"], json!(["ai", "input:text"]));
+        assert_eq!(p.parts[4]["values"]["Price"]["data"], json!(["table:Prices"]));
+        assert_eq!(p.parts[4]["values"]["Kind"], json!({"data": [], "choice": []}));
+        assert_eq!(p.parts[4]["why"], json!(["ai", "input:text", "person"])); // Even a fixed value is only written because of these.
+        assert_eq!(p.parts[0]["why"], json!([]));
         assert_eq!(set(&p.from[4].choice), "ai input:text person"); // Whether it is written at all hangs on what the text said.
     }
 
@@ -430,7 +437,7 @@ mod tests {
             }
             known
         };
-        let (mut moved, mut named) = (0, 0);
+        let (mut moved, mut named, mut ran) = (0, 0, 0);
         for _ in 0..1500 {
             let count = 3 + roll(6);
             let mut steps: Vec<Value> = Vec::new();
@@ -456,10 +463,23 @@ mod tests {
                     let (id, told) = (format!("s{i}"), f.data.contains(&label) || f.choice.contains(&label));
                     named += usize::from(told);
                     if first.get(&id) != second.get(&id) { moved += 1; assert!(told, "{id} changed with x{n}: {made}") }
+                    if first.contains_key(&id) != second.contains_key(&id) { ran += 1; assert!(p.parts[i]["why"].as_array().unwrap().contains(&json!(label)), "{id} only runs because of x{n}: {made}") }
                 }
             }
         }
-        assert!(moved > 1000 && named >= moved, "{moved} of {named}");
+        assert!(moved > 1000 && named >= moved && ran > 300, "{moved} of {named}, {ran}");
+    }
+
+    #[test]
+    fn a_list_decides_how_often_a_step_runs_and_a_column_keeps_its_own_source() {
+        let steps = json!([
+            {"id": "read", "name": "r", "kind": "ask", "with": {"prompt": "{{input.text}}"}, "fields": [{"name": "lines", "kind": "list"}], "after": []},
+            {"id": "put", "name": "a", "kind": "change", "base": "b", "each": "read.lines", "with": {"table": "Orders", "id": 7, "values": {"id": "{{input.text}}", "Kind": "New"}}, "after": [{"step": "read"}]}
+        ]);
+        let part = &plan(&flow(steps)).unwrap().parts[1];
+        assert_eq!(part["why"], json!(["ai", "input:text"]));
+        assert_eq!((&part["fields"]["id"]["data"], &part["values"]["id"]["data"]), (&json!([]), &json!(["input:text"])));
+        assert!(part["fields"].get("values").is_none());
     }
 
     #[test]

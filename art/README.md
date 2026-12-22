@@ -7,6 +7,11 @@ same pictures, cut with ffmpeg. It ends on `hall.jpg`, which is also the desktop
 New pictures follow the same brief: one hard light, haze, great scale, muted color and quiet space for the scenes, and plain
 honest workshop light for the machines. No text, logos, neon or holograms.
 
+## `objects/`
+
+The same photographs as the desktop's icons, larger and cut to the object, with the backdrop leveled to black so that each one lies
+on its window. `floor.jpg` is from the same set.
+
 ## `hall.jpg`
 
 Cinematic still in the manner of Denis Villeneuve with Greig Fraser or Roger Deakins: overwhelming scale, dense atmospheric haze, a single hard source of light, very few elements, strict geometry, muted near-monochrome colour, deep but detailed shadows, a great deal of quiet empty space. Large format digital, spherical lens, 16:9 landscape, largest size available. A colossal concrete assembly hall for spacecraft, seen from floor level far away. One launch vehicle upper stage stands upright on its cradle right of centre, dwarfing two tiny technicians at its base who are seen from behind as silhouettes. A tall narrow door slot far behind lets in one blade of pale ochre-grey morning light through the haze and lays it across the wet-looking concrete floor. The left 40 percent is almost empty, dark and smooth, since icons sit on it. Palette of concrete grey, soot and pale sand.

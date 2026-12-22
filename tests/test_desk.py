@@ -47,6 +47,19 @@ class Records(unittest.TestCase):
         for operation, arguments in (("ship_order", {"order": 1}), ("create_invoice", {"order": 1}), ("mark_paid", {"invoice": 1})):
             self.refused("already", operation, **arguments)
 
+    def test_what_needs_someone_follows_the_oldest_order_first(self):
+        self.do("add_machine", name="Mill 1", kind="5-axis mill")
+        for count in (3, 4):
+            self.do("create_order", customer="meridian", lines=[{"product": "star", "quantity": count}])
+        self.do("create_work_order", product="star", quantity=1, machine="mill", due="2020-01-31")
+        found = self.do("summary")  # 5 in stock: the first order takes 3, the second gets 2, 1 is being made and 1 is planned nowhere.
+        self.assertEqual([(w["order"], w["waits"][0]["short"], w["waits"][0]["missing"]) for w in found["waits"]], [(2, 2, 1)])
+        self.assertEqual([(n["kind"], n["orders"], n["money"]) for n in found["needs"]], [("late", [2], 40020), ("missing", [2], 40020), ("ship", [1], 30015)])
+        self.do("stop_machine", machine="Mill 1", reason="Tool change")
+        self.assertEqual([n["kind"] for n in self.do("summary")["needs"]], ["stopped", "missing", "ship"])  # Its late job is the same problem.
+        self.do("cancel_order", order=2)
+        self.assertEqual([(n["kind"], n["money"]) for n in self.do("summary")["needs"]], [("ship", 30015), ("stopped", 0)])
+
     def test_a_work_order_from_plan_to_stock(self):
         self.do("add_machine", name="Mill 1", kind="5-axis mill")
         self.do("create_work_order", product="star", quantity=10, machine="mill", due="2020-01-31")

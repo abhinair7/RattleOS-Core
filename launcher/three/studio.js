@@ -7,24 +7,24 @@ export { T };
 
 const SHOTS = 96, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
-function room() {
+function room(panels = []) {
   const s = new T.Scene(), box = (w, h, x, y, z, light) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color().setScalar(light), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); s.add(m); };
   s.add(new T.Mesh(new T.SphereGeometry(50, 32, 16), new T.ShaderMaterial({ side: T.BackSide, vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec3 p;void main(){float u=p.y*.5+.5;gl_FragColor=vec4(mix(vec3(.17,.168,.165),vec3(.30,.32,.36),smoothstep(.3,1.,u)),1.);}' })));
-  box(9, 6, -6, 9, 5, 15); box(2, 14, 11, 5, 2, 9); box(14, 1.5, 0, 6, -11, 11); box(3, 3, 5, 12, -3, 7); box(1, 9, -12, 3, -4, 5); box(16, 1.2, 3, .6, 12, 3.2); box(1, 2.4, 12, .8, 6, 2.6); return s;
+  box(9, 6, -6, 9, 5, 15); box(2, 14, 11, 5, 2, 9); box(14, 1.5, 0, 6, -11, 11); box(3, 3, 5, 12, -3, 7); box(1, 9, -12, 3, -4, 5); box(16, 1.2, 3, .6, 12, 3.2); box(1, 2.4, 12, .8, 6, 2.6); for (const p of panels) box(...p); return s;
 }
 
 export class Studio {
-  constructor(place, { near = 1, far = 400, from = [60, 55, 80], at = [0, 0, 0], floor = 0, reach = 60, fov = 32 } = {}) {
-    this.T = T; this.place = place; this.reach = reach; this.shot = 0; this.fine = 1; this.slow = 0; this.moves = []; this.live = true; this.each = [];
+  constructor(place, { near = 1, far = 400, from = [60, 55, 80], at = [0, 0, 0], floor = 0, reach = 60, fov = 32, lamps = [2.1, 0.55, 0.75, 0.75], room: glow = 1, panels } = {}) {
+    this.T = T; this.place = place; this.reach = reach; this.shot = 0; this.fine = 1; this.slow = 0; this.moves = []; this.live = true; this.each = []; this.power = lamps;
     const r = this.r = new T.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' }); r.shadowMap.enabled = true; r.shadowMap.type = T.PCFShadowMap; r.shadowMap.autoUpdate = true; r.toneMapping = T.NoToneMapping;
     this.canvas = r.domElement; this.canvas.tabIndex = 0; place.append(this.canvas);
-    this.scene = new T.Scene(); const pm = new T.PMREMGenerator(r); this.scene.environment = pm.fromScene(room(), 0.015).texture; pm.dispose();
+    this.scene = new T.Scene(); const pm = new T.PMREMGenerator(r); this.scene.environment = pm.fromScene(room(panels), 0.015).texture; pm.dispose(); this.scene.environmentIntensity = glow;
     this.camera = new T.PerspectiveCamera(fov, 1, 0.1, 2000); this.camera.position.set(...from); this.home = { from: new T.Vector3(...from), at: new T.Vector3(...at) };
     const c = this.controls = new OrbitControls(this.camera, this.canvas); c.target.set(...at); c.enableDamping = true; c.dampingFactor = 0.08; c.minDistance = near; c.maxDistance = far; c.maxPolarAngle = Math.PI * 0.495; c.zoomToCursor = false; c.addEventListener('change', () => this.wake());
     this.lamps = [0, 1, 2, 3].map(i => { const l = new T.DirectionalLight(0xffffff, 1); l.castShadow = true; l.shadow.mapSize.setScalar(2048); l.shadow.radius = 1.5; l.shadow.bias = -0.0004; this.scene.add(l, l.target); return l; });
     // A table under the object that fades into the window.
     const fade = drawn(512, 512, (x, w) => { const g = x.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); for (let i = 0; i <= 20; i++) { const k = Math.max(0, i / 20 * 1.25 - .25), v = Math.round(255 * (1 - k * k * (3 - 2 * k))); g.addColorStop(i / 20, `rgb(${v},${v},${v})`); } x.fillStyle = g; x.fillRect(0, 0, w, w); });
-    this.floor = new T.Mesh(new T.PlaneGeometry(reach * 9, reach * 9), new T.MeshStandardMaterial({ roughness: .95, transparent: true, alphaMap: fade, envMapIntensity: .25 })); this.floor.rotation.x = -Math.PI / 2; this.floor.position.set(at[0], floor, at[2]); this.floor.receiveShadow = true; this.scene.add(this.floor);
+    this.floor = new T.Mesh(new T.PlaneGeometry(reach * 9, reach * 9), new T.MeshPhysicalMaterial({ roughness: .95, specularIntensity: .22, transparent: true, alphaMap: fade, envMapIntensity: .25 })); this.floor.rotation.x = -Math.PI / 2; this.floor.position.set(at[0], floor, at[2]); this.floor.receiveShadow = true; this.scene.add(this.floor);
     const target = () => new T.WebGLRenderTarget(4, 4, { type: T.HalfFloatType, minFilter: T.LinearFilter, magFilter: T.LinearFilter, samples: 4 }), plain = () => new T.WebGLRenderTarget(4, 4, { type: T.FloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthBuffer: false });
     this.one = target(); this.sum = [plain(), plain()];
     this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.cover = new T.Scene(); this.cover.add(this.quad); this.quad.frustumCulled = false;
@@ -40,7 +40,7 @@ export class Studio {
     this.pointing(); this.wake();
   }
   // The background is the window's own colour, so the object stands in the window and not in a picture of one.
-  paper() { const c = getComputedStyle(this.place).backgroundColor.match(/[\d.]+/g) || [16, 20, 24]; this.dark = c[0] < 128; this.scene.background = new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, T.SRGBColorSpace); this.floor.material.color.set(this.dark ? 0x14181d : 0xc9ccd1); this.wake(); }
+  paper() { const c = getComputedStyle(this.place).backgroundColor.match(/[\d.]+/g) || [16, 20, 24]; this.dark = c[0] < 128; this.scene.background = new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, T.SRGBColorSpace); this.floor.material.color.set(this.dark ? 0x0d0d0c : 0xcfcdc9); this.wake(); }
   size() {
     if (this.filming) return; const w = Math.max(2, this.place.clientWidth), h = Math.max(2, this.place.clientHeight), dpr = Math.min(devicePixelRatio, 2) * this.fine; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
     for (const t of [this.one, ...this.sum]) t.setSize(w * dpr, h * dpr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.wake();
@@ -49,7 +49,7 @@ export class Studio {
   // Where the lamps stand for one shot. The first shot has them in the middle of their boxes.
   light(n) {
     const g = i => n ? (n * [0.754877666, 0.569840291, 0.819172513, 0.671043607][i] + 0.5) % 1 : 0.5, eye = this.controls.target, d = this.camera.position.distanceTo(eye), reach = Math.min(this.reach, Math.max(d * 0.75, 0.0001)), key = new T.Vector3(-6 + 7 * (g(0) - .5), 9 + 3 * (g(1) - .5), 5 + 6 * (g(2) - .5)), side = new T.Vector3(11, 5 + 9 * (g(1) - .5), 2 + 5 * (g(3) - .5));
-    const sky = (a, b) => { const z = Math.sqrt(a), r = Math.sqrt(1 - a); return new T.Vector3(r * Math.cos(6.2832 * b), Math.max(z, 0.12), r * Math.sin(6.2832 * b)); }, where = [key, side, sky(n ? g(0) : 0.72, n ? g(1) : 0.1), sky(n ? g(2) : 0.55, n ? g(3) : 0.62)], power = [2.1, 0.55, 0.75, 0.75];
+    const sky = (a, b) => { const z = Math.sqrt(a), r = Math.sqrt(1 - a); return new T.Vector3(r * Math.cos(6.2832 * b), Math.max(z, 0.12), r * Math.sin(6.2832 * b)); }, where = [key, side, sky(n ? g(0) : 0.72, n ? g(1) : 0.1), sky(n ? g(2) : 0.55, n ? g(3) : 0.62)], power = [...this.power];
     if (this.filming) { // The main lamp is always on and the other three take turns, three times as bright. Over a whole frame that adds up to the same.
       const i = 1 + n % 3; where[1] = where[i]; power[1] = power[i] * 3; }
     this.lamps.forEach((l, i) => { l.intensity = power[i]; l.position.copy(where[i].normalize().multiplyScalar(this.reach * 3).add(eye)); l.target.position.copy(eye); const s = l.shadow.camera; s.left = s.bottom = -reach; s.right = s.top = reach; s.near = this.reach; s.far = this.reach * 5; l.shadow.normalBias = reach * 0.0009; s.updateProjectionMatrix(); });

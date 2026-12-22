@@ -19,7 +19,7 @@ function choosePlace(w, d, again) {
 
 /* Data: the records as SQL, only to read */
 function records(w) {
-  const nav = h('nav', { 'aria-label': 'Tables and saved queries' }), out = h('div', { class: 'scroll out' }), note = h('span', { class: 'dim', style: 'flex:1' }), hints = h('div', { class: 'hints', 'aria-label': 'Tab completes' }), path = h('code', { class: 'dim', style: 'user-select:text' });
+  const nav = h('nav', { 'aria-label': 'Tables and saved queries' }), out = h('div', { class: 'scroll out' }), note = h('span', { class: 'dim', style: 'flex:1' }), hints = h('div', { class: 'hints', 'aria-label': 'Tab completes' }), path = h('button', { class: 'plain', type: 'button', onclick: async () => { await navigator.clipboard.writeText(path.title); toast('The path is copied.'); } }, 'Copy the file’s path');
   let last, as = 'table', words = [], tables = [], kept = []; const sort = { again: () => { draw(); out.querySelector('th[aria-sort] button')?.focus(); } };
   try { kept = JSON.parse(localStorage.getItem('queries')) || []; } catch { }
   const SQL = 'SELECT FROM WHERE JOIN LEFT ON GROUP BY ORDER LIMIT HAVING DISTINCT COUNT SUM AVG MIN MAX ROUND COALESCE JULIANDAY DATE CASE WHEN THEN ELSE END DESC AS AND OR NOT NULL BETWEEN LIKE WITH'.split(' ');
@@ -51,7 +51,7 @@ function records(w) {
   function side() {
     nav.replaceChildren(kept.length ? h('h3', {}, 'Saved') : '', ...kept.map(q => h('div', { class: 'saved' }, h('button', { title: q.text, onclick: () => { box.value = q.text; run(); } }, q.name), h('button', { class: 'drop', title: 'Remove', 'aria-label': `Remove ${q.name}`, onclick: () => { kept = kept.filter(x => x !== q); localStorage.setItem('queries', JSON.stringify(kept)); side(); } }, '×'))), h('h3', {}, 'Tables'), ...tables.map(t => h('details', {}, h('summary', {}, t.name, h('small', {}, t.rows.toLocaleString())), h('button', { class: 'all', onclick: () => { box.value = `SELECT *\nFROM ${t.name}\nLIMIT 100`; run(); } }, 'Show rows'), t.columns.map(c => h('button', { title: `Put ${c} in the query`, onclick: () => put(c) }, c)))));
   }
-  api('/api/desk/schema').then(d => { tables = d.tables; words = [...new Set(tables.flatMap(t => [t.name, ...t.columns]))]; path.textContent = d.file; side(); }).catch(e => toast(e.message, true));
+  api('/api/desk/schema').then(d => { tables = d.tables; words = [...new Set(tables.flatMap(t => [t.name, ...t.columns]))]; path.title = d.file; side(); }).catch(e => toast(e.message, true));
   const view = h('div', { class: 'pick', role: 'group', 'aria-label': 'Show as' }, [['table', 'Table'], ['chart', 'Chart']].map(([k, t]) => h('button', { 'aria-pressed': String(k === as), onclick: e => { as = k; for (const b of view.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); draw(); } }, t)));
   run(); const query = h('div', { class: 'split schema' }, nav, h('div', {}, h('div', { class: 'sql' }, box, h('div', { class: 'running' }, button('Run', run, 'main'), h('kbd', {}, `${cmd}Enter`), hints, note, view, button('Save query', keep, ''), button('CSV', () => last ? save('query.csv', comma([last.columns, ...last.rows])) : toast('Run a query first.'), ''))), out, h('div', { class: 'foot' }, path, h('span'), h('span', { class: 'dim' }, 'Read-only. Money is in cents. Select part of a query to run only that.'))));
   const stage = h('div', { style: 'display:contents' }), tabs = h('div', { class: 'tabs', role: 'tablist' }); let at;

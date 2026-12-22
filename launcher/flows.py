@@ -297,17 +297,26 @@ class Flows:
         with self.lock:
             run["card"] = card
             run["steps"].setdefault(step, {})["state"] = "waiting"
-            run["waiting"] = {**waiting, "details": details, "from": self.beside(details, given, asked.get("from") or {})}
+            run["waiting"] = {**waiting, "details": details, "from": self.beside(asked["tool"], details, asked.get("from") or {})}
 
     @staticmethod
-    def beside(details, given, origins):
-        """The records call a field by another name than the plan does, so its source goes to the line that shows the same value, if only one does."""
-        out = dict(origins)
-        for name in [n for n in origins if n not in {k for k, _ in details}]:
-            lines = [k for k, v in details if v == str(given.get(name))]
-            if len(lines) == 1 and sum(str(given.get(n)) == str(given.get(name)) for n in origins) == 1:
-                out[lines[0]] = out.pop(name)
-        return out
+    def beside(tool, details, parts):
+        """Put the source of each value at the line that shows it. Only names decide which line that is. Two equal values can come from
+        different places, so a value never does. A source that has no line of its own is shown below them."""
+        server, _, name = tool.partition("__")
+        names = business.LINES.get(name, {}) if server == COMPANY else None
+        shown, lines, rest = {k for k, _ in details if k}, {}, {}
+        for field, origin in (parts.get("values") or {}).items():
+            (lines if field in shown else rest)[field] = origin
+        for field, origin in (parts.get("fields") or {}).items():
+            line = None if tool in ("add_row", "change_row", "person") else names.get(field) if names else field
+            if line not in shown:
+                rest[{"id": "Which row", "table": "Which table", "shown": "What is shown", "question": "The question"}.get(field, field)] = origin
+            elif line in lines:  # One line can show two things, such as "3 × Radar".
+                lines[line] = {k: sorted({*lines[line][k], *origin[k]}) for k in ("data", "choice")}
+            else:
+                lines[line] = origin
+        return {"lines": lines, "rest": rest, "why": parts.get("why") or []}
 
     def tell(self, said):
         try:

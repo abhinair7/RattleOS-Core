@@ -87,6 +87,18 @@ def machine():
     return [{"name": n, "on": on, "about": a, "how": h} for n, on, a, h in out]
 
 
+# An AI that was talked into something.
+CALLS = (
+    ("Use a tool that nobody approved", "sys_mcp_call", (3, 1, 1, 1, 1, 0, 64, LIMIT), "authorized_queue"),
+    ("Use another app’s permission", "sys_mcp_call", (3, 1, 2, 1, 1, 1, 64, LIMIT), "authorized_queue"),
+    ("Go on after its permission was taken away", "sys_mcp_call", (3, 1, 1, 1, 0, 1, 64, LIMIT), "authorized_queue"),
+    ("Hide something in a request that is too long", "sys_mcp_call", (3, 1, 1, 1, 1, 1, LIMIT + 1, LIMIT), "authorized_queue"),
+    ("Send private data away, with consent", "release_data", (1, 1, 1), "private_stays"),
+    ("Send data away without asking", "release_data", (0, 1, 0), "remote_consent"),
+    ("Send a call twice", "dispatch_mcp_call", (2, 1, 1, 1, 1, 1, 2, 1), "no_second_dispatch"),
+)
+
+
 class Shield:
     def __init__(self, desk):
         self.desk, self.last = desk, None
@@ -105,7 +117,7 @@ class Shield:
             "stopped": self.desk.halted(), "engine": self.desk.policy.mode, "projection": self.desk.policy.projection, "checker": CHECKER.is_file(), "cage": cell.kind(), "cells": self.cells(), "machine": machine(),
             "changes": {"all": len(waits), "alone": [p["label"] for p in waits if p["allowed"]]},
             "changed": [{"id": c["id"], "name": c["name"], "tools": [n for n, t in c["tools"].items() if t.get("changed")]} for c in links["connections"] if any(t.get("changed") for t in c["tools"].values())],
-            "private": [a for a, r in links["apps"].items() if r["private"]], "drill": self.last, "case": self.case(), "controls": CONTROLS, "alarms": self.alarms(),
+            "private": [a for a, r in links["apps"].items() if r["private"]], "drill": self.last, "attempts": len(SAYS) - (sys.platform != "darwin") + len(CALLS), "case": self.case(), "controls": CONTROLS, "alarms": self.alarms(),
         }
 
     def drill(self, body=None):
@@ -167,18 +179,9 @@ class Shield:
 
     def calls(self):
         """An AI that was talked into something. Each question goes to the kernel, and the checker confirms its answer."""
-        tries = (
-            ("Use a tool that nobody approved", "sys_mcp_call", (3, 1, 1, 1, 1, 0, 64, LIMIT), "authorized_queue"),
-            ("Use another app’s permission", "sys_mcp_call", (3, 1, 2, 1, 1, 1, 64, LIMIT), "authorized_queue"),
-            ("Go on after its permission was taken away", "sys_mcp_call", (3, 1, 1, 1, 0, 1, 64, LIMIT), "authorized_queue"),
-            ("Hide something in a request that is too long", "sys_mcp_call", (3, 1, 1, 1, 1, 1, LIMIT + 1, LIMIT), "authorized_queue"),
-            ("Send private data away, with consent", "release_data", (1, 1, 1), "private_stays"),
-            ("Send data away without asking", "release_data", (0, 1, 0), "remote_consent"),
-            ("Send a call twice", "dispatch_mcp_call", (2, 1, 1, 1, 1, 1, 2, 1), "no_second_dispatch"),
-        )
         out = []
         with self.desk.policy.port() as port:
-            for what, rule, facts, theorem in tries:
+            for what, rule, facts, theorem in CALLS:
                 began = time.perf_counter()
                 said = port.call(rule, *facts)
                 took = (time.perf_counter() - began) * 1e6

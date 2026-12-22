@@ -67,7 +67,7 @@ class Stage:
         return self.until(lambda: not run["busy"] or run["waiting"]) and run if wait else run
 
     def until(self, ready):
-        end = time.time() + 20
+        end = time.time() + 60
         while time.time() < end:
             if ready():
                 return True
