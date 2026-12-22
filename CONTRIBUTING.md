@@ -13,7 +13,7 @@ Python 3.9 is enough for the desktop on an Apple silicon Mac. Changing the kerne
 
 | Folder | What is in it |
 |---|---|
-| `engine/` | Databases, their exports and API, and model training, in Rust. `make engine` builds and tests it. `agent.rs`, `find.rs` and `model.rs` are the start of an agent runner: no screen uses them yet, and the loop has no tests of its own |
+| `engine/` | Databases, their exports and API, model training and its statistics, document search and the agent loop, in Rust. `make engine` builds and tests it |
 | `launcher/starter/` | The files that a new app starts with |
 | `launcher/page/` | One file for each app's screen. No build step: save and reload |
 | `launcher/` | The server behind the desktop, one Python file for each part |

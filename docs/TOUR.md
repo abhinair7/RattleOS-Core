@@ -73,11 +73,23 @@ Open Databases and take an example. It is one SQLite file that a small Rust prog
 - Every change goes into a log with hashes, and can be undone. Exports are PostgreSQL, MySQL, Parquet, CSV, JSON and SQLite.
 - The API listens only on this computer. Each key says what it may do with which table, and the Rattle kernel decides each request ([`serve.rs`](../engine/src/serve.rs)).
 - "App" makes a web app from plain files with nothing to build. Earlier versions of it can come back.
-- "Predict" trains gradient boosted trees and a neural network, and keeps the one that does better on rows set aside for that choice. The result comes from other rows, a fifth of all, which neither saw. If the gain over simple guessing could be chance, it says so. For biotech data, all rows of one donor, patient or batch stay on the same side of the test.
+- "Predict" trains gradient boosted trees and a neural network, and keeps the one that does better on rows set aside for that choice. The result comes from other rows, a fifth of all, which neither saw. If the gain over simple guessing could be chance, it says so. [`stats.rs`](../engine/src/stats.rs) holds the methods: Wilson's interval, McNemar's exact test, t tests on groups or stretches of time, Holm's correction, temperature scaling and split conformal ranges. For biotech data, all rows of one donor, patient or batch stay on the same side of the test.
 
 What it doesn't do: images, sequences, language models or training on a GPU. It learns from tables, on the CPU. It is no medical device, and its results need review by people who know the data.
 
-Tests: [`tests/test_bases.py`](../tests/test_bases.py).
+How the statistics were checked: the distributions, t test, Wilson's interval and McNemar's test agree with SciPy 1.18 to nine digits. On simulated tables of 300 rows, pure noise was called better than guessing in under 1 of 100 runs, and 90% ranges held 90% of new values. With 30 donors and no real signal, a test that mixes donors was fooled in 52 of 100 runs, and one that keeps them together in 2. On series where days resemble each other, a false claim came in 4 of 100 runs, above the 2.5 that the method aims for.
+
+Tests: [`tests/test_bases.py`](../tests/test_bases.py) and the tests in `stats.rs`.
+
+## 9. An agent gets only what was ticked
+
+Agents run on demand, on a model here or on your own server. [`agent.rs`](../engine/src/agent.rs) runs the loop, and asks the Rattle kernel about each tool of its own. Calls to connections go through the gate.
+
+- A change to a table always waits for a person. So does a web address once company data was read, and a connection's tool that doesn't say it only reads once outside text was read.
+- Changing a document's rule, stopping all AI or closing RattleOS ends a run.
+- Search is by words, by meaning with a local embedding model, or both.
+
+What it doesn't do: run on a schedule, keep a setup for later, or use AWS or Azure. A run shows its steps on screen but keeps no lasting log of them. Tests with a stand-in model: [`tests/test_agents.py`](../tests/test_agents.py).
 
 ## Choices, and what they cost
 

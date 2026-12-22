@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import time
 import unittest
@@ -129,6 +130,31 @@ class Assistant(unittest.TestCase):
         self.desk.follow(self.events(*calls), message)
         self.assertEqual(message["text"], "It is waiting for you.")
         return self.desk.view()["cards"]
+
+    def test_what_a_window_shows_goes_along_but_private_windows_stay_here(self):
+        shown = lambda window, **more: {"window": window, "name": "Data\nbases", "text": "Mill 1 | 81.5", "picked": "81.5", **more}
+        # Stand in for Claude Code: keep what it would be told, and what its rules are.
+        told = Path(self.desk.home.parent) / "told"
+        script = "import sys,json;open(sys.argv[1],'w').write(sys.stdin.read()+sys.argv[2]);print(json.dumps({'type':'result','result':'81.5'}))"
+        def finish():
+            until = time.time() + 20
+            while self.desk.busy and time.time() < until:
+                time.sleep(.02)
+            return self.desk.chat[-1]
+        with patch.object(desk, "ENGINE", Path("none")), patch.object(self.desk, "command", lambda model, config, rules, servers: [sys.executable, "-c", script, str(told), rules]):
+            self.desk.ask({"text": "How hot is it?", "app": "assistant", "window": "bases", "screen": shown("bases")})
+            answer = finish()
+            self.assertEqual((answer["text"], answer["model"], answer["saw"], answer["private"], answer["seen"]), ("81.5", "Here", True, True, ["outside", "records"]))
+            text = told.read_text()
+            self.assertLess(text.index("Mill 1 | 81.5"), text.index("person: How hot is it?"))
+            self.assertIn("a window called Databases open", text)
+            self.assertNotIn("Mill 1", json.dumps(self.desk.view()))  # The window isn't kept.
+            self.desk.ask({"text": "And now?", "model": "away", "consent": True})
+            finish()
+            self.assertNotIn("How hot", told.read_text())  # A model elsewhere never hears of that window.
+        for screen, model in ((shown("documents"), "away"), (shown("something new"), "away"), (shown("stock", text="x" * 20_000), "here"), ({"window": 1}, "here"), ("x", "here")):
+            with self.assertRaises(ValueError, msg=screen):
+                self.desk.ask({"text": "hi", "model": model, "consent": True, "screen": screen})
 
     def test_the_kernel_starts_with_reading_only(self):
         self.assertEqual({p["name"] for p in self.desk.permissions() if p["allowed"]}, set(business.OPERATIONS) - desk.WRITES)

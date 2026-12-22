@@ -1,11 +1,13 @@
 //! Learns to predict one column of a table from the others: with gradient boosted trees, a neural network, or whichever does better.
 //!
-//! A fifth of the rows is never learned from. The result is compared on those with the simplest guess, so a model that
-//! learned nothing says so.
+//! The rows are split four ways. Most are learned from. One set decides when to stop and which method did better. One sets how sure
+//! the model may say it is. The last fifth only tests, and nothing else ever looks at it. The result is compared there with the
+//! simplest guess, so a model that learned nothing says so. stats.rs says how sure the result itself is.
 
 use crate::base::{Base, Column, days, quote};
 use crate::net::Net;
 use crate::sqlite::Cell;
+use crate::stats::{Units, conformal90, fits, heat, holm, mcnemar, wilson};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -132,6 +134,8 @@ struct Model {
     trees: Vec<Vec<Tree>>, // For each round, one tree for each class.
     features: Vec<Feature>,
     net: Option<Net>, // In place of the trees.
+    heat: f64,        // What scores are divided by before they become chances.
+    within: Option<f64>, // For an amount: 90 of 100 new rows are at most this far from the guess.
 }
 
 impl Model {
@@ -147,7 +151,10 @@ impl Model {
         }
         out
     }
-    fn chances(scores: &[f64]) -> Vec<f64> {
+    fn chances(&self, scores: &[f64]) -> Vec<f64> {
+        Model::raw(&scores.iter().map(|s| s / self.heat).collect::<Vec<_>>())
+    }
+    fn raw(scores: &[f64]) -> Vec<f64> {
         let top = scores.iter().copied().fold(f64::MIN, f64::max);
         let raised: Vec<f64> = scores.iter().map(|s| (s - top).exp()).collect();
         let sum: f64 = raised.iter().sum();
@@ -158,14 +165,14 @@ impl Model {
     }
     /// How wrong it is on some rows. Lower is better.
     fn loss(&self, scores: &[Vec<f64>], truth: &[f64], rows: &[usize]) -> f64 {
-        rows.iter().map(|&r| if self.classes.is_empty() { (scores[r][0] - truth[r]).powi(2) } else { -Model::chances(&scores[r])[truth[r] as usize].max(1e-12).ln() }).sum::<f64>() / rows.len() as f64
+        rows.iter().map(|&r| if self.classes.is_empty() { (scores[r][0] - truth[r]).powi(2) } else { -Model::raw(&scores[r])[truth[r] as usize].max(1e-12).ln() }).sum::<f64>() / rows.len() as f64
     }
 
     fn fit(&mut self, table: &[Vec<u8>], truth: &[f64], learn: &[usize], check: &[usize]) {
         let mut scores = vec![self.start.clone(); truth.len()];
         let (mut best, mut keep) = (self.loss(&scores, truth, check), 0);
         for round in 0..ROUNDS {
-            let chances: Vec<Vec<f64>> = scores.iter().map(|s| if self.classes.is_empty() { Vec::new() } else { Model::chances(s) }).collect();
+            let chances: Vec<Vec<f64>> = scores.iter().map(|s| if self.classes.is_empty() { Vec::new() } else { Model::raw(s) }).collect();
             let grown: Vec<Tree> = (0..self.start.len()).map(|k| {
                 let (mut grad, mut curve) = (vec![0.0; truth.len()], vec![1.0; truth.len()]);
                 for &r in learn {
@@ -197,7 +204,7 @@ impl Model {
     fn save(&self) -> Value {
         json!({"target": {"name": self.target.name, "kind": self.target.kind, "choices": self.target.choices}, "classes": self.classes, "start": self.start,
             "trees": self.trees.iter().map(|r| r.iter().map(Tree::save).collect::<Vec<_>>()).collect::<Vec<_>>(),
-            "net": self.net.as_ref().map(Net::save),
+            "net": self.net.as_ref().map(Net::save), "heat": self.heat, "within": self.within,
             "features": self.features.iter().map(|f| json!({"name": f.name, "kind": f.kind, "known": f.known, "edges": f.edges})).collect::<Vec<_>>()})
     }
 
@@ -212,7 +219,7 @@ impl Model {
         let (classes, start) = (words(&v["classes"])?, numbers(&v["start"])?);
         let net = if v["net"].is_object() { Some(Net::load(&v["net"], features.len(), start.len())?) } else { None };
         Some(Model { target: Column { name: v["target"]["name"].as_str()?.into(), kind: v["target"]["kind"].as_str()?.into(), choices: words(&v["target"]["choices"])? },
-                     classes, start, trees, features, net })
+                     classes, start, trees, features, net, heat: v["heat"].as_f64().filter(|h| *h > 0.0).unwrap_or(1.0), within: v["within"].as_f64() })
     }
 
     fn row(&self, cells: &[&Cell]) -> Vec<u8> {
@@ -269,7 +276,8 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
     }
     // Rows of one donor, patient or batch resemble each other. All of them go to the same side, or the test would be too easy.
     let together = given["together"].as_str().map(|n| t.columns.iter().position(|c| c.name == n && c.name != goal.name).ok_or("Pick the column that says which rows belong together.")).transpose()?;
-    let (mut test, mut check, mut learn): (Vec<usize>, Vec<usize>, Vec<usize>) = Default::default();
+    let (mut test, mut check, mut tune, mut learn): (Vec<usize>, Vec<usize>, Vec<usize>, Vec<usize>) = Default::default();
+    let mut units = Units { sizes: Vec::new() };
     let mut groups = 0;
     if let Some(g) = together {
         let mut sets: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -286,7 +294,8 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
         let mut at: Vec<usize> = (0..sets.len()).collect();
         dice.shuffle(&mut at);
         for i in at {
-            let to = if test.len() * 5 < rows.len() { &mut test } else if check.len() * 7 < rows.len() { &mut check } else { &mut learn };
+            if test.len() * 5 < rows.len() { units.sizes.push(sets[i].len()) }
+            let to = if test.len() * 5 < rows.len() { &mut test } else if check.len() * 8 < rows.len() { &mut check } else if tune.len() * 8 < rows.len() { &mut tune } else { &mut learn };
             to.append(&mut sets[i]);
         }
         if learn.len() < 20 {
@@ -297,10 +306,14 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
         let mut rest = rest.to_vec();
         if by.is_none() { dice.shuffle(&mut rest) }
         test.extend(last);
-        check = rest.split_off(rest.len() - rest.len() / 6);
+        let part = rest.len() / 6;
+        tune = rest.split_off(rest.len() - part);
+        check = rest.split_off(rest.len() - part);
+        units = if by.is_some() { Units::in_time(test.len()) } else { Units::alone(test.len()) };
         learn = rest;
     }
-    let (learn, check, test) = (&learn[..], &check[..], &test[..]);
+    let (learn, check, tune, test) = (&learn[..], &check[..], &tune[..], &test[..]);
+    let fold: Vec<usize> = (0..rows.len()).map(|_| dice.next(5)).collect();
 
     let mut classes: Vec<String> = Vec::new();
     if !counted {
@@ -323,6 +336,7 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
     };
 
     let (mut features, mut used, mut left) = (Vec::new(), Vec::new(), Vec::new());
+    let mut apart: Vec<BTreeMap<(String, usize), f64>> = Vec::new();
     for (i, c) in t.columns.iter().enumerate().filter(|(i, c)| *i != target && !skip.contains(&c.name.as_str())) {
         if Some(i) == together {
             left.push(json!({"name": c.name, "why": "It says which rows belong together"}));
@@ -333,6 +347,7 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
             left.push(json!({"name": c.name, "why": "It says when, so it sets which rows are the test"}));
             continue;
         }
+        let mut others = BTreeMap::new();
         let mut f = Feature { name: c.name.clone(), kind: c.kind.clone(), known: BTreeMap::new(), edges: Vec::new() };
         if ["text", "choice"].contains(&c.kind.as_str()) {
             let mut sums: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
@@ -346,6 +361,15 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
                 left.push(json!({"name": c.name, "why": "Nearly every row has its own value"}));
                 continue;
             }
+            // A row that is learned from must not see its own outcome in its word's average, so it gets the average of the other folds.
+            let mut parts: BTreeMap<(&str, usize), (f64, f64)> = BTreeMap::new();
+            for &r in learn {
+                if let Cell::Text(w) = &rows[r][i] {
+                    let s = parts.entry((w, fold[r])).or_default();
+                    *s = (s.0 + truth[r], s.1 + 1.0);
+                }
+            }
+            others = parts.iter().map(|((w, k), (sum, n))| { let all = sums[w]; ((w.to_string(), *k), (all.0 - sum + 10.0 * average) / (all.1 - n + 10.0)) }).collect();
             f.known = sums.into_iter().map(|(w, (sum, n))| (w.to_string(), (sum + 10.0 * average) / (n + 10.0))).collect();
         }
         let mut seen: Vec<f64> = learn.iter().map(|&r| f.number(&rows[r][i])).filter(|x| !x.is_nan()).collect();
@@ -360,13 +384,20 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
             else { (1..BINS).map(|b| seen[seen.len() * b / BINS]).collect() };
         f.edges.dedup();
         features.push(f);
+        apart.push(others);
         used.push(i);
     }
     if features.is_empty() {
         return Err("No other column can help to predict it.".into());
     }
-    let mut model = Model { target: goal.clone(), classes, start, trees: Vec::new(), features, net: None };
-    let table: Vec<Vec<u8>> = rows.iter().map(|r| model.row(&used.iter().map(|&i| &r[i]).collect::<Vec<_>>())).collect();
+    let mut model = Model { target: goal.clone(), classes, start, trees: Vec::new(), features, net: None, heat: 1.0, within: None };
+    let mut table: Vec<Vec<u8>> = rows.iter().map(|r| model.row(&used.iter().map(|&i| &r[i]).collect::<Vec<_>>())).collect();
+    for &r in learn {
+        for (f, &i) in used.iter().enumerate() {
+            if let Cell::Text(w) = &rows[r][i] && let Some(x) = apart[f].get(&(w.clone(), fold[r])) { table[r][f] = model.features[f].bin(*x) }
+        }
+    }
+    let table = table;
     let way = given["way"].as_str().unwrap_or("best");
     if !["best", "trees", "network"].contains(&way) {
         return Err("Pick decision trees, a neural network, or the better of both.".into());
@@ -384,7 +415,7 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
     }
     if way != "trees" {
         let bins = model.features.iter().map(|f| f.edges.len() + 1).collect();
-        let mut held = Model { net: None, target: model.target.clone(), classes: model.classes.clone(), start: model.start.clone(), trees: Vec::new(), features: Vec::new() };
+        let mut held = Model { net: None, heat: 1.0, within: None, target: model.target.clone(), classes: model.classes.clone(), start: model.start.clone(), trees: Vec::new(), features: Vec::new() };
         let net = Net::fit(bins, &table, &truth, learn, held.classes.len(), |n| dice.next(n), |net| {
             let scores: Vec<Vec<f64>> = check.iter().map(|&r| net.scores(&table[r])).collect();
             held.loss(&scores, &check.iter().map(|&r| truth[r]).collect::<Vec<_>>(), &(0..check.len()).collect::<Vec<_>>())
@@ -394,6 +425,12 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
             model.net = held.net.take();
             model.trees.clear();
         }
+    }
+
+    if counted {
+        model.within = conformal90(tune.iter().map(|&r| (model.scores(&table[r])[0] - truth[r]).abs()).collect());
+    } else if tune.len() >= 20 {
+        model.heat = heat(&tune.iter().map(|&r| model.scores(&table[r])).collect::<Vec<_>>(), &tune.iter().map(|&r| truth[r] as usize).collect::<Vec<_>>());
     }
 
     // Right or wrong for each test row: an error for an amount, 0 or 1 for a class.
@@ -408,38 +445,51 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
     let middle = held[held.len() / 2]; // Among single guesses, the median has the smallest absolute error.
     let simple: Vec<f64> = test.iter().map(|&r| if counted { (middle - truth[r]).abs() } else { f64::from(common != truth[r]) }).collect();
     let (error, plain) = (mean(ours.iter().copied()), mean(simple.iter().copied()));
-    // Draw the test rows again and again: how much better is it, in the worst of nineteen times out of twenty?
     let gaps: Vec<f64> = simple.iter().zip(&ours).map(|(s, o)| s - o).collect();
-    // Rows that belong together are drawn together, since they don't count as separate evidence.
-    let mut sets: Vec<Vec<f64>> = Vec::new();
-    let mut last = None;
-    for (&r, gap) in test.iter().zip(&gaps) {
-        let own = together.map(|g| &rows[r][g]).filter(|c| **c != Cell::Null);
-        if own.is_some() && own == last { sets.last_mut().expect("one is open").push(*gap) } else { sets.push(vec![*gap]) }
-        last = own;
+    let mut gap = units.mean(&gaps);
+    let test_used = if together.is_some() { "groups" } else if by.is_some() { "time" } else if counted { "t" } else { "mcnemar" };
+    if test_used == "mcnemar" {
+        gap.p = mcnemar(gaps.iter().filter(|g| **g > 0.0).count(), gaps.iter().filter(|g| **g < 0.0).count());
     }
-    let mut draws: Vec<f64> = (0..1000).map(|_| {
-        let (mut sum, mut n) = (0.0, 0);
-        for _ in 0..sets.len() { let s = &sets[dice.next(sets.len())]; sum += s.iter().sum::<f64>(); n += s.len() }
-        sum / n as f64
-    }).collect();
-    draws.sort_by(f64::total_cmp);
-    let better = draws[25] > 0.0;
+    let better = gap.mean > 0.0 && gap.p < 0.05;
+    let (_, low, high) = if counted { let e = units.mean(&ours); (e.mean, e.low.max(0.0), e.high) } else { units.share(&ours) };
+    let inside = model.within.map(|half| {
+        let (share, low, high) = units.share(&ours.iter().map(|e| f64::from(*e <= half)).collect::<Vec<_>>());
+        json!({"half": half, "share": share, "low": low, "high": high})
+    });
+    // Do answers that say "80% sure" come true 80 times of 100?
+    let chances = (!counted).then(|| {
+        let mut said: Vec<(f64, f64)> = test.iter().zip(&ours).map(|(&r, miss)| { let p = model.chances(&model.scores(&table[r])); (p[Model::best(&p)], 1.0 - miss) }).collect();
+        let p = units.independent().then(|| fits(&said.iter().map(|s| s.0).collect::<Vec<_>>(), &said.iter().map(|s| s.1).collect::<Vec<_>>()));
+        said.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let parts = (said.len() / 20).clamp(1, 5);
+        let bins: Vec<Value> = (0..parts).map(|i| {
+            let some = &said[said.len() * i / parts..said.len() * (i + 1) / parts];
+            let right = some.iter().map(|s| s.1).sum::<f64>();
+            let (low, high) = wilson(right, some.len() as f64);
+            json!({"sure": mean(some.iter().map(|s| s.0)), "right": right / some.len() as f64, "low": low, "high": high, "rows": some.len()})
+        }).collect();
+        json!({"bins": bins, "p": p, "heat": model.heat})
+    });
 
-    let mut matters: Vec<(f64, &str)> = Vec::new();
+    // What it loses once a column's values are dealt out at random. Several columns are tested at once, so Holm corrects for that.
+    let mut matters: Vec<(f64, &str, f64)> = Vec::new();
     for (f, feature) in model.features.iter().enumerate() {
-        let mut rise = 0.0;
+        let mut rise = vec![0.0; test.len()];
         for _ in 0..3 {
             let mut other = test.to_vec();
             dice.shuffle(&mut other);
-            rise += mean(test.iter().zip(&other).map(|(&r, &o)| {
+            for (i, (&r, &o)) in test.iter().zip(&other).enumerate() {
                 let mut row = table[r].clone();
                 row[f] = table[o][f];
-                miss(&row, r)
-            })) - error;
+                rise[i] += (miss(&row, r) - ours[i]) / 3.0;
+            }
         }
-        matters.push(((rise / 3.0).max(0.0), &feature.name));
+        let said = units.mean(&rise);
+        matters.push((said.mean.max(0.0), &feature.name, if said.mean > 0.0 { said.p } else { 1.0 }));
     }
+    let fair = holm(&matters.iter().map(|m| m.2).collect::<Vec<_>>());
+    for (m, p) in matters.iter_mut().zip(fair) { m.2 = p }
     matters.sort_by(|a, b| b.0.total_cmp(&a.0));
     let all: f64 = matters.iter().map(|m| m.0).sum();
     let share = |m: f64| if all > 0.0 { m / all } else { 0.0 };
@@ -452,8 +502,8 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
         json!({"said": n(&|s| s.0), "right": n(&|s| s.0 && s.1), "all": n(&|s| s.1)})
     });
     let report = json!({"table": t.name, "target": goal.name, "amount": counted, "rows": rows.len(), "tested": test.len(), "newest": by.map(|i| &t.columns[i].name), "rounds": model.trees.len(), "way": if model.net.is_some() { "network" } else { "trees" }, "compared": way == "best", "together": together.map(|i| &t.columns[i].name), "groups": groups,
-        "error": error, "simple": plain, "guess": if counted { json!(middle) } else { json!(model.classes[common as usize]) }, "better": better, "flagged": flagged, "leak": leak, "left": left,
-        "matters": matters.iter().map(|(m, n)| json!({"name": n, "share": share(*m)})).collect::<Vec<_>>()});
+        "error": error, "simple": plain, "guess": if counted { json!(middle) } else { json!(model.classes[common as usize]) }, "better": better, "low": low, "high": high, "gap": {"mean": gap.mean, "low": gap.low, "high": gap.high, "p": gap.p, "test": test_used}, "within": inside, "chances": chances, "learned": learn.len(), "chosen": check.len(), "tuned": tune.len(), "units": units.sizes.len(), "flagged": flagged, "leak": leak, "left": left,
+        "matters": matters.iter().map(|(m, n, p)| json!({"name": n, "share": share(*m), "p": p})).collect::<Vec<_>>()});
     Ok(json!({"report": report, "model": model.save()}))
 }
 
@@ -465,9 +515,9 @@ pub fn predict(held: &Value, base: &Base, given: &Value) -> Result<Value, String
     let say = |cells: &[&Cell]| {
         let s = model.scores(&model.row(cells));
         if model.classes.is_empty() {
-            return json!({"guess": s[0], "sure": null});
+            return json!({"guess": s[0], "sure": null, "low": model.within.map(|w| s[0] - w), "high": model.within.map(|w| s[0] + w)});
         }
-        let p = Model::chances(&s);
+        let p = model.chances(&s);
         json!({"guess": model.classes[Model::best(&p)], "sure": p[Model::best(&p)]})
     };
     if let Some(values) = given["values"].as_object() {

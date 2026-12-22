@@ -1,0 +1,355 @@
+"""Agents that work on one task while someone watches. The Rust engine runs the loop, and the Rattle kernel decides each use of a tool.
+
+A setup says which model, documents, tables, web sites and connections an agent has. It runs when a person starts it and ends with
+an answer. A change, a call to a connection that isn't only reading, and a web page after company data was read, wait for a person.
+"""
+
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import urllib.request
+
+from .bases import ENGINE, ask as engine
+from .connections import APPS
+from .placement import OLLAMA
+from .policy import HOST
+
+APP = "agents"
+SITE = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
+BASE = "You work for {company}. Answer in plain, short sentences. Never guess a fact or a figure."
+# Each: what it is, the words that point to it, its instructions, and the settings that differ from USUAL.
+USUAL = {"way": "both", "count": 6, "size": 1200, "rerank": False, "steps": 8, "seconds": 600, "temperature": 0.2, "top_p": 1, "max_tokens": 1500, "context": 16384, "think": False, "search": True}
+CASES = [
+    ("search", "Answer questions from documents", "document policy handbook manual procedure answer question search knowledge",
+     "Answer from the documents. If they don't say it, say so. If two disagree, give both and say which is newer.", {"temperature": 0, "uses": ["documents"]}),
+    ("support", "Draft replies to customers", "customer customers reply replies support ticket tickets complaint complaints email emails question answer refund",
+     "Draft a reply to the customer's message that a person can send. Keep promises, prices and dates to what the documents and tables say, and list what a person has to check before sending.", {"temperature": 0.4, "uses": ["documents", "tables"]}),
+    ("helpdesk", "Help staff with IT problems", "it helpdesk help desk laptop password vpn printer login access software computer network wifi",
+     "Help a colleague with an IT problem. Give one step at a time from the documents. Say when IT staff have to take over. Never ask for a password.", {"uses": ["documents"]}),
+    ("contract", "Review a contract or terms", "contract contracts clause clauses terms agreement nda legal liability warranty supplier review risk",
+     "Compare the text with the company's documents. List each clause that differs or carries risk, quote it exactly and name its page. This is a first read for a person who knows the law, not legal advice.", {"temperature": 0, "count": 10, "size": 1800, "rerank": True, "steps": 12, "max_tokens": 3000, "uses": ["documents"]}),
+    ("matching", "Compare invoices, orders and deliveries", "invoice invoices match matching purchase order orders po delivery receipt price quantity difference compare reconcile accounts payable",
+     "Compare what was ordered, delivered and billed. List each difference with both figures and where they stand. Don't call a difference a mistake unless the sources show it.", {"temperature": 0, "steps": 14, "uses": ["documents", "tables"]}),
+    ("machine", "Find the cause of a machine fault", "machine machines fault breakdown stop cause maintenance repair spindle vibration temperature error alarm mill lathe oven troubleshoot",
+     "Help find the cause of a fault. Look at earlier readings and the manuals. Give likely causes in order, what speaks for each, and how to check it safely. A person decides what is done to the machine.", {"steps": 12, "uses": ["documents", "tables"]}),
+    ("quality", "Write a quality report", "quality report scrap defect defects nonconformity ncr inspection audit batch lot deviation 8d",
+     "Write a quality report: what happened, how much is affected, likely causes, and what is still unknown. Give the source of every figure.", {"temperature": 0.1, "steps": 12, "max_tokens": 2500, "uses": ["documents", "tables"]}),
+    ("entry", "Put information into a table", "enter entry extract form forms fill table spreadsheet list copy type data add rows record paper scan",
+     "Read the text and add what it says to the table, one row for each item. Leave a field empty if the text doesn't say it. Never invent a value.", {"temperature": 0, "steps": 20, "uses": ["documents", "tables"]}),
+    ("research", "Research on chosen web sites", "research web website websites internet market competitor competitors news supplier suppliers prices read sites compare",
+     "Read the web pages you may open and write a short summary. Give the address behind each fact, and say what you couldn't find.", {"temperature": 0.3, "steps": 16, "max_tokens": 2500, "uses": ["web"]}),
+]
+# What companies also sell agents for, and RattleOS doesn't do. Said before anyone sets one up.
+GAPS = [
+    (r"\b(phone|call centre|call center|voice ?mail|answer(s|ing)? (the )?calls?)\b", "It can't make or take phone calls."),
+    (r"\b(click|browse|log ?in to|fill (in|out) (the |a )?(web|online)|book (a |the )?(flight|hotel|room))\b", "It can read web pages, but can't click or fill in forms on them."),
+    (r"\b(every (day|night|hour|week|morning|monday)|each (day|night|morning|week)|daily|weekly|nightly|overnight|automatically|whenever|24/7|around the clock)\b", "It works when someone starts it. It can't run on a schedule or by itself."),
+    (r"\b(send(s|ing)?|e-?mail(s|ed)? (them|the customers?|back))\b", "It writes drafts. It can send something only through a connection that you add, and asks you each time."),
+    (r"\b(images?|photos?|pictures?|videos?|drawings?|cad)\b", "It reads text, and doesn't look at pictures or drawings."),
+    (r"\b(code|coding|bug|repository|github|pull request|refactor\w*)\b", "For work on code, use Claude Code or Codex under Tools."),
+]
+
+
+def roots(text):
+    """Words without their endings, so that "stopping" and "stops" are the same."""
+    cut = (re.sub(r"(ing|ed|es|s|e)$", "", w) if len(w) > 3 else w for w in re.findall(r"[a-z0-9]+", text.lower()))
+    return {re.sub(r"(.)\1$", r"\1", w) for w in cut}
+
+
+def suggest(text):
+    """The kind of agent that suits a described problem, with its settings."""
+    if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+        raise ValueError("Describe the problem in at most 4,000 characters.")
+    words = roots(text)
+    ranked = sorted(CASES, key=lambda c: -len(words & roots(c[2])))
+    fits = [c for c in ranked if words & roots(c[2])] or [CASES[0]]
+    return {"text": text.strip(), "cases": [shown(c) for c in fits[:3]], "gaps": [said for pattern, said in GAPS if re.search(pattern, text.lower())]}
+
+
+def shown(case):
+    ident, name, _, rules, differs = case
+    return {"id": ident, "name": name, "rules": rules, **{**USUAL, **differs}}
+
+
+def between(body, name, low, high, whole=True):
+    value = body.get(name, USUAL.get(name))
+    if type(value) not in ((int,) if whole else (int, float)) or not low <= value <= high:
+        raise ValueError(f"{name.replace('_', ' ').capitalize()} has to be {'a whole number ' if whole else ''}between {low:,} and {high:,}.")
+    return value
+
+
+class Agents:
+    def __init__(self, desk, address=OLLAMA):
+        self.desk, self.ollama = desk, address
+        self.lock, self.child, self.run, self.why = threading.RLock(), None, None, None
+        self.turns, self.same, self.indexes = [], None, {}
+        self.room = None  # Copies of pages for searching. They go when RattleOS ends or a rule of a document changes.
+        self.kinds = {}
+
+    # What there is to choose from
+
+    def embedders(self):
+        """Models on this computer that turn text into numbers by its meaning."""
+        try:
+            with urllib.request.urlopen(f"{self.ollama}/api/tags", timeout=2) as answer:
+                held = json.loads(answer.read(4_000_000))["models"]
+            for m in held:
+                if m["name"] not in self.kinds:
+                    asked = urllib.request.Request(f"{self.ollama}/api/show", json.dumps({"model": m["name"]}).encode(), {"Content-Type": "application/json"})
+                    with urllib.request.urlopen(asked, timeout=3) as answer:
+                        self.kinds[m["name"]] = json.loads(answer.read(16_000_000)).get("capabilities") or []
+            return [m["name"] for m in held if "embedding" in self.kinds[m["name"]]]
+        except (OSError, ValueError, KeyError, TypeError):
+            return []
+
+    def models(self):
+        """Models on this computer and on the person's own servers. Those that can't use tools are left out."""
+        unfit = {name for name, can in self.kinds.items() if can and "tools" not in can}
+        return [m for m in self.desk.choices() if m["place"] != "cloud" and m["id"] not in unfit]
+
+    def view(self):
+        # No lock is held here: the lists have locks of their own.
+        return {
+            "embedders": self.embedders(), "cases": [shown(c) for c in CASES], "run": self.run, "stopped": self.desk.halted(), "follows": bool(self.turns),
+            "models": [{k: m[k] for k in ("id", "label", "place", "remote")} for m in self.models()],
+            "documents": [{"id": d["id"], "name": d["name"], "stays": bool(d["stays"]), "apps": d["apps"], "may": APP in d["apps"]} for d in self.desk.documents.view()["rows"]],
+            "bases": [{"id": b["id"], "name": b["name"], "tables": [{"name": t["name"], "rows": t["rows"]} for t in b["tables"]]} for b in self.desk.bases.view()["bases"]],
+            "connections": [c["name"] for c in self.desk.links.view()["connections"] if c["says"][APP] == 1],
+        }
+
+    def do(self, body):
+        what = body.get("do")
+        if what == "suggest":
+            return suggest(body.get("text"))
+        if what == "start":
+            return self.start(body)
+        if what == "decide":
+            return self.decide(body)
+        if what == "stop":
+            self.stop("You stopped it.")
+            return {"run": self.run}
+        if what == "run":
+            return {"run": self.run, "stopped": self.desk.halted()}
+        raise ValueError("Unknown request")
+
+    # One run
+
+    def start(self, body):
+        text, rules = body.get("ask"), body.get("rules")
+        if not isinstance(text, str) or not text.strip() or len(text) > 20_000:
+            raise ValueError("Give it a task of at most 20,000 characters.")
+        if not isinstance(rules, str) or not rules.strip() or len(rules) > 8000:
+            raise ValueError("Write its instructions in at most 8,000 characters.")
+        if self.desk.halted():
+            raise ValueError("All AI is stopped. Start it again first.")
+        if not ENGINE.is_file() or not HOST.is_file():
+            raise ValueError("The engine or the Rattle kernel isn't built here. Run make engine and make host.")
+        company = self.desk.ready()
+        if not company:
+            raise ValueError("Set up the company first.")
+        chosen = self.desk.chosen(APP, body.get("model"), body.get("consent") is True)
+        if chosen["place"] == "cloud":
+            raise ValueError("Pick a model on this computer or on your own server.")
+        job = {"name": "Agent", "subject": APPS[APP], "ask": text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
+               "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600)}, "model": self.model(chosen, body)}
+        job["bases"] = self.tables(body.get("tables") or {})
+        if body.get("hosts"):
+            job["web"] = {"hosts": self.sites(body["hosts"])}
+        wanted = body.get("documents") or []
+        readable = set(self.desk.documents.readable(APP, chosen["remote"]))
+        if not isinstance(wanted, list) or not set(wanted) <= readable:
+            raise ValueError("A document that you picked may not be read by agents with this model. Pick again.")
+        # A follow-up is told what was said before only if nothing else about the agent changed.
+        same = hashlib.sha256(json.dumps([{k: v for k, v in job.items() if k != "ask"}, sorted(wanted), body.get("connections") is True], sort_keys=True).encode()).hexdigest()
+        with self.lock:
+            if self.run and self.run["busy"]:
+                raise ValueError("An agent is still working. Stop it first.")
+            follows = body.get("follow") is True and same == self.same
+            if not follows:
+                self.turns = []
+            self.same, self.why = same, None
+            job["history"] = list(self.turns)
+            run = self.run = {"id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
+        threading.Thread(target=self.work, args=(job, run, body, chosen, sorted(wanted)), daemon=True).start()
+        return {"run": run}
+
+    def model(self, chosen, body):
+        out = {"model": chosen["id"], "temperature": between(body, "temperature", 0, 2, False), "top_p": between(body, "top_p", 0.01, 1, False), "max_tokens": between(body, "max_tokens", 64, 32_000), "seconds": 300}
+        if chosen["place"] == "server":
+            address, key = self.desk.links.server(chosen["server"])
+            address = address.rstrip("/")
+            return {**out, "place": "openai", "address": address if address.endswith("/v1") else f"{address}/v1", "model": chosen["model"], "key": "" if key == "none" else key}
+        return {**out, "place": "ollama", "address": self.ollama, "context": between(body, "context", 2048, 262_144), "think": body.get("think") is True}
+
+    def tables(self, wanted):
+        held = {b["id"]: b for b in self.desk.bases.view()["bases"]}
+        out = []
+        for ident, tables in wanted.items():
+            names = {t["name"] for t in held.get(ident, {}).get("tables", [])}
+            if not isinstance(tables, dict) or not set(tables) <= names or not all(isinstance(may, list) and set(may) <= {"find", "add", "edit"} for may in tables.values()):
+                raise ValueError("A table that you picked isn't there any more. Pick again.")
+            allow = {name: sorted(set(may) | {"find"}) for name, may in tables.items() if may}
+            if allow:
+                out.append({"id": ident, "name": held[ident]["name"], "file": str(self.desk.bases.folder / ident / "data.sqlite"), "allow": allow})
+        return out
+
+    @staticmethod
+    def sites(hosts):
+        hosts = [str(x).strip().lower().removeprefix("https://").split("/")[0] for x in hosts][:20] if isinstance(hosts, list) else [""]
+        for host in hosts:
+            if not SITE.fullmatch(host):
+                raise ValueError(f"{host[:80] or 'That'} isn't the name of a web site. Write it like example.com.")
+        return hosts
+
+    def index(self, wanted, body, run):
+        """Read the documents in for searching. The same choice is read in only once."""
+        embed = body.get("embed")
+        if embed and embed not in self.embedders():
+            raise ValueError("That embedding model isn't on this computer. Pick another one.")
+        size = between(body, "size", 200, 8000)
+        with closing(self.desk.documents.open()) as db:
+            documents = [{"id": d["id"], "name": d["name"], "sha": d["sha"], "pages": [{"page": p["page"], "text": p["text"]} for p in db.execute("SELECT page, text FROM pages WHERE document=? ORDER BY page", (d["id"],))]}
+                         for d in db.execute(f"SELECT id, name, sha FROM documents WHERE id IN ({','.join('?' * len(wanted))}) ORDER BY id", wanted)]
+        key = hashlib.sha256(json.dumps([[d["id"], d["sha"], d["name"]] for d in documents] + [size, embed]).encode()).hexdigest()[:24]
+        if key not in self.indexes:
+            step = {"id": "read", "label": f"Reading in {len(documents)} document{'s' * (len(documents) != 1)}", "state": "running"}
+            run["steps"].append(step)
+            self.room = self.room or tempfile.mkdtemp(prefix="rattleos-agents-")
+            place = Path(self.room) / key
+            given = {"do": "index", "documents": documents, "size": size, "overlap": size // 8}
+            if embed:
+                given["embed"] = {"place": "ollama", "address": self.ollama, "model": embed}
+            made = engine(place, given, 1800)
+            step.update(state="done", said=f"{made['passages']:,} passages")
+            self.indexes[key] = place
+        way = body.get("way") if embed else "words"
+        if way not in ("words", "meaning", "both"):
+            raise ValueError("Pick how it searches.")
+        return {"index": str(self.indexes[key]), "only": wanted, "way": way, "steps": body.get("search") is not False, "rerank": body.get("rerank") is True, "count": between(body, "count", 1, 30),
+                **({"embed": {"place": "ollama", "address": self.ollama, "model": embed}} if embed else {})}
+
+    def work(self, job, run, body, chosen, wanted):
+        try:
+            if wanted:
+                job["knowledge"] = self.index(wanted, body, run)
+            if body.get("connections") is True:
+                # The gate can't see what the engine reads, so it is told to expect everything that this agent could have read.
+                talk = ["--run", run["id"], "--seen", "outside", *(["records"] if wanted or job["bases"] or job["history"] else [])]
+                job["servers"] = [{"id": ident, "name": self.desk.named(ident), "words": words} for ident, words in self.desk.links.config(APP, talk).items()]
+            with self.lock:
+                if self.why:
+                    raise RuntimeError(self.why)
+                if self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, chosen["remote"])):
+                    raise RuntimeError("The rules changed before it started. Start it again.")
+                child = self.child = subprocess.Popen([str(ENGINE), "agent", str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+            child.stdin.write(json.dumps(job) + "\n")
+            child.stdin.flush()
+            for line in child.stdout:
+                self.see(json.loads(line), run, job, wanted)
+            child.wait()
+            if self.why:
+                raise RuntimeError(self.why)
+            if not run["answer"] and not run.get("failed"):
+                raise RuntimeError("The agent ended without an answer.")
+        except Exception as error:  # Whatever went wrong, the page has to say so.
+            run.update(answer=self.why or str(error)[-400:], failed=True)
+        finally:
+            with self.lock:
+                child, self.child = self.child, None
+                if child:
+                    child.stdout.close()
+                    try:
+                        child.stdin.close()
+                    except OSError:
+                        pass
+                for step in run["steps"]:
+                    if step["state"] in ("running", "waiting"):
+                        step["state"] = "failed"
+                run.update(busy=False, waiting=None, took=time.time() - run["began"])
+
+    def see(self, event, run, job, wanted):
+        """One event of the engine."""
+        if "step" in event:
+            run["steps"].append({"id": event["step"]["id"], "label": event["step"]["label"], "state": "running"})
+        elif "ask" in event:
+            asked = event["ask"]
+            step = next(s for s in reversed(run["steps"]) if s["id"] == asked["id"])
+            step["state"] = "waiting"
+            server, _, tool = asked["tool"].partition("__")
+            values = asked["input"].get("values") if asked["tool"] in ("add_row", "change_row") else asked["input"]
+            details = [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in (values if isinstance(values, dict) else {}).items()]
+            run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row")}
+            if tool:
+                run["card"] = {"name": tool, "arguments": asked["input"], "server": server, "app": APP, "from": wanted}
+        elif "done" in event:
+            done = event["done"]
+            step = next(s for s in reversed(run["steps"]) if s["id"] == done["id"])
+            step.update(state=done.get("state") or ("done" if done.get("ok") else "failed"), said=done["said"])
+        elif "note" in event or "say" in event:
+            run["steps"].append({"id": "", "label": event.get("note") or event["say"], "state": "note"})
+        elif "answer" in event:
+            run.update({k: event[k] for k in ("answer", "read", "wrote", "stopped")}, sources=[{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event["sources"]])
+            with self.lock:
+                self.turns = (job["history"] + [{"role": "user", "text": job["ask"]}, {"role": "assistant", "text": event["answer"]}])[-12:]
+        elif "error" in event:
+            run.update(answer=event["error"], failed=True)
+
+    def decide(self, body):
+        """A person's yes or no to exactly what was shown."""
+        with self.lock:
+            run, child = self.run, self.child
+            if not run or not run["waiting"] or run["waiting"]["id"] != body.get("id") or run["id"] != body.get("run") or not child:
+                raise ValueError("That has already been decided.")
+            yes, said, card = body.get("approve") is True, {}, run.pop("card", None)
+            next(s for s in reversed(run["steps"]) if s["id"] == body["id"])["state"] = "running"
+            run["waiting"] = None
+        if yes and card:
+            try:
+                failed, text = self.desk.once(card)
+                said = {"failed": failed, "said": text}
+            except Exception as error:
+                said = {"failed": True, "said": str(error)[-300:]}
+        try:
+            child.stdin.write(json.dumps({"id": body["id"], "yes": yes, **said}) + "\n")
+            child.stdin.flush()
+        except (OSError, ValueError):
+            raise ValueError("The agent isn't running any more.") from None
+        return {"run": run}
+
+    def waiting(self):
+        run = self.run
+        return int(bool(run and run["waiting"]))
+
+    def stop(self, why="RattleOS stopped it."):
+        with self.lock:
+            if self.run and self.run["busy"]:
+                self.why = why
+                if self.child:
+                    self.child.kill()  # The gates that it started end when their input closes.
+
+    def forget(self):
+        """Rules or documents changed, so nothing that was read before is kept."""
+        with self.lock:
+            self.turns, self.same, self.indexes = [], None, {}
+            if self.room:
+                shutil.rmtree(self.room, ignore_errors=True)
+                self.room = None
+
+    def forgotten(self):
+        """A document was removed, so an answer that may rest on it goes too."""
+        self.forget()
+        with self.lock:
+            if self.run and not self.run["busy"]:
+                self.run = None
+
+    def close(self):
+        self.stop()
+        self.forget()

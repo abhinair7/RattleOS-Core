@@ -24,7 +24,7 @@ from .policy import PROJECT
 from .workbench import replace
 
 # Numbers that the kernel compares. Never give one to another app, because the journal keeps them.
-APPS = {"assistant": 1, "production": 2, "customers": 3, "orders": 4, "stock": 5, "invoices": 6, "solve": 7}
+APPS = {"assistant": 1, "production": 2, "customers": 3, "orders": 4, "stock": 5, "invoices": 6, "solve": 7, "agents": 8}
 PROBE = 4096  # Settings, which look at what a server offers. Its route allows no call.
 KINDS = ("ready", "program", "remote", "api")
 MODES = ("allow", "ask", "off")

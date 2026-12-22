@@ -23,8 +23,10 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Reports** | What cost the most time, money or failed answers, with the evidence under it |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Answers with sources from PDF, Word and scans, limited to what each person may read |
+| **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
+| **Ask AI** | A panel beside any window that knows what the window shows |
 | **Databases** | Your own tables with undo and backups. Each gets an API, a small web app, and exports to SQL or Parquet |
-| **Predict** | Trains decision trees and a neural network on a table, and says how often they are right on rows they never saw |
+| **Predict** | Trains decision trees and a neural network on a table, with intervals, significance tests and calibrated chances |
 | **Connections** | Which app may use which API, MCP server or model. Factory machines (OPC UA) and Grafana are read-only |
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
 | **Health** | What works, what doesn't, and which records need someone |

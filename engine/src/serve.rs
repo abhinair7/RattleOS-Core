@@ -71,6 +71,7 @@ struct Asked {
     path: Vec<String>,
     query: Map<String, Value>,
     key: String,
+    host: String,
     origin: Option<String>,
     body: Vec<u8>,
     size: u64,
@@ -93,7 +94,14 @@ fn unescape(text: &str) -> Option<String> {
 
 fn here(host: &str) -> bool {
     let name = host.rsplit_once(':').filter(|(_, p)| p.bytes().all(|b| b.is_ascii_digit())).map_or(host, |(n, _)| n);
-    ["127.0.0.1", "localhost", "[::1]"].contains(&name)
+    ["127.0.0.1", "localhost", "[::1]"].contains(&name) || own(host).is_some()
+}
+
+/// The database whose app a host name such as `parts.localhost` belongs to. Each app has a name of its own, so that a browser
+/// keeps its key apart from every other app's.
+fn own(host: &str) -> Option<&str> {
+    let name = host.split_once(':').map_or(host, |(n, _)| n).strip_suffix(".localhost")?;
+    (!name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')).then_some(name)
 }
 
 /// Read one request, or say why it can't be answered.
@@ -116,7 +124,7 @@ fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
             let (k, v) = p.split_once('=').unwrap_or((p, ""));
             Some((unescape(k)?, json!(unescape(v)?)))
         }).collect::<Option<_>>().ok_or_else(|| bad("The address can't be read."))?,
-        key: String::new(), origin: None, body: Vec::new(), size: 0,
+        key: String::new(), host: String::new(), origin: None, body: Vec::new(), size: 0,
     };
     let (mut length, mut host) = (0, String::new());
     loop {
@@ -149,6 +157,7 @@ fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
     asked.body.resize(length as usize, 0);
     lines.read_exact(&mut asked.body).map_err(|_| bad("The request ended early."))?;
     asked.size = size + length;
+    asked.host = host;
     Ok(Some(asked))
 }
 
@@ -321,12 +330,20 @@ pub fn serve(folder: &Path, port: u16, program: &Path) -> Result<(), String> {
         let Ok(mut stream) = stream else { continue };
         let (kernel, folder, busy) = (kernel.clone(), folder.to_path_buf(), busy.clone());
         std::thread::spawn(move || {
-            let many = busy.fetch_add(1, Ordering::SeqCst);
-            one(&mut stream, &folder, &kernel, many);
-            busy.fetch_sub(1, Ordering::SeqCst);
+            let place = Place(busy);
+            one(&mut stream, &folder, &kernel, place.0.fetch_add(1, Ordering::SeqCst));
         });
     }
     Ok(())
+}
+
+/// A place among the requests that are answered at once. It is given back whatever happens to the request.
+struct Place(Arc<AtomicUsize>);
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 fn one(stream: &mut TcpStream, folder: &Path, kernel: &Mutex<Kernel>, many: usize) {
@@ -348,7 +365,16 @@ fn one(stream: &mut TcpStream, folder: &Path, kernel: &Mutex<Kernel>, many: usiz
             if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || !path.is_file() {
                 return Err((404, "There is no such database.".into()));
             }
+            if own(&asked.host).is_some_and(|name| name != id) {
+                return Err((403, "This address belongs to another app.".into()));
+            }
             if asked.method == "GET" && asked.path.first().is_some_and(|p| p == "app") {
+                if own(&asked.host).is_none() {
+                    let port = stream.local_addr().map(|a| a.port()).unwrap_or(0);
+                    let to = format!("HTTP/1.1 302 Found\r\nLocation: http://{id}.localhost:{port}/{id}/app/\r\nCache-Control: no-store\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                    let _ = stream.write_all(to.as_bytes());
+                    return Ok(None);
+                }
                 return page(&folder.join(&id).join("app"), &asked.path[1..], stream).map(|()| None);
             }
             if asked.method == "GET" && asked.path == ["live"] {

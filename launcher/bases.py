@@ -43,7 +43,7 @@ def ask(file, body, seconds=600):
     return said
 
 
-def readings(count=900):
+def readings(count=2000):
     """Made-up readings of machines, in which heat, vibration and overdue service lead to stops, with some chance."""
     dice, lines = random.Random(7), ["Day,Machine,Shift,Material,Temperature,Vibration,Hours since service,Stopped next day"]
     start = time.mktime((2026, 1, 1, 12, 0, 0, 0, 0, -1))
@@ -52,7 +52,7 @@ def readings(count=900):
         material, hours = dice.choice(["Aluminium", "Steel", "Titanium"]), dice.randint(0, 900)
         heat = dice.gauss(58 + 8 * (material == "Titanium") + hours / 60, 6)
         shake = max(.2, dice.gauss(2 + hours / 400 + .8 * (machine == "Mill 2"), .6))
-        risk = 1 / (1 + 2.718 ** -(.22 * (heat - 76) + 1.4 * (shake - 4) + .6 * (shift == "Night")))
+        risk = 1 / (1 + 2.718 ** -(.35 * (heat - 76) + 2.2 * (shake - 4) + .8 * (shift == "Night")))
         day = time.strftime("%Y-%m-%d", time.localtime(start + i * 86400 * 355 / count))
         lines.append(f"{day},{machine},{shift},{material},{heat:.1f},{shake:.2f},{hours},{'yes' if dice.random() < risk else 'no'}")
     return "\n".join(lines) + "\n"
@@ -250,11 +250,11 @@ class Bases:
         return self.open_app(file, body)
 
     def open_app(self, file, body):
-        """Its address, with its key behind the # that a browser never sends anywhere."""
+        """Its address, which no other app shares, with its key behind the # that a browser never sends anywhere."""
         if not self.app(file):
             raise ValueError("That database has no app yet.")
         self.do({"do": "api", "on": True})
-        return {"address": f"{self.address()}/{file.parent.name}/app/#{json.loads((file.parent / 'app.json').read_text())['key']}", "app": self.app(file)}
+        return {"address": f"{self.address().replace('127.0.0.1', file.parent.name + '.localhost')}/{file.parent.name}/app/#{json.loads((file.parent / 'app.json').read_text())['key']}", "app": self.app(file)}
 
     def keep_app(self, file, body):
         """Keep the files as they are now, before someone or some AI changes them."""

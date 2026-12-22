@@ -25,6 +25,7 @@ const APPS = {
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
   data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
   bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
+  agents: { name: 'Agents', size: [1180, 780], icon: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900z', make: w => agents(w) },
   tools: { name: 'Tools', size: [1080, 720], icon: 'M4 8h16v11H4zM9 8V5h6v3M4 13h16', make: w => tools(w) },
   health: { name: 'Health', size: [980, 760], icon: 'M3 12h4l3-8 4 16 3-8h4', make: w => health(w) },
   documents: { name: 'Documents', size: [1180, 760], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', make: documents },
@@ -52,8 +53,8 @@ addEventListener('contextmenu', e => {
   if (on('#wall,#icons,#jobs') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
 });
 
-let changes, warned; async function follow() {
-  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify(news); if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
+let changes, warned, agentWaits = 0; async function follow() {
+  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify(news); agentWaits = news.agent; if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
 
@@ -70,7 +71,7 @@ const TOOLS = Object.fromEntries([
   ['servers', 'Model servers', 'Use your own vLLM, SGLang or Ollama server', 'endpoint openai compatible hosting rented cloud', 'connections', { at: 'servers' }],
   ['api', 'Connect an API', 'Add an API, an MCP server or an OpenAPI file', 'mcp integration tools github rest webhook', 'connections', { at: 'add' }],
   ['access', 'App access', 'Which app may use which tool and model', 'permissions policy security governance', 'connections', { at: 'apps' }],
-  ['agent', 'Set up an agent', 'Pick a model, tools, a repository and skills', 'claude code skill md repo github workflow', 'setup'],
+  ['agent', 'Set up an agent', 'Describe a problem, pick what it may use, and watch it work', 'agentic rag retrieval embedding search automate workflow', 'agents'],
   ['changes', 'Change history', 'Every change to the records, in a log that shows if it was altered', 'audit log hash chain', 'data', 'changes'],
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
@@ -87,7 +88,7 @@ const GROUPS = [
 ];
 const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));
 function dock() { $('dock').replaceChildren(...[...open.values()].filter(w => w.room === room).map(w => { const front = w.el.classList.contains('front') && !w.el.classList.contains('away'); return h('button', { 'data-app': w.id, title: APPS[w.id].name, 'aria-pressed': String(front), class: front ? 'front' : '', onclick: () => front ? away(w.id) : launch(w.id) }, tile(APPS[w.id]), h('span', {}, APPS[w.id].name)); })); rooms(); if (S.company) localStorage.setItem('windows', JSON.stringify([...open.keys()])); }
-function tray() { const n = S.assistant?.cards.filter(c => c.state === 'waiting').length || 0; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} to approve` : 'No approvals waiting')); $('tray').onclick = () => launch(n ? 'assistant' : 'permissions'); }
+function tray() { const mine = S.assistant?.cards.filter(c => c.state === 'waiting').length || 0, n = mine + agentWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} to approve` : 'No approvals waiting')); $('tray').onclick = () => launch(mine ? 'assistant' : n ? 'agents' : 'permissions'); }
 function menu() {
   const box = $('menu'), on = box.hidden; box.hidden = !on; $('start').setAttribute('aria-expanded', on); if (!on) return;
   const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? APPS[x].name : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));
@@ -115,12 +116,12 @@ function film() {
 }
 $('start').onclick = () => { panelShut(); menu(); }; const manual = window.rattleManualOnly === true, cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 $('quick').onclick = () => { if (!$('panel').hidden) return panelShut(); if (!$('menu').hidden) menu(); $('panel').hidden = false; $('quick').setAttribute('aria-expanded', 'true'); panel(); api('/api/desk/controls').then(s => { system = s; quick(); if (!$('panel').hidden) panel(); }).catch(() => {}); }; $('spread').append(icon('M3 6h8v6H3zM13 6h8v6h-8zM8 15h8v5H8z')); $('spread').onclick = () => spread(!$('windows').classList.contains('spread'));
-addEventListener('pointerdown', e => { if (!$('panel').hidden && !e.target.closest('#panel,#quick')) panelShut(); if (!$('menu').hidden && !e.target.closest('#menu,#start')) menu(); }); const KEYS = [['Search, ask or start anything', `${cmd}K`], ['Search in this window', '/'], ['Move between rows, open one', '↑ ↓ Enter'], ['Everything a row can do', 'Right click'], ['Half of the screen', 'Ctrl+Alt+← →'], ['Maximize, minimize', 'Ctrl+Alt+↑ ↓'], ['All windows', 'Ctrl+Alt+Tab'], ['Desktop 1, 2 or 3', 'Ctrl+Alt+1 2 3'], ['Speak', 'Hold the microphone'], ['Run a query, save it', `${cmd}Enter, ${cmd}S`]];
+addEventListener('pointerdown', e => { if (!$('panel').hidden && !e.target.closest('#panel,#quick')) panelShut(); if (!$('menu').hidden && !e.target.closest('#menu,#start')) menu(); }); const KEYS = [['Search, ask or start anything', `${cmd}K`], ['Ask about this window', `${cmd}J`], ['Search in this window', '/'], ['Move between rows, open one', '↑ ↓ Enter'], ['Everything a row can do', 'Right click'], ['Half of the screen', 'Ctrl+Alt+← →'], ['Maximize, minimize', 'Ctrl+Alt+↑ ↓'], ['All windows', 'Ctrl+Alt+Tab'], ['Desktop 1, 2 or 3', 'Ctrl+Alt+1 2 3'], ['Speak', 'Hold the microphone'], ['Run a query, save it', `${cmd}Enter, ${cmd}S`]];
 addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
   if (e.ctrlKey || e.metaKey || e.altKey || !S.company || e.target.closest('input,textarea,select,[contenteditable]') || document.querySelector('.sheet')) return; const w = last();
   if (e.key === '/' && w) { const box = w.el.querySelector('input[type=search]'); if (box) { e.preventDefault(); box.focus(); box.select(); } }
   if (e.key === '?') { e.preventDefault(); const host = { el: $('world') }; sheet(host, 'Keyboard', [], async () => {}, 'Done', { show: h('dl', { class: 'keys' }, KEYS.map(([what, key]) => [h('dt', {}, what), h('dd', {}, h('kbd', {}, key))]).flat()) }); }
-}); addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return seekOpen(); } if (e.ctrlKey && e.altKey) { const w = last(), side = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'all' }[e.key]; if (/^Digit[123]$/.test(e.code)) { e.preventDefault(); return enter(+e.code[5]); } if (w && side) { e.preventDefault(); return fill(w.el, side); } if (w && e.key === 'ArrowDown') { e.preventDefault(); return away(w.id); } if (e.key === 'Tab') { e.preventDefault(); return spread(!$('windows').classList.contains('spread')); } }
+}); addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return seekOpen(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); const w = last(); if (w && !manual) w.el.querySelector(':scope>header .ai')?.click(); return; } if (e.ctrlKey && e.altKey) { const w = last(), side = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'all' }[e.key]; if (/^Digit[123]$/.test(e.code)) { e.preventDefault(); return enter(+e.code[5]); } if (w && side) { e.preventDefault(); return fill(w.el, side); } if (w && e.key === 'ArrowDown') { e.preventDefault(); return away(w.id); } if (e.key === 'Tab') { e.preventDefault(); return spread(!$('windows').classList.contains('spread')); } }
   if (e.key === 'Escape') { panelShut(); seekShut(); if (!$('menu').hidden) menu(); else spread(false); } });
 const tick = () => { const n = new Date(); $('clock').textContent = `${n.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}  ${n.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; }; tick(); setInterval(tick, 5000);
 // How the desktop looks comes from desktop.json, which people can also edit by hand.

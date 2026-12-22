@@ -1,7 +1,7 @@
 'use strict';
 /* The desktop itself: four jobs in large type. The one in view changes the scene behind them. */
 const JOBS = [
-  ['agent', 'Set up an agent', 'Pick a model, tools and a repository. The Rattle gate checks every call it makes.', 'hall', () => launch('setup')],
+  ['agent', 'Set up an agent', 'Describe a problem, pick what it may read and change, and watch it work. The Rattle kernel decides every step.', 'hall', () => launch('agents')],
   ['train', 'Train a model', 'Predict stops, delays or demand from your own records, and see how often it is right.', 'listen', () => launch('bases', { at: 'train' })],
   ['app', 'Make an app', 'Give your team a page to look things up and enter them. It works in a minute, and the code is yours.', 'day', () => launch('bases', { at: 'app' })],
   ['base', 'Open a database', 'Keep track of anything, with undo, backups, an API and exports to SQL or Parquet.', 'servers', () => launch('bases', { at: 'new' })],

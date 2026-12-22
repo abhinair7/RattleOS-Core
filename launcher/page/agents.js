@@ -1,0 +1,96 @@
+'use strict';
+/* Agents: describe a problem, pick what one may use, and watch it work. The Rust engine runs it, and changes wait for a person. */
+const askAgents = (what, body = {}) => api('/api/desk/agents', { do: what, ...body });
+const DEED = { running: ['warn', 'Working'], waiting: ['warn', 'Waits for you'], done: ['ok', 'Done'], failed: ['bad', 'Failed'], refused: ['bad', 'Refused'] };
+
+function agents(w) {
+  const root = h('div', { class: 'body' }), stage = h('div', { style: 'display:contents' }); let data, set, gaps = [], run, timer, shown;
+  w.closed = () => clearTimeout(timer);
+  const look = async () => { data = await api('/api/desk/agents'); run = data.run; };
+
+  // First screen: one question
+  function start() {
+    set = null; const text = h('textarea', { rows: 3, maxLength: 4000, 'aria-label': 'The problem', placeholder: 'Such as: compare supplier invoices with our purchase orders and list the differences', style: 'width:100%;font-size:15px;line-height:22px' });
+    const go = oops(async e => { e?.preventDefault(); if (!text.value.trim()) return text.focus(); const said = await askAgents('suggest', { text: text.value }); gaps = said.gaps; use(said.cases[0], said.text, said.cases); });
+    text.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) go(e); };
+    root.replaceChildren(h('form', { class: 'lean', onsubmit: go }, h('h1', {}, 'What should the agent do?'), text, h('div', { class: 'ends', style: 'justify-content:start' }, h('button', { class: 'do main' }, 'Set it up'), run && button('Back to the last one', () => { use(shown?.case || data.cases[0], run.ask); }, '')), h('h2', {}, 'Or start from one of these'),
+      h('div', { class: 'kinds' }, data.cases.map(c => h('button', { type: 'button', onclick: () => { gaps = []; use(c, ''); } }, c.name)))));
+    stage.replaceChildren(root); text.focus({ preventScroll: true });
+  }
+
+  function use(c, text, others = [c]) {
+    const uses = k => c.uses.includes(k), embed = data.embedders[0] || null;
+    set = { ...c, case: c, others, ask: text, model: data.models[0]?.id, consent: false, documents: uses('documents') ? data.documents.filter(d => d.may).map(d => d.id) : [], tables: {}, hosts: '', connections: false, embed };
+    if (!embed) set.way = 'words'; shown = set; paint();
+  }
+
+  // Which documents, tables, sites and connections it gets. Nothing is ticked that a person didn't allow.
+  function reach() {
+    const model = data.models.find(m => m.id === set.model), usable = d => !(d.stays && model?.remote);
+    const doc = d => h('label', { class: 'tick', title: usable(d) ? '' : 'This document stays on this computer' }, h('input', { type: 'checkbox', checked: set.documents.includes(d.id) && usable(d), disabled: !usable(d), onchange: oops(async e => {
+      const on = e.target.checked; if (on && !d.may) { await api('/api/desk/document', { id: d.id, apps: [...d.apps, 'agents'], stays: d.stays }); d.may = true; d.apps.push('agents'); } set.documents = on ? [...set.documents, d.id] : set.documents.filter(x => x !== d.id); paintWork(); }) }), d.name);
+    const table = (b, t) => { const now = set.tables[b.id]?.[t.name] || [], pick = h('select', { 'aria-label': `What it may do with ${t.name}`, onchange: () => { (set.tables[b.id] ||= {})[t.name] = pick.value ? pick.value.split(',') : []; paintWork(); } }, [['', 'Not at all'], ['find', 'Read'], ['find,add', 'Read and add'], ['find,add,edit', 'Read, add and change']].map(([v, n]) => h('option', { value: v }, n))); pick.value = now.join(','); return h('div', {}, h('span', {}, t.name, h('small', { class: 'dim' }, ` ${b.name}`)), pick); };
+    return [
+      h('section', {}, h('h2', {}, 'Documents'), data.documents.length ? h('div', { class: 'may' }, data.documents.map(doc)) : h('button', { class: 'plain', onclick: () => launch('documents') }, 'Add documents')),
+      h('section', {}, h('h2', {}, 'Tables'), data.bases.length ? h('div', { class: 'may' }, data.bases.flatMap(b => b.tables.map(t => table(b, t)))) : h('button', { class: 'plain', onclick: () => launch('bases', { at: 'new' }) }, 'Make a database')),
+      h('section', {}, h('h2', {}, 'Web sites it may read'), h('input', { value: set.hosts, placeholder: 'example.com, another.org', 'aria-label': 'Web sites it may read', style: 'width:100%', oninput: e => { set.hosts = e.target.value; } })),
+      h('section', {}, h('h2', {}, 'Connections'), data.connections.length ? h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set.connections, onchange: e => { set.connections = e.target.checked; } }), data.connections.join(', ')) : h('button', { class: 'plain', onclick: () => launch('connections', { at: L?.connections.length ? 'apps' : 'add' }) }, 'Let agents use a connection')),
+    ];
+  }
+  // Every setting, one click behind.
+  function more() {
+    const num = (key, name, props) => h('label', {}, name, h('input', { type: 'number', value: set[key], step: 1, ...props, onchange: e => { if (e.target.value !== '') set[key] = +e.target.value; } }));
+    const flag = (key, name) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set[key], onchange: e => { set[key] = e.target.checked; } }), name);
+    const choose = (key, name, list) => h('label', {}, name, (s => { s.value = set[key] ?? ''; return s; })(h('select', { onchange: e => { set[key] = e.target.value || null; if (key === 'embed') { set.way = set.embed ? 'both' : 'words'; paint(); } } }, list.map(([v, n]) => h('option', { value: v }, n)))));
+    const near = data.models.find(m => m.id === set.model)?.place === 'here';
+    return h('details', { open: set.open, ontoggle: e => { set.open = e.target.open; } }, h('summary', {}, 'All settings'),
+      h('label', { style: 'margin-top:12px' }, 'Instructions', h('textarea', { rows: 6, maxLength: 8000, value: set.rules, oninput: e => { set.rules = e.target.value; } })),
+      h('div', { class: 'try' }, num('temperature', 'Temperature', { min: 0, max: 2, step: .1 }), num('top_p', 'Top p', { min: .01, max: 1, step: .01 }), num('max_tokens', 'Longest answer, in tokens', { min: 64, max: 32000 }), near && num('context', 'Context, in tokens', { min: 2048, max: 262144 }), num('steps', 'Most steps', { min: 0, max: 40 }), num('seconds', 'Most seconds', { min: 30, max: 3600 })),
+      near && h('div', { style: 'margin-top:10px' }, flag('think', 'Think before answering, which is slower')),
+      h('h2', { style: 'margin-top:16px' }, 'Searching documents'),
+      h('div', { class: 'try' }, choose('embed', 'Embedding model', [['', 'None'], ...data.embedders.map(e => [e, e])]), set.embed ? choose('way', 'Search by', [['both', 'Words and meaning'], ['words', 'Words'], ['meaning', 'Meaning']]) : h('label', {}, 'Search by', h('input', { value: 'Words', disabled: true })), num('count', 'Passages each time', { min: 1, max: 30 }), num('size', 'Passage size, in characters', { min: 200, max: 8000 })),
+      !data.embedders.length && h('p', { class: 'dim', style: 'margin-top:8px' }, 'Searching by meaning needs an embedding model, such as nomic-embed-text. ', h('button', { class: 'plain', onclick: () => launch('connections', { at: 'here' }) }, 'Download one')),
+      h('div', { class: 'may', style: 'margin-top:10px' }, flag('search', 'Let it search again with other words'), flag('rerank', 'Have the model sort what was found')));
+  }
+  function form() {
+    const model = data.models.find(m => m.id === set.model), pick = h('select', { 'aria-label': 'Model', onchange: () => { set.model = pick.value; paint(); } }, data.models.map(m => h('option', { value: m.id }, m.place === 'here' ? `${m.label}, on this computer` : m.label))); pick.value = set.model || '';
+    return h('div', {}, h('button', { class: 'plain', onclick: oops(async () => { await look(); start(); }) }, 'New agent'), h('h1', {}, set.name),
+      set.others.length > 1 && h('p', { class: 'dim' }, 'Or: ', set.others.filter(o => o.id !== set.id).map((o, i) => [i ? ', ' : '', h('button', { class: 'plain', onclick: () => use(o, set.ask, set.others) }, o.name)])),
+      gaps.map(g => h('div', { class: 'note bad' }, g)),
+      h('section', {}, h('h2', {}, 'Model'), data.models.length ? pick : h('button', { class: 'plain', onclick: () => launch('connections', { at: 'here' }) }, 'Download a model first'), model?.remote && h('label', { class: 'tick', style: 'margin-top:8px' }, h('input', { type: 'checkbox', checked: set.consent, onchange: e => { set.consent = e.target.checked; } }), `Send what it reads to ${model.label}`)),
+      reach(), more());
+  }
+
+  // What it does, and its answer
+  const go = (follow = false, text = set.ask) => oops(async () => {
+    const { others, case: _, uses, name, open, hosts, ...rest } = set; if (!text.trim()) throw Error('Give it a task first.');
+    run = (await askAgents('start', { ...rest, ask: text, follow, hosts: hosts.split(/[\s,]+/).filter(Boolean) })).run; paintWork(); watch();
+  })();
+  async function watch() {
+    clearTimeout(timer); if (!w.el.isConnected) return; const before = JSON.stringify(run);
+    try { ({ run } = await askAgents('run')); } catch (e) { toast(e.message, true); }
+    if (JSON.stringify(run) !== before) { paintWork(); agentWaits = run?.waiting ? 1 : 0; tray(); } if (run?.busy) timer = setTimeout(watch, 500);
+  }
+  const work = h('div', { 'aria-live': 'polite' });
+  function paintWork() {
+    const idle = !set.documents.length && !set.hosts && !set.connections && !Object.values(set.tables).some(t => Object.values(t).some(m => m.length));
+    const task = h('textarea', { rows: 4, maxLength: 20000, value: set.ask, 'aria-label': 'Its task', placeholder: 'A question, a customer’s message, or the text to work on', oninput: e => { set.ask = e.target.value; } });
+    const decide = yes => oops(async () => { ({ run } = await askAgents('decide', { run: run.id, id: run.waiting.id, approve: yes })); paintWork(); watch(); })();
+    const deed = s => s.state === 'note' ? h('li', { class: 'dim' }, s.label) : h('li', {}, h('span', {}, s.label), mark(...DEED[s.state]), s.said && h('details', {}, h('summary', {}, 'What came back'), h('pre', {}, s.said)));
+    const next = h('input', { 'aria-label': 'Follow-up', placeholder: 'Ask a follow-up', style: 'flex:1', maxLength: 20000 });
+    work.replaceChildren(...[
+      h('section', {}, h('h2', {}, 'Task'), task, h('div', { class: 'ends', style: 'justify-content:start;margin-top:8px' }, run?.busy ? button('Stop', oops(async () => { ({ run } = await askAgents('stop')); watch(); }), '') : h('button', { class: 'do main', disabled: manual || !data.models.length || data.stopped, onclick: () => go() }, run ? 'Run again' : 'Run'), data.stopped ? h('span', { class: 'dim' }, 'All AI is stopped.') : idle && !run?.busy && h('span', { class: 'dim' }, 'It can only use what you write here. Pick what else it may read on the left.'))),
+      run && h('section', {}, h('h2', {}, run.busy ? `${run.model} is working` : 'What it did'), run.steps.length ? h('ul', { class: 'deeds' }, run.steps.map(deed)) : h('p', { class: 'dim' }, run.busy ? 'It is reading the task…' : 'It used no tools.')),
+      run?.waiting && h('div', { class: 'asks' }, h('b', {}, run.waiting.label), h('dl', {}, run.waiting.details.flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, v)])), h('div', { class: 'ends', style: 'justify-content:start' }, button(run.waiting.changes ? 'Make this change' : 'Allow this once', () => decide(true), 'main'), button('Decline', () => decide(false), ''))),
+      run?.answer && h('section', {}, h('h2', {}, run.failed ? 'It didn’t finish' : 'Answer'), h('div', { class: 'verdict' + (run.failed ? ' error' : '') }, run.answer),
+        run.sources.length > 0 && h('div', { class: 'may', style: 'margin-top:12px' }, run.sources.map(s => h('details', {}, h('summary', {}, `[${s.number}] ${s.name}, page ${s.page}`), h('p', { class: 'dim', style: 'white-space:pre-wrap;margin-top:4px' }, s.text)))),
+        !run.failed && h('p', { class: 'dim', style: 'margin-top:12px' }, `${run.model}, ${Math.round(run.took || 0)} seconds, ${((run.read || 0) + (run.wrote || 0)).toLocaleString()} tokens${run.stopped ? '. It reached a limit' : ''}`)),
+      run && !run.busy && !run.failed && h('form', { style: 'display:flex;gap:8px', onsubmit: e => { e.preventDefault(); if (next.value.trim()) go(true, next.value); } }, next, h('button', { class: 'do' }, 'Ask')),
+    ].filter(Boolean));
+  }
+  function paint() { const left = form(), old = stage.querySelector('.crew>:first-child'), y = old?.scrollTop || 0; stage.replaceChildren(h('div', { class: 'crew' }, left, work)); left.scrollTop = y; paintWork(); }
+
+  oops(async () => { await look(); if (run && (run.busy || run.waiting)) { use(data.cases[0], run.ask); watch(); } else start(); })();
+  // Documents, tables or models may have changed in another window.
+  return { show: [stage], update: () => { if (data && !run?.busy) oops(async () => { const was = JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]); await look(); if (set && was !== JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]) && !stage.contains(document.activeElement)) paint(); })(); }, go: g => { if (g.at === 'new' && !run?.busy && data) start(); } };
+}

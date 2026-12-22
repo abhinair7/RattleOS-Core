@@ -1,0 +1,247 @@
+"""Agents: what they may use, what waits for a person, and what each kind of model server is sent. A stand-in plays the model."""
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+from launcher import agents, bases
+from tests import test_connections, test_documents
+
+MANUAL = "The spindle of mill 2 takes bearing SKF-7014.\n\nReplace the bearing when vibration passes 7.1 mm/s."
+
+
+class Model(BaseHTTPRequestHandler):
+    """Speaks as Ollama and as OpenAI's API. `script` holds what it says, one entry for each question."""
+
+    script, asked, hold = [], [], None
+
+    def log_message(self, *_):
+        pass
+
+    def reply(self, data, status=200):
+        raw = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        self.reply({"models": [{"name": "small"}, {"name": "embed"}]})
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/api/show":
+            return self.reply({"capabilities": ["embedding"] if body["model"] == "embed" else ["completion", "tools"]})
+        if self.path == "/api/embed":  # Texts about bearings are near each other, whatever words they use.
+            return self.reply({"embeddings": [[1.0, 0.1] if any(w in t.lower() for w in ("bearing", "race")) else [0.1, 1.0] for t in body["input"]]})
+        Model.asked.append((self.path, self.headers.get("Authorization"), body))
+        if Model.hold:
+            Model.hold.wait(20)
+        said = Model.script.pop(0)
+        if isinstance(said, int):
+            return self.reply({"error": {"message": "temperature isn't supported"}}, said)
+        text, calls = (said, []) if isinstance(said, str) else ("", said)
+        if self.path == "/api/chat":
+            return self.reply({"message": {"role": "assistant", "content": text, "tool_calls": [{"function": {"name": n, "arguments": a}} for n, a in calls]}, "prompt_eval_count": 10, "eval_count": 5})
+        made = [{"id": f"c{i}", "type": "function", "function": {"name": n, "arguments": json.dumps(a)}} for i, (n, a) in enumerate(calls)]
+        self.reply({"choices": [{"message": {"content": text, **({"tool_calls": made} if made else {})}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 10, "completion_tokens": 5}})
+
+
+class Stage:
+    def stage(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        Model.script, Model.asked, Model.hold = [], [], None
+        self.agents = self.desk.agents
+        self.agents.ollama = f"http://127.0.0.1:{server.server_port}"
+        self.addCleanup(self.agents.close)
+
+    def go(self, script, wait=True, **body):
+        Model.script = list(script)
+        run = self.agents.do({"do": "start", "ask": "What bearing does mill 2 take?", "rules": "Answer.", **body})["run"]
+        return self.until(lambda: not run["busy"] or run["waiting"]) and run if wait else run
+
+    def until(self, ready):
+        end = time.time() + 20
+        while time.time() < end:
+            if ready():
+                return True
+            time.sleep(.02)
+        self.fail("It took too long")
+
+    def decide(self, run, yes):
+        self.agents.do({"do": "decide", "run": run["id"], "id": run["waiting"]["id"], "approve": yes})
+        self.until(lambda: not run["busy"] or run["waiting"])
+
+
+@unittest.skipUnless(bases.ENGINE.is_file(), "needs make engine")
+class AgentsTest(Stage, test_documents.Case):
+    def setUp(self):
+        super().setUp()
+        self.stage()
+        self.doc = self.add("mill.txt", MANUAL)
+        self.docs.govern({"id": self.doc, "apps": ["agents"], "stays": True})
+        self.base = self.desk.bases.do({"do": "create", "name": "Parts", "tables": [{"name": "Stock", "columns": [{"name": "Part", "kind": "text"}, {"name": "Count", "kind": "whole"}]}]})["id"]
+        self.desk.bases.do({"do": "add", "id": self.base, "table": "Stock", "values": {"Part": "SKF-7014", "Count": 2}})
+
+    def rows(self):
+        return self.desk.bases.do({"do": "rows", "id": self.base, "table": "Stock"})["rows"]
+
+    def test_it_searches_and_names_its_source(self):
+        run = self.go([[("search_documents", {"question": "bearing of mill 2"})], "It takes SKF-7014 [1]."], documents=[self.doc])
+        self.assertEqual((run["answer"], run["sources"][0]["name"], run["sources"][0]["page"]), ("It takes SKF-7014 [1].", "mill.txt", 1))
+        path, _, body = Model.asked[0]
+        self.assertEqual((path, body["options"]["temperature"], body["options"]["num_ctx"], body["think"]), ("/api/chat", 0.2, 16384, False))
+        self.assertEqual([t["function"]["name"] for t in body["tools"]], ["search_documents"])
+        self.assertIn("SKF-7014", Model.asked[1][2]["messages"][-1]["content"])
+
+    def test_passages_can_come_first_and_be_found_by_meaning(self):
+        run = self.go(["Bearing SKF-7014 [1]."], ask="Which race goes in the machine?", documents=[self.doc], search=False, embed="embed", way="meaning")
+        self.assertFalse(run.get("failed"), run["answer"])
+        self.assertIn("SKF-7014", Model.asked[0][2]["messages"][-1]["content"])
+        self.assertNotIn("tools", Model.asked[0][2])
+
+    def test_a_change_waits_for_a_person_and_a_no_is_a_no(self):
+        change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 1}})]
+        tables = {self.base: {"Stock": ["edit"]}}
+        run = self.go([change, "Not changed."], tables=tables)
+        self.assertEqual((run["waiting"]["label"], run["waiting"]["details"]), ("Change row 1 in Stock", [["Count", "1"]]))
+        self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
+        self.decide(run, False)
+        self.assertEqual((self.rows(), run["steps"][0]["state"]), ([[1, "SKF-7014", 2]], "refused"))
+        run = self.go([change, "Changed."], tables=tables)
+        self.decide(run, True)
+        self.assertEqual((self.rows(), run["answer"]), ([[1, "SKF-7014", 1]], "Changed."))
+        with self.assertRaisesRegex(ValueError, "already"):
+            self.agents.do({"do": "decide", "run": run["id"], "id": "step-1", "approve": True})
+        self.desk.bases.do({"do": "undo", "id": self.base})
+        self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
+
+    def test_it_can_only_do_what_was_ticked(self):
+        tables = {self.base: {"Stock": ["find"]}}
+        run = self.go([[("add_row", {"table": "Stock", "values": {"Part": "x"}}), ("read_web_page", {"address": "https://example.com"}), ("search_documents", {"question": "x"}), ("other__tool", {})], "No."], tables=tables)
+        self.assertEqual([s["state"] for s in run["steps"]], ["refused", "refused", "refused", "failed"])
+        self.assertEqual(len(self.rows()), 1)
+
+    def test_a_web_address_waits_once_company_data_was_read(self):
+        run = self.go([[("find_rows", {"table": "Stock"})], [("read_web_page", {"address": "https://example.com/?q=SKF-7014"})], "Done."], tables={self.base: {"Stock": ["find"]}}, hosts=["example.com"])
+        self.assertEqual(run["waiting"]["details"], [["address", "https://example.com/?q=SKF-7014"]])
+        self.decide(run, False)
+        self.assertEqual(run["steps"][1]["state"], "refused")
+        run = self.go([[("read_web_page", {"address": "https://example.com.evil.test/"})], "No."], hosts=["example.com"])
+        self.assertIn("may not open", run["steps"][0]["said"])
+        for bad in ("localhost", "127.0.0.1", "exa mple.com", "com", "a.b/../c d"):
+            with self.assertRaises(ValueError, msg=bad):
+                self.go([], hosts=[bad])
+
+    def test_a_document_is_read_only_where_its_rule_allows(self):
+        self.docs.govern({"id": self.doc, "apps": ["assistant"], "stays": True})
+        with self.assertRaisesRegex(ValueError, "may not be read"):
+            self.go([], documents=[self.doc])
+
+    def test_a_changed_rule_stop_all_and_stop_end_it(self):
+        for end in (lambda: self.docs.govern({"id": self.doc, "apps": [], "stays": True}), lambda: self.desk.halt({"on": True}), lambda: self.agents.do({"do": "stop"})):
+            self.docs.govern({"id": self.doc, "apps": ["agents"], "stays": True})
+            Model.asked, Model.hold = [], threading.Event()
+            run = self.go(["Too late."], wait=False, documents=[self.doc])
+            self.until(lambda: Model.asked)
+            end()
+            self.until(lambda: not run["busy"])
+            Model.hold.set()
+            self.assertTrue(run["failed"])
+            self.assertIn("topped", run["answer"])
+            self.assertEqual(self.agents.turns, [])
+            self.desk.halt({"on": False})
+        self.desk.halt({"on": True})
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            self.go([])
+
+    def test_a_follow_up_knows_the_answer_before_it_only_with_the_same_setup(self):
+        self.go(["SKF-7014."])
+        self.assertTrue(self.go(["Two."], ask="And how many?", follow=True)["follows"])
+        self.assertEqual([m["content"] for m in Model.asked[-1][2]["messages"][1:]], ["What bearing does mill 2 take?", "SKF-7014.", "And how many?"])
+        self.assertFalse(self.go(["Hm."], ask="And?", follow=True, tables={self.base: {"Stock": ["find"]}})["follows"])
+        self.assertEqual(len(Model.asked[-1][2]["messages"]), 2)
+
+    def test_limits_hold(self):
+        look = [("find_rows", {"table": "Stock"})]
+        run = self.go([look, look, "Two so far."], tables={self.base: {"Stock": ["find"]}}, steps=2)
+        self.assertEqual((run["stopped"], run["answer"]), ("steps", "Two so far."))
+        self.assertNotIn("tools", Model.asked[-1][2])
+        for name, bad in (("temperature", 3), ("temperature", True), ("steps", 1000), ("max_tokens", 1.5), ("context", 0)):
+            with self.assertRaises(ValueError, msg=name):
+                self.go([], **{name: bad})
+
+    def test_an_own_server_gets_its_key_and_settings(self):
+        view = {"id": "gpu:big", "label": "big on GPU", "cloud": False, "place": "server", "remote": True, "server": "gpu", "model": "big"}
+        with patch.object(self.desk.links, "models", lambda: [view]), patch.object(self.desk.links, "server", lambda _: (self.agents.ollama, "k-1")):
+            with self.assertRaisesRegex(ValueError, "Agree"):
+                self.go([], model="gpu:big")
+            with self.assertRaisesRegex(ValueError, "may not be read"):  # This one stays on this computer.
+                self.go([], model="gpu:big", consent=True, documents=[self.doc])
+            run = self.go([400, [("find_rows", {"table": "Stock"})], "Two."], model="gpu:big", consent=True, tables={self.base: {"Stock": ["find"]}})
+        self.assertEqual(run["answer"], "Two.")
+        path, key, body = Model.asked[0]
+        self.assertEqual((path, key, body["model"], body["temperature"]), ("/v1/chat/completions", "Bearer k-1", "big", 0.2))
+        self.assertNotIn("temperature", Model.asked[1][2])  # This model sets its own, and the person is told.
+        self.assertIn("note", [s["state"] for s in run["steps"]])
+        self.assertEqual(Model.asked[2][2]["messages"][-1]["tool_call_id"], "c0")
+        self.assertNotIn("k-1", json.dumps(self.agents.view()))
+
+    def test_a_question_about_a_window_goes_straight_to_the_model(self):
+        shown = {"window": "bases", "name": "Databases", "text": "Oven 6 | 76.8", "picked": ""}
+        Model.script = ["76.8.", "Oven 6."]
+        for text in ("How hot?", "Which one?"):
+            self.desk.ask({"text": text, "app": "assistant", "window": "bases", "screen": shown})
+            self.until(lambda: not self.desk.busy)
+        answer = self.desk.chat[-1]
+        self.assertEqual((answer["text"], answer["private"], answer.get("failed")), ("Oven 6.", True, None))
+        body = Model.asked[-1][2]
+        self.assertNotIn("tools", body)
+        self.assertIn("Oven 6 | 76.8", body["messages"][-1]["content"])
+        self.assertIn("person: How hot?\nassistant: 76.8.", body["messages"][-1]["content"])
+        self.assertTrue(body["messages"][-1]["content"].endswith("Question: Which one?"))
+
+    def test_a_described_problem_gives_a_setup_and_what_is_missing(self):
+        said = agents.suggest("Every night, compare supplier invoices with our purchase orders and email them the differences")
+        self.assertEqual(said["cases"][0]["id"], "matching")
+        self.assertEqual(len(said["gaps"]), 2, said["gaps"])
+        for text, case in (("Operators ask where a procedure is in the handbook", "search"), ("Find why the mill keeps stopping", "machine"), ("Review supplier contracts for liability clauses", "contract"), ("staff forget their vpn password", "helpdesk"), ("zzz", "search")):
+            self.assertEqual(agents.suggest(text)["cases"][0]["id"], case, text)
+
+    def test_what_there_is(self):
+        view = self.agents.view()
+        self.assertEqual((view["embedders"], [d["may"] for d in view["documents"]], view["bases"][0]["tables"]), (["embed"], [True], [{"name": "Stock", "rows": 1}]))
+        self.assertNotIn("away", [m["id"] for m in view["models"]])
+
+
+@unittest.skipUnless(bases.ENGINE.is_file(), "needs make engine")
+class ConnectedTest(Stage, test_connections.ConnectionsTest):
+    # Only the tests below. The others belong to the connections themselves.
+    def test_a_connection_that_does_more_than_read_waits(self):
+        self.stage()
+        self.desk.models = lambda: [{"id": "small", "label": "Small", "cloud": False}]
+        ident = self.add()
+        self.links.allow({"id": ident, "app": "agents", "on": True, "consent": True})
+        self.links.allow({"id": ident, "tools": {"part": "allow", "order_part": "allow"}})
+        part, order = [(f"{ident}__part", {"n": 1})], [(f"{ident}__order_part", {"n": 2})]
+        run = self.go([part, order, "Ordered."], connections=True)
+        self.assertEqual([s["state"] for s in run["steps"]], ["done", "waiting"], run["answer"])
+        calls = lambda: [b["params"]["name"] for *_, b in test_connections.Server.seen if isinstance(b, dict) and b.get("method") == "tools/call"]
+        self.assertEqual(calls(), ["part"])
+        self.decide(run, True)
+        self.assertEqual((calls(), run["answer"], run["steps"][1]["said"]), (["part", "order_part"], "Ordered.", "called order_part"))
+
+
+for name in dir(test_connections.ConnectionsTest):
+    if name.startswith("test_"):
+        setattr(ConnectedTest, name, None)
+
+
+if __name__ == "__main__":
+    unittest.main()

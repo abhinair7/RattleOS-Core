@@ -41,7 +41,7 @@ function bases(w) {
       h('div', { class: 'or' }, [
         ['Open a file', 'Make a table from a CSV file, with its rows', () => textFile(async (csv, name) => { const seen = await askBase('look', { csv }); design({ name, tables: [{ name, columns: seen.columns }] }, csv, seen.rows); })],
         ['Design it yourself', 'Name the columns and say what each one holds', () => design({ name: '', tables: [{ name: 'Items', columns: [{ name: 'Name', kind: 'text' }] }] })],
-        ['Try it with an example', '900 made-up machine readings, good for training a first model', oops(async () => { at = { id: (await askBase('create', { sample: 'machines' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
+        ['Try it with an example', '2,000 made-up machine readings, good for training a first model', oops(async () => { at = { id: (await askBase('create', { sample: 'machines' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
         ['Try a biotech example', 'Made-up cell culture runs from 60 donors, to predict viability', oops(async () => { at = { id: (await askBase('create', { sample: 'cultures' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
       ].map(([name, about, go]) => h('button', { onclick: go }, h('b', {}, name), h('span', {}, about))))));
   }
@@ -126,7 +126,7 @@ function bases(w) {
         h('div', { class: 'ends', style: 'justify-content:start;align-items:center' }, button(data.api ? 'Switch off' : 'Switch on', oops(async () => { await askBase('api', { on: !data.api }); await look(); draw(); }), data.api ? '' : 'main'), data.api && h('code', {}, address())),
         h('h2', {}, 'Keys'), h('p', {}, 'Each key says what it may do with which table. Nothing else gets in.'),
         held.keys.length > 0 && grid([['For', k => k.name, 'main'], ['May', k => Object.entries(k.allow).map(([t, a]) => `${t}: ${a.map(x => x === 'find' ? 'read' : x).join(', ')}`).join('; ')], ['', k => button('Remove', oops(async () => { await ask('keys', { remove: k.id }); draw(); })), 'acts stay']], held.keys),
-        made && h('div', { class: 'note' }, h('span', {}, 'Copy this key now. It is never shown again. ', h('code', {}, made)), button('Copy', () => copy(made))), h('div', {}, button('Make a key', makeKey, '')),
+        made && h('div', { class: 'note', 'data-secret': '' }, h('span', {}, 'Copy this key now. It is never shown again. ', h('code', {}, made)), button('Copy', () => copy(made))), h('div', {}, button('Make a key', makeKey, '')),
         h('h2', {}, 'Code'), h('div', { class: 'tabs', style: 'padding:0' }, Object.entries(LANGUAGES).map(([id, name]) => h('button', { 'aria-selected': String(id === language), onclick: () => { language = id; localStorage.setItem('language', id); draw(); } }, name))), code,
         h('div', { class: 'ends', style: 'justify-content:start' }, button('Copy', () => copy(code.textContent), ''), language !== 'curl' && button({ typescript: 'Save database.ts', python: 'Save database.py', openapi: 'Save openapi.json' }[language], oops(async () => { const r = await ask('code', { language }); save(r.name, r.text); }), '')),
         language !== 'curl' && language !== 'openapi' && h('p', {}, 'That file has no dependencies. It knows your tables and columns, so your editor completes them. Save it again after you change a table.')));

@@ -1,6 +1,6 @@
 'use strict';
 /* Connections: which app may use which API, MCP server and model. The kernel's own answers are shown, not guesses. */
-let L; const TOLD = ['assistant', 'production', 'customers', 'orders', 'stock', 'invoices'], seers = new Set();
+let L; const TOLD = ['assistant', 'production', 'customers', 'orders', 'stock', 'invoices', 'agents'], seers = new Set();
 const nameOf = app => APPS[app]?.name || app;
 async function links(path, body) { const r = await api('/api/desk/' + (path || 'connections'), body); if (r.connections) { L = r; for (const f of seers) f(); } return r; }
 const tried = async work => { try { return await work(); } catch (e) { toast(e.message, true); } };
@@ -112,20 +112,40 @@ function connections(w) {
   tried(() => links()).then(watch); return { show: root, update: () => { if (L) paint(); }, go: to => { if (to.at) go(to.at); } };
 }
 
-/* The panel beside each business app: its model, its connections and a question about what it shows */
+/* The panel beside a window: a question about what it shows, and which model and connections may answer */
+// What a window shows right now, as text. Passwords and keys are left out.
+function onscreen(w) {
+  const root = w.el.querySelector('.parts'), frame = w.el.getBoundingClientRect(), out = [], walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT); let block;
+  const seen = e => { const r = e.getBoundingClientRect(); return r.width && r.height && r.bottom > frame.top && r.top < frame.bottom && r.right > frame.left && r.left < frame.right && getComputedStyle(e).visibility !== 'hidden'; };
+  const add = (text, home) => { text = text.replace(/\s+/g, ' ').trim(); if (!text) return; const row = home.closest('tr') || home.closest('p,li,h1,h2,h3,button,label,pre,dl,summary,div'); out.push((!out.length ? '' : row !== block ? '\n' : home.closest('tr') ? ' | ' : ' ') + text); block = row; };
+  while (walk.nextNode()) {
+    const n = walk.currentNode, e = n.nodeType === 3 ? n.parentElement : n; if (e.closest('[data-secret],script,style,option') || !seen(e)) continue;
+    if (n.nodeType === 3) add(n.data, e);
+    else if (e.matches('select')) add(`[${[...e.selectedOptions].map(o => o.text).join(', ')}]`, e);
+    else if (e.matches('textarea,input:not([type=password],[type=checkbox],[type=radio],[type=file])')) add(e.value && `[${e.value}]`, e);
+    else if (e.matches('input[type=checkbox],input[type=radio]')) add(e.checked ? '[on]' : '[off]', e);
+    if (out.length > 4000) break;
+  }
+  const picked = getSelection(), inside = picked.rangeCount && root.contains(picked.anchorNode) && !picked.anchorNode.parentElement?.closest('[data-secret]');
+  return { window: w.id, name: APPS[w.id].name, text: out.join('').replace(/\bros_[0-9a-f]{20,}/g, '(key)').slice(0, 11000), picked: inside ? String(picked).replace(/\bros_[0-9a-f]{20,}/g, '(key)').slice(0, 4000) : '' };
+}
 function beside(w) {
   const old = w.el.querySelector('aside'); if (old) { old.remove(); w.el.classList.remove('sided'); seers.delete(w.side); return; }
-  const box = h('aside', { 'aria-label': `AI in ${nameOf(w.id)}` }), ask = h('input', { placeholder: `Ask about ${nameOf(w.id).toLowerCase()}`, 'aria-label': 'Your question', maxLength: 4000 }), agree = h('input', { type: 'checkbox' }); let timer, seen = 0;
-  const send = async () => { const text = ask.value.trim(); if (!text) return; await tried(async () => { S.assistant = await api('/api/desk/ask', { text, app: w.id, consent: agree.checked }); ask.value = ''; paint(); watch(); }); };
+  const app = TOLD.includes(w.id) ? w.id : 'assistant', own = app === w.id, name = APPS[w.id].name;
+  const box = h('aside', { 'aria-label': `AI in ${name}` }), ask = h('textarea', { rows: 2, placeholder: `Ask about ${name}`, 'aria-label': 'Your question', maxLength: 4000, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } } }), agree = h('input', { type: 'checkbox' }), show = h('input', { type: 'checkbox', checked: true }); let timer, seen = 0, touched = false; show.onchange = () => { touched = true; };
+  const send = async () => { const text = ask.value.trim(); if (!text || S.assistant.busy) return; await tried(async () => { S.assistant = await api('/api/desk/ask', { text, app, window: w.id, screen: show.checked ? onscreen(w) : null, consent: agree.checked }); ask.value = ''; paint(); said.scrollTop = said.scrollHeight; watch(); }); };
   async function watch() { clearTimeout(timer); if (!w.el.contains(box)) return; await tried(async () => { S.assistant = await api('/api/desk/assistant'); }); paint(); tray(); if (S.assistant.busy) timer = setTimeout(watch, 700); else if (seen !== S.assistant.chat.length) { seen = S.assistant.chat.length; refresh(); } }
-  const said = h('div', { class: 'heard', 'aria-live': 'polite' }), rule = h('div', { class: 'rules' });
+  const said = h('div', { class: 'heard', 'aria-live': 'polite' }), rule = h('details', { class: 'rules' }), sends = h('div', { class: 'more' });
   function paint() {
-    if (!L || box.contains(document.activeElement) && document.activeElement.matches('select')) return; const r = L.apps[w.id], mine = L.connections.filter(c => c.says[w.id] === 1), far = !r.private && r.place !== 'here';
-    rule.replaceChildren(h('h3', {}, 'Connections'), ...L.connections.map(c => h('label', { class: 'tick' }, cell(w, c, w.id), h('span', {}, c.name), c.state === 'failed' && mark('bad', 'Not working'))), !L.connections.length && h('p', { class: 'dim' }, 'None yet.'), h('button', { class: 'plain', onclick: () => launch('connections', { at: L.connections.length ? 'apps' : 'add' }) }, L.connections.length ? 'Manage connections' : 'Add a connection'), h('h3', {}, 'Model'), ...rulePick(w.id, true).filter(Boolean), far && !r.consent && S.assistant.models.some(m => m.remote) && h('label', { class: 'tick' }, agree, 'This time, a model elsewhere may see the records it needs'));
-    const turns = S.assistant.chat.filter(t => t.app === w.id).slice(-2), waiting = S.assistant.cards.filter(c => c.state === 'waiting').length;
-    said.replaceChildren(...turns.map(t => h('div', { class: `said ${t.who} ${t.failed ? 'error' : ''}` }, t.text || mark('warn', 'Working…'), t.why && t.text ? h('small', { class: 'under dim' }, `${t.model}. ${t.why}`) : '')), waiting ? h('button', { class: 'plain', onclick: () => launch('assistant') }, `${waiting} to approve`) : '');
+    if (!L || box.contains(document.activeElement) && document.activeElement.matches('select')) return; const r = L.apps[app], mine = L.connections.filter(c => c.says[app] === 1), first = S.assistant.models.find(m => !(m.remote && r.private)), kept = !S.assistant.open.includes(w.id), far = !r.private && (r.place ? r.place !== 'here' : first?.remote && !(kept && (show.checked || !touched) && S.assistant.models.some(m => !m.remote)));
+    // A model elsewhere is shown the window only once a person ticks it.
+    if (!touched) show.checked = !far;
+    rule.replaceChildren(h('summary', {}, own ? 'Model and connections' : 'Model and connections, as in Assistant'), ...rulePick(app, true).filter(Boolean), ...L.connections.map(c => h('label', { class: 'tick' }, cell(w, c, app), h('span', {}, c.name), c.state === 'failed' && mark('bad', 'Not working'))), h('button', { class: 'plain', onclick: () => launch('connections', { at: L.connections.length ? 'apps' : 'add' }) }, L.connections.length ? 'Manage connections' : 'Add a connection'));
+    sends.replaceChildren(...[h('label', { class: 'tick' }, show, 'Show it this window'), show.checked && h('button', { class: 'plain', type: 'button', onclick: () => sheet(w, 'What it is shown', [], async () => {}, 'Done', { show: h('pre', { class: 'seen' }, (s => s.text + (s.picked ? `\n\nSelected:\n${s.picked}` : ''))(onscreen(w))) }) }, 'What it sees'), kept && far && show.checked && h('span', {}, 'This window can hold private data, so it needs a model on this computer.'), ...(far && !r.consent && S.assistant.models.some(m => m.remote) ? [h('label', { class: 'tick' }, agree, 'Send it to the model elsewhere')] : [])].filter(Boolean));
+    const turns = S.assistant.chat.filter(t => (t.window || t.app) === w.id).slice(-8), waiting = S.assistant.cards.filter(c => c.state === 'waiting').length, low = said.scrollHeight - said.scrollTop - said.clientHeight < 60;
+    said.replaceChildren(...(turns.length ? turns.map(t => h('div', { class: `said ${t.who} ${t.failed ? 'error' : ''}` }, t.steps?.length ? h('div', { class: 'steps' }, t.steps.map(s => h('span', {}, s.label))) : '', t.text || mark('warn', 'Working…'), t.model && t.text ? h('small', { class: 'under dim' }, `${t.model}${t.saw ? ', which saw this window' : ''}`) : '')) : [h('p', { class: 'dim' }, show.checked ? 'It sees what this window shows. Select something first to ask about just that.' : 'It doesn’t see this window until you tick the box below.')]), waiting ? h('button', { class: 'plain', onclick: () => launch('assistant') }, `${waiting} to approve`) : ''); if (low) said.scrollTop = said.scrollHeight;
   }
-  w.side = paint; seers.add(paint); box.append(rule, said, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); send(); } }, ask, h('button', { class: 'do main', disabled: manual }, 'Ask'))); w.el.append(box); w.el.classList.add('sided'); paint(); tried(() => links()); watch();
+  show.addEventListener('change', paint); w.side = paint; seers.add(paint); box.append(rule, said, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); send(); } }, ask, h('button', { class: 'do main', disabled: manual }, 'Ask'), sends)); w.el.append(box); w.el.classList.add('sided'); paint(); tried(() => links()); watch(); ask.focus({ preventScroll: true });
 }
 
 // What a server says about its tool, without its instructions to a model. The whole text is in the title.

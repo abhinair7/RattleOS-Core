@@ -4,7 +4,7 @@
 const $ = id => document.getElementById(id);
 const app = await (await fetch('app.json')).json();
 const api = new URL('..', location.href).href + 'tables/' + encodeURIComponent(app.table);
-const keep = 'key:' + location.pathname;
+const keep = 'key'; // Each app has an address of its own, so no other app can read this.
 if (location.hash.length > 1) {
   localStorage.setItem(keep, location.hash.slice(1));
   history.replaceState(null, '', location.pathname);

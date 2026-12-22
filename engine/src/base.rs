@@ -104,7 +104,7 @@ impl Column {
                 _ => return no("a number"),
             },
             "whole" => match text.replace(',', "").parse::<i64>() {
-                Ok(n) if n.abs() < 1 << 53 => Cell::Int(n), // A page can't hold larger ones exactly.
+                Ok(n) if n.unsigned_abs() < 1 << 53 => Cell::Int(n), // A page can't hold larger ones exactly.
                 _ => return no("a whole number"),
             },
             "yes" => match truth(&text) {

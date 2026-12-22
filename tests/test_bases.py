@@ -4,6 +4,7 @@ import csv
 import io
 import json
 from pathlib import Path
+import random
 import shutil
 import sqlite3
 import subprocess
@@ -116,7 +117,7 @@ class BasesTest(unittest.TestCase):
         said = ask("train", target="Stopped next day")
         self.assertTrue(said["better"])
         self.assertLess(said["error"], said["simple"])
-        self.assertEqual((said["newest"], said["tested"]), ("Day", 180))
+        self.assertEqual((said["newest"], said["tested"]), ("Day", 400))
         self.assertEqual({m["name"] for m in said["matters"][:2]}, {"Temperature", "Vibration"})
         hot = ask("predict", model=said["id"], values={"Temperature": 95, "Vibration": 6, "Hours since service": 850, "Shift": "Night"})
         cool = ask("predict", model=said["id"], values={"Temperature": 50, "Vibration": 1, "Hours since service": 10, "Shift": "Morning"})
@@ -143,8 +144,24 @@ class BasesTest(unittest.TestCase):
         said = ask("train", target="Released", way="network", together="Donor", skip=["Viability"])
         self.assertLess(said["error"], said["simple"])
         self.assertFalse(said["better"])
-        # What a donor adds is unknown for a new donor. A test that mixes donors hides that.
-        self.assertFalse(ask("train", target="Medium", together="Donor")["better"])
+        low, high = said["low"], said["high"]
+        self.assertTrue(0 <= low < said["error"] < high <= 1)
+
+    def test_mixing_donors_looks_better_than_it_is(self):
+        # Each donor has a level of its own, and X only says which donor it is. For a new donor it says nothing.
+        dice, rows = random.Random(3), []
+        for donor in range(12):
+            level, x = dice.gauss(0, 1), dice.gauss(0, 1)
+            rows += [f"D{donor},{x + dice.gauss(0, .01):.3f},{level + dice.gauss(0, .2):.3f}" for _ in range(30)]
+        dice.shuffle(rows)
+        made = self.held.do({"do": "create", "name": "Levels", "csv": "Donor,X,Level\n" + "\n".join(rows) + "\n"})["id"]
+        ask = lambda **more: self.held.do({"do": "train", "id": made, "table": self.held.view()["bases"][0]["tables"][0]["name"], "target": "Level", "way": "trees", **more})
+        mixed, kept = ask(skip=["Donor"]), ask(together="Donor")
+        self.assertEqual((mixed["better"], kept["better"], kept["gap"]["test"]), (True, False, "groups"))
+
+    def test_groups_need_enough_values(self):
+        made = self.held.do({"do": "create", "sample": "cultures"})["id"]
+        ask = lambda what, **more: self.held.do({"do": what, "id": made, "table": "Runs", **more})
         with self.assertRaisesRegex(ValueError, "at least 10"):
             ask("train", target="Viability", together="Medium")
 
@@ -213,7 +230,15 @@ class BasesTest(unittest.TestCase):
         self.held.start(0)
         made = self.do("make app", name="Parts desk", may=["add"])
         address, key = made["address"].split("#")
-        get = lambda path: urllib.request.urlopen(address + path, timeout=10)
+        self.assertIn(f"//{self.id}.localhost:", address)
+        # Not every system knows names under localhost, so the test asks by number, as a browser would.
+        plain = address.replace(f"{self.id}.localhost", "127.0.0.1")
+        def get(path, name=self.id):
+            return urllib.request.urlopen(urllib.request.Request(plain + path, headers={"Host": f"{name}.localhost"}), timeout=10)
+        with self.assertRaises(urllib.error.HTTPError) as refused:
+            get("", "another-app")
+        self.assertEqual(refused.exception.code, 403)
+        refused.exception.close()
         with get("") as page:
             self.assertIn("default-src 'self'", page.headers["Content-Security-Policy"])
             self.assertIn(b"app.js", page.read())

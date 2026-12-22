@@ -15,6 +15,7 @@ mod net;
 mod parquet;
 mod serve;
 mod sqlite;
+mod stats;
 mod web;
 
 use base::{Base, word};
