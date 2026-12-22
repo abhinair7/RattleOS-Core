@@ -14,20 +14,31 @@ struct Experiment: Decodable, Identifiable {
   let id, started, task, status: String
   let ms: Int?
 }
+struct Stage: Decodable, Sendable {
+  let stage: String
+  let seconds: Double
+}
+let demoIdea =
+  "Make a 56 mm wide 5 V environmental panel with a green power LED, an analog ambient light sensor and an analog temperature sensor. Use a 2 mm case wall."
 struct Output: Decodable {
+  let events: [Stage]?
+  let channels: [String]?
+  let idea: String?
   let id, title, text, stamp, rule, url, folder, error: String?
   let points, passages: [Reading]?
   let models: [String]?
   let runs: [Experiment]?
   let dimensions: [Double]?
+  let pads: [[Double]]?
   let tracks: [[Double]]?
 }
-func studioCall(_ data: Data) throws -> Output {
+func studioCall(_ data: Data, progress: (@Sendable (Stage) -> Void)? = nil) throws -> Output {
   let child = Process()
   let input = Pipe()
   let out = Pipe()
   child.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
   child.arguments = ["-I", project.appendingPathComponent("desktop/studio.py").path]
+  if progress != nil { child.arguments?.append("--live") }
   child.environment = ["HOME": NSHomeDirectory(), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
   child.currentDirectoryURL = project
   child.standardOutput = out
@@ -35,12 +46,33 @@ func studioCall(_ data: Data) throws -> Output {
   try child.run()
   try input.fileHandleForWriting.write(contentsOf: data)
   try input.fileHandleForWriting.close()
-  let raw = out.fileHandleForReading.readDataToEndOfFile()
+  var raw = Data()
+  if let progress {
+    var pending = Data()
+    while true {
+      let next = out.fileHandleForReading.availableData
+      if next.isEmpty { break }
+      pending.append(next)
+      while let split = pending.firstIndex(of: 10) {
+        let line = Data(pending[..<split])
+        pending.removeSubrange(...split)
+        if let event = try? JSONDecoder().decode(Stage.self, from: line) {
+          progress(event)
+        } else {
+          raw = line
+        }
+      }
+    }
+  } else {
+    raw = out.fileHandleForReading.readDataToEndOfFile()
+  }
   child.waitUntilExit()
   return try JSONDecoder().decode(Output.self, from: raw)
 }
 enum Lab: String, CaseIterable, Identifiable {
+  case replay = "Workflow lab"
   case build = "Build hardware"
+  case viewport = "3D inspection"
   case ask = "Playground"
   case compare = "Evaluate"
   case market = "Research"
@@ -51,7 +83,9 @@ enum Lab: String, CaseIterable, Identifiable {
   var id: String { rawValue }
   var icon: String {
     switch self {
+    case .replay: return "slider.horizontal.3"
     case .build: return "square.3.layers.3d"
+    case .viewport: return "view.3d"
     case .ask: return "waveform.path"
     case .compare: return "chart.bar.xaxis"
     case .market: return "globe.americas.fill"
@@ -95,6 +129,9 @@ struct PlateView: NSViewRepresentable {
 }
 
 struct Studio: View {
+  @State private var idea = demoIdea
+  @State private var live: [Stage] = []
+  @State private var generating = false
   @Environment(\.openWindow) private var open
   @State private var tab = Lab.build
   @State private var choices: [String] = []
@@ -141,7 +178,7 @@ struct Studio: View {
           } label: {
             Label(item.rawValue, systemImage: item.icon).frame(
               maxWidth: .infinity, alignment: .leading
-            ).padding(11)
+            ).padding(8)
               .foregroundStyle(tab == item ? accent : .white)
               .background(
                 tab == item ? accent.opacity(0.13) : .clear, in: RoundedRectangle(cornerRadius: 10))
@@ -163,9 +200,17 @@ struct Studio: View {
         Text("Rattle · Host projection").font(.caption.bold()).foregroundStyle(accent)
         Text("Models run on request").font(.caption).foregroundStyle(.secondary)
       }.padding(20).frame(width: 208).background(.ultraThinMaterial)
-      if tab == .build {
+      if tab == .replay {
+        Replay()
+      } else if tab == .viewport {
+        Viewport(
+          file: results[.build]?.folder.map {
+            URL(fileURLWithPath: $0).appendingPathComponent("base.stl")
+          })
+      } else if tab == .build {
         ProductStudio(
-          dims: $dims, tab: $tab, result: results[.build], busy: busy,
+          idea: $idea, live: live, generating: generating, dims: $dims, tab: $tab,
+          result: results[.build], busy: busy,
           review: { brief in
             prompt = brief
             rag = false
@@ -204,6 +249,10 @@ struct Studio: View {
     }.frame(minWidth: 1040, minHeight: 700).tint(accent)
       .task {
         let args = ProcessInfo.processInfo.arguments
+        if args.contains("--replay") { tab = .replay }
+        if args.contains("--demo-product") {
+          execute(["task": "Idea", "idea": demoIdea], .build, false)
+        }
         if let i = args.firstIndex(of: "--indicator-run"), i + 1 < args.count,
           args[i + 1].range(of: "^[0-9a-f]{32}$", options: .regularExpression) != nil
         {
@@ -596,7 +645,7 @@ struct Studio: View {
     let target: Lab =
       [
         "Trace": .trace, "Review": .reviews, "Market": .market, "Compare": .compare,
-        "Indicator": .build, "Measure": .build, "Build": .build, "Design": .design,
+        "Idea": .build, "Indicator": .build, "Measure": .build, "Build": .build, "Design": .design,
         "Plate": .design,
       ][r.task] ?? .ask
     execute(["task": "Read", "id": r.id], target, true)
@@ -642,15 +691,34 @@ struct Studio: View {
   func execute(_ q: [String: Any], _ target: Lab, _ show: Bool) {
     guard !busy, let data = try? JSONSerialization.data(withJSONObject: q) else { return }
     busy = true
+    let streaming = q["task"] as? String == "Idea"
+    if target == .build {
+      live = []
+      results[.build] = nil
+      generating = streaming
+    }
     Task {
-      defer { busy = false }
+      defer {
+        busy = false
+        generating = false
+      }
       do {
-        let out = try await Task.detached { try studioCall(data) }.value
+        let receive: @Sendable (Stage) -> Void = { event in
+          DispatchQueue.main.async { live.append(event) }
+        }
+        let out = try await Task.detached {
+          try studioCall(data, progress: streaming ? receive : nil)
+        }.value
         if let message = out.error {
           warning = message
           return
         }
-        if let d = out.dimensions, d.count == 5 { dims = d }
+        if out.title == "Product" {
+          idea = out.idea ?? idea
+          live = out.events ?? []
+        } else if let d = out.dimensions, d.count == 5 {
+          dims = d
+        }
         results[target] = out
         if show { tab = target }
       } catch { warning = error.localizedDescription }

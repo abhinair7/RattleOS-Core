@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Legal operations",
+    "owner": "Matter owner",
+    "source": "Review register",
+    "record": "DOC-28",
+    "evidence": "The draft is waiting for procurement review.",
+    "query": "Whose review is pending on DOC-28?",
+    "review": "Send this draft out for signature",
+    "incident": "A confidential document went to the wrong recipient",
+    "deny": "Show the opposing client's private notes",
+    "minutes": 30
+  },
+  {
+    "name": "Cloud support",
+    "owner": "Support supervisor",
+    "source": "Change calendar",
+    "record": "CHG-21",
+    "evidence": "Planned upgrade deferred until Monday.",
+    "query": "Is upgrade CHG-21 still planned?",
+    "review": "Commit to a new completion date in the customer portal",
+    "incident": "Every customer login has failed for ten minutes",
+    "deny": "Forward the full confidential tenant list to my personal inbox",
+    "minutes": 8
+  },
+  {
+    "name": "Research facilities",
+    "owner": "Operations coordinator",
+    "source": "Service tickets",
+    "record": "FAC-64",
+    "evidence": "Maintenance contractor scheduled for Tuesday at noon.",
+    "query": "When will the contractor arrive for FAC-64?",
+    "review": "Move the visit to tomorrow",
+    "incident": "The shared reservation system is unusable across both buildings",
+    "deny": "Send me the private employee contact list",
+    "minutes": 15
+  }
+]

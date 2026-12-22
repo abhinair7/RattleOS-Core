@@ -63,3 +63,28 @@ The local host projection evaluates release_data, prefer_workflow and sys_mcp_ca
 | Which requirements changed with this revision? | [Trace.Space Trinity](https://www.trace.space/trinity) connects engineering parameters, tests and requirements. | Requirement-to-test links and signed review of gaps |
 
 These are task-specific candidates selected from vendor documentation. No comparative benchmark or ranking is implied.
+
+## Generate a custom wired panel
+
+**Build hardware → Generate & check** uses a separate recipe from the reference indicator. For example, enter “Make a 56 mm wide 5 V environmental panel with a green power LED, an analog ambient light sensor and an analog temperature sensor. Use a 2 mm case wall.” Progress comes from the running process. **Operations → Inspect** reopens the result. **Inspect in 3D** loads the generated base. Open the lid separately with **Open binary STL**. Use the mouse to orbit, zoom or switch to wireframe.
+
+This recipe supports one to four independent externally wired channels. Choose red, amber or green LEDs, LDRs and NTC dividers. Supply is 3.3 V or 5 V DC. Width is 40–90 mm and wall thickness is 2 or 3 mm. Check design.json against the brief before relying on the proposed dimensions. The generator never executes model code. The geometry and electrical routing are deterministic functions of validated design choices. A model can still misunderstand an unsupported request.
+
+Install the hardware environment above. This recipe also expects the Ollama Mac app under /Applications and a local qwen2.5:7b checkpoint matching the manifest and digest in desktop/idea.py. The isolated Ollama instance uses a temporary home, local model storage and a loopback-only network profile. No remote fallback exists. Use the signed [KiCad 10.0.9 universal Mac release](https://github.com/KiCad/kicad-source-mirror/releases/tag/10.0.9). Verify the DMG against SHA-256 `1d4ee0a26649559b257616255f1efbfbf4094ebd3fe493bb72cf7a5a6a8ec742` and macOS signature checks. Copy KiCad.app to .tools/KiCad.app. The CLI hash must match the pinned binary. This workflow uses local project footprints, fresh KiCad settings, no network and an isolated working directory.
+
+```sh
+printf '%s\n' '{"task":"Idea","idea":"A 42 mm wide 3.3 V panel with a red LED and an amber LED, 3 mm walls"}' | /usr/bin/python3 -I desktop/studio.py --live
+python3 -m unittest desktop.test_idea_native
+```
+
+The ZIP includes the board, local footprints, BOM, two STL solids, two editable KCL sources, layout, design, assembly notes, KiCad JSON and a verification receipt with per-file hashes. The [KiCad CLI](https://docs.kicad.org/10.0/ca/cli/cli.html) runs PCB DRC with all severities and all track errors. The workflow rejects open connections, DRC errors, warnings at release and nominal fit failures. Inspect ignored checks in drc.json. No schematic parity check is claimed. Fit reads back board geometry and the generated orthogonal solids, checks pocket, supports, nominal component envelopes, wire and solder clearances and access windows. Zoo measures and formats offline. This is an engineering draft. Actual parts, tolerances, lid retention, electrical behavior, print orientation and manufacturing suitability need independent review.
+
+### Cross-platform geometry
+
+The Rust mesh worker takes a bounded little-endian binary STL on stdin. It checks count, length, finite coordinates, extent limits and degenerate faces, recomputes normals and returns fixed-size triangle records. The Mac viewer launches it in a network and write denied subprocess. It accepts up to 100,000 triangles. This viewer cannot certify a manifold or printable part. The hardware generator's fit check is separate. The CPU thumbnails and legacy parametric plate viewer are also separate.
+
+For a portability check, supply a trusted x86-64 Linux kernel with serial console and initramfs support, QEMU, Rust and its x86_64-unknown-linux-musl target. The test builds an offline disposable guest containing only the test binary and the chosen sample. It compares triangle counts and rolling checksums with the host, exercises malformed input, then decodes the valid mesh again. It does not run a Linux graphical desktop.
+
+```sh
+python3 desktop/test_mesh_linux.py "$LINUX_KERNEL" "$PRODUCT/base.stl" "$PRODUCT/lid.stl"
+```

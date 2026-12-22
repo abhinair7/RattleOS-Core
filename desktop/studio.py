@@ -516,7 +516,7 @@ def review(q):
     )
 
 
-def handle(q):
+def handle(q, emit=lambda event: None):
     if not isinstance(q, dict):
         raise ValueError("Expected object")
     task = q["task"]
@@ -563,6 +563,7 @@ def handle(q):
         if task not in (
             "Build",
             "Measure",
+            "Idea",
             "Indicator",
             "Trace",
             "Review",
@@ -584,7 +585,11 @@ def handle(q):
                 (ident, now(), task, encode(q)),
             )
         try:
-            if task == "Indicator":
+            if task == "Idea":
+                from desktop.idea import workflow
+
+                result = workflow(q, folder, emit)
+            elif task == "Indicator":
                 from desktop.indicator import assemble
 
                 result = assemble(q, folder)
@@ -656,6 +661,11 @@ if __name__ == "__main__":
         raw = sys.stdin.buffer.read(1000001)
         if len(raw) > 1000000:
             raise ValueError("Up to 1 MB per request")
-        print(encode(handle(json.loads(raw))))
+
+        def progress(event):
+            if sys.argv[1:] == ["--live"]:
+                print(encode(event), flush=True)
+
+        print(encode(handle(json.loads(raw), progress)))
     except Exception as exc:
         print(encode({"error": str(exc)[:200]}))

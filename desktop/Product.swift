@@ -4,6 +4,9 @@ private let copper = Color(red: 1, green: 0.65, blue: 0.33)
 private let mintInk = Color(red: 0.37, green: 0.94, blue: 0.79)
 
 struct ProductStudio: View {
+  @Binding var idea: String
+  let live: [Stage]
+  let generating: Bool
   @Binding var dims: [Double]
   @Binding var tab: Lab
   let result: Output?
@@ -49,9 +52,82 @@ struct ProductStudio: View {
         HStack(alignment: .firstTextBaseline) {
           Text("Hardware studio").font(.system(size: 34, weight: .semibold, design: .rounded))
           Spacer()
-          Picker("Kit", selection: $kit) { ForEach(kits, id: \.self) { Text($0) } }.labelsHidden()
-            .pickerStyle(.segmented).frame(width: 355)
+          Label("Qwen 2.5 · 7B   /   Local", systemImage: "cpu").foregroundStyle(mintInk)
         }
+        VStack(alignment: .leading, spacing: 12) {
+          Text("DESCRIBE YOUR DEVICE").font(.caption.monospaced().bold()).tracking(2)
+            .foregroundStyle(copper)
+          TextField("What should it do?", text: $idea, axis: .vertical).lineLimit(2...4)
+            .textFieldStyle(.plain).font(.title3).padding(12).background(
+              .black.opacity(0.28), in: RoundedRectangle(cornerRadius: 8)
+            ).disabled(generating)
+          HStack {
+            Text("1–4 wired LEDs, light or temperature sensors · 3.3 V or 5 V · 40–90 mm wide")
+              .font(.callout).foregroundStyle(.secondary)
+            Spacer()
+            Button(generating ? "Generating…" : "Generate & check · $0") {
+              submit(["task": "Idea", "idea": idea])
+            }.disabled(busy || !(5...800).contains(idea.count)).buttonStyle(.borderedProminent)
+              .controlSize(.large)
+          }
+          if !live.isEmpty {
+            ForEach(live.indices, id: \.self) { i in
+              HStack {
+                if i == live.count - 1 && generating {
+                  ProgressView().controlSize(.small)
+                } else {
+                  Image(
+                    systemName: i == live.count - 1 && result == nil
+                      ? "exclamationmark.circle" : "checkmark.circle.fill"
+                  ).foregroundStyle(i == live.count - 1 && result == nil ? copper : mintInk)
+                }
+                Text(live[i].stage)
+                Spacer()
+                Text(String(format: "%.1f s", live[i].seconds)).font(.caption.monospaced())
+                  .foregroundStyle(.secondary)
+              }
+            }
+          }
+          if let r = result, r.title == "Product", let values = r.dimensions, values.count == 5,
+            let tracks = r.tracks, let dir = r.folder, let id = r.id,
+            id.range(of: "^[a-f0-9]{32}$", options: .regularExpression) != nil,
+            dir == project.appendingPathComponent(".local/studio/" + id).path
+          {
+            HStack {
+              VStack {
+                CopperPreview(
+                  tracks: tracks, pads: r.pads, boardW: values[0], boardH: values[1], custom: true
+                )
+                .frame(height: 180)
+                Text("PCB · copper").font(.caption.monospaced())
+              }
+              ForEach(["base", "lid"], id: \.self) { part in
+                let file = URL(fileURLWithPath: dir).appendingPathComponent(part + ".stl")
+                if file.resolvingSymlinksInPath() == file {
+                  VStack {
+                    MeshPreview(file: file).id(file).frame(height: 180)
+                    Text(part.capitalized + " · STL").font(.caption.monospaced())
+                  }
+                }
+              }
+            }
+            HStack {
+              Button("Reveal package") {
+                NSWorkspace.shared.selectFile(dir + "/product.zip", inFileViewerRootedAtPath: dir)
+              }
+              Button("Inspect in 3D") { tab = .viewport }
+              Button("Show DRC report") {
+                NSWorkspace.shared.selectFile(dir + "/drc.json", inFileViewerRootedAtPath: dir)
+              }
+              Spacer()
+              Text("Nominal fit only · verify physical parts").font(.caption).foregroundStyle(
+                .secondary)
+            }
+            DisclosureGroup("Rattle and Zoo decisions") {
+              Text(r.rule ?? "").font(.caption.monospaced()).textSelection(.enabled)
+            }
+          }
+        }.padding(18).background(mintInk.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
         VStack(alignment: .leading, spacing: 12) {
           HStack {
             Image(systemName: "lightbulb.led").font(.title).foregroundStyle(copper)
@@ -106,7 +182,12 @@ struct ProductStudio: View {
             }
           }
         }.padding(16).background(mintInk.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
-        Text("Custom geometry").font(.title3.bold())
+        HStack {
+          Text("Custom geometry").font(.title3.bold())
+          Spacer()
+          Picker("Kit", selection: $kit) { ForEach(kits, id: \.self) { Text($0) } }.labelsHidden()
+            .pickerStyle(.segmented).frame(width: 355)
+        }
         HStack(spacing: 0) {
           VStack(spacing: 0) {
             HStack {
@@ -168,7 +249,7 @@ struct ProductStudio: View {
           Label("Rattle workflow", systemImage: "point.3.connected.trianglepath.dotted").font(
             .title3.bold())
           Spacer()
-          if let r = result, r.title != "Indicator", let folder = r.folder {
+          if let r = result, r.title != "Indicator" && r.title != "Product", let folder = r.folder {
             Button("Reveal " + (r.title ?? "files")) {
               NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: folder)
             }
@@ -177,7 +258,7 @@ struct ProductStudio: View {
         Text(
           "Require complete coverage, trusted local tools and $0 cost. Minimize launches first, then manual imports."
         ).foregroundStyle(.secondary)
-        if let r = result, r.title != "Indicator" {
+        if let r = result, r.title != "Indicator" && r.title != "Product" {
           Text("Last export  /  " + (r.text ?? "")).font(.body.monospaced()).textSelection(.enabled)
           DisclosureGroup("Inspect AnTT decisions", isExpanded: $inspect) {
             Text(r.rule ?? "").font(.callout.monospaced()).textSelection(.enabled).frame(
@@ -450,7 +531,7 @@ private struct MeshPreview: View {
   func render() -> NSImage? {
     guard let input = try? FileHandle(forReadingFrom: file) else { return nil }
     defer { try? input.close() }
-    guard let bytes = try? input.read(upToCount: 100001), bytes.count >= 84, bytes.count <= 100000
+    guard let bytes = try? input.read(upToCount: 500001), bytes.count >= 84, bytes.count <= 500000
     else { return nil }
     func word(_ offset: Int) -> UInt32 {
       bytes.withUnsafeBytes {
@@ -469,10 +550,10 @@ private struct MeshPreview: View {
       let pixels = rep.bitmapData
     else { return nil }
     memset(pixels, 0, width * height * 4)
-    let lid = file.lastPathComponent == "lid.stl"
+
     let c = cos(angle)
     let s = sin(angle)
-    let scale = lid ? 7.6 : 6.1
+
     var depth = [Double](repeating: -Double.infinity, count: width * height)
     func vector(_ offset: Int) -> SIMD3<Double> {
       SIMD3(
@@ -483,6 +564,17 @@ private struct MeshPreview: View {
       let y = p.x * s + p.y * c
       return SIMD3(p.x * c - p.y * s, 0.64 * y - 0.768 * p.z, 0.768 * y + 0.64 * p.z)
     }
+    var bounds = SIMD3<Double>.zero
+    for i in 0..<n {
+      for k in 1...3 {
+        let v = vector(84 + 50 * i + 12 * k)
+        for j in 0...2 {
+          guard (0...500).contains(v[j]) else { return nil }
+          bounds[j] = max(bounds[j], v[j])
+        }
+      }
+    }
+    let scale = 285 / max(1, 0.64 * hypot(bounds.x, bounds.y) + 0.768 * bounds.z)
     for i in 0..<n {
       let start = 84 + 50 * i
       let normal = rotate(vector(start))
@@ -490,10 +582,7 @@ private struct MeshPreview: View {
       var vertices = [SIMD3<Double>]()
       for k in 1...3 {
         let v = vector(start + 12 * k)
-        guard (0...50).contains(v.x), (0...30).contains(v.y), (0...16).contains(v.z) else {
-          return nil
-        }
-        let q = rotate(v - SIMD3(24.5, 14.5, lid ? 2 : 8)) * scale
+        let q = rotate(v - bounds / 2) * scale
         vertices.append(q + SIMD3(325, 160, 0))
       }
       let a = vertices[0]
@@ -504,7 +593,7 @@ private struct MeshPreview: View {
       let det = u.x * v.y - u.y * v.x
       if abs(det) < 0.000001 { continue }
       let shade = min(1, max(0.25, 0.52 + 0.38 * normal.z - 0.27 * normal.y - 0.21 * normal.x))
-      let color = lid ? [255.0, 162, 84] : [74.0, 230, 194]
+      let color = file.lastPathComponent == "lid.stl" ? [255.0, 162, 84] : [74.0, 230, 194]
       for y in Int(min(a.y, b.y, d.y))...Int(max(a.y, b.y, d.y)) {
         if y < 0 || y >= height { continue }
         for x in Int(min(a.x, b.x, d.x))...Int(max(a.x, b.x, d.x)) {
@@ -531,11 +620,15 @@ private struct MeshPreview: View {
 
 private struct CopperPreview: View {
   let tracks: [[Double]]
+  var pads: [[Double]]? = nil
+  var boardW = 44.0, boardH = 24.0, custom = false
   var body: some View {
     Canvas { context, size in
-      let scale = min((size.width - 24) / 44, (size.height - 24) / 24)
+      let scale = min((size.width - 24) / boardW, (size.height - 24) / boardH)
       func p(_ x: Double, _ y: Double) -> CGPoint {
-        CGPoint(x: size.width / 2 + (x - 22) * scale, y: size.height / 2 + (y - 12) * scale)
+        CGPoint(
+          x: size.width / 2 + (x - boardW / 2) * scale,
+          y: size.height / 2 + (y - boardH / 2) * scale)
       }
       func dot(_ center: CGPoint, _ radius: Double, _ color: Color) {
         let r = radius * scale
@@ -543,26 +636,38 @@ private struct CopperPreview: View {
           ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: 2 * r, height: 2 * r))
         context.fill(path, with: .color(color))
       }
-      let box = Path(CGRect(origin: p(0, 0), size: CGSize(width: 44 * scale, height: 24 * scale)))
+      let box = Path(
+        CGRect(origin: p(0, 0), size: CGSize(width: boardW * scale, height: boardH * scale)))
       context.fill(box, with: .color(Color(red: 0.04, green: 0.32, blue: 0.24)))
       context.stroke(box, with: .color(mintInk.opacity(0.8)))
-      for t in tracks where t.count == 4 && t.allSatisfy({ (0...44).contains($0) }) {
+      for t in tracks where t.count == 4 && t.allSatisfy({ (0...100).contains($0) }) {
         let a = p(t[0], t[1])
         let b = p(t[2], t[3])
         var segment = Path()
         segment.addLines([a, b])
         context.stroke(segment, with: .color(copper), lineWidth: scale * 0.5)
-        for pad in [a, b] {
+        for pad in (pads == nil ? [a, b] : []) {
           dot(pad, 0.92, copper)
           dot(pad, 0.46, .black)
         }
       }
-      for (label, x) in [("J1", 6.0), ("R1", 17.08), ("D1", 32.0)] {
-        context.draw(
-          Text(label).font(.caption.monospaced().bold()).foregroundColor(.white), at: p(x, 6))
+      for pad in pads ?? [] where pad.count == 2 {
+        let center = p(pad[0], pad[1])
+        dot(center, 0.95, copper)
+        dot(center, 0.5, .black)
       }
-      context.draw(
-        Text("44 × 24 mm").font(.caption.monospaced()).foregroundColor(.white), at: p(22, 19))
+      if !custom {
+        for (label, x) in [("J1", 6.0), ("R1", 17.08), ("D1", 32.0)] {
+          context.draw(
+            Text(label).font(.caption.monospaced().bold()).foregroundColor(.white), at: p(x, 6))
+        }
+        context.draw(
+          Text("44 × 24 mm").font(.caption.monospaced()).foregroundColor(.white), at: p(22, 19))
+      } else {
+        context.draw(
+          Text("\(Int(boardW)) × \(Int(boardH)) mm").font(.caption.monospaced()),
+          at: p(boardW / 2, boardH - 3))
+      }
     }
   }
 }

@@ -91,6 +91,12 @@ def seatbelt(cell, argv, own):
     elif cell["net"] == "away":  # It works with another computer, so nothing that listens on this one is its business.
         rules.append('(deny network-outbound (remote ip "localhost:*"))')
         rules.append("(deny network-bind network-inbound)")
+    # The allowlist uses real paths. A profile may link to a shared tools
+    # directory under a private parent. Launch from the same canonical directory
+    # without resolving bin/python itself, which would drop its virtualenv.
+    program = Path(argv[0])
+    if program.is_absolute():
+        argv = [str(program.parent.resolve() / program.name), *argv[1:]]
     return [SEATBELT, "-p", "\n".join(rules), *argv]
 
 
