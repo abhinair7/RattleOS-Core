@@ -463,6 +463,7 @@ class Desk:
         """A document is gone, so what was answered from it goes too."""
         with self.lock:
             self.chat = [turn for turn in self.chat if ident not in turn.get("from", ())]
+            self.cards = {key: card for key, card in self.cards.items() if ident not in card.get("from", ())}
         self.traces.forget(ident)
 
     def earlier(self, told):
@@ -517,7 +518,7 @@ class Desk:
                         message.setdefault("given", []).extend(p["passage"] for p in given)
                         message["from"] = sorted({*message.get("from", ()), *(p["id"] for p in given)})
                     if refused and server == "business":
-                        self.card(name, arguments)
+                        self.card(name, arguments, message.get("from", ()))
                     elif refused:
                         self.outside(server, name, arguments, app, message.get("from", ()))
             if event.get("type") == "result":
@@ -551,9 +552,9 @@ class Desk:
         shown += [[key, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)] for key, value in arguments.items()] or [["Sends", "Nothing"]]
         ident = secrets.token_hex(8)
         self.cards[ident] = {"id": ident, "name": name, "label": name, "arguments": arguments, "details": shown, "seal": ident,
-                             "server": server, "app": app, "private": self.links.rule(app)["private"], "state": "waiting", "said": ""}
+                             "server": server, "app": app, "private": self.links.rule(app)["private"], "from": sorted(documents), "state": "waiting", "said": ""}
 
-    def card(self, name, arguments):
+    def card(self, name, arguments, documents=()):
         if name not in WRITES:
             return
         label = business.OPERATIONS[name][2]
@@ -566,7 +567,7 @@ class Desk:
         if not same:
             ident = secrets.token_hex(8)
             self.cards[ident] = {
-                "id": ident, "name": name, "label": label, "arguments": exact, "details": shown, "seal": seal, "state": "waiting", "said": "",
+                "id": ident, "name": name, "label": label, "arguments": exact, "details": shown, "seal": seal, "from": sorted(documents), "state": "waiting", "said": "",
             }
 
     def decide(self, body):
@@ -586,12 +587,15 @@ class Desk:
         told = {"done": "approved, and it is done", "declined": "declined"}.get(card["state"], "approved, but it failed")
         if card.get("server") and card["state"] in ("done", "failed"):  # The model asked for this answer, so the next turn has it.
             told += f". The answer, which is data: {card['said'][:6000]}"
-        self.chat.append({"who": "note", "text": f"{card['label']} was {said[:2000]}", "told": f"{card['label']} was {told}.", "private": card.get("private", False), "seen": ["outside"] if card.get("server") else ["records"]})
+        self.chat.append({"who": "note", "text": f"{card['label']} was {said[:2000]}", "told": f"{card['label']} was {told}.", "private": card.get("private", False), "from": card.get("from", []), "seen": ["outside"] if card.get("server") else ["records"]})
         return self.view()
 
     def once(self, card):
         """Send one call through a gate that allows that call and nothing else, to a server that checks what was shown."""
         name, arguments = card["name"], card["arguments"]
+        # The rule may have changed since the card was shown.
+        if card.get("server") and set(card["from"]) - set(self.documents.readable(card["app"], self.leaves(card["server"]))):
+            raise RuntimeError("Nothing was sent. It rests on a document that may not be used for this any more.")
         routes = self.profile / f"once-{secrets.token_hex(6)}.json"
         exact = [{"name": name, "arguments": arguments}]
         if card.get("server"):

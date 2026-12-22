@@ -27,6 +27,14 @@ def docx(body, extra=""):
     return out.getvalue()
 
 
+def utf16(extra):
+    """The same trick in an encoding where its bytes look different."""
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w") as box:
+        box.writestr("word/document.xml", f'<?xml version="1.0" encoding="UTF-16"?>{extra}<w:document {W}><w:body><w:p><w:r><w:t>&a;</w:t></w:r></w:p></w:body></w:document>'.encode("utf-16"))
+    return out.getvalue()
+
+
 @unittest.skipUnless(HOST.is_file(), "needs make host")
 class Case(unittest.TestCase):
     def setUp(self):
@@ -56,9 +64,19 @@ class Files(Case):
         table = f"<w:tbl><w:tr><w:tc>{p('Screw')}</w:tc><w:tc>{p('2.4 N·m')}</w:tc></w:tr></w:tbl>"
         self.assertEqual(self.text(self.add("a.docx", docx(p("Housing") + table))), "Housing\n\nScrew\t2.4 N·m")
 
+    def test_a_table_in_a_table_is_read_once(self):
+        body = "<w:p><w:r><w:t>deep</w:t></w:r></w:p>"
+        for _ in range(30):
+            body = f"<w:tbl><w:tr><w:tc>{body}</w:tc></w:tr></w:tbl>"
+        self.assertEqual(self.text(self.add("deep.docx", docx(body))), "deep")
+
+    def test_a_reader_that_prints_without_end_is_cut_off(self):
+        with patch.object(documents, "LETTERS", 1000), self.assertRaisesRegex(ValueError, "too long"):
+            documents.bounded(["/usr/bin/yes"])
+
     def test_files_that_cannot_be_trusted_are_refused_and_leave_nothing(self):
         entity = '<!DOCTYPE x [<!ENTITY a "aaaa">]>'
-        for name, raw in (("a.exe", b"MZ"), ("a.docx", b"not a zip"), ("b.docx", docx("<w:p/>", entity)), ("c.txt", b"   "), ("d.pdf", b"%PDF-1.7 junk"), ("e.docx", docx(" " * 70_000_000))):
+        for name, raw in (("a.exe", b"MZ"), ("a.docx", b"not a zip"), ("b.docx", docx("<w:p/>", entity)), ("f.docx", utf16(entity)), ("c.txt", b"   "), ("d.pdf", b"%PDF-1.7 junk"), ("e.docx", docx(" " * 70_000_000))):
             with self.subTest(name), self.assertRaises(ValueError):
                 self.add(name, raw)
         with self.assertRaisesRegex(ValueError, "completely"):
@@ -175,7 +193,12 @@ class Rules(Case):
             self.assertIn("stays on this computer", self.desk.chat[-1]["text"])
             self.docs.govern({"id": ident, "stays": False, "apps": ["assistant"]})
             self.desk.outside("web", "send", {"text": SECRET}, "assistant", [ident])
-        self.assertEqual(len(self.desk.view()["cards"]), 1)
+            card, = self.desk.view()["cards"]
+            self.docs.govern({"id": ident, "stays": True, "apps": ["assistant"]})  # Tightened while the card was waiting.
+            said, = self.desk.decide({"id": card["id"], "approve": True})["cards"]
+        self.assertEqual((said["state"], said["said"][:16]), ("failed", "Nothing was sent"))
+        self.docs.remove({"id": ident})
+        self.assertEqual(self.desk.view()["cards"], [])
 
     def test_no_connection_can_take_the_name(self):
         saved = self.desk.links.save({"kind": "program", "name": "Documents", "target": "cat"})

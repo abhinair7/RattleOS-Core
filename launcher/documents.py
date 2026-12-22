@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 from xml.etree import ElementTree
+from xml.parsers import expat
 import zipfile
 
 from apps import search
@@ -244,7 +245,16 @@ def program(*words):
     if not READER.is_file():
         raise ValueError("This computer can read Word and text files, but the PDF reader is missing.")
     cage = CAGE if Path(CAGE[0]).is_file() else []
-    child = subprocess.Popen([*cage, str(READER), *map(str, words)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"PATH": os.defpath, "HOME": tempfile.gettempdir()})
+    code, said = bounded([*cage, str(READER), *map(str, words)])
+    lines = [json.loads(line) for line in said.splitlines()]
+    if code or any("error" in line for line in lines):
+        raise ValueError(next((line["error"] for line in lines if "error" in line), "This file can't be read. It may be damaged."))
+    return lines
+
+
+def bounded(command):
+    """What a reader prints, up to a limit and for ten minutes at most."""
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env={"PATH": os.defpath, "HOME": tempfile.gettempdir()})
     timer = threading.Timer(600, child.kill)
     try:
         timer.start()
@@ -257,10 +267,7 @@ def program(*words):
         child.kill()
         child.stdout.close()
         child.wait()
-    lines = [json.loads(line) for line in said.splitlines()]
-    if child.returncode or any("error" in line for line in lines):
-        raise ValueError(next((line["error"] for line in lines if "error" in line), "This file can't be read. It may be damaged."))
-    return lines
+    return child.returncode, said
 
 
 def elsewhere(place, kind):
@@ -268,10 +275,10 @@ def elsewhere(place, kind):
     tool = shutil.which("pdftotext")
     if kind != ".pdf" or not tool:
         raise ValueError("Pictures can only be read on a Mac." if kind != ".pdf" else "Reading a PDF here needs pdftotext. Install poppler-utils.")
-    done = subprocess.run([tool, "-layout", "-enc", "UTF-8", str(place), "-"], capture_output=True, timeout=600)
-    if done.returncode:
+    code, said = bounded([tool, "-layout", "-enc", "UTF-8", "-l", str(PAGES + 1), str(place), "-"])
+    if code:
         raise ValueError("This PDF can't be read. It may be damaged or have a password.")
-    return [{"page": n, "text": text} for n, text in enumerate(done.stdout.decode("utf-8", "replace").split("\f")[:-1], 1)]
+    return [{"page": n, "text": text} for n, text in enumerate(said.decode("utf-8", "replace").split("\f")[:-1], 1)]
 
 
 def plain(raw):
@@ -283,24 +290,38 @@ def plain(raw):
     raise ValueError("The text in this file can't be read.")
 
 
+def unsafe(*_):
+    raise ValueError("This Word file can't be read safely.")
+
+
 def word(place):
     """The paragraphs and tables of a Word file, in their order."""
     space = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
     try:
         with zipfile.ZipFile(place) as box, box.open("word/document.xml") as part:
             raw = part.read(LETTERS * 3 + 1)
-        # A Word file never declares entities, and a small file that does can grow without end.
-        if len(raw) > LETTERS * 3 or b"<!DOCTYPE" in raw or b"<!ENTITY" in raw:
-            raise ValueError("This Word file can't be read safely.")
+        if len(raw) > LETTERS * 3:
+            raise ValueError("This file is too long. Split it first.")
+        # A Word file never declares entities, and a small file that does can grow without end. The parser itself looks for
+        # them, since it also knows encodings in which a search through the bytes would miss them.
+        check = expat.ParserCreate()
+        check.StartDoctypeDeclHandler = check.EntityDeclHandler = unsafe
+        check.Parse(raw, True)
         body = ElementTree.fromstring(raw).find(space + "body")
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, RuntimeError):
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, expat.ExpatError, RuntimeError):
         raise ValueError("This isn't a Word file, or it is damaged.") from None
     def said(node):
-        return "".join({"t": n.text or "", "tab": "\t", "br": "\n"}.get(n.tag[len(space):], "") for n in node.iter() if n.tag.startswith(space))
+        return "".join({"t": n.text or "", "tab": "\t", "br": "\n", "p": "\n"}.get(n.tag[len(space):], "") for n in node.iter() if n.tag.startswith(space)).strip("\n")
+    def inside(node, tag):  # A table in a cell belongs to that cell, so its rows aren't counted again. Word may wrap rows and cells.
+        for child in node:
+            if child.tag == space + tag:
+                yield child
+            elif child.tag in (space + "sdt", space + "sdtContent"):
+                yield from inside(child, tag)
     out = []
     for block in body if body is not None else ():
         if block.tag == space + "tbl":
-            out.append("\n".join("\t".join(said(cell).replace("\n", " ") for cell in row.iter(space + "tc")) for row in block.iter(space + "tr")))
+            out.append("\n".join("\t".join(said(cell).replace("\n", " ") for cell in inside(row, "tc")) for row in inside(block, "tr")))
         else:
             out.append(said(block))
     return "\n\n".join(text for text in out if text.strip())
