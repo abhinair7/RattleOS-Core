@@ -21,6 +21,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | | |
 |---|---|
 | **Reports** | What cost the most time, money or failed answers, with the evidence under it |
+| **Ask** | Type or say "how much is overdue?" and the records answer, or the closest place in your documents. Uses no AI model |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Answers with sources from PDF, Word and scans, limited to what each person may read |
 | **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
@@ -39,6 +40,7 @@ The same from a terminal:
 
 ```sh
 ./rattleos health                                    # exits 1 if something is broken
+./rattleos ask which orders are late                 # from your records and documents, without a model
 ./rattleos plan Qwen/Qwen3-32B --concurrency 32
 ./rattleos bench http://127.0.0.1:11434/v1 --model qwen3.5:4b
 ./rattleos evals run --model qwen3.5:4b

@@ -34,6 +34,7 @@ class CompanyHandler(launcher.Handler):
             "/api/desk/documents",
             "/api/desk/remove-document",
             "/api/desk/say",
+            "/api/desk/answer",
             "/api/desk/confirm",
             "/api/desk/controls",
         }:

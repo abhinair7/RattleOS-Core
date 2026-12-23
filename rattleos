@@ -123,6 +123,24 @@ def do_records(o):
     return found, json.dumps(found, indent=2, ensure_ascii=False)
 
 
+def do_ask(o):
+    """The same answer as in the search field. No model is asked."""
+    from apps import ask
+    from launcher.documents import Documents
+    home = Path(o.home).expanduser() / "company"
+    if not (home / "company.sqlite").is_file():
+        raise ValueError("There are no records yet. Start RattleOS and set up your company first.")
+    said = ask.everywhere(home / "company.sqlite", lambda text: Documents(home, policy(), None).answer({"text": text})["near"], " ".join(o.question))
+    lines = [f"“{was}” was read as “{read}”." for was, read in said["read"]]
+    for a in said["records"]:
+        head, sign, _ = a["text"].partition(": ")  # The table names them.
+        lines += [head + "." if sign and a["of"] > 1 and head[:1].isdigit() else a["text"]] + ([table(a["rows"], a["columns"])] if a["of"] > 1 else []) + ([f"The first {len(a['rows'])} of {a['of']}."] if a["of"] > len(a["rows"]) else [])
+    for d in said["documents"]:
+        lines += [d["quote"], f"{d['name']}, page {d['page']}." + (f" It doesn't mention {', '.join(d['missing'])}." if d["missing"] else "")]
+    o.failed = not said["records"] and not said["documents"]
+    return said, "\n".join(lines) if lines else "Neither the records nor the documents say." + (f" The records don't know {', '.join(said['unknown'])}." if said["unknown"] else "")
+
+
 def do_backups(o):
     file = Path(o.home).expanduser() / "company/company.sqlite"
     if o.restore:
@@ -384,6 +402,8 @@ def main(words=None):
     s = add("records", do_records, "Run one operation on the company's records, such as: records stock")
     s.add_argument("operation")
     s.add_argument("values", nargs="*", help="name=value")
+    s = add("ask", do_ask, "Ask the records and documents a question, such as: ask how many invoices are unpaid. Uses no model. Exits 1 if nothing answers")
+    s.add_argument("question", nargs="+")
     s = add("backups", do_backups, "List, make, check or restore copies of the company's records")
     which = s.add_mutually_exclusive_group()
     which.add_argument("--make", action="store_true")

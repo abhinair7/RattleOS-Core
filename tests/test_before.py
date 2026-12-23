@@ -136,7 +136,7 @@ class BeforeTests(unittest.TestCase):
             with self.assertRaises(business.Refused):
                 self.do("take_back", change=bad)
         with closing(business.connect(self.file)) as db:
-            db.executescript(business.VEIL)
+            business.veil(db)
             self.assertEqual(db.execute("SELECT count(*) FROM ways_back").fetchone()[0], 0)
             before.keep(db, 10_000, [["products", {"id": 1}, None]])
             self.assertEqual([r[0] for r in db.execute("SELECT change FROM main.ways_back")], [10_000])  # The old ones go.

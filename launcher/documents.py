@@ -189,7 +189,7 @@ class Documents:
         with closing(self.open()) as db:
             db.execute("BEGIN")
             names = dict(db.execute("SELECT id,name FROM documents WHERE id NOT IN (SELECT old FROM versions)"))
-            return search.answer(db, text, names)
+            return {**search.answer(db, text, names), "near": search.near(db, text, names)}
 
     def section(self, body):
         document = whole(body.get("document"))

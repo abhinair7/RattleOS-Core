@@ -5,6 +5,7 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import io
 import re
+import unicodedata
 
 MOST = 10**9  # The largest price in whole units and the largest quantity.
 MONEY = 10**13  # The largest order, in cents. The sum of 900,000 of them still fits into the 64 bits that SQLite adds with.
@@ -189,3 +190,20 @@ DATES, AMOUNTS, COUNTS = {"ordered", "due", "came", "day"}, {"price", "cost"}, {
 
 def field(kind, about, **more):
     return dict(type=kind, description=about, **more)
+
+
+def named_in(text, records):
+    """Which of these records a text names: by name, person, email address, phone number, or as "customer 4"."""
+    def simple(text):  # The same letters however they are written, without those that nobody sees, and with one kind of dash.
+        text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKC", str(text)) if unicodedata.category(c) != "Cf")
+        return " ".join(text.lower().split())
+
+    text = simple(text)
+
+    def about(r):
+        words = [simple(w) for w in (r["name"], r["contact"], r["email"]) if w.strip()]
+        phone = re.sub(r"\D", "", r["phone"])
+        return (any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text) for w in words)
+                or re.search(rf"\b{r['kind']}s?\W*(?:(?:no|nr|number|id)\b\W*)?{r['id']}(?!\w)", text)
+                or len(phone) > 5 and re.search(r"[^0-9a-z]{0,3}".join(phone[-7:]) + r"(?!\d)", text))  # However it is written, with or without the code of its country.
+    return [r["name"] for r in records if about(r)]

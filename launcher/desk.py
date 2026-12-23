@@ -20,10 +20,10 @@ import sys
 import tempfile
 import threading
 import time
-import unicodedata
 
-from apps import business, decisions, search
+from apps import ask, business, decisions, search
 from apps.figures import FIGURES
+from apps.records import named_in
 from infra.decoys import Decoys, STOP
 from infra.cell import database, ours
 from infra.stdio_gate import HALT, holds
@@ -102,23 +102,6 @@ def end(child):
         os.killpg(child.pid, signal.SIGTERM)
     except ProcessLookupError:
         pass
-
-
-def named_in(text, records):
-    """Which of these records a text names: by name, person, email address, phone number, or as "customer 4"."""
-    def simple(text):  # The same letters however they are written, without those that nobody sees, and with one kind of dash.
-        text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKC", str(text)) if unicodedata.category(c) != "Cf")
-        return " ".join(text.lower().split())
-
-    text = simple(text)
-
-    def about(r):
-        words = [simple(w) for w in (r["name"], r["contact"], r["email"]) if w.strip()]
-        phone = re.sub(r"\D", "", r["phone"])
-        return (any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text) for w in words)
-                or re.search(rf"\b{r['kind']}s?\W*(?:(?:no|nr|number|id)\b\W*)?{r['id']}(?!\w)", text)
-                or len(phone) > 5 and re.search(r"[^0-9a-z]{0,3}".join(phone[-7:]) + r"(?!\d)", text))  # However it is written, with or without the code of its country.
-    return [r["name"] for r in records if about(r)]
 
 
 def named(home):
@@ -239,6 +222,12 @@ class Desk:
             if count is not None:
                 meant = {"kind": "do", "name": asked["name"], "arguments": {**asked["arguments"], str(asked.get("field")): count}, "heard": body["text"]}
         meant = meant or self.ears.meaning(body)
+        if meant["kind"] in ("ask", "solve"):  # The records and documents come before any model, and before building something.
+            found = self.asked({"text": meant.get("text") or body.get("text")})
+            if found["records"]:
+                return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
+            if found["documents"] and not found["documents"][0]["missing"] and (meant["kind"] == "ask" or found["question"]):
+                return {"kind": "answer", "say": found["documents"][0]["quote"], "text": found["text"]}
         if meant["kind"] == "do":
             name = meant["name"]
             try:
@@ -251,6 +240,9 @@ class Desk:
                 self.spoken = ident
             meant.update(id=ident, label=business.OPERATIONS[name][2], details=shown, touched=touched, final=business.final(name, exact), back=name not in business.STAYS_DONE)
         return meant
+
+    def asked(self, body):
+        return ask.everywhere(self.file, lambda text: self.documents.answer({"text": text})["near"], body.get("text"))
 
     def confirm(self, body):
         """Do what was shown, once and all of it, if the records are still as they were then."""
@@ -1018,7 +1010,7 @@ class Desk:
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
-            "/api/desk/document-answer": self.documents.answer,
+            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked,
             "/api/desk/section": self.documents.section,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,

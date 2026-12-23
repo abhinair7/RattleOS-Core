@@ -132,6 +132,28 @@ class Decisions(unittest.TestCase):
         self.assertNotRegex(json.dumps(left), "Norrholm|Calder")
         self.assertTrue(all(d[k] is None for d in left for k in ("before", "low", "high", "usual_low", "usual_high", "came")))  # They count those suppliers too.
 
+    def test_a_text_that_names_it_in_any_way_stays_too(self):
+        with self.sample() as db:
+            with db:
+                db.execute("UPDATE suppliers SET name='Ö-Metall AG', contact='Zoë Ård', phone='+49 30 5550 1234' WHERE name='Norrholm Metals'")
+            who = dict(db.execute("SELECT * FROM suppliers WHERE name='Ö-Metall AG'").fetchone())
+        ways = (who["name"].upper(), "zoë å" + "rd", who["email"].upper(), "030 5550-1234", f"supplier {who['id']}", "Ö‑Metall  AG")
+        for n, said in enumerate(ways):
+            spot = {"title": f"Case {n}", "why": "W", "weeks": 4, "expects": "E"}
+            self.do("write_decision", **{**spot, ("why", "expects", "instead")[n % 3]: f"Because of {said}."})
+        self.do("write_decision", title="Case unit", why="W", weeks=4, unit=f"calls to {who['contact']}", low=1)
+        running = [m["id"] for m in self.do("machines") if not m["stopped"]]
+        self.do("stop_machine", machine=running[0], reason=f"Waiting for {who['contact']}")
+        self.do("stop_machine", machine=running[1], reason="Belt torn")
+        read = lambda name: json.dumps(business.run_veiled(self.file, name, {}), ensure_ascii=False)  # noqa: E731
+        self.assertIn("Case 0", read("decisions"))
+        self.do("keep_here", supplier=who["name"], stays=True)
+        for name, op in business.OPERATIONS.items():
+            if not op[1] and name not in business.ASKS:
+                self.assertNotRegex(read(name), "(?i)Case|zoë|metall|norrholm|5550.1234", name)
+        self.assertIn("Belt torn", read("machines"))
+        self.assertIn("The reason stays on this computer", read("machines") and read("stops"))
+
     def test_words_for_it(self):
         for said in ("show me our decisions", "What did we decide?", "which decisions are due", "open decisions"):
             got = understand(said, {"materials": [], "company": {}})

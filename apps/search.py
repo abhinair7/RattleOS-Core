@@ -1,6 +1,6 @@
 """Local passage search and literal citation checks for the document library."""
 
-from collections import Counter
+from collections import Counter, OrderedDict
 import json
 import math
 import re
@@ -440,6 +440,51 @@ def check(answer, passages, strict=False):
                         state, why = "missing", "Check the wording against the cited passages."
         sentences.append(dict(text=text, cited=cited, state=state, why=why))
     return dict(sentences=sentences, unknown=unknown)
+
+
+def near(db, query, names):
+    """The places in the documents that come closest to a question, word for word, and which of its words they don't have.
+
+    Nothing here claims that a place answers the question: that takes a reader. What is measured is how much of the question it has,
+    where a word that few passages have counts more. A place with less than a third of it isn't shown. Names must be limited to visible documents."""
+    asked = OrderedDict()
+    for word in re.findall(r"[^\W_][^\s?!,;:()\"“”]*", query):
+        for term in _terms(word):
+            asked.setdefault(term, word.strip(".'’"))
+    # "M4s" are several M4.
+    asked = OrderedDict((t[:-1] if re.fullmatch(r"[a-z]+\d+s", t) else t, w) for t, w in asked.items())
+    if not asked:
+        return []
+    marks = json.dumps(list(names))
+    many = db.execute("SELECT count(*) FROM passages WHERE document IN (SELECT value FROM json_each(?))", (marks,)).fetchone()[0]
+    weight = {}
+    for term in asked:
+        have = db.execute("SELECT count(*) FROM passage_words w JOIN passages p ON p.id=w.rowid WHERE passage_words MATCH ? AND p.document IN (SELECT value FROM json_each(?))", ('"' + term + '"', marks)).fetchone()[0]
+        weight[term] = 1 + math.log((1 + many) / (1 + have))
+    whole = sum(weight.values())
+    has = lambda words: {t for t in asked if t in words or any(r in words for r in _related.get(t, ()))}  # noqa: E731
+    found = []
+    for hit in search(db, " ".join(asked), list(names), limit=4):
+        about = has(set(_terms(names[hit["document"]].rsplit(".", 1)[0] + " " + hit["heading"])))
+        parts = [s for s in _sentences(hit["text"]) if s.strip() and s.strip() != hit["heading"]]
+        words = [has(set(_terms(s))) for s in parts]
+        best = None
+        for i in range(len(parts)):  # The fewest sentences, side by side, that have the most of the question.
+            for j in range(i + 1, min(len(parts), i + 3) + 1):
+                got = set().union(*words[i:j])
+                worth = sum(weight[t] for t in got) - .3 * (j - i) - .001 * sum(map(len, parts[i:j]))
+                if got and (best is None or worth > best[0]):
+                    best = worth, i, j, got
+        if not best:
+            continue
+        got = best[3] | about
+        share = sum(weight[t] for t in got) / whole
+        if share < 1 / 3:
+            continue
+        quote = " ".join(s.strip() for s in parts[best[1]:best[2]])
+        found.append(dict(document=hit["document"], name=names[hit["document"]], page=hit["page"], passage=hit["passage"], heading=hit["heading"], quote=quote[:600], share=round(share, 3), missing=[w for t, w in asked.items() if t not in got], of=len(asked)))
+    found.sort(key=lambda f: -f["share"])
+    return [f for f in found if f["share"] >= .75 * found[0]["share"]][:2]
 
 
 def answer(db, query, names):

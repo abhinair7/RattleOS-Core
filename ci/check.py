@@ -1,5 +1,6 @@
 """Everything that has to hold before a change goes in, in parallel: python3 ci/check.py [NAME ...]"""
 
+import ast
 from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
@@ -43,6 +44,25 @@ def type(_):
     return not found, "one scale", "\n".join(found)
 
 
+def twice(_):
+    """Python keeps the last of two equal keys and of two functions with one name, without a word. So a second one takes the place of something that worked."""
+    found, files = [], [f for folder in ("apps", "infra", "launcher", "desktop", "ci", "tests") for f in sorted((ROOT / folder).rglob("*.py"))] + [ROOT / "rattleos", ROOT / "launch.py", ROOT / "mcp_gate.py"]
+    for file in files:
+        for node in ast.walk(ast.parse(file.read_text())):
+            if isinstance(node, ast.Dict):
+                names = [(k.value, k.lineno) for k in node.keys if isinstance(k, ast.Constant)]
+            elif isinstance(node, (ast.ClassDef, ast.Module)):
+                names = [(d.name, d.lineno) for d in node.body if isinstance(d, (ast.FunctionDef, ast.ClassDef)) and not d.decorator_list]
+            else:
+                continue
+            seen = set()
+            for name, line in names:
+                if name in seen:
+                    found.append(f"{file.relative_to(ROOT)}:{line}: {name!r} is there twice")
+                seen.add(name)
+    return not found, f"{len(files)} files", "\n".join(found)
+
+
 def leaks(_):
     """Keys, and paths from someone's own computer, in what Git holds or would add."""
     if (ROOT / ".git").exists():
@@ -60,7 +80,7 @@ def main(wanted):
         import launch
         launch.install_prebuilt()
     os.environ.setdefault("RATTLEOS_TEST_BINARY", str(binary))
-    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("leaks", leaks)]
+    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("twice", twice), ("leaks", leaks)]
     jobs = [j for j in jobs if not wanted or j[0].split(".")[-1] in wanted]
     began, bad = time.time(), 0
     with ThreadPoolExecutor(min(5, os.cpu_count() or 1)) as pool:

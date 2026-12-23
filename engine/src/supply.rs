@@ -27,7 +27,7 @@ impl Dice {
 }
 
 /// A date from the number of days since 1970, after Hinnant.
-fn date(day: i64) -> String {
+pub(crate) fn date(day: i64) -> String {
     let z = day + 719_468;
     let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
     let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;

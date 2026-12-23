@@ -13,7 +13,7 @@ import re
 import sqlite3
 
 from . import before, decisions, recall, store, supply
-from .records import MONEY, Refused, cents, day, field, find, moment, numbered, rows, sheet, stems, text, whole
+from .records import MONEY, Refused, cents, day, field, find, moment, named_in, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
 SCHEMA = """
@@ -49,7 +49,10 @@ def connect(path):
 
 # What a model on another computer gets to see. These views take the place of the tables of the same name, so every question that is
 # asked of the records here is answered without the rows that a person keeps on this computer, whoever wrote the question.
+# The function names_kept says whether a text that a person wrote names such a row: by name, person, email, phone or number.
 VEIL = """
+CREATE TEMP VIEW machines AS SELECT id, name, kind, CASE WHEN names_kept(stopped) THEN 'The reason stays on this computer' ELSE stopped END stopped, since FROM main.machines;
+CREATE TEMP VIEW stops AS SELECT id, machine, CASE WHEN names_kept(reason) THEN 'The reason stays on this computer' ELSE reason END reason, began, ended FROM main.stops;
 CREATE TEMP VIEW kept AS SELECT * FROM main.kept WHERE 0;
 CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
 CREATE TEMP VIEW ways_back AS SELECT * FROM main.ways_back WHERE 0;
@@ -59,7 +62,7 @@ CREATE TEMP VIEW lines AS SELECT * FROM main.lines WHERE sale IN (SELECT id FROM
 CREATE TEMP VIEW invoices AS SELECT * FROM main.invoices WHERE sale IN (SELECT id FROM temp.orders);
 CREATE TEMP VIEW suppliers AS SELECT * FROM main.suppliers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
 CREATE TEMP VIEW offers AS SELECT * FROM main.offers WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
-CREATE TEMP VIEW purchases AS SELECT * FROM main.purchases WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
+CREATE TEMP VIEW purchases AS SELECT id, supplier, day, status, CASE WHEN names_kept(reference) THEN '' ELSE reference END reference FROM main.purchases WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
 CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purchase IN (SELECT id FROM temp.purchases);
 CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
 CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
@@ -67,11 +70,22 @@ CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELE
 """ + decisions.VEIL
 
 
+def staying(db):
+    names = lambda kind, table: rows(db, f"SELECT ? AS kind, t.id, t.name, t.contact, t.email, t.phone FROM main.{table} t JOIN main.kept k ON k.kind=? AND k.record=t.id ORDER BY t.name", kind, kind)  # noqa: E731
+    return {"customer": names("customer", "customers"), "supplier": names("supplier", "suppliers")}
+
+
 def kept(path):
     """The records that a person keeps on this computer: the numbers of customers and suppliers, and what they are called."""
     with closing(connect(path)) as db:
-        names = lambda kind, table: rows(db, f"SELECT ? AS kind, t.id, t.name, t.contact, t.email, t.phone FROM {table} t JOIN kept k ON k.kind=? AND k.record=t.id ORDER BY t.name", kind, kind)
-        return {"customer": names("customer", "customers"), "supplier": names("supplier", "suppliers")}
+        return staying(db)
+
+
+def veil(db):
+    """From here on this connection sees what a model on another computer may see."""
+    known = [r for rows in staying(db).values() for r in rows]
+    db.create_function("names_kept", 1, lambda text: int(bool(named_in(text or "", known))))
+    db.executescript(VEIL)
 
 
 def keep_here(db, stays, customer=None, supplier=None):
@@ -648,7 +662,7 @@ def run_veiled(path, name, arguments):
     if OPERATIONS[name][1]:
         raise Refused("A person decides about each change.")
     with closing(connect(path)) as db:
-        db.executescript(VEIL)
+        veil(db)
         return OPERATIONS[name][0](db, **arguments)
 
 
@@ -656,7 +670,7 @@ def meant(path, name, arguments):
     """What a model on another computer means, by number, so that no name it gives can reach a record that stays here."""
     accepts(name, arguments, "assistant")
     with closing(connect(path)) as db:
-        db.executescript(VEIL)
+        veil(db)
         return details(db, name, arguments)[0]
 
 

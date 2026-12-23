@@ -56,7 +56,7 @@ One Rust module that all comparisons use: models, settings, search methods, fore
 - **Outline:** a table of contents from headings; read the whole section with the definitions and exclusions it points to; show the path.
 - **Answers:** each sentence checked against its source; numbers, dates and names by rules. "The documents don't say" when nothing fits. A new version replaces the old one in search.
 - **Connections:** follow links through records for recalls (done 2026-12-23: `engine/src/recall.rs`, `apps/recall.py`) and "who is hit if this supplier closes?" (done). Findings such as a shared bank account are "worth a look", shown only to people allowed to see them.
-- **The question picks the way:** documents, records, connections, or both.
+- **The question picks the way:** documents, records, or both, without a model (done 2026-12-23: `engine/src/ask.rs`, `apps/ask.py`, `near` in `apps/search.py`, `./rattleos ask`). Connections still go through the assistant.
 - **Databases:** SQLite by default, Postgres when many write; a specialized one only after a test shows the need. Moving copies, compares every record, and keeps the old one until a yes. Add Apache Iceberg export.
 - **Decision memo:** what was decided, why, what was expected; brought back on a set date and compared (done 2026-12-23: `apps/decisions.py`, `apps/figures.py`, `engine/src/memo.rs`, Reports, Decisions).
 - **Early signals:** counts from photos, quote requests, late payments; kept only if they improve forecasts on unseen weeks. Counts things, not people.

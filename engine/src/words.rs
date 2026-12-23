@@ -13,7 +13,7 @@ const RELATED: [&str; 20] = [
 ];
 const STANDARDS: [&str; 8] = ["ams", "iso", "astm", "din", "sae", "ansi", "en", "jis"];
 
-fn stem(word: &str) -> String {
+pub(crate) fn stem(word: &str) -> String {
     let n = word.chars().count();
     let cut = |word: &str, k: usize| word[..word.len() - k].to_string();
     if n > 4 && (word.ends_with("ies") || word.ends_with("ied")) { return cut(word, 3) + "y" }
