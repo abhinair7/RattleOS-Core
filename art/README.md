@@ -7,6 +7,9 @@ same pictures, cut with ffmpeg. It ends on `hall.jpg`, which is also the desktop
 New pictures follow the same brief: one hard light, haze, great scale, muted color and quiet space for the scenes, and plain
 honest workshop light for the machines. No text, logos, neon or holograms.
 
+`goods/`, `materials/` and `objects/` are cut out of their black backdrop, so each stands on any color; `icons/` holds small copies of them.
+Four in `objects/` (`compass`, `gauges`, `network`, `plugs`) are still whole photographs.
+
 ## `materials/`
 
 What a manufacturer buys, for the Supply chain window. Each was asked for with the same words and one line for the material: “one

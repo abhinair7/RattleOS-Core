@@ -20,12 +20,12 @@ function tools(w) {
   const where = () => h('label', { class: 'at' }, 'Run in this folder', folder);
   function paint() {
     const here = data.tools.filter(t => t.installed), out = here.filter(t => t.account && t.ready === false);
-    at.picture('/art/objects/case.jpg');
+    at.picture('/art/objects/case.webp');
     at.say(here.length ? `${many(here.length, 'tool')} ${here.length === 1 ? 'is' : 'are'} ready here.` : 'Bring your own tools.', `${here.length ? `${list3([...here.slice(0, 4).map(t => t.name), here.length > 4 && `${here.length - 4} more`].filter(Boolean))}. ` : ''}They run as you, with your own account. RattleOS never sees a password, and the Rattle gate doesn’t check what they do.`, out[0] && button(`Sign in to ${out[0].name}`, () => sign(out[0]), 'main'), button('Find a tool', () => { box.value = ''; at.open('all'); box.focus(); }, out[0] ? '' : 'main'));
     at.chapters([['here', 'Ready to use', here.length ? String(here.length) : 'None yet', '', () => [where(), here.length ? rows(here) : h('p', { class: 'none' }, 'Nothing is installed yet.')]], ...Object.entries(data.jobs).map(([id, name]) => { const of = data.tools.filter(t => t.jobs.includes(id)); return [id, name, `${of.filter(t => t.installed).length} of ${of.length}`, '', () => [where(), rows(of)]]; }), ['all', 'All tools', String(data.tools.length), '', () => { list.replaceChildren(rows(data.tools)); return [box, where(), list]; }]]);
   }
   const look = async () => { try { data = await api('/api/desk/toolbox'); box.value = ''; paint(); data = await api('/api/desk/toolbox', { do: 'look' }); if (at.at !== 'all') paint(); else list.replaceChildren(rows(data.tools)); } catch (e) { at.say('The list of tools didn’t load.', e.message, button('Try again', look, 'main')); } };
   addEventListener('focus', look); w.closed = () => removeEventListener('focus', look);
-  at.picture('/art/objects/case.jpg'); at.say('Looking for your tools…', ''); look();
+  at.picture('/art/objects/case.webp'); at.say('Looking for your tools…', ''); look();
   return { show: at.root };
 }

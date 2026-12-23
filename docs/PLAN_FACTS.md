@@ -21,6 +21,14 @@ Formulas, test values and sources for [PLAN.md](PLAN.md). Test values come from 
 - Log loss: 90% sure and right ≈ 0.105; 1% on the right answer ≈ 4.605.
 - Projects: [SkillSpector](https://github.com/NVIDIA/SkillSpector) (Apache-2.0; of 31,132 skills 26.1% weak, 5.2% likely malicious; use `--no-llm` and an offline OSV copy; a clean scan proves nothing), [anatomy](https://github.com/wheresryan22/anatomy) (MIT), [PageIndex](https://github.com/VectifyAI/PageIndex) (MIT), [ponytail](https://github.com/DietrichGebert/ponytail) (MIT), [TimesFM](https://github.com/google-research/timesfm) (Apache-2.0), [Agent Substrate](https://github.com/agent-substrate/substrate), [agent-sandbox](https://github.com/kubernetes-sigs/agent-sandbox) and [gVisor](https://github.com/google/gvisor) (Apache-2.0), [OpenJarvis](https://github.com/open-jarvis/OpenJarvis).
 
+## Open agent projects, read on 2026-12-22
+- **Muse:** the [Gadget SDK](https://github.com/meta/muse-gadget-sdk) is Apache-2.0. [Muse Spark Open](https://huggingface.co/meta-models/Muse-Spark-Open-816B-A42B): 816B parameters, 42B active, at least 700 GB of GPU memory; its license asks for a visible "Built with Muse Spark Open" and for a contract with Meta when a company with more than $20 million in 12 months sells access to it. [Muse Glimmer 30B](https://huggingface.co/meta-models/Muse-Glimmer-30B): Apache-2.0, under 20 GB at 4 bits. The agent, its apps and its cloud computer are closed ([how it asks and remembers](https://muse.ai/blog/security-and-safety-for-ai-agents-our-approach-with-muse)).
+- **[NOCA](https://github.com/NVIDIA/NOCA):** Apache-2.0, "an experimental toolkit for researchers". An action is bound to the state that was last seen. "A model ending its own turn does not count as success."
+- **[OpenShell](https://github.com/NVIDIA/OpenShell):** Apache-2.0, now a CNCF project. Landlock for files, one rule per program and address, keys added outside the cell.
+- **[openSkydive](https://github.com/ThinkFlowLab/openSkydive):** Apache-2.0. Its README says that its check "misses some risky steps" and that typed passwords are logged as plain text.
+- **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis):** Apache-2.0. "Only non-regressing edits are accepted"; on-device setups match or beat the cloud on 4 of 8 tests ([paper page](https://scalingintelligence.stanford.edu/pubs/openjarvis/)).
+- **Energy on a Mac without administrator rights:** `ioreg -rn AppleSmartBattery -a`, `PowerTelemetryData`, `SystemLoad` (looks like milliwatts for the whole computer; Apple doesn't document it). On this Mac it stays the same for several seconds or longer, so it can measure a comparison that takes minutes, not one answer. NVIDIA: `nvidia-smi --query-gpu=power.draw`.
+
 ## Farming
 - **Reference evapotranspiration** ([FAO-56](https://www.fao.org/4/X0490E/)): ETo = [0.408Δ(Rn−G) + γ·900/(T+273)·u2(es−ea)] / [Δ + γ(1+0.34u2)]. e°(T) = 0.6108·exp(17.27T/(T+237.3)). P = 101.3((293−0.0065z)/293)^5.26. γ = 0.665e-3·P. u2 = 0.748·u10. Rs = (0.25+0.5n/N)Ra. Rso = (0.75+2e-5z)Ra. Rns = 0.77Rs. Rnl = σ[(Tmax⁴+Tmin⁴)/2](0.34−0.14√ea)(1.35Rs/Rso−0.35), kelvin, σ = 4.903e-9.
   - Test, example 18: 50.80° N, 100 m, day 187, 21.5/12.3 °C, humidity 84/63%, wind 2.78 m/s at 10 m, sun 9.25 h → Ra 41.09, Rn 13.28, ETo 3.9. Example 17 (Bangkok, April) → 5.7.
@@ -45,6 +53,7 @@ Formulas, test values and sources for [PLAN.md](PLAN.md). Test values come from 
 - No source read yet, so label as RattleOS's own definition: DSO, DIO and DPO formulas, marketing KPIs, purchase price variance, cost of poor quality, turnover.
 
 ## Check before quoting
+- Tracebit's test of seven models in a fake company with hidden games and a fake key: read its own write-up first. Only a clip was heard.
 - The Goldman Sachs figures in note 26 (the clip's numbers don't agree with each other).
 - Perplexity's training post [30], TimesFM 3.0's results and ranking [9], the billion-dollar PDF site [17].
 - ASD-STE100: the current issue, and whether its word list may be shipped [5].

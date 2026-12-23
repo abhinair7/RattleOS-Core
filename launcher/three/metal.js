@@ -7,6 +7,11 @@ export const lathe = (points, more = 256) => { const g = new T.LatheGeometry(poi
 export const turned = (list, r = .05, more) => { const out = []; list.forEach((p, i) => { const a = list[i - 1], b = list[i + 1]; if (!a || !b) return out.push(p); const cut = q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, k = Math.min(r / d, .45); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }; const x = cut(a), y = cut(b); out.push(x, x, [(x[0] + y[0] + p[0] * .8) / 2.8, (x[1] + y[1] + p[1] * .8) / 2.8], y, y); }); return lathe(out.reverse(), more); };
 export const words = (text, size = 86, w = 128, h = 128) => drawn(w, h, x => { x.clearRect(0, 0, w, h); x.fillStyle = '#fff'; x.font = `400 ${size}px -apple-system,"Segoe UI",sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(text, w / 2, h / 2 + size * .05); });
 
+// The marks that a grinding wheel leaves on a flat face: thousands of hair-thin lines of different lengths, all one way. They run on when repeated.
+export const milled = (seed = 9, deep = 1) => drawn(2048, 1024, (x, w, h) => { const r = rng(seed); x.fillStyle = 'rgb(222,222,222)'; x.fillRect(0, 0, w, h); for (let i = 0; i < 9000; i++) { const at = r() * w, y = Math.floor(r() * h), long = 60 + r() ** 3 * 1500, v = r() < .5 ? 255 : 150; x.fillStyle = `rgba(${v},${v},${v},${(.04 + r() * .13) * deep})`; const thick = r() < .93 ? 1 : 2; x.fillRect(at, y, long, thick); x.fillRect(at - w, y, long, thick); } });
+// Lays a texture over the front of a part by where it lies, so that marks run across parts that were cut together.
+export const facing = (geo, size = 4) => { const p = geo.attributes.position, uv = geo.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / size, p.getY(i) / size); return geo; };
+
 export function metals(light, seed = 4) {
   const r = rng(seed), rings = drawn(1024, 8, (x, w, h) => { for (let i = 0; i < w; i++) { const v = 128 + (r() - .5) * 70; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(i, 0, 1, h); } }), brushed = drawn(8, 1024, (x, w, h) => { for (let i = 0; i < h; i++) { const v = 128 + (r() - .5) * 60; x.fillStyle = `rgb(${v},${v},${v})`; x.fillRect(0, i, w, 1); } });
   const wear = worn(.72, 1, 7); wear.repeat.set(4, 4);

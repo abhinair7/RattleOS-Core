@@ -1,6 +1,6 @@
 'use strict';
 /* Take rows out of one window and drop them on something that can use them. The kernel is asked before anything can be dropped. */
-const TAKERS = { assistant: ['Ask about it', 'assistant'], flows: ['Use it in a workflow', 'api'], agents: ['Give it to an agent', 'agent'], bases: ['Make a table of it', 'bases'] };
+const TAKERS = { assistant: ['Ask about it', 'assistant'], flows: ['Use it in a workflow', 'flows'], agents: ['Give it to an agent', 'agent'], bases: ['Make a table of it', 'bases'] };
 const cellsAt = r => [...r.cells].filter((c, i) => !c.matches('.acts,.pic,.row') && (r.parentNode.tagName !== 'TBODY' || i || !/^$/.test(r.closest('table').tHead?.rows[0]?.cells[0]?.innerText.trim() ?? 'x')) && !(r.parentNode.tagName === 'THEAD' && !i && !c.innerText.trim()) && !r.closest('table').tBodies[0]?.rows[0]?.cells[i]?.matches('.acts,.pic'));
 const inCell = c => { const small = c.querySelector('small'), more = small ? small.innerText.trim().replace(/\s+/g, ' ') : '', all = c.innerText.trim().replace(/\s+/g, ' '); return [more && all.endsWith(more) ? all.slice(0, -more.length).trim() : all, more && all.endsWith(more) ? more : '']; };
 function lifted(table, rows, from) {
@@ -27,7 +27,7 @@ addEventListener('pointerdown', e => {
   const move = m => {
     if (!chip) {
       if (Math.hypot(m.clientX - x, m.clientY - y) < 8) return; d = lifted(table, rows, w.id); if (!d) return end(); getSelection().removeAllRanges(); document.body.classList.add('carrying');
-      chip = h('div', { class: 'carried' }, h('b', {}, d.name)); const boxes = Object.entries(TAKERS).map(([to, [name, art]]) => h('div', { class: 'taker', 'data-to': to }, h('img', { src: `/art/icons/${art}.jpg`, alt: '' }), h('b', {}, name), h('small', {}, 'Asking the kernel…')));
+      chip = h('div', { class: 'carried' }, h('b', {}, d.name)); const boxes = Object.entries(TAKERS).map(([to, [name, art]]) => h('div', { class: 'taker', 'data-to': to }, h('img', { src: `/art/icons/${art}.webp`, alt: '' }), h('b', {}, name), h('small', {}, 'Asking the kernel…')));
       shelf = h('div', { class: 'shelf' }, boxes); $('world').append(shelf, chip);
       mayTake(d.from).then(said => boxes.forEach(b => { const s = said[b.dataset.to]; b.classList.toggle('no', !s.ok); b.classList.toggle('yes', s.ok); b.querySelector('small').textContent = s.why; }), err => { toast(err.message, true); end(); });
     }

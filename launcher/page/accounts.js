@@ -11,7 +11,7 @@ function accounts(w) {
   const add = () => sheet(w, 'Add an account', [['name', 'Name', { required: true, maxLength: 40 }], ['url', 'Address', { required: true, type: 'url', placeholder: 'https://', pattern: 'https://.+' }]], async v => { if (!/^https:\/\//.test(v.url)) throw Error('Use an address that starts with https://'); localStorage.setItem('links', JSON.stringify([...own(), [v.name, v.url]])); paint(); }, 'Add');
   function paint() {
     const y = body.scrollTop, there = [['claude', 'Claude'], ['github', 'GitHub']].filter(([id]) => signed[id] === 'in').map(x => x[1]), column = (title, ...inside) => h('section', {}, h('h2', {}, title), inside);
-    body.replaceChildren(h('img', { class: 'backdrop', src: '/art/objects/keys.jpg', alt: '', draggable: false }), h('header', {}, h('h1', {}, there.length ? `Signed in to ${list3(there)}.` : 'Sign in to what you already use.'), h('p', {}, 'Every name opens its maker’s own page, so RattleOS never sees a password.')),
+    body.replaceChildren(h('img', { class: 'backdrop', src: '/art/objects/keys.webp', alt: '', draggable: false }), h('header', {}, h('h1', {}, there.length ? `Signed in to ${list3(there)}.` : 'Sign in to what you already use.'), h('p', {}, 'Every name opens its maker’s own page, so RattleOS never sees a password.')),
       h('div', { class: 'services' }, ...PLACES.map(([group, sites], i) => column(group, i ? null : [tool('claude', 'Claude'), tool('github', 'GitHub')], sites.map(site))), column('Yours', own().map(site), h('button', { class: 'service', onclick: add }, h('b', {}, 'Add another'), h('small', {}, 'Any https address')))));
     body.scrollTop = y;
   }

@@ -6,7 +6,7 @@ function standing(w, { label, view, aside, build }) {
   const place = h('div', { class: 'stage3', role: 'group', 'aria-label': label }), words = h('header', { 'aria-live': 'polite' }), chapters = h('nav', { 'aria-label': 'Detail' }), inside = h('div', { class: 'body report' }), title = h('h2', {}), shutter = h('button', { class: 'plain', type: 'button', onclick: () => open('') }, 'Close');
   const drawer = h('section', { class: 'drawer', hidden: true, onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); open(''); } } }, h('div', { class: 'drawer-top' }, title, shutter), inside), under = h('div', { class: 'plinth' }), root = h('div', { class: 'standing' }, place, words, chapters, drawer);
   // In a narrow window the camera steps back, so that the object leaves room for the words.
-  const seat = ([to, from]) => { const k = Math.min(1.5, Math.max(1, 1.3 / (place.clientWidth / Math.max(1, place.clientHeight) || 1.3))); return [to, from.map((v, i) => to[i] + (v - to[i]) * k)]; };
+  const seat = ([to, from]) => { const k = Math.min(1.6, Math.max(1, 1.3 / (place.clientWidth / Math.max(1, place.clientHeight) || 1.3), 1080 / (place.clientWidth || 1080))); return [to, from.map((v, i) => to[i] + (v - to[i]) * k)]; };
   // Without 3D graphics the first chapter takes the object's place.
   const flat = () => { root.classList.add('bare'); if (!at && all.length) open(all[0].id); };
   let show, model, all = [], at = '', told;

@@ -40,7 +40,7 @@ export class Studio {
     this.pointing(); this.wake();
   }
   // The background is the window's own colour, so the object stands in the window and not in a picture of one.
-  paper() { const c = getComputedStyle(this.place).backgroundColor.match(/[\d.]+/g) || [16, 20, 24]; this.dark = c[0] < 128; this.scene.background = new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, T.SRGBColorSpace); this.floor.material.color.set(this.dark ? 0x0d0d0c : 0xcfcdc9); this.wake(); }
+  paper() { const c = getComputedStyle(this.place).backgroundColor.match(/[\d.]+/g) || [16, 20, 24]; this.dark = c[0] < 128; this.scene.background = new T.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, T.SRGBColorSpace); this.floor.material.color.copy(this.scene.background).multiplyScalar(this.dark ? .3 : .8); this.wake(); }
   size() {
     if (this.filming) return; const w = Math.max(2, this.place.clientWidth), h = Math.max(2, this.place.clientHeight), dpr = Math.min(devicePixelRatio, 2) * this.fine; this.r.setPixelRatio(dpr); this.r.setSize(w, h, false); Object.assign(this.canvas.style, { width: '100%', height: '100%', display: 'block' });
     for (const t of [this.one, ...this.sum]) t.setSize(w * dpr, h * dpr); this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.wake();

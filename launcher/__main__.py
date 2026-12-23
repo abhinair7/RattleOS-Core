@@ -39,7 +39,7 @@ PUBLIC = {
     **{f"/page/{file.name}": (file, "text/javascript") for file in (HERE / "page").glob("*.js")},
     **{f"/three/{file.name}": (file, "text/javascript") for file in (HERE / "three").glob("*.js")},
     "/art/film.mp4": (HERE.parent / "art/film.mp4", "video/mp4"),
-    **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
+    **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/webp" if file.suffix == ".webp" else "image/jpeg") for file in (HERE.parent / "art").rglob("*") if file.suffix in (".jpg", ".webp")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
 FRACTIONS = {"/api/desk/spend", "/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}

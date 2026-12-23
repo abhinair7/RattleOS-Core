@@ -123,7 +123,7 @@ class SetupTests(TestCase):
                 ui.checked(dict(self.body, **patch_body))
         self.assertEqual(list(self.home.iterdir()), [])
         # A gated tool isn't a direct one.
-        for gated in (dict(mcps=["memory"]), dict(custom=[dict(name="tool", target="example")])):
+        for gated in (dict(mcps=["memory"]), dict(custom=[dict(name="tool", target="example", checked=True)])):
             self.assertEqual(ui.checked(dict(self.body, **gated))["core"]["direct_servers"], 0)
 
     def finished(self, **change):

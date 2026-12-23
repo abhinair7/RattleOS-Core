@@ -59,7 +59,7 @@ function board(w) {
   } };
 }
 // One problem in words, pictures and what hangs on it. The records rank them; nothing here guesses.
-const bare = v => money(v).replace(/[.,]00$/, ''), list3 = names => new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names), thing = name => `/art/objects/${name}.jpg`, some = (n, name) => `${n.toLocaleString()} ${n === 1 ? name.toLowerCase() : name.toLowerCase().replace(/([^aeiou])y$/, '$1ie').replace(/(s|x|z|ch|sh)$/, '$1e') + 's'}`, capital = text => text.replace(/^./, c => c.toUpperCase()), good = name => photo('goods', name) || thing('casting');
+const bare = v => money(v).replace(/[.,]00$/, ''), list3 = names => new Intl.ListFormat(undefined, { type: 'conjunction' }).format(names), thing = name => `/art/objects/${name}.webp`, some = (n, name) => `${n.toLocaleString()} ${n === 1 ? name.toLowerCase() : name.toLowerCase().replace(/([^aeiou])y$/, '$1ie').replace(/(s|x|z|ch|sh)$/, '$1e') + 's'}`, capital = text => text.replace(/^./, c => c.toUpperCase()), good = name => photo('goods', name) || thing('casting');
 function problem(w, n) {
   const job = S.machines.find(m => m.name === n.machine)?.job, piece = name => { const p = S.products.find(p => p.name === name); return p && { src: good(name), name, note: `${p.stock.toLocaleString()} in stock`, kind: p.low ? 'bad' : '', is: on('product', p) }; };
   const order = id => { const o = S.orders.find(o => o.id === id); return { src: thing('box'), name: `Order ${id}`, note: bare(o.total), is: on('order', o) }; }, who = (name, note, kind) => ({ src: thing('badge'), name, note, kind, is: on('customer', S.customers.find(c => c.name === name)) }), buyers = [...new Set(n.orders.map(id => S.orders.find(o => o.id === id).customer))];

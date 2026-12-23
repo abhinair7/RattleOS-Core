@@ -26,6 +26,7 @@ Done on 2026-12-22, except encryption between computers and signed updates, whic
 - Skills and plugins: scan (own Rust check first, SkillSpector as an extra), show in plain words, limit in the locked cell, stop when files change.
 - Encryption between computers and signed updates use a proven method and a quantum-safe one together (ML-KEM; a signature standard to be chosen). Methods listed in one replaceable place.
 - The desktop runs only its own scripts, known by fingerprint. An offline list of known flaws. A package that nobody here knows needs one exact version and a person who looked it up.
+- Decoys, not built yet: a few fake keys and records that no honest app or agent has a reason to touch. The first use stops that AI, keeps what it did and tells a person. They work offline and need no model. A person can see and move them; an AI is never told they exist, and a decoy never leaves this computer as if it were real. From a clip about Tracebit's test of AI attackers. Its figures are unread at the source, so none is quoted. Hiding games for an attacker to lose time on stays out: a decoy doesn't depend on an AI getting distracted.
 - Each of the 20 holes in [10] has its own attack test (`tests/test_holes.py`), run before every release.
 
 ### B. One fair test for everything [4, 9, 11, 19, 21, 28, 29, 30]
@@ -43,7 +44,7 @@ One Rust module that all comparisons use: models, settings, search methods, fore
 - AI work shown like a tower's screen: running, waiting for you, done. Undo wherever possible; ask first only where it isn't.
 - The Assistant becomes the record of what was said and done.
 - "How clearing works" as one working figure, a lock with a pin per rule. It moves only when touched. `/anatomy` may draw it once its code has passed the skill check.
-- Rethink the near-black background with an orange accent.
+- Colors: done. The gray of a control cabinet, light and dark, with yellow only for what needs a person. The photographs are cut out, so they stand on either.
 - Ten everyday tasks timed the old way and the new way. The new way stays only if it's faster with fewer mistakes.
 
 ### D. Company knowledge and search [7, 11, 17, 18, 22, 25, 27, 29, 32, 34]
@@ -65,12 +66,16 @@ One Rust module that all comparisons use: models, settings, search methods, fore
 - **Memory** with source, date and expiry; readable, correctable, deletable. Text from outside never becomes memory without a yes.
 - **Workflows** pause for days, survive a restart, never do a step twice, and can be repaired in the middle. Steps an agent took several times can be offered as a workflow. A person starts each run; nothing is scheduled.
 - **Locked cells:** measure start time and how many fit; learn from Agent Substrate and gVisor without depending on Kubernetes.
+- **From NOCA:** a step counts as done only when evidence for it is cited, and a model that ends its turn has proven nothing. **From OpenShell:** network rules name the program as well as the address, and a cell sees a stand-in for a key, never the key.
+- **From Muse:** what an agent remembers is a file that a person can read, correct and delete. Reading and changing are two separate rights for each connection.
 
 ### F. Models [3, 4, 19, 23, 26, 30]
 - One address inside RattleOS for every app, so the engine behind it can change. Suggest vLLM only when requests queue and a test on the same hardware shows a gain. New engine beside the old, a few requests first, switch back if worse. People before overnight jobs.
 - Before a download: does it fit, what license, who altered it. Only file formats that can't run code. Altered "uncensored" versions are not suggested; the kernel limits are the same for all.
 - Priority: prefix caching, then speculative decoding where acceptance is high enough, then LoRA with differential privacy, then the cosine trap check.
 - "What if this provider doubles its price or closes?" shows what is affected and which local model could take over.
+- **From OpenJarvis:** energy belongs beside speed and cost in every comparison, and an automatic change to a setup is kept only if nothing got worse (B does that already).
+- Before a model is used, its license is shown in plain words: Muse Glimmer 30B is Apache-2.0, Muse Spark Open demands a notice in the product and a contract above $20 million.
 - Learning from results applies to choices around the model (which model, which tool, when to search), never to weights by full GRPO.
 
 ### G. From idea to live use [8, 28, 31]
@@ -94,6 +99,17 @@ Request with testable points → checks in a locked cell → trial on copied rec
 
 ## Left out, and why
 CDN, microservices, sharding and federation (no need at this size); LSH and ScaNN (others cover it); ring attention and Medusa heads (low gain here); schedules or triggers for agents; trading or betting; quantum features; a separate graph database; biology and medicine; copies of other companies' decks or of copyrighted word lists.
+
+## What comes from the open projects
+Ideas only, rewritten here. RattleOS needs none of these programs, and works without them. Sources are in PLAN_FACTS.
+
+| Project | License | Taken | Not taken |
+|---|---|---|---|
+| Muse (Meta) | App closed. Gadget SDK and Glimmer 30B Apache-2.0. Spark Open under its own license | One place for approvals, rights that end, memory as readable files | The app and its cloud computer; Spark Open needs at least 700 GB of GPU memory |
+| NOCA (NVIDIA) | Apache-2.0 | Work is written down before it starts, cut-off work never shows as done, an answer's claim is held against what happened | Steering other programs by looking at the screen |
+| OpenShell (CNCF) | Apache-2.0 | Rules per program and address, stand-ins for keys | Docker and Kubernetes |
+| openSkydive | Apache-2.0 | A correction while an answer is being written, trying a change without doing it | Its key and screen logs, which keep passwords as plain text |
+| OpenJarvis (Stanford) | Apache-2.0 | Energy as a measure, no change that makes something worse | Edits proposed by cloud models |
 
 ## Order
 

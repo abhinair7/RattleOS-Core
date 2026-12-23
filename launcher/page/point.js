@@ -12,14 +12,14 @@ const aim = e => { const el = e?.closest?.('[data-on]'); if (!el) return null; c
 // What one is called, how it stands, and what it looks like.
 const FACE = {
   order: r => [`Order ${r.id}`, `${r.customer}, ${money(r.total)}, ${ORDER[r.status][1].toLowerCase()}`, good(r.lines[0]?.product || '')],
-  invoice: r => [`Invoice ${r.id}`, `${r.customer}, ${money(r.total)}, ${r.paid ? `paid ${day(r.paid)}` : `due ${day(r.due)}`}`, '/art/objects/clipboard.jpg'],
+  invoice: r => [`Invoice ${r.id}`, `${r.customer}, ${money(r.total)}, ${r.paid ? `paid ${day(r.paid)}` : `due ${day(r.due)}`}`, '/art/objects/clipboard.webp'],
   job: r => [`Work order ${r.id}`, `${r.product}, ${r.good} of ${r.quantity} made`, good(r.product)],
   purchase: r => [`Purchase order ${r.id}`, `${r.supplier}, ${money(r.total)}, ${{ open: 'on its way', received: 'arrived', cancelled: 'cancelled' }[r.status]}`, stuff(r.lines[0]?.material || '')],
-  customer: r => [r.name, [r.contact, r.owes ? `owes ${money(r.owes)}` : 'owes nothing'].filter(Boolean).join(', '), '/art/objects/badge.jpg'],
-  supplier: r => [r.name, r.contact || 'Supplier', '/art/objects/badge.jpg'],
+  customer: r => [r.name, [r.contact, r.owes ? `owes ${money(r.owes)}` : 'owes nothing'].filter(Boolean).join(', '), '/art/objects/badge.webp'],
+  supplier: r => [r.name, r.contact || 'Supplier', '/art/objects/badge.webp'],
   product: r => [r.name, `${r.stock.toLocaleString()} in stock, ${money(r.price)} each`, good(r.name)],
   material: r => [r.name, `${r.stock.toLocaleString()} ${r.unit} in stock`, stuff(r.name)],
-  machine: r => [r.name, r.stopped ? `Stopped: ${r.stopped}` : r.job ? `${r.job.product}, ${r.job.good} of ${r.job.quantity} made` : 'Free', photo('machines', `${r.name} ${r.kind}`) || '/art/objects/gear.jpg'],
+  machine: r => [r.name, r.stopped ? `Stopped: ${r.stopped}` : r.job ? `${r.job.product}, ${r.job.good} of ${r.job.quantity} made` : 'Free', photo('machines', `${r.name} ${r.kind}`) || '/art/objects/gear.webp'],
 };
 
 /* Before and after. The same table stands wherever something is about to change. */

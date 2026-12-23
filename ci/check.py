@@ -49,7 +49,7 @@ def leaks(_):
         names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"], capture_output=True, cwd=ROOT, check=True).stdout.split(b"\0")
     else:  # A download has no history, and holds only what was meant to be in it. What it builds or installs later stays out.
         names = [str(f.relative_to(ROOT)).encode() for f in ROOT.rglob("*") if f.is_file() and not {".build", ".tools", ".local", "node_modules", "__pycache__", "dist"} & set(f.relative_to(ROOT).parts)]
-    files = [f for f in (ROOT / os.fsdecode(n) for n in names if n) if f.is_file() and f.suffix not in (".jpg", ".png", ".mp4")]
+    files = [f for f in (ROOT / os.fsdecode(n) for n in names if n) if f.is_file() and f.suffix not in (".jpg", ".png", ".webp", ".mp4")]
     found = [str(f.relative_to(ROOT)) for f in files if "prebuilt" not in f.parts and KEYS.search(f.read_bytes())]
     return not found, f"{len(files)} files", "\n".join(found)
 

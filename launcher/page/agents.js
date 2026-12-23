@@ -14,7 +14,7 @@ function agents(w) {
 
   // First screen: one question
   function start() {
-    set = null; const ask = question({ src: '/art/objects/gripper.jpg', head: 'What should the agent do?', text: 'You choose what it may read and change. The Rattle kernel decides every step it takes.', hint: 'Compare supplier invoices with our orders…', does: h('button', { class: 'do main' }, 'Set it up'), more: [run && button('Back to the last one', () => { use(shown?.case || data.cases[0], run.ask); }, '')], go: oops(async t => { const said = await askAgents('suggest', { text: t }); gaps = said.gaps; use(said.cases[0], said.text, said.cases); }), picks: data.cases.map(c => [c.name, '', () => { gaps = []; use(c, ''); }]) });
+    set = null; const ask = question({ src: '/art/objects/gripper.webp', head: 'What should the agent do?', text: 'You choose what it may read and change. The Rattle kernel decides every step it takes.', hint: 'Compare supplier invoices with our orders…', does: h('button', { class: 'do main' }, 'Set it up'), more: [run && button('Back to the last one', () => { use(shown?.case || data.cases[0], run.ask); }, '')], go: oops(async t => { const said = await askAgents('suggest', { text: t }); gaps = said.gaps; use(said.cases[0], said.text, said.cases); }), picks: data.cases.map(c => [c.name, '', () => { gaps = []; use(c, ''); }]) });
     stage.replaceChildren(ask.root); ask.box.focus({ preventScroll: true });
   }
 

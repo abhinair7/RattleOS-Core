@@ -230,7 +230,7 @@ class Rules(Case):
         self.assertEqual(self.desk.view()["cards"], [])
 
     def test_no_connection_can_take_the_name(self):
-        saved = self.desk.links.save({"kind": "program", "name": "Documents", "target": "cat"})
+        saved = self.desk.links.save({"kind": "program", "name": "Documents", "target": "cat", "checked": True})
         self.assertNotIn("documents", [c["id"] for c in saved["connections"]])
 
 
