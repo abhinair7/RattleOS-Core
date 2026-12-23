@@ -54,7 +54,7 @@ class BeforeTests(unittest.TestCase):
             "report_output": {"work_order": job["id"], "good": 1, "scrap": 0}, "add_supplier": {"name": "New Supplier"}, "add_material": {"name": "New Material"}, "count_material": {"material": material["id"], "stock": material["stock"] + 3},
             "set_level": {"material": material["id"], "reorder_at": 12345}, "set_offer": {"supplier": offer["id"], "material": material["id"], "price": 3.21, "days": 9}, "set_recipe": {"product": 1, "material": material["id"], "quantity": 41},
             "create_purchase": {"supplier": price["supplier"], "lines": [{"material": price["material"], "quantity": price["least"] * price["pack"]}]}, "receive": {"purchase": coming["id"], "material": line["material"], "good": 1, "bad": 1},
-            "cancel_purchase": {"purchase": coming["id"]}, "set_planning": {"service": 90}, "keep_here": {"customer": 1, "stays": True},
+            "cancel_purchase": {"purchase": coming["id"]}, "set_planning": {"service": 90}, "write_decision": {"title": "T", "why": "W", "weeks": 4, "figure": "on_time", "low": 80}, "check_decision": {"decision": 2, "verdict": "keep"}, "keep_here": {"customer": 1, "stays": True},
         }
 
     def test_every_change_shows_all_it_does_and_goes_back(self):

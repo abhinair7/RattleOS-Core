@@ -206,7 +206,7 @@ function flows(w) {
     if (busy()) return toast('Stop it first.', true); const label = `${d.name.replace(/^./, c => c.toUpperCase())}, from ${APPS[d.from].name}`;
     if (!flow || !root.contains(board)) use({ name: `Work with ${APPS[d.from].name.toLowerCase()}`, input: [{ name: 'data', kind: 'long', label }], steps: [{ id: 'read', name: 'Read the data', kind: 'ask', after: [], with: { prompt: 'What stands out here? Say it in three sentences.\n\n{{input.data}}' }, fields: [{ name: 'text', kind: 'text' }] }] });
     else edit(() => { let n = 1; while (flow.input.some(f => f.name === (n > 1 ? `data_${n}` : 'data'))) n++; flow.input.push({ name: n > 1 ? `data_${n}` : 'data', kind: 'long', label }); at = null; });
-    flowGiven[flow.input[flow.input.length - 1].name] = tabbed(d); from = [...new Set([...from, d.from])]; aside();
+    flowGiven[flow.input[flow.input.length - 1].name] = tabbed(d); from = [...new Set([...from, d.source])]; aside();
   }
 
   /* First screen: say it, or start from one */

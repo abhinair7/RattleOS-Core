@@ -1,5 +1,7 @@
 """Rows dropped on another window: private ones never reach a model somewhere else, whatever the page says."""
 
+import io
+from pathlib import Path
 from unittest import mock
 
 from launcher.flows import strings
@@ -32,7 +34,18 @@ class Carry(test_documents.Case):
         with self.assertRaisesRegex(ValueError, "stays on this computer"):
             self.desk.carried({}, True, row)
         with self.assertRaisesRegex(ValueError, "stays? on this computer"):
-            self.desk.ask({"text": "Sum it", "model": "away", "consent": True, "screen": {"window": "private", "name": "Company data", "text": row, "picked": ""}})
+            self.desk.ask({"text": "Sum it", "model": "away", "consent": True, "screen": {"window": "data", "private": True, "name": "Company data", "text": "Another line that nobody dropped", "picked": ""}})
+        self.desk.documents.add("terms.txt", io.BytesIO(b"Payment within 30 days."), 23)
+        screen = self.desk.screen({"window": "data", "private": True, "name": "Company data", "text": row, "picked": ""})
+        self.assertEqual(len(self.desk.shows(screen)), 1)  # The catalog names documents, so what is said about it goes with them.
+        self.assertTrue(self.desk.inner(screen))
+        self.assertFalse(self.desk.inner({**screen, "private": False}))
+
+    def test_a_workflow_keeps_the_label_of_private_rows(self):
+        with self.assertRaisesRegex(ValueError, "stays on this computer"):  # Also once their text was rewritten.
+            self.desk.carried({"from": ["orders", "private"]}, True, "Something else entirely")
+        for page in ("flows", "agents"):
+            self.assertNotRegex((Path(__file__).parents[1] / f"launcher/page/{page}.js").read_text(), r"from = \[[^\]]*d\.from")
 
     def test_the_server_knows_private_rows_again_when_the_page_forgot(self):
         self.desk.carry({"from": "bases", "text": "Batch\tScore\nD001 secret\t77.6"})

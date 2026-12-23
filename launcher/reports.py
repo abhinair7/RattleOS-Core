@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 import sqlite3
 
+from apps.figures import clip, midnight, minutes
 from .traces import rank, total
 
 DAYS = (7, 30, 90, 365)
@@ -18,29 +19,6 @@ AGES = ((0, "Not due yet"), (30, "1 to 30 days late"), (60, "31 to 60 days late"
 
 def figure(ident, value, before, kind, better=None, **more):
     return {"id": ident, "value": value, "before": before, "kind": kind, "better": better, **more}
-
-
-def merged(spans):
-    """Stretches of time without their overlaps, so that no minute counts twice."""
-    out = []
-    for start, end in sorted(spans):
-        if out and start <= out[-1][1]:
-            out[-1][1] = max(out[-1][1], end)
-        else:
-            out.append([start, end])
-    return out
-
-
-def minutes(spans):
-    return round(sum(end - start for start, end in merged(spans)) / 60)
-
-
-def clip(spans, start, end):
-    return [(max(a, start), min(b, end)) for a, b in spans if min(b, end) > max(a, start)]
-
-
-def midnight(day):
-    return datetime(day.year, day.month, day.day).timestamp()
 
 
 class Reports:

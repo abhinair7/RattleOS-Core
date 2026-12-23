@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from apps import store
+from apps.figures import FIGURES
 
 # A role here describes responsibility, not an access grant or a named employee.
 TABLES = {
@@ -28,6 +29,7 @@ TABLES = {
     "moves": ("Every change of a count", "Stock", "Pieces and material units"),
     "changes": ("Who changed the records and when", "Administration", "Changes"),
     "ways_back": ("Earlier values for undo", "Administration", "Changes"),
+    "decisions": ("What was decided, why, what was expected and what came", "Management", "In the unit of its figure"),
     "kept": ("Customers and suppliers kept here", "Administration", "Records"),
 }
 
@@ -35,6 +37,7 @@ DEFINITIONS = {
     "On time and complete": ("Group by supplier, purchase and promised day. Count completed deliveries and those past due. "
                              "Divide deliveries completed by the promised day by that count. Leave out cancelled purchases. "
                              "With no deliveries to judge the rate is unknown.", "engine/src/supply.rs"),
+    **{f.name: (f"Counted by the week from the records, for all or for one {f.of}.", "apps/figures.py") for i, f in FIGURES.items() if i != "on_time"},
     "Overdue": ("Sum unpaid invoice totals with a due date before today.", "apps/business.py · summary"),
     "Running low": ("Count products whose stock is at or below their reorder level.", "apps/business.py · products"),
 }

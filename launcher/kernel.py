@@ -23,6 +23,7 @@ WINDOWS = {
     "stock": ("products", "add_product", "set_stock", "set_reorder"),
     "invoices": ("invoices", "create_invoice", "mark_paid"),
     "supply": ("suppliers", "materials", "purchases", "planning", "add_supplier", "add_material", "count_material", "set_level", "set_offer", "set_recipe", "create_purchase", "receive", "cancel_purchase", "set_planning", "trace_delivery"),
+    "reports": ("decisions", "follow_figure", "write_decision", "check_decision"),
     "production": ("machines", "work_orders", "stops", "add_machine", "stop_machine", "restart_machine", "create_work_order", "report_output"),
 }
 # Each part of the rule, as [what must be true, how the arguments show it, what to say when it isn't].

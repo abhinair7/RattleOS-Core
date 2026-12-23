@@ -529,6 +529,36 @@ def price(words):
     return float(words) if re.fullmatch(r"\d{1,9}\.\d{1,2}", words) else number(words)
 
 
+def spelled(words, state):
+    """A sentence of a person's own, with the names of records written as they are."""
+    words = words.strip()
+    for kind in ("customers", "suppliers", "products", "materials", "machines"):
+        for row in state.get(kind, ()):
+            words = re.sub(rf"(?<!\w){re.escape(row['name'].casefold())}(?!\w)", lambda _, name=row["name"]: name, words)
+    return words[:1].upper() + words[1:]
+
+
+def deciding(s, state):
+    """Write a decision down, or say what happens with one that was checked."""
+    m = re.fullmatch(r"(keep|change|drop) decision (?:number )?(\w+)(?: (?:because|since|we learned|i learned)(?: that)? (.+))?", s)
+    if m:
+        return numbered(state, "check_decision", "decision", m[2], verdict=m[1], **({"learned": spelled(m[3], state)} if m[3] else {}))
+    m = re.fullmatch(r"(?:(?:write|note) down (?:that )?)?(?:we|i)(?: have|'ve)? decided (?:to )?(.+?)(?: because (?:of )?(.+?))?(?:(?: and)? (?:we|i) expect (?:to (?:have|see) |to )?(.+?))?(?:(?: and)? check (?:it |that |again )*(?:in|after) (.+?) weeks?)?", s)
+    if not m:
+        return None
+    known = {"title": spelled(m[1], state)}
+    if not m[2]:
+        return more(change("write_decision", **known), "why", "Why? Start with because.")
+    known["why"] = spelled(m[2], state)
+    if not m[3]:
+        return more(change("write_decision", **known), "expects", "What do you expect? Start with we expect.")
+    known["expects"] = spelled(m[3], state)
+    weeks = number(m[4]) if m[4] else None
+    if weeks is None:
+        return more(change("write_decision", **known), "weeks", "After how many weeks should it be checked?")
+    return change("write_decision", **known, weeks=weeks)
+
+
 def buying(s, state):
     """What the supply plan answers without a model: what to order, what is on its way, and when one thing comes."""
     s = re.sub(r"^(?:open|show(?: me)?|go to|bring up|list)(?: the)? ", "", s)
@@ -536,6 +566,8 @@ def buying(s, state):
         return show("supply", "order")
     if re.fullmatch(r"(?:what is |what['’]?s )?(?:coming(?: in)?|on (?:the|its) way|arriving|(?:late |open )?deliveries|(?:open )?purchase orders)", s):
         return show("supply", "coming")
+    if re.fullmatch(r"(?:our |all )?(?:(?:open|due) )?decisions|what (?:did|have) we decided?|(?:which|what) decisions (?:are|have to be) (?:due|open|checked)", s):
+        return show("reports", "decisions")
     if re.fullmatch(r"(?:our |all )?(?:suppliers|vendors)|(?:which|who) (?:suppliers? |vendors? )?(?:is|are) (?:usually |always |often )?late", s):
         return show("supply", "suppliers")
     if re.fullmatch(r"(?:our |all )?(?:raw )?materials", s):
@@ -629,7 +661,7 @@ def interpret(text, state, context):
         if None in pair or pair[0] == pair[1]:
             return repeat()
         return reply("pair", "Opening both windows.", apps=pair)
-    known = buying(s, state)
+    known = deciding(s, state) or buying(s, state)
     if known:
         return known
     if re.match(r"^(?:who|what|which|when|where|why|how many|how much|do we|is|are|did|has|have we|ask)\b", s) or (

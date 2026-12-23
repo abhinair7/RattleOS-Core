@@ -12,7 +12,7 @@ import random
 import re
 import sqlite3
 
-from . import before, recall, store, supply
+from . import before, decisions, recall, store, supply
 from .records import MONEY, Refused, cents, day, field, find, moment, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
 KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')), record INTEGER NOT NULL, PRIMARY KEY(kind, record));\n"
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -64,7 +64,7 @@ CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purch
 CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
 CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
     UNION SELECT material FROM main.purchase_lines WHERE purchase NOT IN (SELECT id FROM temp.purchases)) THEN 0 ELSE cost END AS cost, stock, reorder FROM main.materials;
-"""
+""" + decisions.VEIL
 
 
 def kept(path):
@@ -271,11 +271,13 @@ def needs(db, plan=None):
     # Work that lacks a material that nobody ordered, or that waits for a delivery that is overdue.
     for one in supply.starved(db):
         add(one["kind"], waiting(lambda c, held=one["jobs"]: c["work_order"] in held), **{k: v for k, v in one.items() if k != "kind"})
+    for one in rows(db, "SELECT id, title, check_on FROM decisions WHERE verdict IS NULL AND check_on<=? ORDER BY check_on", date.today().isoformat()):
+        add("decide", [], decision=one["id"], title=one["title"], since=one["check_on"])
     made = {job["product"] for job in jobs}
     for product in products(db, low_only=True):
         if product["name"] not in made:
             add("low", [], product=product["name"], since="")
-    return sorted(out, key=lambda n: (-n["money"], ["stopped", "delivery", "part", "late", "missing", "owed", "ship", "low"].index(n["kind"]), n["since"]))
+    return sorted(out, key=lambda n: (-n["money"], ["stopped", "delivery", "part", "late", "missing", "owed", "ship", "decide", "low"].index(n["kind"]), n["since"]))
 
 
 def summary(db):
@@ -490,7 +492,7 @@ LINE = {
     "required": ["product", "quantity"],
 }
 # Name: what runs, whether it changes anything, its title, what it does, its fields, and those that it needs.
-ASKS = {"trace_delivery"}  # Answers a question of its own, so it isn't part of what a page always shows.
+ASKS = {"trace_delivery", "follow_figure"}  # Answers a question of its own, so it isn't part of what a page always shows.
 OPERATIONS = {
     "summary": (summary, False, "See the overview", "Unpaid and overdue money, orders to ship, low stock and sales by month.", {}, []),
     "customers": (customers, False, "Look up customers", "Customers, with how many orders they have and what they owe.", {"search": SEARCH}, []),
@@ -578,6 +580,7 @@ OPERATIONS = {
         {"invoice": field("integer", "Invoice number")}, ["invoice"],
     ),
     **supply.OPERATIONS,
+    **decisions.OPERATIONS,
 }
 
 
@@ -689,6 +692,7 @@ LINES = {
     "report_output": {"work_order": "Work order", "good": "Good parts to add", "scrap": "Scrap to add"},
     "ship_order": {"order": "Order"}, "cancel_order": {"order": "Order"}, "create_invoice": {"order": "Order", "due_in_days": "Due in days"}, "mark_paid": {"invoice": "Invoice"},
     **supply.LINES,
+    **decisions.LINES,
 }
 
 
@@ -719,6 +723,8 @@ def details(db, name, arguments):
 
     if name in supply.OPERATIONS:
         exact = supply.details(db, name, arguments, show, amount)
+    elif name in decisions.OPERATIONS:
+        exact = decisions.details(db, name, arguments, show, currency)
     elif name == "add_customer":
         for key, label in (("name", "Name"), ("contact", "Person"), ("email", "Email"), ("phone", "Phone")):
             if arguments.get(key):
@@ -967,6 +973,7 @@ def invent(db):
     db.execute("UPDATE machines SET stopped='Spindle too hot', since=? WHERE id=2", (began,))
     supply.invent(db, today)
     recall.invent(db, today)
+    decisions.invent(db, today)
     db.execute("DELETE FROM moves")
     db.execute("INSERT INTO moves(kind,record,day,change) VALUES('start',0,?,0)", ((today - timedelta(days=750)).isoformat(),))
     db.execute("INSERT INTO stops(machine,reason,began) VALUES(2,'Spindle too hot',?)", (began,))

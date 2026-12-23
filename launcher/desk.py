@@ -22,7 +22,8 @@ import threading
 import time
 import unicodedata
 
-from apps import business, search
+from apps import business, decisions, search
+from apps.figures import FIGURES
 from infra.decoys import Decoys, STOP
 from infra.cell import database, ours
 from infra.stdio_gate import HALT, holds
@@ -422,13 +423,13 @@ class Desk:
             raise ValueError("All AI is stopped. Start it again first.")
         screen = self.screen(body.get("screen"))
         model = body.get("model")
-        if screen and screen["window"] not in self.open() and not model and not self.links.rule(app)["place"]:
+        if self.inner(screen) and not model and not self.links.rule(app)["place"]:
             model = next((m["id"] for m in self.choices() if not m["remote"]), None)
         chosen = self.chosen(app, model, body.get("consent") is True)
         known = self.carried({}, chosen["remote"], question, *((screen["name"], screen["text"], screen["picked"]) if screen else ()))
         if chosen["remote"] and (names := self.names(question)):
             raise ValueError(f"This names {names[0]}, which stays on this computer. Use a model here, or ask without the name.")
-        if screen and chosen["remote"] and screen["window"] not in self.open():
+        if chosen["remote"] and self.inner(screen):
             raise ValueError("This window can show documents or data that stay on this computer. Use a model here, or ask without the window.")
         if not self.ready():
             raise ValueError("Set up the company first.")
@@ -439,7 +440,7 @@ class Desk:
                 raise ValueError("The assistant is still answering.")
             self.busy, self.quitting = True, False
         # What such a window shows may not leave this computer, and neither may what was said about it.
-        private = self.links.rule(app)["private"] or bool(screen and screen["window"] not in self.open()) or not known <= self.open() or bool(self.names(question))
+        private = self.links.rule(app)["private"] or self.inner(screen) or not known <= self.open() or bool(self.names(question))
         about = {"window": screen["window"] if screen else body.get("window"), "at": time.time()}
         self.chat.append({"who": "person", "text": question.strip(), "app": app, "private": private, **about})
         self.chat.append({"who": "assistant", "text": "", "steps": [], "app": app, "holds": bool(known), "saw": bool(screen), **about, "private": self.chat[-1]["private"], "model": chosen["label"], "why": chosen["why"]})
@@ -501,7 +502,7 @@ class Desk:
             raise ValueError("Security stays off the assistant’s screen.")
         if not isinstance(given, dict) or not all(isinstance(given.get(k), str) for k in ("window", "name", "text", "picked")) or len(given["text"]) > 12_000 or len(given["picked"]) > 4000:
             raise ValueError("What the window shows can't be read.")
-        return {**given, "window": given["window"][:40], "name": re.sub(r"[^\w &-]", "", given["name"])[:40]}
+        return {**given, "window": given["window"][:40], "private": bool(given.get("private")), "name": re.sub(r"[^\w &-]", "", given["name"])[:40]}
 
     def chosen(self, app, model=None, consent=False):
         """The model that an app's rule gives, or the one that a person picked for this question. The kernel has to agree."""
@@ -683,9 +684,13 @@ class Desk:
                 pass  # An answer never fails because its trace couldn't be kept.
             self.busy = False
 
+    def inner(self, screen):
+        """Whether what is shown stays here: the whole window, or the part of it that the page marked."""
+        return bool(screen and (screen["private"] or screen["window"] not in self.open()))
+
     def shows(self, screen):
         """The documents that a window may show. Once one is removed, what was said about the window goes too."""
-        return [d["id"] for d in self.documents.view()["rows"]] if screen and screen["window"] in ("documents", "traces", "agents") else []
+        return [d["id"] for d in self.documents.view()["rows"]] if screen and screen["window"] in ("documents", "traces", "agents", "data", "private") else []
 
     def glance(self, model, message, screen, company, trace):
         """Answer from what a window shows and nothing else. It gets no tools, so a model on this computer needs seconds, not minutes."""
@@ -981,11 +986,19 @@ class Desk:
             {"cancel": self.pulls.cancel, "remove": self.pulls.remove}.get(body.get("what"), self.pulls.start)(body["name"])
         return list(self.pulls.view().values())
 
+    def figure(self, body):
+        """How a figure went, and where it would likely go by itself."""
+        return business.run(self.file, "follow_figure", {k: v for k, v in body.items() if v is not None})
+
+    def decided(self):
+        with closing(business.connect(self.file)) as db:
+            return {"sureness": decisions.sureness(db), "figures": [{"id": i, "name": f.name, "kind": f.kind, "of": f.of} for i, f in FIGURES.items()]}
+
     # Requests
 
     def get(self, path):
         pages = {
-            "/api/desk/catalog": lambda: catalog.view(self),
+            "/api/desk/catalog": lambda: catalog.view(self), "/api/desk/decisions": self.decided,
             "/api/desk/decoys": self.decoys,
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
@@ -1009,7 +1022,7 @@ class Desk:
             "/api/desk/section": self.documents.section,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
-            "/api/desk/recall": self.supply.recall, "/api/desk/example": self.supply.example, "/api/desk/allow": lambda body: self.allow(body.get("tools")),
+            "/api/desk/recall": self.supply.recall, "/api/desk/figure": self.figure, "/api/desk/example": self.supply.example, "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},
         }

@@ -105,9 +105,14 @@ const REPORTS = {
 };
 function reports(w) {
   const state = { at: 'factory', days: {} }, tabs = h('div', { class: 'tabs', role: 'tablist' }), body = h('div', { class: 'body report' }); let data, asked = 0;
+  // Decisions have no period of their own, so they stand beside the reports as they are.
+  async function decided(d) {
+    state.at = 'decisions'; head(); const mine = ++asked; data = null; try { const got = await api('/api/desk/decisions'); if (mine !== asked) return; body.replaceChildren(...decisionsPage(w, got.sureness)); } catch (e) { if (mine === asked) body.replaceChildren(h('p', { class: 'none bad' }, e.message)); }
+    const one = d && S.decisions.find(x => x.id === d); if (one) (one.state === 'due' ? checkForm : decisionSheet)(w, one);
+  }
   function head() {
-    const days = state.days[state.at] || REPORTS[state.at].days;
-    tabs.replaceChildren(...Object.entries(REPORTS).map(([k, r]) => h('button', { role: 'tab', 'aria-selected': String(k === state.at), onclick: () => show(k) }, r.name)), h('span', { class: 'gap' }), h('div', { class: 'pick', role: 'group', 'aria-label': 'Period' }, [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '1 year']].map(([n, t]) => h('button', { 'aria-pressed': String(n === days), onclick: () => { state.days[state.at] = n; show(state.at); } }, t))), h('button', { onclick: () => data && save(`${state.at}-${data.from}-to-${data.to}.csv`, comma(REPORTS[state.at].rows(data))) }, 'CSV'), h('button', { onclick: print }, 'Print'));
+    const only = state.at === 'decisions', days = only ? 0 : state.days[state.at] || REPORTS[state.at].days, more = h('button', { role: 'tab', 'aria-selected': String(only), onclick: () => decided() }, 'Decisions'); if (only) return tabs.replaceChildren(...Object.entries(REPORTS).map(([k, r]) => h('button', { role: 'tab', 'aria-selected': 'false', onclick: () => show(k) }, r.name)), more);
+    tabs.replaceChildren(...Object.entries(REPORTS).map(([k, r]) => h('button', { role: 'tab', 'aria-selected': String(k === state.at), onclick: () => show(k) }, r.name)), more, h('span', { class: 'gap' }), h('div', { class: 'pick', role: 'group', 'aria-label': 'Period' }, [[7, '7 days'], [30, '30 days'], [90, '90 days'], [365, '1 year']].map(([n, t]) => h('button', { 'aria-pressed': String(n === days), onclick: () => { state.days[state.at] = n; show(state.at); } }, t))), h('button', { onclick: () => data && save(`${state.at}-${data.from}-to-${data.to}.csv`, comma(REPORTS[state.at].rows(data))) }, 'CSV'), h('button', { onclick: print }, 'Print'));
   }
   function paint() {
     const r = REPORTS[state.at], [say, more] = r.line(data), y = body.scrollTop, focus = [...body.querySelectorAll('button')].indexOf(document.activeElement);
@@ -124,5 +129,5 @@ function reports(w) {
     $('paper').replaceChildren(h('header', {}, h('h1', {}, S.company.name), h('div', { style: 'text-align:right' }, h('b', {}, `${r.name} report`), h('br'), `${day(data.from)} to ${day(data.to)}`)), h('h2', {}, say), h('p', {}, more), h('table', {}, h('tbody', {}, data.figures.map(f => h('tr', {}, h('td', {}, NAMES[f.id]), h('td', { class: 'num' }, f.value == null ? '–' : f.kind === 'money' ? money(f.value) : shown[f.kind](f.value)), h('td', {}, change(f)[1]))))), h('br'), h('table', {}, h('thead', {}, h('tr', {}, names.map((n, i) => h('th', { class: typeof rows[0]?.[i] === 'number' ? 'num' : '' }, n.replace(/_(cents|usd|ms)$/, '').replaceAll('_', ' '))))), h('tbody', {}, rows.map(x => h('tr', {}, x.map((v, i) => h('td', { class: typeof v === 'number' ? 'num' : '' }, nicely(names[i], v))))))));
     window.print();
   }
-  return { show: [tabs, body], update: () => show(state.at), go: k => REPORTS[k] && show(k) };
+  return { show: [tabs, body], update: () => state.at === 'decisions' ? decided() : show(state.at), go: k => k === 'decisions' || k.decision || k.find ? decided(k.decision) : REPORTS[k] && show(k) };
 }
