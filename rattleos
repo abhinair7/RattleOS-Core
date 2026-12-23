@@ -6,6 +6,7 @@ from contextlib import closing
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import subprocess
 import sys
@@ -27,6 +28,10 @@ def policy():
     if not chosen.binary.is_file():
         raise ValueError("The Rattle kernel isn't built here. Run python3 launch.py once.")
     return chosen
+
+
+# A document or a record can hold characters that would steer the terminal, or turn a line around, instead of being shown.
+UNSEEN = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
 def table(rows, heads):
@@ -432,9 +437,12 @@ def main(words=None):
     except KeyboardInterrupt:
         return 130
     except (ValueError, OSError, RuntimeError, sqlite3.Error, EOFError, OverflowError) as error:
-        print(f"rattleos: {error}", file=sys.stderr)
+        print(f"rattleos: {UNSEEN.sub('', str(error))}", file=sys.stderr)
         return 2 if o.command == "evals" else 1
-    print(json.dumps(data, indent=2, ensure_ascii=False) if o.json else text)
+    if o.json:  # The same characters, but written so that they do nothing.
+        print(UNSEEN.sub(lambda c: f"\\u{ord(c[0]):04x}", json.dumps(data, indent=2, ensure_ascii=False)))
+    else:
+        print(UNSEEN.sub("", text))
     return int(getattr(o, "failed", False))
 
 

@@ -205,6 +205,13 @@ class OnTheDesk(unittest.TestCase):
         self.assertEqual((said.returncode, said.stdout.splitlines()[0]), (0, self.desk.asked({"text": "how many invoices are unpaid"})["records"][0]["text"]), said.stderr)
         said = command("who is the king of france")
         self.assertEqual((said.returncode, said.stdout[:43]), (1, "Neither the records nor the documents say. "))
+        # What a document holds is shown, and never steers the terminal: here a new window title, a cleared screen and a line turned around.
+        trap = "The \x1b]0;owned\x07zebra \x1b[2Jcrossing \x9b31m closes at \u202enoon every Friday.".encode()
+        self.desk.documents.add("Trap.txt", BytesIO(trap), len(trap))
+        for more in ([], ["--json"]):
+            said = command(*more, "when does the zebra crossing close")
+            self.assertIn("zebra", said.stdout)
+            self.assertFalse(set(said.stdout) & set("\x1b\x07\x9b\u202e"), said.stdout)
 
     def test_a_spoken_question_is_answered_without_a_model(self):
         said = self.desk.say({"text": "how many invoices are unpaid"})

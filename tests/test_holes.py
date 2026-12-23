@@ -166,6 +166,11 @@ class Holes(unittest.TestCase):
         phone = re.sub(r"\D", "", who["phone"])
         for text in (who["name"].upper(), f"mail {who['email']}", f"ask {who['contact']} today", f"Call customer #{who['id']}", f"customer no. {who['id']}", f"Supplier {seller['id']} is late", f"call {who['phone']}", f"call {phone[:-4]} {phone[-4:]}", f"Call {who['phone']} (2 attempts)", f"Call {who['phone']} 9 am", f"Call {who['phone'].replace('-', chr(0x2011))}", who["name"].replace(" ", "\u00a0"), who["name"][:3] + "\u200b" + who["name"][3:]):
             self.assertTrue(named_in(text, kept), text)
+        first, *rest = who["name"].split()
+        for text in ("".join(who["name"].split()), "_".join([first, *rest]).lower(), f"the {who['name']}s order", f"{first[0]}\u0301{who['name'][1:]}", f"{first}\n{' '.join(rest)}", f"customer_{who['id']}", f"customer_id={who['id']}", f"customer{who['id']}"):
+            self.assertTrue(named_in(text, kept), text)
+        short = [{"kind": "customer", "id": 77, "name": "ABB", "contact": "", "email": "", "phone": ""}]
+        self.assertEqual([bool(named_in(t, short)) for t in ("ask ABB", "abb_offer.pdf", "ABB's order", "ABBs order", "a rabbit", "abbey road")], [True] * 4 + [False] * 2)
         for text in (f"customer {who['id']}0", "10 orders for 1 200 000 euros", f"order {who['id']}", "What is due on 2026-12-24?"):
             self.assertFalse(named_in(text, kept), text)
         # Nor do the questions of a comparison, which a person can write.

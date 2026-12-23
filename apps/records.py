@@ -193,17 +193,26 @@ def field(kind, about, **more):
 
 
 def named_in(text, records):
-    """Which of these records a text names: by name, person, email address, phone number, or as "customer 4"."""
-    def simple(text):  # The same letters however they are written, without those that nobody sees, and with one kind of dash.
-        text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKC", str(text)) if unicodedata.category(c) != "Cf")
-        return " ".join(text.lower().split())
+    """Which of these records a text names: by name, person, email address, phone number, or as "customer 4".
+    It would rather find one too many. What it finds stays on this computer."""
+    def simple(text):  # The same letters however they are written, without accents and those that nobody sees, and with one kind of dash.
+        text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKD", str(text)) if unicodedata.category(c) not in ("Cf", "Mn"))
+        return " ".join(text.casefold().split())
+
+    def bare(text):  # "Kestrel Drones", "kestrel_drones" and "KestrelDrones" are one name.
+        return re.sub(r"[\W_]", "", text)
 
     text = simple(text)
+    solid = bare(text)
+
+    def says(word):
+        short = bare(word)
+        return short in solid if len(short) > 4 else bool(re.search(rf"(?<![^\W_]){re.escape(word)}(?:'?s)?(?![^\W_])", text))
 
     def about(r):
         words = [simple(w) for w in (r["name"], r["contact"], r["email"]) if w.strip()]
         phone = re.sub(r"\D", "", r["phone"])
-        return (any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", text) for w in words)
-                or re.search(rf"\b{r['kind']}s?\W*(?:(?:no|nr|number|id)\b\W*)?{r['id']}(?!\w)", text)
+        return (any(says(w) for w in words)
+                or re.search(rf"{r['kind']}s?[\W_]*(?:(?:no|nr|number|id)[\W_]+|no|nr|id)?{r['id']}(?!\d)", text)
                 or len(phone) > 5 and re.search(r"[^0-9a-z]{0,3}".join(phone[-7:]) + r"(?!\d)", text))  # However it is written, with or without the code of its country.
     return [r["name"] for r in records if about(r)]
