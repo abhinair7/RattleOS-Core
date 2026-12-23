@@ -55,7 +55,27 @@ function records(w) {
   const view = h('div', { class: 'pick', role: 'group', 'aria-label': 'Show as' }, [['table', 'Table'], ['chart', 'Chart']].map(([k, t]) => h('button', { 'aria-pressed': String(k === as), onclick: e => { as = k; for (const b of view.children) b.setAttribute('aria-pressed', String(b === e.currentTarget)); draw(); } }, t)));
   run(); const query = h('div', { class: 'split schema' }, nav, h('div', {}, h('div', { class: 'sql' }, box, h('div', { class: 'running' }, button('Run', run, 'main'), h('kbd', {}, `${cmd}Enter`), hints, note, view, button('Save query', keep, ''), button('CSV', () => last ? save('query.csv', comma([last.columns, ...last.rows])) : toast('Run a query first.'), ''))), out, h('div', { class: 'foot' }, path, h('span'), h('span', { class: 'dim' }, 'Read-only. Money is in cents. Select part of a query to run only that.'))));
   const stage = h('div', { style: 'display:contents' }), tabs = h('div', { class: 'tabs', role: 'tablist' }); let at;
-  const pages = { query: ['Query', () => [query]], changes: ['Changes', changes], backups: ['Backups', backups] };
+  function catalog() {
+    const holds = r => r.count == null ? '' : r.kind === 'Table' ? many(r.count, 'row') : r.kind === 'Document' ? many(r.count, 'page') : r.count < 1e6 ? `${Math.max(1, Math.round(r.count / 1e3))} KB` : `${(r.count / 1e6).toFixed(1)} MB`;
+    const about = r => sheet(w, r.name, [], () => launch('documents', { document: r.document, page: 1 }), r.document && 'Open it', { keep: 'Close',
+      show: facts([['What it is', r.meaning], ['Measured in', r.unit], ['Who can read it', r.access], r.fields?.length && ['Columns', r.fields.join(', ')]].filter(Boolean)) });
+    const body = h('div', { class: 'body report', 'data-secret': 'yes' }, 'Reading the catalog…');
+    const filter = h('input', { type: 'search', placeholder: 'Find a table, file or measure', 'aria-label': 'Find in catalog' });
+    api('/api/desk/catalog').then(d => {
+      const draw = () => {
+        const has = text => text.toLowerCase().includes(filter.value.trim().toLowerCase());
+        const items = d.items.filter(r => has([r.name, r.kind, r.owner, r.meaning, ...(r.fields || [])].join(' ')));
+        const measures = Object.entries(d.definitions).filter(([name, [text]]) => has(name + ' ' + text));
+        body.replaceChildren(...!items.length && !measures.length ? [h('p', {}, 'Nothing matches.')] : [
+          items.length > 0 && grid([['Name', r => [h('button', { class: 'plain', onclick: () => about(r) }, r.name), h('small', {}, r.meaning)], 'main'], ['Kind', r => r.kind, 'hide'],
+            ['Holds', holds, 'num'], ['Looked after by', r => r.owner === 'Unassigned' ? 'Nobody yet' : r.owner, 'hide'], ['Changed', r => r.at ? day(new Date(r.at).toISOString().slice(0, 10)) : 'Not known', 'date']], items, about, 'wraps'),
+          measures.length > 0 && part('How figures are worked out', '', grid([['Figure', ([name]) => name, 'main'], ['Rule', ([, [text]]) => text], ['In the code', ([, [, source]]) => source, 'id hide']], measures, null, 'wraps'))].filter(Boolean));
+      };
+      filter.oninput = draw; draw();
+    }).catch(e => body.replaceChildren(e.message));
+    return [h('div', { class: 'tools', 'data-secret': 'yes' }, filter), body];
+  }
+  const pages = { catalog: ['Catalog', catalog], query: ['Query', () => [query]], changes: ['Changes', changes], backups: ['Backups', backups] };
   const show = id => { at = id; tabs.replaceChildren(...Object.entries(pages).map(([k, [name]]) => h('button', { role: 'tab', 'aria-selected': String(k === id), onclick: () => show(k) }, name))); stage.replaceChildren(...pages[id][1]()); };
   function changes() {
     const body = h('div', { class: 'body' }); api('/api/desk/changes').then(rows => body.replaceChildren(h('p', { class: 'intro' }, 'Every change since the log began, written in the same step as the change itself. Each entry’s hash covers the one before it, so an edited or missing entry shows up in Proof.'), rows.length ? grid([['#', r => r.id, 'num'], ['When', r => new Date(r.at).toLocaleString(), 'date'], ['Who', r => r.who === 'assistant' ? 'Assistant' : 'Person'], ['Change', r => r.result || r.operation, 'main'], ['', r => r.back ? button('Take back', () => takeBack([r.id])) : '', 'acts'], ['Operation', r => r.operation, 'id'], ['Hash', r => h('span', { title: r.hash }, r.hash.slice(0, 10)), 'id']], rows, r => sheet(w, `Change ${r.id}`, [], () => copy(JSON.stringify(r, null, 2)), 'Copy', { show: h('pre', { class: 'stated' }, JSON.stringify({ ...r, arguments: JSON.parse(r.arguments) }, null, 2)) })) : h('p', { class: 'none' }, 'Nothing has changed yet.'))).catch(e => body.replaceChildren(h('p', { class: 'none bad' }, e.message))); return [body];

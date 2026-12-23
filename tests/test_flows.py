@@ -61,6 +61,26 @@ class Flow(test_agents.Stage, test_documents.Case):
         self.assertEqual(asked[0]["label"], "Create an order")
         self.assertIn("3", json.dumps(asked[0]["details"]))
 
+    def test_revoked_while_waiting_cannot_commit(self):
+        before = len(self.look("orders"))
+        run = self.flows.do({"do": "start", "flow": self.starts["Turn an email into an order"],
+                             "given": self.order(), "model": "here"})["run"]
+        self.until(lambda: run["waiting"] or not run["busy"])
+        self.assertTrue(run["waiting"])
+        approval = {"do": "decide", "run": run["id"], "id": run["waiting"]["id"], "approve": True}
+        for invalid in (None, "yes", 1, 0):
+            with self.assertRaisesRegex(ValueError, "yes or no"):
+                self.flows.do({**approval, "approve": invalid})
+            self.assertEqual(run["waiting"]["id"], approval["id"])
+        marker = self.desk.security.view()["markers"][0]["value"]
+        self.assertTrue(self.desk.security.stopped(run["id"], "another", {"name": marker}))
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            self.flows.do(approval)
+        self.until(lambda: not run["busy"])
+        with self.assertRaises(ValueError):
+            self.flows.do(approval)
+        self.assertEqual(len(self.look("orders")), before)
+
     def test_a_product_is_found_however_it_is_written(self):
         name = "Star tracker"
         if not self.look("products", search=name):

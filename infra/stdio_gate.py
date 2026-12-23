@@ -15,6 +15,7 @@ import tempfile
 import time
 
 from . import cell, vault
+from .decoys import Decoys
 from .core import Port, Journal, canonical, require
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,6 +183,9 @@ class Gate:
         for column in ("app INTEGER", "run TEXT", "facts TEXT", "link TEXT"):
             if column.split()[0] not in has:
                 self.journal.db.execute(f"ALTER TABLE gateway_calls ADD COLUMN {column}")
+        self.security = Decoys(halt.parent) if halt else None
+        self.security_db = None
+        self.security_run = run or secrets.token_hex(16)
         self.halt, self.run, self.seen, self.pace = halt, run, set(seen), (route or {}).get("pace", PACE)
         require(type(self.pace) is int and 0 < self.pace <= 100000)
         self.until = (route or {}).get("until")  # When the key of this connection runs out. The kernel's grant never lasts longer.
@@ -266,6 +270,12 @@ class Gate:
             result["capabilities"] = {"tools": {}}
             return reply
         require(self.stage == 2)
+        if self.security:
+            if self.security_db is None:
+                self.security_db = self.security.open()
+            if self.security.stopped(self.security_run, self.server, req.get("params") or {},
+                                     connection=self.security_db):
+                return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32003, "message": "Run stopped."}}
         if method == "tools/list":
             cursor = req.get("params", {}).get("cursor")
             params = {} if cursor is None else {"cursor": cursor}
@@ -409,6 +419,7 @@ def main(gate_factory=Gate):
     parser.add_argument("--host-projection", action="store_true")
     parser.add_argument("--errors", action="store_true", help="show what the server itself prints")
     parser.add_argument("--app", type=int, help="the desktop app that this gate works for")
+    parser.add_argument("--security-run", help="check revocation on a separately approved single call")
     parser.add_argument("--run", help="the conversation that this gate works for")
     parser.add_argument("--seen", choices=("records", "outside"), nargs="*", default=(), help="what that conversation already holds")
     args = parser.parse_args()
@@ -436,6 +447,14 @@ def main(gate_factory=Gate):
     with contextlib.ExitStack() as stack:
         port = stack.enter_context(contextlib.closing(Port(binary, secrets.randbits(52) + 1, 0)))
         gate = gate_factory(port, journal, args.server, cfg["allow"], *([args.app] if "apps" in cfg else [None]), route=cfg, halt=args.config.parent / HALT, run=args.run, seen=args.seen)
+        if args.security_run and not args.run:
+            gate.security_run = args.security_run
+
+        def close_security():
+            if getattr(gate, "security_db", None) is not None:
+                gate.security_db.close()
+
+        stack.callback(close_security)
         env = {
             "PATH": os.defpath + ":/opt/homebrew/bin:/usr/local/bin",
             "HOME": str(args.config.parent),
@@ -448,6 +467,7 @@ def main(gate_factory=Gate):
             # A folder that is there only for this run. The program never sees the one that holds the rules and the journal.
             own = stack.enter_context(tempfile.TemporaryDirectory(prefix="rattleos-cell-"))
             argv, place = cell.wrap(cfg["cell"], argv, own), own
+            gate.security.leave(own)
             env.update(TMPDIR=own, **({} if cfg["cell"].get("loose") else {"HOME": own}))
         child = subprocess.Popen(
             argv,

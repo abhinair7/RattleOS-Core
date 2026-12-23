@@ -614,6 +614,18 @@ def interpret(text, state, context):
         if len(picks) == 1 and picks[0]["kind"] not in ("yes", "no"):
             return picks[0]
         return reply("choose", "Which one?", question="Which one?", options=options)
+    # Explicit local requests stay here even when a model is available.
+    m = re.fullmatch(r"(?:search|look in|search in) (?:my |the |company )?(?:documents|manuals|files)(?: for)? (.+)", s)
+    if m:
+        return show("documents", m[1])
+    m = re.fullmatch(r"(?:open|show|put) (.+?) (?:beside|next to|alongside) (.+)", s)
+    if not m:
+        m = re.fullmatch(r"(?:open|show|put) (.+?) and (.+?) side by side", s)
+    if m:
+        pair = [APPS.get(name.removeprefix("the ")) for name in m.groups()]
+        if None in pair or pair[0] == pair[1]:
+            return repeat()
+        return reply("pair", "Opening both windows.", apps=pair)
     known = buying(s, state)
     if known:
         return known

@@ -130,7 +130,8 @@ function onscreen(w) {
     else if (e.matches('input[type=checkbox],input[type=radio]')) add(e.checked ? '[on]' : '[off]', e);
     if (out.length > 4000) break;
   }
-  const picked = getSelection(), inside = picked.rangeCount && root.contains(picked.anchorNode) && !picked.anchorNode.parentElement?.closest('[data-secret]');
+  const picked = getSelection(), inside = picked.rangeCount && root.contains(picked.anchorNode) && root.contains(picked.focusNode)
+    && ![...root.querySelectorAll('[data-secret]')].some(el => picked.getRangeAt(0).intersectsNode(el));
   return { window: w.id, name: APPS[w.id].name, text: out.join('').replace(/\bros_[0-9a-f]{20,}/g, '(key)').slice(0, 11000), picked: inside ? String(picked).replace(/\bros_[0-9a-f]{20,}/g, '(key)').slice(0, 4000) : '' };
 }
 function beside(w) {

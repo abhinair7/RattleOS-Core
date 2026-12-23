@@ -23,9 +23,10 @@ import time
 import unicodedata
 
 from apps import business, search
+from infra.decoys import Decoys, STOP
 from infra.cell import database, ours
 from infra.stdio_gate import HALT, holds
-from . import controls, gateway, placement, pointing, voice
+from . import catalog, controls, gateway, placement, pointing, voice
 from .documents import Documents
 from .agents import Agents
 from .flows import Flows
@@ -132,6 +133,8 @@ class Desk:
         self.lock, self.busy = threading.Lock(), False
         self.rules = threading.RLock()  # Held while the assistant's permissions are read and written.
         self.chat, self.cards, self.child, self.stopped = [], {}, None, None
+        self.security = Decoys(self.profile, self.home)
+        self.security.lay()
         self.links = Connections(self.home, self.name, policy, self.interrupt)
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
@@ -174,6 +177,7 @@ class Desk:
         business.start(
             self.file, body.get("name"), body.get("currency", "USD"), body.get("tax", 0), body.get("sample") is True
         )
+        self.security.lay()
         return self.state()
 
     def state(self, veil=False):
@@ -350,17 +354,36 @@ class Desk:
             for name, (_, changes, label, about, _, _) in business.OPERATIONS.items()
         ]
 
-    def halt(self, body):
+    def halt(self, body, why="a person stopped all AI"):
         """Stop every AI here at once, or let it work again. Each gate looks for the file before each call, so a gate that is
         already running stops too, and so does everything after a restart until a person starts it again."""
         mark = self.profile / HALT
         if body.get("on") is True:
             self.profile.mkdir(mode=0o700, parents=True, exist_ok=True)
             mark.touch(mode=0o600)
-            self.interrupt("a person stopped all AI")
+            self.interrupt(why)
         else:
             mark.unlink(missing_ok=True)
         return self.view()
+
+    def knocked(self, words):
+        """Someone tried to open the desktop with a wrong key. If it was a decoy, whoever it is has read what no app reads."""
+        if self.security.tried(words) and not self.halted():
+            self.halt({"on": True}, "a decoy was used")
+
+    def decoys(self, body=None):
+        """Where the decoys lie and who used one, for a person only."""
+        folders = {c["folder"]: c["name"] for c in self.links.load()["connections"] if c.get("folder") and c.get("builtin") == "filesystem"}
+        if body:
+            if body.get("do") == "put":
+                if body.get("folder") not in folders:
+                    raise ValueError("Pick a folder that you opened to AI.")
+                self.security.put(body["folder"])
+            elif body.get("do") == "take":
+                self.security.take(body.get("path"))
+            else:
+                self.security.move(body.get("slot"))
+        return {**self.security.view(), "folders": [{"folder": f, "name": n} for f, n in folders.items()]}
 
     def quit(self, body=None):
         """Stop the answer that is being written, and nothing else."""
@@ -474,6 +497,8 @@ class Desk:
         """What the page says that a window shows. It is used for one question and not kept."""
         if given is None:
             return None
+        if isinstance(given, dict) and given.get("window") == "shield":
+            raise ValueError("Security stays off the assistant’s screen.")
         if not isinstance(given, dict) or not all(isinstance(given.get(k), str) for k in ("window", "name", "text", "picked")) or len(given["text"]) > 12_000 or len(given["picked"]) > 4000:
             raise ValueError("What the window shows can't be read.")
         return {**given, "window": given["window"][:40], "name": re.sub(r"[^\w &-]", "", given["name"])[:40]}
@@ -618,6 +643,12 @@ class Desk:
                     self.stop()
                     self.child = None
                     child.stdout.close()
+                if self.security.stopped(talking):
+                    self.stopped = STOP
+                    message["told"] = "Run stopped."
+                    for card in list(self.cards.values()):
+                        if card.get("run") == talking and card["state"] == "waiting":
+                            card.update(state="failed", said=STOP)
                 if self.stopped:
                     message.update(text=self.stopped, failed=True)
                 elif not message["text"]:
@@ -640,7 +671,7 @@ class Desk:
             message.pop("asked", None)
             # It may say that it did something. Whether it did is known here, and not from its words.
             message["claims"] = not message.get("failed") and claims(message["text"]) and not any(s["name"] in WRITES and s["state"] == "done" for s in trace.calls.values())
-            self.tower.over(kept, "done")
+            self.tower.over(kept, "stopped" if self.stopped else "done")
             try:
                 row = trace.finish(message, bool(self.stopped))
                 if held:
@@ -693,7 +724,7 @@ class Desk:
         if not message.get("given"):
             return
         passages = self.documents.sources(message["given"], readable)
-        said = search.check(message["text"], passages)
+        said = search.check(message["text"], passages, strict=True)
         cited = [n for s in said["sentences"] for n in s["cited"]]
         message["sources"] = [{k: p[k] for k in ("passage", "document", "name", "page", "heading")} for n in dict.fromkeys(cited) for p in passages if p["passage"] == n]
         message["doubts"] = [{"text": s["text"], "why": s["why"]} for s in said["sentences"] if s["state"] in ("missing", "uncited")]
@@ -743,16 +774,26 @@ class Desk:
     def follow(self, lines, message, app="assistant", trace=None, veil=False):
         """Read Claude Code's own account of what it does, one event a line."""
         calls, trace = {}, trace or Trace("", app, {"label": "", "place": ""}, "")
+        fallback = secrets.token_hex(8)
         for line in lines:
             try:
                 event = json.loads(line)
             except ValueError:
                 continue
+            run = trace.row["id"] or fallback
+            if self.security.stopped(run):
+                self.stopped = STOP
+                self.stop()
+                return
             trace.see(event)
             content = (event.get("message") or {}).get("content", []) if event.get("type") in ("assistant", "user") else []
             for part in content if isinstance(content, list) else []:
                 if part.get("type") == "tool_use":
                     _, server, name = (part["name"].split("__", 2) + ["", ""])[:3]
+                    if self.security.stopped(run, server, {"name": name, "arguments": part.get("input", {})}):
+                        self.stopped = STOP
+                        self.stop()
+                        return
                     label = business.OPERATIONS[name][2] if server == "business" and name in business.OPERATIONS else LOOKS.get(name, name) if server == "documents" else f"{self.named(server)}: {name}"
                     step = {"label": label, "state": "running"}
                     calls[part["id"]] = (server, name, part.get("input", {}), step)
@@ -771,9 +812,9 @@ class Desk:
                         message["from"] = sorted({*message.get("from", ()), *(p["id"] for p in given)})
                         self.tower.rests(self.working, message["from"])
                     if refused and server == "business":
-                        self.card(name, arguments, message.get("from", ()), veil)
+                        self.card(name, arguments, message.get("from", ()), veil, run)
                     elif refused:
-                        self.outside(server, name, arguments, app, message.get("from", ()))
+                        self.outside(server, name, arguments, app, message.get("from", ()), run)
             if event.get("type") == "result":
                 message["text"] = re.sub(r"<think>.*?</think>", "", str(event.get("result") or ""), flags=re.S).strip()
                 if event.get("subtype") == "error_max_budget_usd":
@@ -795,7 +836,7 @@ class Desk:
 
     # Cards
 
-    def outside(self, server, name, arguments, app, documents=()):
+    def outside(self, server, name, arguments, app, documents=(), run=None):
         """A call to a connection that waits for a person, with everything that would be sent."""
         # A person can't approve what a document's own rule forbids. They can change the rule.
         if set(documents) - set(self.documents.readable(app, self.leaves(server))):
@@ -806,10 +847,10 @@ class Desk:
         shown = [["Connection", self.named(server)], ["For", app.capitalize()]]
         shown += [[key, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)] for key, value in arguments.items()] or [["Sends", "Nothing"]]
         ident = secrets.token_hex(8)
-        self.cards[ident] = {"id": ident, "name": name, "label": name, "arguments": arguments, "details": shown, "seal": ident,
+        self.cards[ident] = {"id": ident, "run": run, "name": name, "label": name, "arguments": arguments, "details": shown, "seal": ident,
                              "server": server, "app": app, "private": self.links.rule(app)["private"], "from": sorted(documents), "state": "waiting", "said": "", "at": time.time()}
 
-    def card(self, name, arguments, documents=(), veil=False):
+    def card(self, name, arguments, documents=(), veil=False, run=None):
         if name not in WRITES:
             return
         label = business.OPERATIONS[name][2]
@@ -822,7 +863,7 @@ class Desk:
         if not same:
             ident = secrets.token_hex(8)
             self.cards[ident] = {
-                "id": ident, "name": name, "label": label, "arguments": exact, "details": shown, "touched": touched, "final": business.final(name, exact), "seal": seal, "from": sorted(documents), "state": "waiting", "said": "", "veil": veil, "at": time.time(),
+                "id": ident, "run": run, "name": name, "label": label, "arguments": exact, "details": shown, "touched": touched, "final": business.final(name, exact), "seal": seal, "from": sorted(documents), "state": "waiting", "said": "", "veil": veil, "at": time.time(),
             }
 
     def decide(self, body):
@@ -850,19 +891,22 @@ class Desk:
     def once(self, card):
         """Send one call through a gate that allows that call and nothing else, to a server that checks what was shown."""
         name, arguments = card["name"], card["arguments"]
+        if self.security.stopped(card.get("run")):
+            raise RuntimeError("This request belongs to a stopped run.")
         # The rule may have changed since the card was shown.
         if card.get("server") and set(card["from"]) - set(self.documents.readable(card["app"], self.leaves(card["server"]))):
             raise RuntimeError("Nothing was sent. It rests on a document that may not be used for this any more.")
         routes = self.profile / f"once-{secrets.token_hex(6)}.json"
+        talk = ["--security-run", card["run"]] if card.get("run") else []
         exact = [{"name": name, "arguments": arguments}]
         if card.get("server"):
             held = self.links.load()
             connection = self.links.one(held, card["server"])
             replace(routes, {card["server"]: self.links.route(connection, held, exact)})
-            words = self.links.gate(routes, card["server"], APPS[card["app"]])
+            words = self.links.gate(routes, card["server"], APPS[card["app"]], talk=talk)
         else:
             self.write_routes(routes, exact, card["seal"])
-            words = self.gate(routes)
+            words = self.gate(routes, talk)
         try:
             with Session(words, 150 if card.get("server") else 60) as session:
                 session.tools()
@@ -893,7 +937,7 @@ class Desk:
         except OSError:
             journal = ""
         with self.lock:
-            return {"kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting(), "running": len(self.tower.running())}
+            return {"incident": self.security.latest(), "kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting(), "running": len(self.tower.running())}
 
     def history(self):
         """What the gates have decided, newest first."""
@@ -941,6 +985,8 @@ class Desk:
 
     def get(self, path):
         pages = {
+            "/api/desk/catalog": lambda: catalog.view(self),
+            "/api/desk/decoys": self.decoys,
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
@@ -953,11 +999,14 @@ class Desk:
 
     def post(self, path, body):
         actions = {
+            "/api/desk/decoys": self.decoys,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
+            "/api/desk/document-answer": self.documents.answer,
+            "/api/desk/section": self.documents.section,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/example": self.supply.example, "/api/desk/allow": lambda body: self.allow(body.get("tools")),

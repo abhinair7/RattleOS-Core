@@ -14,6 +14,7 @@ import time
 import urllib.request
 
 from apps import business
+from infra.decoys import STOP
 
 from .agents import APP, BASE, USUAL
 from .bases import ENGINE
@@ -217,7 +218,12 @@ class Flows:
             child.stdin.write(json.dumps(job) + "\n")
             child.stdin.flush()
             for line in child.stdout:
-                self.see(json.loads(line), run, wanted, held)
+                event = json.loads(line)
+                asked = event.get("ask")
+                if self.desk.security.stopped(run["id"], "engine", {"name": asked["tool"], "arguments": asked["input"]} if asked else None):
+                    self.stop(STOP)
+                    break
+                self.see(event, run, wanted, held)
             child.wait()
             if self.why or not run["end"]:
                 raise RuntimeError(self.why or "The engine ended without a result.")
@@ -342,12 +348,19 @@ class Flows:
             run = self.run
             if not run or run is self.gone or not run["waiting"] or run["waiting"]["id"] != body.get("id") or run["id"] != body.get("run") or not self.child:
                 raise ValueError("That has already been decided.")
+            if self.desk.security.stopped(run["id"]):
+                run.pop("card", None)
+                run["waiting"] = None
+                self.stop(STOP)
+                raise ValueError(STOP)
+            if type(body.get("approve")) is not bool:
+                raise ValueError("Choose yes or no.")
             yes, said, card, asked = body.get("approve") is True, {}, run.pop("card", None), run["waiting"]
             run["steps"][asked["step"]]["state"] = "running"
             run["waiting"] = None
         if yes and card:
             try:
-                failed, text = self.desk.once(card)
+                failed, text = self.desk.once({**card, "run": run["id"]})
                 said = {"failed": failed, "said": text if isinstance(text, str) else json.dumps(text)}
             except Exception as error:
                 said = {"failed": True, "said": str(error)[-300:]}

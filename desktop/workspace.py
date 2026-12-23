@@ -8,6 +8,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from launcher import __main__ as launcher
 
 
+class ManualDesk(launcher.Desk):
+    def post(self, path, body):
+        # Preview the plan locally. Manual mode cannot create or start agents.
+        if path == "/api/desk/builder" and body.get("do") != "say":
+            raise ValueError("Manual mode only previews the plan.")
+        return super().post(path, body)
+
+
 class CompanyHandler(launcher.Handler):
     def do_POST(self):
         if self.path not in {
@@ -17,7 +25,14 @@ class CompanyHandler(launcher.Handler):
             "/api/desk/start",
             "/api/desk/do",
             "/api/desk/load",
-            "/api/desk/solve",
+            "/api/desk/builder",
+            "/api/desk/report",
+            "/api/desk/find",
+            "/api/desk/source",
+            "/api/desk/section",
+            "/api/desk/document-answer",
+            "/api/desk/documents",
+            "/api/desk/remove-document",
             "/api/desk/say",
             "/api/desk/confirm",
             "/api/desk/controls",
@@ -44,6 +59,9 @@ class CompanyHandler(launcher.Handler):
                 "/api/desk/changed",
                 "/api/desk/look",
                 "/api/desk/schema",
+                "/api/desk/supply",
+                "/api/desk/catalog",
+                "/api/desk/documents",
                 "/api/desk/changes",
                 "/api/desk/backups",
                 "/api/desk/served",
@@ -65,7 +83,7 @@ class CompanyHandler(launcher.Handler):
 def serve(home):
     launcher.ROOT = home
     launcher.POLICY = policy = launcher.Policy(True)
-    CompanyHandler.desk = launcher.Desk(home, policy, lambda: [], lambda *_: False)
+    CompanyHandler.desk = ManualDesk(home, policy, lambda: [], lambda *_: False)
     with launcher.ThreadingHTTPServer(("127.0.0.1", 0), CompanyHandler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
@@ -75,6 +93,7 @@ def serve(home):
         finally:
             server.shutdown()
             thread.join()
+            CompanyHandler.desk.close()
 
 
 if __name__ == "__main__":

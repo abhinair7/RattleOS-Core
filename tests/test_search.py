@@ -29,6 +29,20 @@ class Library(unittest.TestCase):
                             ((ident, page, text) for page, text in enumerate(pages, 1)))
         search.index(self.db, ident)
 
+    def test_lexical_contenders_count_only_visible_words(self):
+        self.add(1, "public", ["shaft pump", "pump bearing inspection", "other words"])
+        for method in ("bm25", "likelihood"):
+            with self.subTest(method=method):
+                before = search.search(self.db, "shaft pump", [1], method=method)
+                self.assertEqual([p["page"] for p in before], [1, 2])
+                self.assertFalse(search.search(self.db, "shaft", [], method=method))
+                self.assertFalse(search.search(self.db, "unknown", [1], method=method))
+                self.add(2, "hidden", ["shaft shaft"] * 100)
+                self.assertEqual(before, search.search(self.db, "shaft pump", [1], method=method))
+                search.forget(self.db, 2)
+                self.db.execute("DELETE FROM pages WHERE document=2")
+                self.db.execute("DELETE FROM documents WHERE id=2")
+
     def test_visibility(self):
         self.db.row_factory = sqlite3.Row
         self.add(1, "public", ["Rotate the pump collar left.", "Replace the pump collar after service.",

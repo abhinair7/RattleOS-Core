@@ -39,6 +39,41 @@ function timeline(d, pick) {
   return h('div', { class: 'line-up' }, h('div', { class: 'lanes' }, d.machines.flatMap(m => [h('span', {}, h('img', { src: photo('machines', `${m.machine} ${S.machines.find(x => x.name === m.machine)?.kind || ''}`) || '/art/objects/gear.webp', alt: '' }), m.machine), h('div', { class: 'lane' }, known > 0 && h('i', { class: 'blank', style: `width:${known}%` }), d.timeline.filter(t => t.machine === m.machine).map(t => h('button', told([`${m.machine}: ${t.reason}`, new Date(t.from).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), t.open ? `Still stopped, ${hours((t.to - t.from) / 6e4)} so far` : hours((t.to - t.from) / 6e4)], { class: pick && t.reason.trim().toLowerCase() !== pick.reason.toLowerCase() ? 'off' : t.open ? 'open' : '', style: `left:${at(t.from)}%;width:${Math.max(.15, at(t.to) - at(t.from))}%`, onclick: () => launch('production') }))))]),
     h('span'), h('div', { class: 'when' }, ticks.map(t => h('small', { style: `left:${at(new Date(t.day + 'T00:00').getTime())}%` }, day(t.day))))));
 }
+// A route is a model and place in the traces. Only a person can tell which share a vendor.
+function priceExposure(models, selected, percent) {
+  if (!Number.isFinite(percent) || percent < -100 || percent > 1000) return null;
+  let total = 0, affected = 0, known = 0, missing = 0, charged = 0;
+  models.forEach((m, i) => {
+    total += m.answers;
+    if (!selected.has(i)) return;
+    affected += m.answers;
+    missing += m.cost == null ? m.answers : m.uncosted;
+    if (m.cost != null) { known += m.cost; charged += m.answers - m.uncosted; }
+  });
+  return { total, affected, missing, before: charged ? known : null, after: charged ? known * (1 + percent / 100) : null };
+}
+
+function routeScenario(models) {
+  if (!models.length) return '';
+  const selected = new Set(), result = h('p', { 'aria-live': 'polite' });
+  const change = h('input', { type: 'number', min: -100, max: 1000, step: 'any', value: '25', oninput: update });
+  function update() {
+    const e = priceExposure(models, selected, change.valueAsNumber);
+    if (!e) { result.textContent = 'Enter a change between −100% and 1,000%.'; return; }
+    if (!e.affected) { result.textContent = 'Tick the models that one company provides.'; return; }
+    const cost = e.before == null ? 'They reported no cost.' : 'The same work would cost ' + dollars(e.after) + ' instead of ' + dollars(e.before) + '.';
+    result.textContent = `${e.affected} of ${many(e.total, 'answer')} came from them and would need another model if they stop. ` + cost + (e.missing && e.before != null ? ` ${many(e.missing, 'answer')} without a cost aren’t counted.` : '');
+  }
+  const choices = models.map((m, i) => h('label', { class: 'tick' }, h('input', { type: 'checkbox', onchange: e => {
+    if (e.target.checked) selected.add(i); else selected.delete(i);
+    update();
+  } }), h('span', {}, m.model, ' ', h('small', { class: 'dim' }, { here: 'On this computer', server: 'Your server', cloud: 'Cloud' }[m.place] || m.place))));
+  update();
+  return h('details', { class: 'planner', 'data-secret': 'yes' }, h('summary', {}, 'If a provider changes its price or stops'),
+    h('p', { class: 'dim' }, 'Counted from the answers of this period. Nothing changes.'),
+    h('div', { class: 'ticks' }, choices), h('label', {}, 'Price change (%) ', change), result);
+}
+
 const REPORTS = {
   factory: { name: 'Factory', days: 7, line: d => {
     const top = d.reasons[0], [lost] = d.figures; if (!d.reaches) return ['No stops have been recorded yet.', 'Record one in Production when a machine stops, and this report starts by itself.'];
@@ -60,9 +95,10 @@ const REPORTS = {
     rows: d => [['customer', 'invoiced_cents', 'unpaid_cents', 'overdue_cents'], ...d.customers.map(c => [c.customer, c.invoiced, c.unpaid, c.overdue])] },
   ai: { name: 'AI', days: 7, line: d => {
     const [all, half, cost] = d.figures; if (!all.value) return ['The assistant hasn’t answered anything in this period.', 'Each answer is measured here from the first one on.'];
-    return [all.failed ? `${all.failed} of ${many(all.value, 'answer')} failed.` : half.value == null ? `${many(all.value, 'answer')}.` : `Half of the ${many(all.value, 'answer')} came within ${secs(half.value)}.`, cost.value == null ? 'Every model ran here or on your own server, so no cost is known.' : `${dollars(cost.value)} in all${cost.uncosted ? `, without ${many(cost.uncosted, 'answer')} from models that report no cost` : ''}.`];
+    return [all.failed ? `${all.failed} of ${many(all.value, 'answer')} failed.` : half.value == null ? `${many(all.value, 'answer')}.` : `Half of the ${many(all.value, 'answer')} came within ${secs(half.value)}.`, cost.value == null ? 'No costs were reported for this period.' : `${dollars(cost.value)} in all${cost.uncosted ? `, without ${many(cost.uncosted, 'answer')} from models that report no cost` : ''}.`];
   }, show: d => [
     part('Answers each day', '', columns(d.answers, r => day(r.day), [['Answered', 'one', r => r.answers == null ? null : r.answers - r.failed], ['Failed', 'two', r => r.answers == null ? null : r.failed]], v => v % 1 ? '' : v.toLocaleString(), r => [day(r.day), r.answers == null ? 'No records yet' : `${r.answers - r.failed} answered, ${r.failed} failed`, r.cost != null && dollars(r.cost)].filter(Boolean))),
+    routeScenario(d.models),
     part('Models', 'The slowest 5% shows from 20 finished answers on', grid([['Model', r => [r.model, h('small', {}, { here: 'On this computer', cloud: 'Cloud', server: 'Your server' }[r.place] || r.place)], 'main'], ['Answers', r => r.answers, 'num'], ['Failed', r => r.failed ? mark('bad', r.failed) : 0, 'num'], ['Typical', r => secs(r.half), 'num'], ['Slowest 5%', r => secs(r.most), 'num'], ['Read', r => r.input?.toLocaleString() ?? '–', 'num hide'], ['Written', r => r.output?.toLocaleString() ?? '–', 'num hide'], ['Cost', r => r.cost == null ? '–' : dollars(r.cost), 'num'], ['Rated right', r => r.rated ? `${r.right} of ${r.rated}` : '–', 'num']], d.models, () => launch('traces'))),
     h('p', {}, h('button', { class: 'plain', onclick: () => launch('traces') }, 'Open every answer in Answer traces'))],
     rows: d => [['model', 'place', 'answers', 'failed', 'median_ms', 'p95_ms', 'input_tokens', 'output_tokens', 'cost_usd', 'right', 'rated'], ...d.models.map(m => [m.model, m.place, m.answers, m.failed, m.half, m.most, m.input, m.output, m.cost, m.right, m.rated])] },

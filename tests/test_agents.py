@@ -106,6 +106,17 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertIn("SKF-7014", Model.asked[0][2]["messages"][-1]["content"])
         self.assertNotIn("tools", Model.asked[0][2])
 
+    def test_revoked_agent_cannot_apply_waiting_edit(self):
+        change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 1}})]
+        run = self.go([change, "Changed."], tables={self.base: {"Stock": ["edit"]}})
+        marker = self.desk.security.view()["markers"][0]["value"]
+        self.assertTrue(self.desk.security.stopped(run["id"], "other", {"name": marker}))
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            self.decide(run, True)
+        self.until(lambda: not run["busy"])
+        self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
+        self.assertFalse(run["waiting"])
+
     def test_a_change_waits_for_a_person_and_a_no_is_a_no(self):
         change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 1}})]
         tables = {self.base: {"Stock": ["edit"]}}

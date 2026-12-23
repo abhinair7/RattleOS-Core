@@ -98,6 +98,16 @@ clean:
 check: ## Every test, the page and a search for leaked keys
 	$(PYTHON) ci/check.py $(ONLY)
 
+.PHONY: check-edit
+check-edit: ## Rebuild locally and replay high-consequence edits against regression cases
+	@test -x "$(HOST)" || { echo "Build the local policy host first (make host)."; exit 1; }
+	CARGO_TARGET_DIR="$(ROOT)/.build/engine" cargo build --offline --release --locked --manifest-path engine/Cargo.toml
+	CARGO_TARGET_DIR="$(ROOT)/.build/engine" cargo test --offline --release --locked --manifest-path engine/Cargo.toml -- decision_tests skill::tests orientation::tests
+	node ci/batch_test.mjs
+	node ci/scenarios_test.mjs
+	RATTLEOS_TEST_BINARY="$(HOST)" $(PYTHON) ci/check.py test_workspace page type leaks
+	RATTLEOS_TEST_BINARY="$(HOST)" $(PYTHON) ci/edit_cases.py
+
 .PHONY: launcher-host launcher-linux review
 launcher-host: host
 ifeq ($(shell uname -s),Darwin)

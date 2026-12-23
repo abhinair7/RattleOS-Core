@@ -82,6 +82,17 @@ function shield(w) {
   }
   // Everything someone needs who has to look into it later, with a print that shows whether the file was changed.
   const evidence = oops(async () => { const { recent, counts } = await api('/api/desk/kernel', {}), held = { made: new Date().toISOString(), engine: d.engine, projection: d.projection, cell: d.cage, computer: d.machine, attempts: d.drill, case: d.case, connections: d.cells, refusals: d.alarms, journal: d.journal, flaws: d.flaws, decisions: { counts, recent } }, text = JSON.stringify(held), print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(x => x.toString(16).padStart(2, '0')).join(''); save(`security-evidence-${held.made.slice(0, 10)}.json`, text); toast(`Saved. Its SHA-256 starts with ${print.slice(0, 16)}. Keep that somewhere else.`); });
+  let local;
+  const securityItems = () => [
+    h('p', { class: 'why' }, 'Fake keys that no honest app needs. They lie where only something that looks around would find them. Whoever uses one has given itself away, and is stopped.'),
+    ...Object.entries({ 'Desktop key': ['In RattleOS’s own folder', 'Using it on this desktop stops all AI.'], 'Program key': ['In the private folder of each connected program', 'Using it in a call stops that run.'] }).map(([slot, [where, then]]) => lure(where, then, slot)),
+    ...local.placed.map(p => lure(p, 'Using it in a call stops that run.', 'Folder key', button('Take it back', set({ do: 'take', path: p }), ''))),
+    ...local.folders.filter(f => !local.placed.some(p => p.startsWith(f.folder + '/'))).map(f => h('div', { class: 'todo tall' }, h('div', {}, `${f.name} may read ${f.folder}`, h('small', {}, 'A small file with a fake key can lie there too.')), button('Put one there', set({ do: 'put', folder: f.folder })))),
+    part('Who used one', '', local.incidents.length ? grid([['When', i => new Date(i.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }), 'date'], ['Key', i => i.slot, 'main'], ['Used in', i => i.run ? [i.tool, h('small', {}, `${i.server}, run ${i.run}`)] : i.tool], ['', i => mark('bad', i.run ? 'Run stopped' : 'All AI stopped')]], local.incidents, null, 'wraps') : h('p', {}, 'Nobody so far.')),
+    h('p', { class: 'dim next' }, 'A key that is changed before it is used, or sent over a program’s own network connection, isn’t noticed.')
+  ];
+  const set = body => oops(async () => { local = await api('/api/desk/decoys', body); draw(); });
+  const lure = (where, then, slot, more) => h('div', { class: 'todo tall' }, h('div', {}, where, h('small', {}, then)), more, button('Change the key', set({ slot }), ''));
   const test = attacks(w, () => draw());
   const again = kind => button(d.drill ? 'Try again' : 'Try to break in', drill, kind);
   const tries = () => { const list = d.drill?.tries || []; return [h('p', { class: 'why' }, 'The numbers are those on the door. A test program was locked in like a connection and tried to get out. Forged calls went to the kernel.'), ...[['program', 'A connection’s program that was taken over', d.cage && `Stopped by ${d.cage === 'seatbelt' ? 'macOS' : 'Linux'}`], ['call', 'An AI that was talked into something', 'Stopped by the kernel']].map(([by, name, who]) => part(name, list.filter(x => x.by === by).every(x => x.held) && who, h('ol', { class: 'tries' }, list.map((x, i) => x.by === by && h('li', { 'data-try': i, onpointerenter: () => s.model?.pick(i), onpointerleave: () => s.model?.pick(-1) }, h('span', { class: 'num' }, i + 1), h('div', {}, x.what, (!x.held || by === 'call') && h('small', {}, x.why)), mark(x.held ? 'ok' : 'bad', x.held ? 'Stopped' : 'Got through'))))))]; };
@@ -110,9 +121,10 @@ function shield(w) {
     const st = d.case.stages.filter(x => x.state !== 'yours'), stopped = st.filter(x => x.state === 'stopped').length, yours = d.case.stages.length - st.length;
     s.chapters([open.length > 0 && ['open', 'For you to close', many(open.length, 'thing'), 'bad', () => open.map(([a, b, go]) => h('div', { class: 'todo tall' }, h('div', {}, a, h('small', {}, b)), go && button('Open', go)))],
       t && ['tries', 'What was tried', through ? `${through} of ${t.length} got through` : `${t.length} of ${t.length} stopped`, through ? 'bad' : '', tries], ['real', 'A real break-in, tried here', t ? `${stopped} of ${st.length} stages stopped, ${yours} yours` : 'Not tried yet', t && stopped < st.length ? 'bad' : '', real],
+      local && ['decoys', 'Decoys', local.incidents.length ? 'One was used' : 'Nobody used one', local.incidents.length ? 'bad' : '', securityItems],
       ['model', 'Attack your AI model', test.note(), test.bad() ? 'bad' : '', () => test.box], ['skill', 'Read a skill before you use it', read ? read.agreed ? 'You agreed to it' : SAID[read.verdict][1] : '', read?.verdict === 'stop' && !read.agreed ? 'bad' : '', skill], ['itself', 'RattleOS itself', d.journal.broken || d.flaws?.open.length ? 'Look at this' : 'Its log is whole', d.journal.broken || d.flaws?.open.length ? 'bad' : '', itself], ['cells', 'What each connection can reach', d.cage ? `${d.cells.filter(c => c.held && !c.loose).length} of ${d.cells.length} fully held` : 'Not held', d.cage ? '' : 'bad', cells], ['limits', 'What it can’t stop', '', '', limits]]);
   }
-  async function update() { try { const first = !d; d = await api('/api/desk/shield'); if (!busy) draw(); test.look(); if (first) s.ready.then(() => bolts()); } catch (e) { s.say('Security can’t be read.', e.message); } }
+  async function update() { try { const first = !d; d = await api('/api/desk/shield'); local = await api('/api/desk/decoys'); if (!busy) draw(); test.look(); if (first) s.ready.then(() => bolts()); } catch (e) { s.say('Security can’t be read.', e.message); } }
   return { show: s.root, update, go: k => k.at && d && s.open(k.at) };
 }
 

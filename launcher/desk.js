@@ -55,8 +55,10 @@ addEventListener('contextmenu', e => {
   if (on('#wall,#icons,#jobs') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
 });
 
-let changes, warned, judged, agentWaits = 0, flowWaits = 0, atOnce = 0; async function follow() {
-  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; flowWaits = news.flow; if (atOnce !== news.running) { atOnce = news.running; tray(); } if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
+let changes, lastIncident, warned, judged, agentWaits = 0, flowWaits = 0, atOnce = 0; async function follow() {
+  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; flowWaits = news.flow; if (atOnce !== news.running) { atOnce = news.running; tray(); } if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.incident && news.incident !== lastIncident) toast('An AI used a decoy and was stopped. Open Security to see which.', true);
+    lastIncident = news.incident;
+    if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
 

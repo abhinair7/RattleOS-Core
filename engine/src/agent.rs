@@ -87,6 +87,47 @@ pub enum Done {
     Refused(String),
 }
 
+/// A reply can authorize a local step OR report an external call already made.
+/// Mixing the two could turn a receipt into permission to execute again.
+#[derive(Debug, PartialEq)]
+enum Decision {
+    Declined(String),
+    Approved(String),
+    Completed(Result<String, String>),
+}
+
+impl Decision {
+    fn read(id: &str, line: &str) -> Result<Self, String> {
+        let invalid = "The decision can't be read.";
+        let reply: Value = serde_json::from_str(line).map_err(|_| invalid)?;
+        if reply["id"].as_str() != Some(id) {
+            return Err("That decision was for something else.".into());
+        }
+        let yes = reply["yes"].as_bool().ok_or(invalid)?;
+        match (reply.get("said"), reply.get("failed"), reply.get("note")) {
+            (None, None, note) => {
+                let text = match note {
+                    Some(n) => n.as_str().ok_or(invalid)?.to_owned(),
+                    None => String::new(),
+                };
+                Ok(if yes { Self::Approved(text) } else { Self::Declined(text) })
+            }
+            (Some(Value::String(text)), Some(Value::Bool(failed)), None) if yes => {
+                Ok(Self::Completed(if *failed { Err(text.clone()) } else { Ok(text.clone()) }))
+            }
+            _ => Err(invalid.into()),
+        }
+    }
+
+    fn permission(self) -> Result<(bool, String), String> {
+        match self {
+            Self::Approved(note) => Ok((true, note)),
+            Self::Declined(note) => Ok((false, note)),
+            Self::Completed(_) => Err("A completed call cannot authorize another step.".into()),
+        }
+    }
+}
+
 fn schema(fields: &[(&str, &str, &str)], needed: &[&str]) -> Value {
     json!({"type": "object", "properties": fields.iter().map(|(n, k, a)| (n.to_string(), json!({"type": k, "description": a}))).collect::<Map<_, _>>(), "required": needed})
 }
@@ -161,13 +202,16 @@ impl<'a> Run<'a> {
     }
 
     /// Put something to a person and wait. The clock of the run stands still.
-    pub fn person(&mut self, id: &str, name: &str, input: &Value) -> Result<Value, String> {
+    fn decision(&mut self, id: &str, name: &str, input: &Value) -> Result<Decision, String> {
         let from = Instant::now();
         tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input), "from": self.from}}));
         let line = self.input.next().ok_or("RattleOS stopped.")?.map_err(|e| e.to_string())?;
         self.waited += from.elapsed();
-        let said: Value = serde_json::from_str(&line).map_err(|_| "The decision can't be read.")?;
-        if said["id"] == json!(id) { Ok(said) } else { Err("That decision was for something else.".into()) }
+        Decision::read(id, &line)
+    }
+
+    pub fn person(&mut self, id: &str, name: &str, input: &Value) -> Result<(bool, String), String> {
+        self.decision(id, name, input)?.permission()
     }
 
     fn may(&mut self, allowed: bool, size: usize) -> bool {
@@ -202,12 +246,15 @@ impl<'a> Run<'a> {
 
     /// A call that a person decides. RattleOS then sends exactly that call through a gate that allows nothing else.
     fn once(&mut self, id: &str, name: &str, input: &Value) -> Result<Done, String> {
-        let word = self.person(id, name, input)?;
-        if word["yes"] != json!(true) { return Ok(Done::Refused("A person declined this.".into())) }
-        self.outside = true;
-        self.records.insert(name.split("__").next().unwrap_or(HERE).into());
-        let text = word["said"].as_str().ok_or("Nothing was sent.")?.to_string();
-        if word["failed"] == json!(true) { Err(text) } else { Ok(Done::Text(text)) }
+        match self.decision(id, name, input)? {
+            Decision::Declined(_) => Ok(Done::Refused("A person declined this.".into())),
+            Decision::Approved(_) => Err("The approved call returned no receipt.".into()),
+            Decision::Completed(result) => {
+                self.outside = true;
+                self.records.insert(name.split("__").next().unwrap_or(HERE).into());
+                result.map(Done::Text)
+            }
+        }
     }
 
     pub fn use_tool(&mut self, id: &str, name: &str, input: &Value, model: &mut Model) -> Result<Done, String> {
@@ -239,13 +286,13 @@ impl<'a> Run<'a> {
             "read_web_page" => {
                 if !self.may(self.job["web"]["hosts"].is_array(), size) { return refuse() }
                 // An address can carry what was read here to someone else.
-                if !self.records.is_empty() && self.person(id, name, input)?["yes"] != json!(true) { return Ok(Done::Refused("A person declined this.".into())) }
+                if !self.records.is_empty() && !self.person(id, name, input)?.0 { return Ok(Done::Refused("A person declined this.".into())) }
                 self.outside = true;
                 self.page(word(input, "address")?).map(Done::Text)
             }
             "search_web" => {
                 if !self.may(self.job["web"]["search"].is_string(), size) { return refuse() }
-                if !self.records.is_empty() && self.person(id, name, input)?["yes"] != json!(true) { return Ok(Done::Refused("A person declined this.".into())) }
+                if !self.records.is_empty() && !self.person(id, name, input)?.0 { return Ok(Done::Refused("A person declined this.".into())) }
                 self.outside = true;
                 let place = self.job["web"]["address"].as_str().unwrap_or("https://api.search.brave.com");
                 let answer = request("GET", &format!("{place}/res/v1/web/search?count=8&q={}", escaped(word(input, "words")?)), &[("X-Subscription-Token", word(&self.job["web"], "search")?.into()), ("Accept", "application/json".into())], None, 30)?;
@@ -260,7 +307,7 @@ impl<'a> Run<'a> {
                 let (file, base_id) = (word(found, "file")?.to_string(), found["id"].clone());
                 if what != "find" {
                     let wait = self.outside || self.job["approve"] != json!("none");
-                    if wait && self.person(id, name, input)?["yes"] != json!(true) {
+                    if wait && !self.person(id, name, input)?.0 {
                         let _ = self.may(false, size);
                         return Ok(Done::Refused("A person declined this.".into()));
                     }
@@ -387,4 +434,32 @@ pub fn run(program: &Path) -> Result<Value, String> {
         }
     }
     unreachable!("the last turn always answers")
+}
+
+#[cfg(test)]
+mod decision_tests {
+    use super::*;
+
+    #[test]
+    fn only_personal_decisions_are_permissions() {
+        let read = |reply: Value| Decision::read("send", &reply.to_string());
+        for yes in [true, false] {
+            let d = read(json!({"id":"send", "yes":yes, "note":"reviewed"})).unwrap();
+            assert_eq!(d.permission().unwrap(), (yes, "reviewed".into()));
+        }
+        for failed in [true, false] {
+            let receipt = read(json!({"id":"send","yes":true,"failed":failed,"said":"result"})).unwrap();
+            assert!(receipt.permission().is_err());
+        }
+        for invalid in [
+            json!({"id":"other", "yes":true}),
+            json!({"id":"send", "yes":1}),
+            json!({"id":"send", "yes":true, "said":"done"}),
+            json!({"id":"send", "yes":true, "failed":"no", "said":"done"}),
+            json!({"id":"send", "yes":false, "failed":false, "said":"done"}),
+            json!({"id":"send", "yes":true, "note":[], "failed":false, "said":"done"}),
+        ] {
+            assert!(read(invalid).is_err());
+        }
+    }
 }

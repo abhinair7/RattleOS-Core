@@ -1,5 +1,7 @@
 # The plan
 
+[Second collection of 36 voice notes](VOICE_NOTES.md) maps later requests to these parts and their acceptance tests. The two collections use separate numbering.
+
 35 notes and the requests before and after them, merged into one design. Numbers in brackets are note numbers. The figures, formulas and sources are in [PLAN_FACTS.md](PLAN_FACTS.md).
 
 **The idea in one line:** people say or click what they want, RattleOS prepares it, the Rattle kernel clears it or refuses it, a program checks the result, and the company learns from what really happened.
@@ -26,7 +28,7 @@ Done on 2026-12-22, except encryption between computers and signed updates, whic
 - Skills and plugins: scan (own Rust check first, SkillSpector as an extra), show in plain words, limit in the locked cell, stop when files change.
 - Encryption between computers and signed updates use a proven method and a quantum-safe one together (ML-KEM; a signature standard to be chosen). Methods listed in one replaceable place.
 - The desktop runs only its own scripts, known by fingerprint. An offline list of known flaws. A package that nobody here knows needs one exact version and a person who looked it up.
-- Decoys, not built yet: a few fake keys and records that no honest app or agent has a reason to touch. The first use stops that AI, keeps what it did and tells a person. They work offline and need no model. A person can see and move them; an AI is never told they exist, and a decoy never leaves this computer as if it were real. From a clip about Tracebit's test of AI attackers. Its figures are unread at the source, so none is quoted. Hiding games for an attacker to lose time on stays out: a decoy doesn't depend on an AI getting distracted.
+- Decoys (done, `infra/decoys.py`, tested in `tests/test_decoys.py`): fake keys that no honest app needs, laid where only something that looks around finds them. One lies in RattleOS's own folder: using it on the desktop stops all AI. One lies in the private folder that each connected program gets for a run: using it in a call stops that run. A person can put a third in a folder they opened to AI. Each place has its own key, so its use also says what was read. They work offline and need no model. A person can see, change and take them back; an AI is told that its run was stopped, not why. Not noticed: a key that is changed before it is used, or one that a program sends over its own network connection. From Tracebit's test of AI attackers (facts file). Hiding games for an attacker to lose time on stays out: a decoy doesn't depend on an AI getting distracted.
 - Each of the 20 holes in [10] has its own attack test (`tests/test_holes.py`), run before every release.
 
 ### B. One fair test for everything [4, 9, 11, 19, 21, 28, 29, 30]
@@ -45,7 +47,7 @@ One Rust module that all comparisons use: models, settings, search methods, fore
 - The Assistant becomes the record of what was said and done.
 - "How clearing works" as one working figure, a lock with a pin per rule. It moves only when touched. `/anatomy` may draw it once its code has passed the skill check.
 - Colors: done. The gray of a control cabinet, light and dark, with yellow only for what needs a person. The photographs are cut out, so they stand on either.
-- Ten everyday tasks timed the old way and the new way. The new way stays only if it's faster with fewer mistakes.
+- Ten everyday tasks compared in [the timing report](KEYSTROKES.md). Operator times are predictions. Service times are measured. Keep both paths until first-time users have tested errors and speed.
 
 ### D. Company knowledge and search [7, 11, 17, 18, 22, 25, 27, 29, 32, 34]
 - **Catalog:** every table, file and document with meaning, unit, owner, freshness and who may see it. Each number, such as "on time", is defined once.
@@ -117,7 +119,7 @@ Ideas only, rewritten here. RattleOS needs none of these programs, and works wit
 |---|---|
 | 1. The supply chain faults, then ship it (done 2026-12-22) | Each fault has a test that failed before; download test passes |
 | 2. A and B (done 2026-12-22) | Attack tests pass; every old comparison uses the one test |
-| 3. C | Ten tasks timed; every window looked at in light, dark and narrow |
+| 3. C (windows done 2026-12-23) | Ten tasks timed, so far only [estimated](KEYSTROKES.md), not with people; every window looked at in light, dark and narrow |
 | 4. D | Own question set answered with sources, network and models off |
 | 5. E, F and G | A stopped workflow goes on without repeating; a bad change undoes itself |
 | 6. H | RTL equals the golden model bit for bit |

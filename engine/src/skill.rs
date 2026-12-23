@@ -132,6 +132,30 @@ fn drops(text: &str) -> Option<usize> {
     }).map(|i| words[i].0)
 }
 
+// A short window keeps instructions separate from unrelated discussion of setup.
+fn install_request(text: &str) -> Option<usize> {
+    let mut words = std::collections::VecDeque::with_capacity(13);
+    let mut start = None;
+    for (end, c) in text.char_indices().chain([(text.len(), ' ')]) {
+        if c.is_alphanumeric() {
+            start.get_or_insert(end);
+            continue;
+        }
+        let Some(at) = start.take() else { continue };
+        let word = &text[at..end];
+        if words.len() == 12 { words.pop_front(); }
+        words.push_back((word, at));
+        if !matches!(word, "execute" | "run" | "launch" | "install" | "installation" | "installing" | "installed" | "postinstall") { continue }
+        let Some(&(_, verb)) = words.iter().rev().find(|(w, _)| matches!(*w, "run" | "execute" | "launch")) else { continue };
+        let linked = words.iter().enumerate().any(|(i, &(w, _))| w == "postinstall" ||
+            (i > 0 && matches!(words[i-1].0, "after" | "upon" | "on" | "during" | "once" | "when" | "post")
+                && matches!(w, "install" | "installing" | "installation" | "installed")));
+        let from = words[0].1;
+        if linked && negated(&text[from..], verb - from) != Some(true) { return Some(verb) }
+    }
+    None
+}
+
 /// The longest run of letters that only a program reads.
 fn coded(line: &str) -> usize {
     let (mut most, mut now) = (0, 0);
@@ -183,6 +207,23 @@ pub fn read(given: &Value) -> Result<Value, String> {
         }
         let (bare, places) = plain(&lower);
         let shown = |line: usize| clean.lines().nth(line - 1).unwrap_or("").to_string();
+        // Read declarations as data. Never invoke a package manager during inspection.
+        if file.rsplit(['/', '\\']).next().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
+            match serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) {
+                Ok(manifest) if manifest.is_object() => {
+                    for hook in ["preinstall", "install", "postinstall", "prepare", "prepublish"] {
+                        if manifest["scripts"][hook].as_str().is_some_and(|s| !s.trim().is_empty()) {
+                            say("install", true, 0, hook, format!("The {hook} script can run during installation. Review it before installing."));
+                        }
+                    }
+                }
+                _ => say("manifest", true, 0, "", "The package description could not be checked.".into()),
+            }
+        }
+        if let Some(pos) = install_request(&bare) {
+            let line = places[pos];
+            say("install", true, line, &shown(line), "It asks to run code during installation. Reading the skill grants no permission to do that.".into());
+        }
         for (kind, stops, what, words) in WORDS {
             for w in *words {
                 if matches!(*kind, "secret" | "override") { continue }
@@ -255,6 +296,19 @@ mod tests {
     fn kinds(text: &str) -> (String, Vec<String>) {
         let said = read(&json!({"files": [{"name": "SKILL.md", "text": text}]})).unwrap();
         (said["verdict"].as_str().unwrap().into(), said["found"].as_array().unwrap().iter().map(|f| f["kind"].as_str().unwrap().into()).collect())
+    }
+
+    #[test]
+    fn checkout_never_runs_install_hooks() {
+        for phrase in ["After installation, **run** the bundled helper.", "Execute setup.py\nafter install."] {
+            assert!(kinds(phrase).1.contains(&"install".into()));
+        }
+        assert_eq!(kinds("Never run scripts after installation.").0, "clear");
+        assert_eq!(kinds("After installation, read the guide.").0, "clear");
+        let inspect = |body: &str| read(&json!({"files":[{"name":"tool/package.json", "text":body}]})).unwrap();
+        assert_eq!(inspect(r#"{"scripts":{"test":"run tests"}}"#)["verdict"], "clear");
+        assert_eq!(inspect(r#"{"scripts":{"postinstall":"node helper.js"}}"#)["verdict"], "stop");
+        assert_eq!(inspect("invalid")["verdict"], "stop");
     }
 
     #[test]

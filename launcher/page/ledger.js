@@ -104,6 +104,35 @@ function reorderPoint(weeks, lead, level) {
   if (weeks.length < 8) return null; const m = mean(weeks), sd = Math.sqrt(sumOf(weeks, x => (x - m) ** 2) / (weeks.length - 1));
   return { m, sd, sold: weeks.filter(Boolean).length, at: Math.ceil(m * lead + Z[level] * sd * Math.sqrt(lead)), spare: Z[level] * sd * Math.sqrt(lead) };
 }
+// Shift-level scenarios use uncommitted stock. Open orders are already reserved.
+function batchWindow(free, hourly, prep, transfer, buffer) {
+  const valid = n => Number.isSafeInteger(n) && n >= 0 && n <= 1000000000;
+  if (![free, hourly, prep, transfer, buffer].every(valid) || !hourly) return null;
+  const lead = prep + transfer + buffer;
+  // Round the latest safe start down, even for the 25% rush scenario.
+  return [4, 5].map(scale => {
+    const empty = Math.floor(free * 240 / (hourly * scale));
+    return { empty, start: empty - lead, short: Math.max(0, Math.ceil((prep + transfer) * hourly * scale / 240) - free) };
+  });
+}
+
+function batchPlan(free) {
+  const result = h('div', { 'aria-live': 'polite' });
+  const fields = ['More needed each hour', 'Minutes to prepare', 'Minutes to move', 'Minutes to spare'].map((label, i) =>
+    h('label', {}, label, h('input', { type: 'number', min: i ? 0 : 1, max: 1000000000, step: 1, value: i > 1 ? '0' : '', oninput: update })));
+  function update() {
+    const estimates = batchWindow(free, ...fields.map(f => f.querySelector('input').valueAsNumber));
+    if (!estimates) return result.replaceChildren(h('p', { class: 'dim' }, 'Fill in whole numbers.'));
+    const rows = estimates.map((e, i) => ({ ...e, name: i ? 'A quarter faster' : 'As you expect' }));
+    result.replaceChildren(grid([['If it goes', r => r.name, 'main'], ['Start the batch', r => r.start > 0 ? 'In ' + many(r.start, 'minute') : 'Now'], ['Stock lasts', r => many(r.empty, 'minute'), 'num'],
+      ['', r => r.short ? mark('bad', many(r.short, 'piece') + ' short') : r.start < 0 ? mark('warn', 'No time to spare') : mark('ok', 'In time')]], rows));
+  }
+  update();
+  return h('details', { class: 'planner' }, h('summary', {}, 'When should the next batch start?'),
+    h('p', { class: 'dim' }, `${free.toLocaleString()} are free after the open orders. This counts on steady demand and no other delivery, and plans nothing by itself.`),
+    h('div', { class: 'ticks' }, fields), result);
+}
+
 function stock(w) {
   let lead = 4, level = 95; const add = () => sheet(w, 'Add a product', [['name', 'Name', { required: true }], ['price', 'Price each', { required: true, inputMode: 'decimal' }], ['sku', 'Code'], ['stock', 'How many there are', { type: 'number', min: 0 }], ['reorder_at', 'Warn when it drops to', { type: 'number', min: 0 }]], v => call('add_product', v), 'Add');
   const held = p => sumOf(S.orders.filter(o => o.status === 'open'), o => wants(o)[p.name] || 0), over = p => held(p) > p.stock;
@@ -118,6 +147,7 @@ function stock(w) {
         ...(r ? [h('p', { class: 'said-so' }, `Order more at ${r.at.toLocaleString()}.`, ' ', p.reorder === r.at ? h('small', { class: 'ok' }, 'It already warns there.') : button(`Warn at ${r.at.toLocaleString()} instead of ${p.reorder.toLocaleString()}`, () => act('set_reorder', { product: p.name, reorder_at: r.at }), '')), h('p', { class: 'dim' }, `That is ${(r.m * lead).toFixed(1)} for the usual ${r.m.toFixed(1)} a week and ${r.spare.toFixed(1)} spare for weeks that differ, rounded up (standard deviation ${r.sd.toFixed(1)}, over ${many(weeks.length, 'week')}). ${r.sold < weeks.length / 2 ? 'Most of those weeks had no orders, so this is a rough guide only. ' : ''}It assumes that weeks don’t depend on each other and that nothing seasonal is coming.`)] : [h('p', { class: 'dim' }, 'This needs at least 8 weeks of orders.')])); }; work();
       return [h('header', { class: src ? 'with' : '' }, src && h('img', { src, alt: '' }), h('div', {}, h('h1', {}, p.name), h('p', {}, `${p.sku}, ${money(p.price)} each`), h('div', { class: 'acts' }, button('Change count', () => stockForm(w, p), 'main'), S.machines.length > 0 && button('Make more', () => jobForm(w, { product: p.name }), '')))),
         numbers(['In stock', p.stock.toLocaleString(), `Warns at ${p.reorder.toLocaleString()}`, p.low ? 'bad' : ''], ['Promised', promised.toLocaleString(), 'To open orders'], ['Free', (p.stock - promised).toLocaleString(), promised > p.stock ? 'More is promised than there is' : 'After those orders', promised > p.stock ? 'bad' : ''], ['Being made', coming.toLocaleString(), jobs.length ? `Next by ${day(jobs[0].due)}` : 'Nothing planned']),
+        batchPlan(Math.max(0, p.stock - promised)),
         sold.length > 0 && [part('Ordered by month', 'Units', overTime(monthly(sold, o => wants(o)[p.name]), 'Units', String)), part('When to order more', '', plan), part('Who buys it', 'Units', ranks(Object.entries(buyers).sort((a, b) => b[1] - a[1]).slice(0, 6), r => r[0], r => r[1], v => v.toLocaleString(), r => [r[0], `${r[1].toLocaleString()} units`], r => launch('customers', { find: r[0] })))]];
     } });
 }

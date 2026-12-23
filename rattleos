@@ -178,6 +178,24 @@ def do_tune(o):
     return found, table(rows, ["", "model", "search", "passages", "size", "sort", "temp", "right", "95%", "seconds"]) + f"\n\n{found['verdict']}, p = {found['p']:.4f}, difference {found['gap']:+.1%} ({found['low']:+.1%} to {found['high']:+.1%}) on {found['kept']} questions held back"
 
 
+def do_orientation(o):
+    """Independent orientations, not a prediction of how parts settle on a conveyor."""
+    request = {"degrees": o.degrees, "samples": o.samples, "seed": o.seed}
+    result = subprocess.run([str(ENGINE), "orientation"], input=json.dumps(request, allow_nan=False),
+                            text=True, capture_output=True, timeout=15)
+    if not result.stdout:
+        raise ValueError("Build the current engine with make engine.")
+    data = json.loads(result.stdout)
+    if "error" in data:
+        raise ValueError(data["error"])
+    rows = [[kind, axis, f"{r['probability']:.7%}", str(r["count"]),
+             f"{r['low']:.7%} to {r['high']:.7%}"] for kind in ("rod", "disc")
+            for axis, r in data[kind].items()]
+    return data, (f"Uniform 3D orientations within {o.degrees:g} degrees, {o.samples:,} samples, seed {o.seed}\n"
+                  + table(rows, ["shape", "direction", "theory", "simulated count", "95% Wilson interval"])
+                  + "\nThis assumes random directions. Gravity, impacts and airflow can change the distribution.")
+
+
 def do_cut(o):
     """Checks a milling program. Exits 1 if it would crash, so a build can stop on it."""
     from launcher import machining
@@ -344,6 +362,10 @@ def main(words=None):
     add("drill", do_drill, "Try to break in, stage by stage as in a real case. Exits 1 if anything gets through")
     s = add("flow", do_flow, "Check a workflow file: that it ends, that every value exists and the most it can use")
     s.add_argument("file")
+    s = add("orientation", do_orientation, "Compare random rods and discs with the spherical area formula")
+    s.add_argument("--degrees", type=float, default=1, help="angular tolerance from 0 to 90")
+    s.add_argument("--samples", type=int, default=100000, help="1 to 10000000 simulated directions")
+    s.add_argument("--seed", type=int, default=42, help="non-negative simulation seed")
     s = add("cut", do_cut, "Check a milling program (G-code): time, power and where it would crash. Exits 1 if it would")
     s.add_argument("file")
     s.add_argument("--block", type=float, nargs=5, metavar=("X", "Y", "WIDTH", "LENGTH", "HEIGHT"), help="the block in mm, with its top at Z0. Without it, just big enough for what is cut")

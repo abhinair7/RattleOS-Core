@@ -3,6 +3,19 @@
 //! What these numbers cover: the luck of which rows were in the test. They take the trained model as given, so they don't say how much
 //! another training run would differ. They hold for new rows only if those come from the same source as the test rows.
 
+/// SplitMix64. The same seed gives the same luck on every computer.
+pub(crate) struct Luck(pub(crate) u64);
+
+impl Luck {
+    pub(crate) fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut z = self.0;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
 /// The natural logarithm of the gamma function, by Lanczos' approximation (g = 7, n = 9).
 fn ln_gamma(x: f64) -> f64 {
     const C: [f64; 9] = [0.999_999_999_999_809_9, 676.520_368_121_885_1, -1_259.139_216_722_402_8, 771.323_428_777_653_1, -176.615_029_162_140_6, 12.507_343_278_686_905, -0.138_571_095_265_720_12, 9.984_369_578_019_572e-6, 1.505_632_735_149_311_6e-7];

@@ -18,7 +18,7 @@ KEYS = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}|\bAK
 def tests(name):
     done = subprocess.run([sys.executable, "-m", "unittest", name], capture_output=True, text=True, cwd=ROOT)
     count, skipped = re.search(r"Ran (\d+) test", done.stderr), re.search(r"skipped=(\d+)", done.stderr)
-    return done.returncode == 0, f"{count[1] if count else 0} tests" + (f", {skipped[1]} skipped" if skipped else ""), done.stderr
+    return done.returncode == 0 and count is not None and int(count[1]) > 0, f"{count[1] if count else 0} tests" + (f", {skipped[1]} skipped" if skipped else ""), done.stderr
 
 
 def page(_):

@@ -274,7 +274,7 @@ fn step(run: &mut Run, model: &mut Model, s: &Value, id: &str, known: &Map<Strin
     match text(s, "kind") {
         "sum" => { let mut out = Map::new(); for f in all(s, "fields") { out.insert(text(f, "name").into(), sums::read(text(f, "sum"))?.work(known, today).map_err(|e| format!("{}: {e}", text(f, "name")))?); } Ok(out.into()) }
         "check" => { let v = sums::read(text(s, "sum"))?.work(known, today)?; v.as_bool().map(|b| json!({"yes": b})).ok_or("This has to come out as yes or no.".into()) }
-        "person" => { let said = run.person(id, "person", &json!({"question": words(&with["question"]), "shown": words(&with["shown"])}))?; Ok(json!({"yes": said["yes"] == json!(true), "note": said["note"].as_str().unwrap_or("")})) }
+        "person" => { let (yes, note) = run.person(id, "person", &json!({"question": words(&with["question"]), "shown": words(&with["shown"])}))?; Ok(json!({"yes": yes, "note": note})) }
         "ask" => {
             let (prompt, shape) = (words(&with["prompt"]), form(&s["fields"]));
             let source = plain(&prompt);

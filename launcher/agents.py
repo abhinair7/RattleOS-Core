@@ -17,6 +17,8 @@ import threading
 import time
 import urllib.request
 
+from infra.decoys import STOP
+
 from .bases import ENGINE, ask as engine
 from .connections import APPS
 from .placement import OLLAMA
@@ -258,7 +260,12 @@ class Agents:
             child.stdin.write(json.dumps(job) + "\n")
             child.stdin.flush()
             for line in child.stdout:
-                self.see(json.loads(line), run, job, wanted)
+                event = json.loads(line)
+                asked = event.get("ask")
+                if self.desk.security.stopped(run["id"], "engine", {"name": asked["tool"], "arguments": asked["input"]} if asked else None):
+                    self.stop(STOP)
+                    break
+                self.see(event, run, job, wanted)
             child.wait()
             if self.why:
                 raise RuntimeError(self.why)
@@ -317,12 +324,19 @@ class Agents:
             run, child = self.run, self.child
             if not run or not run["waiting"] or run["waiting"]["id"] != body.get("id") or run["id"] != body.get("run") or not child:
                 raise ValueError("That has already been decided.")
+            if self.desk.security.stopped(run["id"]):
+                run.pop("card", None)
+                run["waiting"] = None
+                self.stop(STOP)
+                raise ValueError(STOP)
+            if type(body.get("approve")) is not bool:
+                raise ValueError("Choose yes or no.")
             yes, said, card = body.get("approve") is True, {}, run.pop("card", None)
             next(s for s in reversed(run["steps"]) if s["id"] == body["id"])["state"] = "running"
             run["waiting"] = None
         if yes and card:
             try:
-                failed, text = self.desk.once(card)
+                failed, text = self.desk.once({**card, "run": run["id"]})
                 said = {"failed": failed, "said": text}
             except Exception as error:
                 said = {"failed": True, "said": str(error)[-300:]}

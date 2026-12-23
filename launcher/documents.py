@@ -22,7 +22,7 @@ from xml.etree import ElementTree
 from xml.parsers import expat
 import zipfile
 
-from apps import search
+from apps import intake, outline, search
 from infra.cell import database, ours
 from .connections import APPS
 from .policy import PROJECT
@@ -38,6 +38,8 @@ CAGE = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*
 TABLES = """
 CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, sha TEXT NOT NULL UNIQUE,
     added INTEGER NOT NULL, bytes INTEGER NOT NULL, scanned INTEGER NOT NULL, stays INTEGER NOT NULL DEFAULT 1, apps TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS versions(old INTEGER PRIMARY KEY, newer INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS intake(document INTEGER, page INTEGER, fields TEXT NOT NULL, PRIMARY KEY(document, page));
 CREATE TABLE IF NOT EXISTS pages(document INTEGER NOT NULL, page INTEGER NOT NULL, text TEXT NOT NULL, places TEXT, PRIMARY KEY(document, page));
 """
 
@@ -69,10 +71,10 @@ class Documents:
         if not self.file.is_file():
             return {"rows": [], "reading": list(self.reading.values()), "kinds": sorted(KINDS)}
         with closing(self.open()) as db:
-            rows = db.execute("SELECT d.*, count(p.page) AS pages FROM documents d LEFT JOIN pages p ON p.document=d.id GROUP BY d.id ORDER BY d.name COLLATE NOCASE")
+            rows = db.execute("SELECT d.*, (SELECT newer FROM versions WHERE old=d.id) AS replaced, count(p.page) AS pages FROM documents d LEFT JOIN pages p ON p.document=d.id GROUP BY d.id ORDER BY replaced IS NOT NULL, d.name COLLATE NOCASE")
             return {"rows": [{**dict(r), "sha": r["sha"][:12], "apps": json.loads(r["apps"])} for r in rows], "reading": list(self.reading.values()), "kinds": sorted(KINDS)}
 
-    def add(self, name, stream, size):
+    def add(self, name, stream, size, replaces=None):
         """Read a file that a person chose. It counts only once all of it was read and can be searched."""
         name = re.sub(r"[\x00-\x1f\x7f/\\]", " ", str(name)).strip()[:200]
         kind = Path(name).suffix.lower()
@@ -107,7 +109,18 @@ class Documents:
                         raise ValueError(f"RattleOS keeps at most {MOST} documents. Remove one first.")
                     ident = db.execute("INSERT INTO documents(name,kind,sha,added,bytes,scanned,apps) VALUES(?,?,?,?,?,?,?)",
                                        (name, kind, sha.hexdigest(), int(time.time() * 1000), length, scanned, '["assistant"]')).lastrowid
+                    if replaces is not None:
+                        old = db.execute("SELECT apps,stays,name FROM documents WHERE id=? AND id NOT IN (SELECT old FROM versions)",
+                                         (whole(replaces),)).fetchone()
+                        if not old or ident == replaces:
+                            raise ValueError("The previous version is no longer current.")
+                        db.execute("UPDATE documents SET apps=?, stays=? WHERE id=?", (old["apps"], old["stays"], ident))
+                        db.execute("UPDATE documents SET apps='[]', stays=1 WHERE id=?", (replaces,))
+                        db.execute("INSERT INTO versions VALUES(?,?)", (replaces, ident))
+                        search.forget(db, replaces)
                     db.executemany("INSERT INTO pages VALUES(?,?,?,?)", [(ident, n, text, places) for n, text, places in pages])
+                    db.executemany("INSERT INTO intake VALUES(?,?,?)",
+                                   ((ident, n, json.dumps(intake.extract(text, bool(places)))) for n, text, places in pages))
                     search.index(db, ident)
                     os.replace(place, self.original(ident, kind))
                     db.execute("COMMIT")
@@ -117,6 +130,9 @@ class Documents:
         finally:
             self.reading.pop(token, None)
             place.unlink(missing_ok=True)
+        if replaces is not None:
+            self.interrupt("a new document version arrived")
+            self.removed(replaces, old["name"])
         return {**self.view(), "added": ident}
 
     def original(self, ident, kind):
@@ -128,7 +144,7 @@ class Documents:
         if not isinstance(apps, list) or not set(map(str, apps)) <= set(APPS) or type(stays) is not bool:
             raise ValueError("Say which apps may read it, and whether it stays on this computer.")
         with self.lock, closing(self.open()) as db:
-            if not db.execute("UPDATE documents SET apps=?, stays=? WHERE id=?", (json.dumps(sorted(set(apps))), stays, whole(body.get("id")))).rowcount:
+            if not db.execute("UPDATE documents SET apps=?, stays=? WHERE id=? AND id NOT IN (SELECT old FROM versions)", (json.dumps(sorted(set(apps))), stays, whole(body.get("id")))).rowcount:
                 raise ValueError("That document isn't here any more.")
         self.interrupt("the rules of a document changed")
         return self.view()
@@ -142,6 +158,8 @@ class Documents:
                 if not row:
                     raise ValueError("That document isn't here any more.")
                 search.forget(db, ident)
+                db.execute("DELETE FROM versions WHERE old=?", (ident,))
+                db.execute("DELETE FROM intake WHERE document=?", (ident,))
                 db.execute("DELETE FROM pages WHERE document=?", (ident,))
                 db.execute("DELETE FROM documents WHERE id=?", (ident,))
                 db.execute("COMMIT")
@@ -164,6 +182,23 @@ class Documents:
             names = {r["id"]: r["name"] for r in db.execute("SELECT id, name FROM documents")}
             return [{**p, "name": names[p["document"]]} for p in search.search(db, text, sorted(names), 12)]
 
+    def answer(self, body):
+        text = body.get("text")
+        if not isinstance(text, str) or not text.strip() or len(text) > 1000:
+            raise ValueError("Ask a question of at most 1,000 characters.")
+        with closing(self.open()) as db:
+            db.execute("BEGIN")
+            names = dict(db.execute("SELECT id,name FROM documents WHERE id NOT IN (SELECT old FROM versions)"))
+            return search.answer(db, text, names)
+
+    def section(self, body):
+        document = whole(body.get("document"))
+        with closing(self.open()) as db:
+            db.execute("BEGIN")
+            if body.get("passage") is None:
+                return outline.headings(db, document, [document])
+            return outline.section(db, document, whole(body["passage"]), [document])
+
     def source(self, body):
         """The page that a passage is on, as it looks in the document, with the passage marked."""
         with closing(self.open()) as db:
@@ -175,9 +210,12 @@ class Documents:
                 found = {"document": whole(body.get("document")), "page": whole(body.get("page")), "start": 0, "end": 0}
             row = db.execute("""SELECT d.name, d.kind, p.text, p.places, (SELECT count(*) FROM pages WHERE document=d.id) AS pages
                 FROM documents d JOIN pages p ON p.document=d.id WHERE d.id=? AND p.page=?""", (found["document"], found["page"])).fetchone()
+            fields = db.execute("SELECT fields FROM intake WHERE document=? AND page=?", (found["document"], found["page"])).fetchone()
         if not row:
             raise ValueError("That page isn't there.")
         out = {**{k: found[k] for k in ("document", "page", "start", "end")}, "name": row["name"], "pages": row["pages"], "text": row["text"]}
+        values = json.loads(fields[0]) if fields else intake.extract(row["text"], bool(row["places"]))
+        out["fields"] = intake.link(values, self.home / "company.sqlite", row["text"])
         if row["kind"] == ".pdf" or row["kind"] in PICTURES:
             try:
                 where = (found["start"], found["end"])
@@ -207,7 +245,7 @@ class Documents:
         if not self.file.is_file():
             return {}
         with closing(self.open()) as db:
-            hidden = [app in json.loads(r["apps"]) for r in db.execute("SELECT id, apps FROM documents") if r["id"] not in visible]
+            hidden = [app in json.loads(r["apps"]) for r in db.execute("SELECT id, apps FROM documents WHERE id NOT IN (SELECT old FROM versions)") if r["id"] not in visible]
         return {why: n for why, n in (("stays", sum(hidden)), ("app", len(hidden) - sum(hidden))) if n}
 
     def route(self, app, visible):

@@ -845,9 +845,12 @@ class Handler(BaseHTTPRequestHandler):
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"localhost:{port}", f"127.0.0.1:{port}"):
             return False
-        return not needs_token or secrets.compare_digest(
-            self.headers.get("X-Token", "").encode(), TOKEN.encode()
-        )
+        given = self.headers.get("X-Token", "")
+        if not needs_token or secrets.compare_digest(given.encode(), TOKEN.encode()):
+            return True
+        if self.desk:
+            self.desk.knocked(f"{given} {self.headers.get('Authorization', '')}"[:1000])
+        return False
 
     def do_GET(self):
         path = self.path.split("?")[0]
@@ -900,7 +903,9 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
             if self.path == "/api/desk/documents":  # The file itself. Its name is in a header, since an address may be kept in logs.
                 self.close_connection = True
-                return self.reply(200, self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size))
+                previous = self.headers.get("X-Replaces")
+                return self.reply(200, self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size,
+                                                               int(previous) if previous is not None else None))
             if not 0 < size <= 4_000_000:
                 return self.reply(413, {"error": "Invalid request size"})
             body = decode(self.rfile.read(size), 4_000_000, fractions=self.path in FRACTIONS)

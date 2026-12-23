@@ -15,6 +15,7 @@ import threading
 import time
 
 from apps import business
+from infra.decoys import Decoys
 from . import evals, gateway
 
 DATABASE = "evals.sqlite"
@@ -255,13 +256,17 @@ class Trials:
                 child = self.child = subprocess.Popen(
                     command, cwd=folder, env=env, start_new_session=True, text=True,
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            return self._collect(child, question, allowed, said)
+            return self._collect(child, question, allowed, said, run)
 
-    def _collect(self, child, question, allowed, said=None):
+    def _collect(self, child, question, allowed, said=None, run=None):
         deadline = time.monotonic() + 300
+        security = Decoys(self.desk.profile)
         prompt = "person: " + question
         try:
             while not self._stopped():
+                if run and security.path.exists() and security.stopped(run):
+                    self.cancel.set()
+                    break
                 if time.monotonic() >= deadline:
                     raise RuntimeError("The model took more than five minutes.")
                 if not allowed <= self.desk.allowed():
@@ -272,6 +277,9 @@ class Trials:
                 except subprocess.TimeoutExpired:
                     prompt = None
                     continue
+                if run and security.path.exists() and security.stopped(run):
+                    self.cancel.set()
+                    break
                 if said is not None:
                     said["cost"] = _cost(output)
                 if child.returncode:

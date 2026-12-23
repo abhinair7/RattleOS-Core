@@ -21,6 +21,40 @@ const termsForm = (w, m) => S.suppliers.length ? sheet(w, `Who sells ${m.name.to
 const recipeForm = (w, m) => sheet(w, `What takes ${m.name.toLowerCase()}?`, [['product', 'Product', { choices: S.products.map(p => p.name) }], ['quantity', `${m.unit === 'pieces' ? 'How many' : `How many ${m.unit}`} for one`, { type: 'number', min: 0, required: true, value: 1 }]], v => call('set_recipe', { ...v, material: m.code }), 'Save');
 const FILES = { purchases: 'supplier, item, quantity, order date, promised date, received date, price', uses: 'item, date, quantity', materials: 'name, code, unit, cost, stock, reorder', suppliers: 'name, contact, email, phone' };
 
+// Only use records visible on this desktop. A dependency is not proof of a future delay.
+function supplierPaths(records, name) {
+  const pending = new Map(), orders = new Map();
+  for (const purchase of records.purchases) {
+    if (purchase.status !== 'open' || purchase.supplier !== name) continue;
+    for (const line of purchase.lines) {
+      const left = Math.max(0, line.quantity - line.good);
+      if (left) pending.set(line.material, (pending.get(line.material) || 0) + left);
+    }
+  }
+  for (const order of records.orders) {
+    if (order.status !== 'open') continue;
+    for (const line of order.lines) {
+      if (!orders.has(line.product)) orders.set(line.product, new Set());
+      orders.get(line.product).add(order.id);
+    }
+  }
+  return records.materials.filter(m => pending.has(m.name) || m.offers.some(o => o.supplier === name)).map(m => ({
+    material: m.name, unit: m.unit, stock: m.stock, pending: pending.get(m.name) || 0,
+    alternatives: m.offers.filter(o => o.supplier !== name).map(o => o.supplier),
+    paths: m.goes_into.map(r => ({ product: r.product, orders: [...(orders.get(r.product) || [])] })),
+  }));
+}
+
+function showSupplierPaths(w, name) {
+  const rows = supplierPaths(S, name);
+  const count = new Set(rows.flatMap(r => r.paths.flatMap(p => p.orders))).size;
+  const body = h('div', { 'data-secret': 'yes' },
+    h('p', {}, rows.length ? `${many(count, 'open order')} ${count === 1 ? 'needs' : 'need'} what they supply. What is on hand or another supplier may still cover it.` : 'You have no offer from them and nothing on its way.'),
+    rows.length > 0 && grid([['Material', r => r.material, 'main'], ['On hand', r => pieces(r.stock, r.unit), 'num'], ['On its way', r => r.pending ? pieces(r.pending, r.unit) : 'Nothing', 'num'],
+      ['Others who sell it', r => r.alternatives.join(', ') || mark('bad', 'Nobody')], ['Orders waiting', r => [...new Set(r.paths.flatMap(p => p.orders))].map(id => '#' + id).join(', ') || 'None'], ['Goes into', r => r.paths.map(p => p.product).join(', ') || 'Nothing recorded', 'hide']], rows, null, 'wraps'));
+  sheet(w, `If ${name} stops supplying`, [], async () => { w.go('materials'); }, 'View materials', { show: body, keep: 'Close' });
+}
+
 function supplyChain(w) {
   const at = standing(w, { label: 'What the supply chain waits for' }); let d, asked = '', one = null, wrote = [], past = {};
   const mat = id => S.materials.find(m => m.id === id), sup = id => S.suppliers.find(s => s.id === id), short = id => mat(id).name, link = m => h('button', { class: 'see', type: 'button', onclick: () => show(m.id) }, m.name);
@@ -53,7 +87,7 @@ function supplyChain(w) {
 
   function firms() {
     const says = { worse: ['bad', 'Later than the others'], better: ['ok', 'Better than the others'], unclear: ['dim', 'No clear difference'] }, rows = [...d.suppliers].sort((a, b) => (a.says === 'worse' ? 0 : 1) - (b.says === 'worse' ? 0 : 1) || b.spend - a.spend);
-    return [h('div', { class: 'acts' }, button('Add supplier', () => supplierForm(w), 'main'), load('suppliers', FILES.suppliers)), rows.length ? grid([['Supplier', s => { const f = sup(s.id); return h('span', { class: 'firm' }, f.name, h('small', {}, S.kept.supplier.includes(s.id) ? 'Stays on this computer' : f.contact)); }, 'main'], ['On time and complete', s => s.of ? h('span', { class: 'kept' }, h('i', { class: 'track' }, h('i', { class: 'span', style: `left:${s.low * 100}%;width:${(s.high - s.low) * 100}%` }), h('i', { class: 'dot' + (s.says === 'worse' ? ' bad' : ''), style: `left:${s.kept / s.of * 100}%` })), `${s.kept} of ${s.of}`) : 'No deliveries yet', ''], ['', s => s.of ? mark(...says[s.says]) : '', 'hide'], ['When late', s => s.days ? many(s.days, 'day') : '', 'num'], ['Rejected', s => s.bad > .0005 ? inPercent(s.bad, 1) : '', 'num hide'], ['Bought in a year', s => round(s.spend), 'num'], ['Prices, half a year', s => s.price == null || Math.abs(s.price) < .0005 ? '' : h('span', { class: s.price > .05 ? 'bad' : '' }, `${s.price > 0 ? 'Up' : 'Down'} ${inPercent(Math.abs(s.price), 1)}`), 'num hide'], ['', s => button('Write', () => letter(w, `Message to ${sup(s.id).name}`, sup(s.id), S.company.name, `${greet(sup(s.id))}\n\n\n\nKind regards,\n${S.company.name}`)), 'acts'], ['Keep here', s => h('input', { type: 'checkbox', class: 'switch', 'aria-label': `Keep ${sup(s.id).name} away from models on other computers`, checked: S.kept.supplier.includes(s.id), onchange: async e => { if (!await act('keep_here', { supplier: s.id, stays: e.target.checked })) w.update(); } }), 'num']], rows) : h('p', { class: 'none' }, 'No suppliers yet.'),
+    return [h('div', { class: 'acts' }, button('Add supplier', () => supplierForm(w), 'main'), load('suppliers', FILES.suppliers)), rows.length ? grid([['Supplier', s => { const f = sup(s.id); return h('span', { class: 'firm' }, h('button', { class: 'plain', title: 'What depends on them', onclick: () => showSupplierPaths(w, f.name) }, f.name), h('small', {}, S.kept.supplier.includes(s.id) ? 'Stays on this computer' : f.contact)); }, 'main'], ['On time and complete', s => s.of ? h('span', { class: 'kept' }, h('i', { class: 'track' }, h('i', { class: 'span', style: `left:${s.low * 100}%;width:${(s.high - s.low) * 100}%` }), h('i', { class: 'dot' + (s.says === 'worse' ? ' bad' : ''), style: `left:${s.kept / s.of * 100}%` })), `${s.kept} of ${s.of}`) : 'No deliveries yet', ''], ['', s => s.of ? mark(...says[s.says]) : '', 'hide'], ['When late', s => s.days ? many(s.days, 'day') : '', 'num'], ['Rejected', s => s.bad > .0005 ? inPercent(s.bad, 1) : '', 'num hide'], ['Bought in a year', s => round(s.spend), 'num'], ['Prices, half a year', s => s.price == null || Math.abs(s.price) < .0005 ? '' : h('span', { class: s.price > .05 ? 'bad' : '' }, `${s.price > 0 ? 'Up' : 'Down'} ${inPercent(Math.abs(s.price), 1)}`), 'num hide'], ['', s => [button('Write', () => letter(w, `Message to ${sup(s.id).name}`, sup(s.id), S.company.name, `${greet(sup(s.id))}\n\n\n\nKind regards,\n${S.company.name}`))], 'acts'], ['Keep here', s => h('input', { type: 'checkbox', class: 'switch', 'aria-label': `Keep ${sup(s.id).name} away from models on other computers`, checked: S.kept.supplier.includes(s.id), onchange: async e => { if (!await act('keep_here', { supplier: s.id, stays: e.target.checked })) w.update(); } }), 'num']], rows) : h('p', { class: 'none' }, 'No suppliers yet.'),
       rows.some(s => s.of) && h('p', { class: 'dim next' }, 'The bar is where the true share lies, 19 times of 20. A supplier only counts as better or worse when chance can’t explain the difference, with all suppliers compared at once.')];
   }
 

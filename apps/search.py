@@ -197,12 +197,46 @@ def passage(db, ident, documents):
                     heading=heading, text=text[start:end], score=0.0)
 
 
-def search(db, query, documents, limit=6):
+def _contender(db, terms, documents, method):
+    """Exhaustive lexical baselines. Even corpus statistics must omit inaccessible documents."""
+    if method not in ("bm25", "likelihood"):
+        raise ValueError("Unknown search method.")
+    wanted = set(terms)
+    frequency, occurrences, rows = Counter(), Counter(), []
+    total = count = 0
+    for ident, document, body in db.execute("""
+        SELECT p.id,p.document,w.body FROM passages p JOIN passage_words w ON w.rowid=p.id
+        WHERE p.document IN (SELECT value FROM json_each(?))
+    """, (json.dumps(documents),)):
+        words = body.split()
+        total += len(words)
+        count += 1
+        found = Counter(w for w in words if w in wanted)
+        if found:
+            rows.append((ident, document, len(words), found))
+            frequency.update(found.keys())
+            occurrences.update(found)
+    for ident, document, length, hits in rows:
+        if method == "bm25":
+            norm = 1.2 * (.25 + .75 * length * count / total)
+            score = sum(math.log((count + 1) / (frequency[t] + .5)) * 2.2 * n / (n + norm)
+                        for t, n in hits.items())
+        else:
+            # Dirichlet smoothing, ignoring terms absent from the whole visible collection.
+            score = sum(math.log((hits[t] + 1000 * occurrences[t] / total) / (length + 1000))
+                        for t in terms if occurrences[t])
+        yield score, ident, document
+
+
+def search(db, query, documents, limit=6, method="current"):
+
     if not documents or limit <= 0:
         return []
     terms = list(dict.fromkeys(_terms(query[:8192])))[:48]
     if not terms:
         return []
+    if method != "current":
+        return _results(db, _contender(db, terms, documents, method), limit)
     codes = {term for term in terms if _code(term)}
     # A generic instruction can help, but don't substitute SP-070 for SP-007.
     prefixes = {re.match(r"[a-z]+", t)[0] for t in codes if t[0].isalpha() and t.isascii()}
@@ -245,6 +279,10 @@ def search(db, query, documents, limit=6):
         score += min(.8, .6 * weak)
         ranked.append((code_bonus * code_hits + score * quality, ident, document))
 
+    return _results(db, ranked, limit)
+
+
+def _results(db, ranked, limit):
     results, seen = [], set()
     for score, ident, document in sorted(ranked, key=lambda r: (-r[0], r[1])):
         # Scope each lookup to the visible document that produced this candidate.
@@ -361,7 +399,7 @@ def _evidence(item):
     return _phrase(text), keys
 
 
-def check(answer, passages):
+def check(answer, passages, strict=False):
     """Check literal evidence only. Cannot detect negation, a wrong subject or other changes of meaning."""
     evidence = {item["passage"]: _evidence(item) for item in passages}
     sentences, unknown = [], []
@@ -384,5 +422,47 @@ def check(answer, passages):
                 if not found:
                     state, why = "missing", literal + " was not found in the cited passages."
                     break
+        if strict and state not in ("missing", "uncited"):
+            if not sources or any(i not in evidence for i in cited):
+                state, why = "uncited", "A source for this sentence is missing."
+            else:
+                words = list(_terms(_citation.sub("", text)))
+                source_words = set().union(*(set(_terms(source)) for source, _ in sources))
+                names = re.findall(r"\b[A-Z][a-z]+(?:[ -][A-Z][a-z]+)+\b", text)
+                for name in names:
+                    if not any(name in source for source, _ in sources):
+                        state, why = "missing", name + " was not found in the cited passages."
+                        break
+                if state == "plain":
+                    if words and all(w in source_words for w in words):
+                        state = "found"
+                    else:
+                        state, why = "missing", "Check the wording against the cited passages."
         sentences.append(dict(text=text, cited=cited, state=state, why=why))
     return dict(sentences=sentences, unknown=unknown)
+
+
+def answer(db, query, names):
+    """Show distinct matching sentences without choosing between competing claims. Names must be limited to visible documents."""
+    terms = set(_terms(query))
+    found = {}
+    for hit in search(db, query, list(names), limit=12):
+        for sentence in _sentences(hit["text"]):
+            if not terms or not terms <= set(_terms(sentence)) or _citation.search(sentence):
+                continue
+            if len(sentence) > 1200 or sentence.strip() == hit["heading"]:
+                continue
+            cited = sentence.rstrip(".") + f' [{hit["passage"]}].'
+            checked = check(cited, [hit], strict=True)
+            if checked["unknown"] or not checked["sentences"] or any(s["state"] != "found" for s in checked["sentences"]):
+                continue
+            found.setdefault(sentence, dict(passage=hit["passage"], document=hit["document"],
+                                            name=names[hit["document"]], page=hit["page"], quote=sentence))
+            if len(found) == 3:
+                break
+        if len(found) == 3:
+            break
+    if not found:
+        return {"text": "The documents don’t say.", "sources": []}
+    return {"text": next(iter(found)) if len(found) == 1 else "Compare the matching passages.",
+            "sources": list(found.values())}

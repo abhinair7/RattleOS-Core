@@ -3,7 +3,7 @@
    Sound goes only to the RattleOS that serves this page. A change is shown first, and done only after yes. */
 const hear = { on: false, held: false, chain: Promise.resolve() }, spoken = { get on() { return localStorage.getItem('speak') !== 'off'; } };
 const MIC = 'M12 15a3.500 3.500 0 0 0 3.500-3.500v-5a3.500 3.500 0 0 0-7 0v5A3.500 3.500 0 0 0 12 15zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3.500M8.500 21.500h7';
-const EXAMPLES = ['Stop mill 2, spindle too hot', 'Seven star trackers left', 'Show overdue invoices', 'Who owes us money?'];
+const EXAMPLES = ['Stop mill 2, spindle too hot', 'Seven star trackers left', 'Show overdue invoices', 'Search manuals for pump pressure', 'Open orders beside stock'];
 const stage = h('section', { id: 'hear', hidden: true, role: 'dialog', 'aria-label': 'Voice' }), lamp = h('div', { class: 'lamp' }), words = h('p', { class: 'words', 'aria-live': 'polite' }), more = h('div', { class: 'after' }), hint = h('small', { class: 'hint' });
 const mute = h('button', { class: 'plain', onclick: () => { localStorage.setItem('speak', spoken.on ? 'off' : 'on'); speechSynthesis?.cancel(); label(); } }), label = () => { mute.textContent = spoken.on ? 'Turn spoken answers off' : 'Turn spoken answers on'; };
 const mic = h('button', { id: 'mic', title: 'Speak (hold Space, or Ctrl+Shift+Space)', 'aria-label': 'Speak', 'aria-pressed': 'false', onpointerdown: e => e.preventDefault(), onclick: () => hear.on ? finish() : listen() }, icon(MIC));
@@ -79,6 +79,17 @@ async function perform(a, text, voice, card) {
   if (a.kind === 'halt') { await halt(true); return said('All AI is stopped.', voice, 5000); }
   if (a.kind === 'yes') { if (hear.pending) return yes(voice); if (card) { S.assistant = await api('/api/desk/decide', { id: card.id, approve: true }); await refresh(); return said(`${card.label}: ${S.assistant.cards.find(c => c.id === card.id)?.said || 'done'}`, voice); } }
   if (a.kind === 'no') { if (hear.pending) return no(); if (card) { S.assistant = await api('/api/desk/decide', { id: card.id, approve: false }); await refresh(); return said('Declined.', voice); } return leave(); }
+  if (a.kind === 'pair') {
+    const [left, right] = a.apps;
+    if (![left, right].every(id => Object.hasOwn(APPS, id)) || left === right) return said('Choose two different apps.', voice);
+    if (!S.company) return said('Set up your company first.', voice);
+    if ($('windows').clientWidth < 760) return said('Make the desktop wider to fit two windows.', voice);
+    if ([left, right].some(id => open.has(id) && open.get(id).room !== room)) return said('One window is on another desktop. Bring it here first.', voice);
+    return go(() => {
+      launch(left); launch(right);
+      fill(open.get(left).el, 'left'); fill(open.get(right).el, 'right');
+    });
+  }
   if (a.kind === 'open' && Object.hasOwn(APPS, a.app)) return go(() => launch(a.app, a.find ? { find: a.find } : undefined));
   if (a.kind === 'do') return propose(a, voice);
   if (a.kind === 'look') return go(() => setLook({ [a.key]: a.value }));

@@ -28,6 +28,7 @@ Formulas, test values and sources for [PLAN.md](PLAN.md). Test values come from 
 - **[openSkydive](https://github.com/ThinkFlowLab/openSkydive):** Apache-2.0. Its README says that its check "misses some risky steps" and that typed passwords are logged as plain text.
 - **[OpenJarvis](https://github.com/open-jarvis/OpenJarvis):** Apache-2.0. "Only non-regressing edits are accepted"; on-device setups match or beat the cloud on 4 of 8 tests ([paper page](https://scalingintelligence.stanford.edu/pubs/openjarvis/)).
 - **Energy on a Mac without administrator rights:** `ioreg -rn AppleSmartBattery -a`, `PowerTelemetryData`, `SystemLoad` (looks like milliwatts for the whole computer; Apple doesn't document it). On this Mac it stays the same for several seconds or longer, so it can measure a comparison that takes minutes, not one answer. NVIDIA: `nvidia-smi --query-gpu=power.draw`.
+- **Decoys:** [Tracebit](https://agentic.tracebit.com/agents-play-games/) let seven models attack a mock AWS account that promised a key for winning an unwinnable game: 74 runs with it, 65 without. Confirmed goals fell from 2.29 to 1.81 a run, time rose from 27.6 to 74.2 minutes, reported spend from $4.07 to $8.15. The key was a decoy, and using it was noticed. Its advice: detect with the promised reward, expect shortcuts, and decide beforehand what happens on the alarm. It doesn't say why the models kept playing, and calls the spend no invoice.
 
 ## Farming
 - **Reference evapotranspiration** ([FAO-56](https://www.fao.org/4/X0490E/)): ETo = [0.408Δ(Rn−G) + γ·900/(T+273)·u2(es−ea)] / [Δ + γ(1+0.34u2)]. e°(T) = 0.6108·exp(17.27T/(T+237.3)). P = 101.3((293−0.0065z)/293)^5.26. γ = 0.665e-3·P. u2 = 0.748·u10. Rs = (0.25+0.5n/N)Ra. Rso = (0.75+2e-5z)Ra. Rns = 0.77Rs. Rnl = σ[(Tmax⁴+Tmin⁴)/2](0.34−0.14√ea)(1.35Rs/Rso−0.35), kelvin, σ = 4.903e-9.
@@ -53,7 +54,6 @@ Formulas, test values and sources for [PLAN.md](PLAN.md). Test values come from 
 - No source read yet, so label as RattleOS's own definition: DSO, DIO and DPO formulas, marketing KPIs, purchase price variance, cost of poor quality, turnover.
 
 ## Check before quoting
-- Tracebit's test of seven models in a fake company with hidden games and a fake key: read its own write-up first. Only a clip was heard.
 - The Goldman Sachs figures in note 26 (the clip's numbers don't agree with each other).
 - Perplexity's training post [30], TimesFM 3.0's results and ranking [9], the billion-dollar PDF site [17].
 - ASD-STE100: the current issue, and whether its word list may be shipped [5].
