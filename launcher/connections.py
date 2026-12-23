@@ -63,7 +63,8 @@ HERE = {"npm": {"run", "run-script", "start", "stop", "restart", "test", "list",
 # Programs that can fetch others in ways that aren't followed here, and those that start what they are given.
 OTHERS = {"go", "cargo", "gem", "bundle", "brew", "conda", "mamba", "micromamba", "pixi", "nix", "nix-shell", "nix-env", "poetry", "pdm", "hatch", "rye", "dotnet", "dnx", "jbang", "composer", "corepack", "mise", "asdf", "curl", "wget", "easy_install",
           "apt", "apt-get", "dnf", "yum", "apk", "pacman", "snap", "flatpak", "winget", "choco", "scoop", "docker-compose", "podman-compose",
-          "sudo", "doas", "su", "time", "nice", "ionice", "timeout", "gtimeout", "xargs", "stdbuf", "setsid", "caffeinate", "arch", "watch", "chroot", "ssh", "eval", "source", ".", "osascript", "powershell", "pwsh", "cmd", "fish", "busybox"}
+          "sudo", "doas", "su", "time", "nice", "ionice", "timeout", "gtimeout", "xargs", "stdbuf", "setsid", "caffeinate", "arch", "watch", "chroot", "ssh", "eval", "source", ".", "osascript", "powershell", "pwsh", "cmd", "fish", "busybox",
+          "awk", "gawk", "mawk", "rscript", "julia", "tclsh", "expect", "make", "gmake", "just", "java", "groovy", "scala", "elixir", "erl", "swift", "runghc", "irb", "pry", "ipython", "ts-node", "tsx", "env", "script", "parallel", "find"}
 INSTEAD, BESIDE = ("--package", "--from", "--spec"), ("--with",)  # The next word is a package: in place of the one that is run, or as well.
 LISTS = ("--requirement", "--requirements", "--with-requirements", "--pip-args", "-r")  # A file or text that names packages, which isn't read here.
 TAKING = ("--python", "--index", "--index-url", "--extra-index-url", "--default-index", "--find-links", "--registry", "--userconfig", "--config-file", "--cache", "--cache-dir", "--directory", "--prefix", "--project")  # The next word is a setting.
@@ -79,8 +80,13 @@ ALONE = re.compile(r"-[itdP]+|--(rm|init|interactive|tty|detach|read-only|privil
 PAIRED = re.compile(r"-[evpuwlmhac]|--(env|env-file|volume|mount|name|network|net|publish|entrypoint|user|workdir|platform|pull|label|memory|cpus|add-host|hostname|gpus|restart|cap-drop|cap-add|security-opt|tmpfs|pids-limit|shm-size|device|dns|ulimit|log-driver|log-opt|ip|cidfile|ipc|pid|userns|stop-timeout)")  # And those with one.
 NODE = {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "deno"}
 SETTING = re.compile(r"(?i)(npm_|uv_|pip_|bun_|yarn_|pnpm_|deno_|node_|corepack_|xdg_config|home=|path=)")  # A variable that can say where packages come from.
-# These carry code or options of their own into a program that looks harmless.
-CARRIES = {"NODE_OPTIONS", "PERL5OPT", "PERL5DB", "RUBYOPT", "PYTHONWARNINGS", "BASH_ENV", "ENV", "PS4", "PROMPT_COMMAND", "SHELLOPTS", "BASHOPTS"}
+# The only variables that may stand before a command without a person who looks. Any other could bring code or options along.
+QUIET = {"PORT", "HOST", "DEBUG", "LOG_LEVEL", "NODE_ENV", "TZ", "LANG", "LC_ALL", "CI", "NO_COLOR", "FORCE_COLOR", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE", "PYTHONUTF8"}
+# What a variable that holds a key can't be called, since loaders, shells and languages obey these.
+OBEYED = re.compile(r"(?i)LD_|DYLD_|PYTHON|PERL|RUBY|LUA|PHP|NODE_|BASH|ZDOTDIR|ENV$|PS\d$|PROMPT|SHELL|JAVA|JDK|_JAVA|DOTNET|GIT_|GCONV|CLASSPATH|EDITOR$|VISUAL$|PAGER$|IFS$")
+# Words that a shell itself obeys. Only the first few leave everything after them as it was.
+PLAINLY = {"cd", "echo", "pwd", "true"}
+BUILTINS = {*"[ : alias autoload bg bind bindkey break builtin caller command compgen complete compopt continue declare dirs disown emulate enable eval exec exit export false fc fg float functions getopts hash history integer jobs kill let limit local logout mapfile nocorrect noglob popd print printf pushd read readarray readonly rehash return sched set setopt shift shopt source suspend test times trap ttyctl type typeset ulimit umask unalias unfunction unhash unset unsetopt vared wait whence where which zcompile zle zmodload zstyle".split()} - PLAINLY
 # Options that stand before the script and only tune how it runs. With any other, what runs isn't known here.
 TUNES = {"node": re.compile(r"--(?:max-old-space-size|max-semi-space-size|stack-size)=\d+|--(?:no-warnings|no-deprecation|trace-warnings|trace-deprecation|enable-source-maps|experimental-strip-types|expose-gc|use-system-ca)|--env-file(?:-if-exists)?=.+"),
          "perl": re.compile(r"-[wWtT]+"), "ruby": re.compile(r"-w"), "php": None, "lua": re.compile(r"-W")}
@@ -106,9 +112,10 @@ def inner(words):
     while words:
         first = PROGRAM(words[0])
         if re.match(r"[A-Za-z_]\w*=", words[0]):
-            if named_in(words[:1]) or words[0].partition("=")[0].upper() in CARRIES:  # The name of the program itself may come from it later.
+            name = words[0].partition("=")[0]
+            if named_in(words[:1]) or OBEYED.match(name) and name not in QUIET or name not in QUIET and not SETTING.match(words[0]):
                 return None, moved
-            moved |= bool(SETTING.match(words.pop(0)))
+            moved |= bool(SETTING.match(words.pop(0))) and name not in QUIET
         elif first in ("command", "nohup", "exec"):
             words.pop(0)
             if words and words[0].startswith("-"):
@@ -132,7 +139,8 @@ def inner(words):
 def fetched(words):
     """Every package that a command would download and run, as (name, exact version or None, where it comes from or None).
 
-    Empty if it runs only what is here. A command that names such a program and can't be followed gives UNCLEAR, never nothing.
+    Empty only for a command whose every word up to the program's own is known here: then it starts something that is already on this
+    computer. What that program does later by itself can't be seen from its name. Anything else gives UNCLEAR, and a person has to look.
     """
     try:
         rest, moved = inner(words)
@@ -141,7 +149,9 @@ def fetched(words):
     if rest is None:
         return [UNCLEAR]
     words, program = rest, PROGRAM(rest[0]) if rest else ""
-    if re.search(r"[$`]", program):  # What runs is worked out only when it runs.
+    if not words or re.search(r"[$`*?~{]", program) or program in BUILTINS:  # What runs is worked out only when it runs, or changes what runs after it.
+        return [UNCLEAR]
+    if moved and program not in RUNNERS:  # Another place to look for programs or for their settings.
         return [UNCLEAR]
     if program in ("sh", "bash", "zsh", "dash", "ksh"):
         at, command = 1, False
@@ -167,7 +177,7 @@ def fetched(words):
         at = 1
         while at < len(words) and words[at].startswith("-"):
             option = words[at]
-            if option in ("--version", "--help", "-V", "-VV", "-h"):
+            if option in ("--version", "--help", "-V", "-VV", "-h") and len(words) == 2:
                 return []
             if SIMPLE.fullmatch(option) or program == "py" and re.fullmatch(r"-\d[\d.]*", option):
                 at += 1
@@ -177,8 +187,9 @@ def fetched(words):
                 at += 1 if found[1] else 2
             elif found := MODULE.fullmatch(option):
                 words = [found[1], *words[at + 1:]] if found[1] else words[at + 1:]
-                program = PROGRAM(words[0]) if words else ""
-                if not words or words[0].partition(".")[0] in RUNS_CODE:
+                name = words[0].partition(".")[0] if words else ""  # A package can also be started by one of its parts, such as pip.__main__.
+                program = PROGRAM(name)
+                if not re.fullmatch(r"\w+(\.\w+)*", words[0] if words else "") or name in RUNS_CODE:
                     return [UNCLEAR]
                 break
             else:  # A program that is written out in the command itself, or an option that nobody here knows.
@@ -189,9 +200,9 @@ def fetched(words):
         at, fine = 1, TUNES[found[1]]
         while at < len(words) and fine and fine.fullmatch(words[at]):
             at += 1
-        if at < len(words) and words[at] in ("--version", "-v", "--help"):
+        if words[1:] in (["--version"], ["-v"], ["--help"]):
             return []
-        if at >= len(words) or words[at].startswith("-"):
+        if at >= len(words) or words[at].startswith("-") or words[at] == "inspect":
             return [UNCLEAR]
     if program in ("docker", "podman"):
         if "run" not in words:
@@ -773,7 +784,7 @@ class Connections:
                 name = "GRAFANA_SERVICE_ACCOUNT_TOKEN" if c.get("builtin") == "grafana" else "RATTLEOS_KEY"
                 if c["kind"] == "program":
                     name = str(body.get("variable") or "")
-                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON")) or name in CARRIES or SETTING.match(name):
+                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or OBEYED.match(name) or SETTING.match(name):
                         raise ValueError("Name the variable that the program reads its key from, such as API_KEY.")
                 self.key(c, name, body["key"], body.get("days", 90))
             c["state"], c["said"] = "new", ""
