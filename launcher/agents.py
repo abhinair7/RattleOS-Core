@@ -257,7 +257,7 @@ class Agents:
                 if self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, chosen["remote"])):
                     raise RuntimeError("The rules changed before it started. Start it again.")
                 child = self.child = subprocess.Popen([str(ENGINE), "agent", str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
-            child.stdin.write(json.dumps(job) + "\n")
+            child.stdin.write(json.dumps({**job, "homes": self.desk.bases.homes([b["id"] for b in job["bases"]])}) + "\n")  # With passwords, so only here.
             child.stdin.flush()
             for line in child.stdout:
                 event = json.loads(line)

@@ -3,6 +3,7 @@
 const HOLDS = { text: 'Text', number: 'Number', whole: 'Whole number', date: 'Date', yes: 'Yes or no', choice: 'One of a list' };
 const EXPORTS = [
   ['csv', 'CSV', 'Opens in Excel, Numbers and Google Sheets'], ['parquet', 'Parquet', 'Small, typed files for pandas, Spark, DuckDB and BigQuery'],
+  ['iceberg', 'Iceberg', 'Open tables for Spark, Trino, Snowflake and Databricks'],
   ['postgres', 'SQL for PostgreSQL', 'Tables and rows, ready for psql. Also for Supabase and Neon'], ['mysql', 'SQL for MySQL', 'Tables and rows, ready for MySQL and MariaDB'],
   ['json', 'JSON', 'One list of objects for each table, for web pages and scripts'], ['sqlite', 'SQLite', 'The whole database as one file that any language can open'],
 ];
@@ -27,9 +28,9 @@ function bases(w) {
   const gone = () => sheet(w, 'Bring back a removed database', [['name', 'Database', { choices: data.removed }]], async v => { at = { id: (await askBase('back', v)).id }; making = false; await show(); }, 'Bring back');
   function paint() {
     side(); if (making || !base()) return page.replaceChildren(begin());
-    if (base().error || !table()) return page.replaceChildren(h('div', { class: 'body' }, h('div', { class: 'lean' }, h('h1', {}, base().name), h('p', { class: 'bad' }, base().error || 'It has no tables.')), copies()));
-    const inside = { rows, predict: () => trained(w, { base: base(), table: table(), look: show }), connect, app: maker, copies }[tab]();
-    page.replaceChildren(h('div', { class: 'tabs', role: 'tablist' }, [['rows', 'Rows'], ['predict', 'Predict'], ['app', 'App'], ['connect', 'API and code'], ['copies', 'Backups']].map(([id, name]) => h('button', { role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; paint(); } }, name))), ...[inside].flat());
+    if (base().error || !table()) return page.replaceChildren(h('div', { class: 'body' }, h('div', { class: 'lean' }, h('h1', {}, base().name), h('p', { class: 'bad' }, base().error || 'It has no tables.'), base().server && h('div', {}, button('Sign in again', () => serverSheet(w, `Sign in to ${base().server.host}`, 'Sign in', base().server, show), 'main'))), !base().server && copies()));
+    const inside = { rows, predict: () => trained(w, { base: base(), table: table(), look: show }), connect, app: maker, copies, home: () => whereabouts(w, at.id, ask, show) }[tab]();
+    page.replaceChildren(h('div', { class: 'tabs', role: 'tablist' }, [['rows', 'Rows'], ['predict', 'Predict'], ['app', 'App'], ['connect', 'API and code'], ['copies', 'Backups'], ['home', 'Where it lives']].map(([id, name]) => h('button', { role: 'tab', 'aria-selected': String(tab === id), onclick: () => { tab = id; paint(); } }, name))), ...[inside].flat());
   }
 
   /* A new one: say it, open a file, or design it */
@@ -40,6 +41,7 @@ function bases(w) {
       h('div', { class: 'or' }, [
         ['Open a file', 'Make a table from a CSV file, with its rows', () => textFile(async (csv, name) => { const seen = await askBase('look', { csv }); design({ name, tables: [{ name, columns: seen.columns }] }, csv, seen.rows); })],
         ['Design it yourself', 'Name the columns and say what each one holds', () => design({ name: '', tables: [{ name: 'Items', columns: [{ name: 'Name', kind: 'text' }] }] })],
+        ['Open one from a server', 'Use a database that a colleague moved to PostgreSQL', () => fromServer(w, async id => { at = { id }; making = false; await show(); })],
         ['Try it with an example', '2,000 made-up machine readings, good for training a first model', oops(async () => { at = { id: (await askBase('create', { sample: 'machines' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
         ['Try it with castings', 'Made-up castings from 60 heats, to predict strength. Parts of one heat stay together in the test', oops(async () => { at = { id: (await askBase('create', { sample: 'castings' })).id }; making = false; tab = purpose === 'keep' ? 'rows' : purpose; purpose = 'keep'; await show(); })],
       ].map(([name, about, go]) => h('button', { onclick: go }, h('b', {}, name), h('span', {}, about))))));
@@ -93,7 +95,7 @@ function bases(w) {
     return [h('div', { class: 'tools' }, search, h('span', { class: 'gap' }), undo, button('Add column', column, ''), button('Import', () => textFile(async csv => { const r = await ask('import', { csv }); await load(); toast(`Added ${many(r.added, 'row')}.${r.unused?.length ? ` Left out: ${r.unused.join(', ')}.` : ''}`); }), ''), button('Export', exports, 'main')), box, foot];
   }
   const column = () => { const list = h('input', { placeholder: 'For One of a list: its choices, with commas between' }); sheet(w, `Add a column to ${at.table}`, [['name', 'Name', { required: true, maxLength: 60 }], ['kind', 'What it holds', { choices: Object.values(HOLDS) }]], async v => { const kind = Object.keys(HOLDS).find(k => HOLDS[k] === v.kind); await ask('column', { column: { name: v.name, kind, ...kind === 'choice' && { choices: list.value.split(',').map(x => x.trim()).filter(Boolean) } } }); await show(); }, 'Add column', { show: [h('label', {}, 'Choices', list)] }); };
-  const exports = () => { const kept = localStorage.getItem('export') || 'csv'; sheet(w, `Export ${base().name}`, [], async () => { const format = page.parentNode.parentNode.querySelector('.forms input:checked').value; localStorage.setItem('export', format); const r = await ask('export', { format }); toast(`Saved ${r.files.map(f => f.split('/').pop()).join(', ')} in ${data.exports}.`); await askBase('show'); }, 'Export', { show: [h('div', { class: 'forms' }, EXPORTS.map(([id, name, about]) => h('label', {}, h('input', { type: 'radio', name: 'format', value: id, checked: id === kept }), h('b', {}, name), h('span', {}, about))))] }); };
+  const exports = () => { const kept = localStorage.getItem('export') || 'csv', where = h('input', { placeholder: 's3://bucket/folder, if the tables will be copied there' }), place = h('label', { hidden: kept !== 'iceberg' }, 'Iceberg keeps full addresses. Where will the tables be?', where); sheet(w, `Export ${base().name}`, [], async () => { const format = page.parentNode.parentNode.querySelector('.forms input:checked').value; localStorage.setItem('export', format); const r = await ask('export', { format, location: where.value }); toast(`Saved ${r.files.map(f => f.split('/').pop()).join(', ')} in ${data.exports}.`); await askBase('show'); }, 'Export', { show: [h('div', { class: 'forms' }, EXPORTS.map(([id, name, about]) => h('label', {}, h('input', { type: 'radio', name: 'format', value: id, checked: id === kept, onchange: () => { place.hidden = id !== 'iceberg'; } }), h('b', {}, name), h('span', {}, about)))), place] }); };
 
   /* An app on this table, as files that people can change */
   function maker() {

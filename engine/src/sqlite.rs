@@ -24,7 +24,6 @@ unsafe extern "C" {
     fn sqlite3_column_double(s: *mut c_void, at: c_int) -> f64;
     fn sqlite3_column_text(s: *mut c_void, at: c_int) -> *const u8;
     fn sqlite3_column_bytes(s: *mut c_void, at: c_int) -> c_int;
-    fn sqlite3_last_insert_rowid(db: *mut c_void) -> i64;
 }
 
 const ROW: c_int = 100;
@@ -98,18 +97,6 @@ impl Db {
             out.push(row);
         }
         Ok(out)
-    }
-
-    pub fn count(&self, sql: &str, values: &[Cell]) -> Result<i64, String> {
-        match self.all(sql, values)?.first().and_then(|r| r.first()) {
-            Some(Cell::Int(n)) => Ok(*n),
-            _ => Ok(0),
-        }
-    }
-
-    pub fn last(&self) -> i64 {
-        // SAFETY: the handle is open.
-        unsafe { sqlite3_last_insert_rowid(self.0) }
     }
 
     /// Everything that `work` does happens, or none of it.

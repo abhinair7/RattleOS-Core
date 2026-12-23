@@ -162,7 +162,7 @@ pub fn write(fields: &[Field], rows: &[Vec<Cell>]) -> Vec<u8> {
     foot.text(4, "rows");
     foot.i32(5, fields.len() as i64);
     foot.close();
-    for field in fields {
+    for (i, field) in fields.iter().enumerate() {
         foot.open();
         foot.i32(1, field.stored());
         foot.i32(3, 1); // May be empty.
@@ -172,6 +172,7 @@ pub fn write(fields: &[Field], rows: &[Vec<Cell>]) -> Vec<u8> {
             1 => foot.i32(6, 6), // A date.
             _ => {}
         }
+        foot.i32(9, i as i64 + 1); // Iceberg finds a column by its number.
         foot.close();
     }
     foot.i64(3, rows.len() as i64);

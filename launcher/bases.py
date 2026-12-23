@@ -1,6 +1,7 @@
 """Databases that people make themselves. The Rust engine in engine/ does the work: this starts it, and keeps the copies and models."""
 
 import atexit
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -8,6 +9,7 @@ import random
 import re
 import secrets
 import shutil
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -16,6 +18,7 @@ import urllib.request
 
 from apps import store
 from .policy import PROJECT
+from .servers import Servers, name as server_name
 from .workbench import replace
 
 ENGINE = PROJECT / ".build/engine/release/rattleos-engine"
@@ -23,6 +26,8 @@ PORT = 4180
 ID = re.compile(r"[a-z0-9][a-z0-9-]{0,47}")
 MODEL = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 # What the engine may be asked for a database that exists.
+# What it may be asked about where a database lives.
+HOMES = {"where", "speed", "copy", "move", "copy back", "move back", "forget"}
 ASKS = {"rows", "add", "edit", "remove", "import", "undo", "table", "column", "code", "keys"}
 PLAN = {"type": "object", "required": ["name", "tables"], "properties": {"name": {"type": "string"}, "tables": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
     "type": "object", "required": ["name", "columns"], "properties": {"name": {"type": "string"}, "columns": {"type": "array", "minItems": 1, "maxItems": 14, "items": {
@@ -79,7 +84,7 @@ VERSION = re.compile(r"\d{8}-\d{6}")
 class Bases:
     def __init__(self, home, kernel):
         self.home, self.folder, self.removed, self.exports, self.kernel = home, home / "bases", home / "bases-removed", home.parent / "Exports", kernel
-        self.lock, self.api, self.trouble = threading.RLock(), None, None
+        self.lock, self.api, self.trouble, self.servers, self.down = threading.RLock(), None, None, Servers(home), {}
         atexit.register(self.stop)
         if (self.folder / "api-on").is_file():  # Apps that use it go on working after a restart.
             threading.Thread(target=self.resume, daemon=True).start()
@@ -89,13 +94,56 @@ class Bases:
             raise ValueError("That database isn't there any more.")
         return self.folder / ident / "data.sqlite"
 
-    def view(self):
-        out = []
-        for place in sorted(self.folder.glob("*/data.sqlite")):
+    @staticmethod
+    def about(file):
+        """The name of the database in this file, and where it lives if it moved."""
+        try:
+            with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
+                return json.loads(db.execute("SELECT held FROM about").fetchone()[0])
+        except (sqlite3.Error, TypeError, ValueError):
+            return {}  # The engine says what is wrong with the file.
+
+    def away(self, file):
+        """The server that this database lives on, or None if its rows are in the file."""
+        return self.about(file).get("moved", {}).get("server")
+
+    def homes(self, idents):
+        """Passwords and ways to the servers of these databases, for the engine only."""
+        out = {}
+        for place in filter(None, (self.away(self.folder / i / "data.sqlite") for i in idents)):
             try:
-                out.append({"id": place.parent.name, **ask(place, {"do": "view"}), "models": self.models(place), "app": self.app(place)})
-            except (ValueError, RuntimeError) as error:
-                out.append({"id": place.parent.name, "name": place.parent.name, "tables": [], "error": str(error)})
+                out.update(self.servers.known(place))
+            except ValueError:
+                pass  # The engine says that nobody is signed in there.
+        return out
+
+    def ask(self, file, body, place=None, seconds=600):
+        """Ask the engine about a database, wherever it lives. `place` is a server that it doesn't live on yet."""
+        place = place or self.away(file)
+        try:
+            return ask(file, {**body, "homes": self.servers.known(place) if place else {}}, seconds)
+        except ValueError as error:
+            why = place and self.servers.trouble(place)  # The engine only sees that the way is closed. The tunnel knows why.
+            raise ValueError(why or str(error)) from None
+
+    def seen(self, file):
+        """What the list of databases says about one."""
+        held = self.about(file)
+        place = held.get("moved", {}).get("server")
+        key = server_name(place) if place else None
+        base = {"id": file.parent.name, "server": place}
+        try:
+            until, why = self.down.get(key, (0, ""))
+            if time.monotonic() < until:  # One server that is gone must not hold up every window.
+                raise ValueError(why)
+            return {**base, **self.ask(file, {"do": "view"}, seconds=60), "models": self.models(file), "app": self.app(file)}
+        except (ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+            if key and time.monotonic() >= until:
+                self.down[key] = time.monotonic() + 15, str(error)
+            return {**base, "name": held.get("name") or file.parent.name, "tables": [], "error": str(error)}
+
+    def view(self):
+        out = [self.seen(place) for place in sorted(self.folder.glob("*/data.sqlite"))]
         gone = sorted(self.removed.glob("*/data.sqlite"), key=lambda p: p.parent.name.rsplit("-", 1)[-1], reverse=True)
         return {"bases": out, "removed": [p.parent.name for p in gone[:20]], "api": self.address(), "exports": str(self.exports), "trouble": self.trouble}
 
@@ -111,20 +159,111 @@ class Bases:
             wanted["tables"] = [{"name": sample[1] if sample else body.get("table") or body.get("name"), "columns": ask("-", {"do": "look", "csv": csv})["columns"]}]
         base = re.sub(r"[^a-z0-9]+", "-", str(wanted["name"] or "").lower()).strip("-")[:36] or "database"
         with self.lock:
-            ident = next(n for n in (base, *(f"{base}-{i}" for i in range(2, 9999))) if not (self.folder / n).exists() and not list(self.removed.glob(f"{n}-*")))
-            draft = self.folder / f".{ident}"  # It gets its name only once it is whole.
-            shutil.rmtree(draft, ignore_errors=True)
-            draft.mkdir(mode=0o700, parents=True)
-            try:
-                ask(draft / "data.sqlite", {"do": "create", **wanted})
+            def make(file):
+                ask(file, {"do": "create", **wanted})
                 if csv:
-                    ask(draft / "data.sqlite", {"do": "import", "table": wanted["tables"][0]["name"].strip(), "csv": csv})
-                os.chmod(draft / "data.sqlite", 0o600)
-                draft.rename(self.folder / ident)
-            except BaseException:
-                shutil.rmtree(draft, ignore_errors=True)
-                raise
+                    ask(file, {"do": "import", "table": wanted["tables"][0]["name"].strip(), "csv": csv})
+            ident = self.place(base, make)
         return {**self.view(), "id": ident}
+
+    def place(self, base, make):
+        """A folder for a new database. It gets its name only once it is whole."""
+        ident = next(n for n in (base, *(f"{base}-{i}" for i in range(2, 9999))) if not (self.folder / n).exists() and not list(self.removed.glob(f"{n}-*")))
+        draft = self.folder / f".{ident}"
+        shutil.rmtree(draft, ignore_errors=True)
+        draft.mkdir(mode=0o700, parents=True)
+        try:
+            make(draft / "data.sqlite")
+            os.chmod(draft / "data.sqlite", 0o600)
+            draft.rename(self.folder / ident)
+        except BaseException:
+            shutil.rmtree(draft, ignore_errors=True)
+            raise
+        return ident
+
+    # Where one lives
+
+    def sign_in(self, body):
+        """Look at a server before anything is moved there. What it says is shown to the person. The password goes into the keychain."""
+        place = Servers.place(body, "public")
+        password, before = body.get("password") or "", self.servers.held.get(server_name(place))
+        if password or not before:
+            self.servers.sign_in(place, password, (body["server"].get("authority") or "").strip() or None)
+        self.down.pop(server_name(place), None)
+        try:
+            said = self.ask("-", {"do": "try", "server": place}, place, 60)
+        except ValueError:
+            if password and not before:
+                self.servers.forget(place)
+            raise
+        self.tell_api()
+        return {**said, "server": place}
+
+    def attach(self, body):
+        """Use a database that a colleague put on a server."""
+        place = Servers.place(body, "")
+        with self.lock:
+            ident = self.place(re.sub(r"[^a-z0-9]+", "-", place["schema"].replace("rattleos_", "", 1)).strip("-")[:36] or "database",
+                               lambda file: self.ask(file, {"do": "attach", "server": place}, place))
+        self.tell_api()
+        return {**self.view(), "id": ident}
+
+    def house(self, file, what, body):
+        """Copy a database to a server or back, and after a yes, move it."""
+        given = {"do": what}
+        if what in ("copy", "move"):
+            given["server"] = Servers.place(body, ("rattleos_" + file.parent.name.replace("-", "_"))[:59])
+        if what in ("move", "move back", "forget"):
+            self.copy(file)  # Whatever happens next, today's rows are in the backups.
+        said = self.ask(file, given, given.get("server"))
+        if what in ("move", "move back"):
+            self.tell_api()
+        return said
+
+    def copy(self, file):
+        """A backup, wherever the rows are."""
+        if not self.away(file):
+            return store.backup(file)
+        draft = file.with_name("snapshot.sqlite")
+        draft.unlink(missing_ok=True)
+        try:
+            self.ask(file, {"do": "snapshot", "to": str(draft)})
+            return store.backup(file, draft)
+        finally:
+            draft.unlink(missing_ok=True)
+
+    def copy_due(self, file):
+        """A backup, if something changed since the last one."""
+        if not self.away(file):
+            return store.due(file)
+        last = self.ask(file, {"do": "last"}, seconds=60)["last"]
+        for held in store.backups(file)[:3]:  # Several can be from one second.
+            with closing(sqlite3.connect((store.folder(file) / held["name"]).as_uri() + "?mode=ro", uri=True)) as db:
+                if db.execute("SELECT hash FROM changes ORDER BY id DESC LIMIT 1").fetchone()[0] == last:
+                    return None
+        return self.copy(file)
+
+    def restore(self, file, wanted):
+        if not self.away(file):
+            return store.restore(file, wanted)
+        if not isinstance(wanted, str) or not store.NAME.fullmatch(wanted) or not (store.folder(file) / wanted).is_file():
+            raise ValueError("There is no such backup.")
+        store.verify(store.folder(file) / wanted)
+        chosen = file.with_name("chosen.sqlite")  # Making room for today's copy may remove the one that was chosen.
+        shutil.copyfile(store.folder(file) / wanted, chosen)
+        try:
+            kept = self.copy(file).name
+            self.ask(file, {"do": "refill", "from": str(chosen)})
+        finally:
+            chosen.unlink(missing_ok=True)
+        return {"kept": kept}
+
+    def tell_api(self):
+        """Give the API the passwords of the servers that databases live on."""
+        with self.lock:
+            if self.address():
+                self.api[0].stdin.write(json.dumps({"homes": self.homes([f.parent.name for f in self.folder.glob("[!.]*/data.sqlite")])}).encode() + b"\n")
+                self.api[0].stdin.flush()
 
     def draft(self, body):
         """Tables for what someone described, from a model on this computer. A person looks at them before anything is made."""
@@ -185,23 +324,29 @@ class Bases:
             return self.back(body)
         if what == "show":
             return self.show(body)
+        if what == "sign in":
+            return self.sign_in(body)
+        if what == "attach":
+            return self.attach(body)
         file = self.file(body.get("id"))
+        if what in HOMES:
+            return self.house(file, what, body)
         if what in ASKS:
             if what in ("table", "column"):
-                store.due(file)
+                self.copy_due(file)
             # `id` names the database here, and a row in the engine. The page can't say who made a change, or when.
-            return ask(file, {**{k: v for k, v in body.items() if k not in ("at", "who", "by")}, "id": body.get("row")})
+            return self.ask(file, {**{k: v for k, v in body.items() if k not in ("at", "who", "by", "homes")}, "id": body.get("row")})
         if what == "export":
             self.exports.mkdir(parents=True, exist_ok=True)
-            return ask(file, {"do": "export", "format": body.get("format"), "folder": str(self.exports)})
+            return self.ask(file, {"do": "export", "format": body.get("format"), "location": body.get("location"), "folder": str(self.exports)})
         if what in ("make app", "open app", "keep app", "earlier app"):
             return {"make app": self.make_app, "open app": self.open_app, "keep app": self.keep_app, "earlier app": self.earlier_app}[what](file, body)
         if what == "backups":
             said = {}
             if body.get("make") is True:
-                said = {"made": store.backup(file).name}
+                said = {"made": self.copy(file).name}
             elif body.get("restore"):
-                said = store.restore(file, body["restore"])
+                said = self.restore(file, body["restore"])
             return {**said, "copies": store.backups(file), "folder": str(store.folder(file))}
         if what == "delete":
             self.removed.mkdir(mode=0o700, exist_ok=True)
@@ -210,7 +355,7 @@ class Bases:
         if what == "train":
             return self.train(file, body)
         if what == "predict":
-            return ask(file, {"do": "predict", "table": body.get("table"), "values": body.get("values"), "model": json.loads(self.model(file, body.get("model")).read_text())["model"]})
+            return self.ask(file, {"do": "predict", "table": body.get("table"), "values": body.get("values"), "model": json.loads(self.model(file, body.get("model")).read_text())["model"]})
         if what == "drop model":
             self.model(file, body.get("model")).unlink()
             return {"models": self.models(file)}
@@ -241,7 +386,7 @@ class Bases:
         return {"name": held["name"], "table": held["table"], "may": held["may"], "folder": str(file.parent / "app"), "earlier": earlier[:20]}
 
     def make_app(self, file, body):
-        shown = ask(file, {"do": "view"})
+        shown = self.ask(file, {"do": "view"})
         table = next((t for t in shown["tables"] if t["name"] == body.get("table")), None)
         may = [m for m in MAY if m == "find" or m in (body.get("may") or [])]
         name = str(body.get("name") or "").strip() or shown["name"]
@@ -251,8 +396,8 @@ class Bases:
             self.keep_app(file, body)
             old = json.loads((file.parent / "app.json").read_text()).get("id")
             if old:
-                ask(file, {"do": "keys", "remove": old})
-        made = ask(file, {"do": "keys", "make": {"name": f"App: {name}"[:40], "allow": {table["name"]: may}}})
+                self.ask(file, {"do": "keys", "remove": old})
+        made = self.ask(file, {"do": "keys", "make": {"name": f"App: {name}"[:40], "allow": {table["name"]: may}}})
         folder = file.parent / "app"
         shutil.copytree(PROJECT / "launcher/starter", folder, dirs_exist_ok=True)
         replace(folder / "app.json", {"name": name, "table": table["name"], "columns": table["columns"], "may": may})
@@ -306,7 +451,7 @@ class Bases:
 
     def train(self, file, body):
         began = time.perf_counter()
-        said = ask(file, {"do": "train", **{k: body.get(k) for k in ("table", "target", "skip", "way", "together")}})
+        said = self.ask(file, {"do": "train", **{k: body.get(k) for k in ("table", "target", "skip", "way", "together")}})
         said["report"]["seconds"] = time.perf_counter() - began
         place = file.parent / "models"
         place.mkdir(mode=0o700, exist_ok=True)
@@ -321,7 +466,7 @@ class Bases:
         self.trouble = None
         for file in self.folder.glob("[!.]*/data.sqlite"):
             try:
-                store.due(file)
+                self.copy_due(file)
             except Exception as error:  # One damaged database must not stop the copies of the others.
                 self.trouble = f"The backup of {file.parent.name} failed. {error}"
 
@@ -345,6 +490,7 @@ class Bases:
                     child.stdout.close(), child.stdin.close()
                     raise ValueError(said["error"])
                 self.api = child, said["port"]
+                self.tell_api()
         return {"api": self.address()}
 
     def stop(self):

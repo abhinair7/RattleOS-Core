@@ -28,7 +28,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Supply chain** | What is late and which orders hang on it, what to order today and from whom, whether that plan would have held on past weeks, and which orders have something from a bad delivery |
 | **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
 | **Ask AI** | A panel beside any window that knows what the window shows |
-| **Databases** | Your own tables with undo and backups. Each gets an API, a small web app, and exports to SQL or Parquet |
+| **Databases** | Your own tables with undo and backups. Each gets an API, a small web app, and exports to SQL, Parquet or Iceberg. One that several computers write to can move to PostgreSQL and back, with every value compared |
 | **Predict** | Trains decision trees and a neural network on a table, with intervals, significance tests and calibrated chances |
 | **Connections** | Which app may use which API, MCP server or model. Factory machines (OPC UA) and Grafana are read-only |
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |

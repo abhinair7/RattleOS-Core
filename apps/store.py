@@ -118,16 +118,17 @@ def folder(path):
     return Path(path).parent / "backups"
 
 
-def backup(path):
-    """Copy the records while they are in use, check the copy, and only then give it its name."""
+def backup(path, source=None):
+    """Copy the records while they are in use, check the copy, and only then give it its name. `source` is a file with the same records, for those
+    that live on a server."""
     place = folder(path)
     place.mkdir(mode=0o700, parents=True, exist_ok=True)
     final = place / f"{datetime.now():%Y%m%d-%H%M%S}-{secrets.token_hex(2)}.sqlite"
     draft = final.with_suffix(".part")
     try:
         os.close(os.open(draft, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-        with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as source, closing(sqlite3.connect(draft)) as copy:
-            source.backup(copy)
+        with closing(sqlite3.connect(Path(source or path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as live, closing(sqlite3.connect(draft)) as copy:
+            live.backup(copy)
         verify(draft)
         flush(draft)
         os.replace(draft, final)

@@ -79,6 +79,8 @@ def view(desk):
         file = desk.bases.file(base["id"])
         stamp = modified(file)
         access = "Desktop user. Keys and per-run table permissions apply."
+        if base.get("server"):
+            access += f" Lives on {base['server']['host']}, where that server's own rights apply too."
         add("File", base["name"], "Database" if "error" not in base else "Database unavailable",
             "Unassigned", "Bytes", stamp, access, count=file.stat().st_size if file.is_file() else None)
         for table in base["tables"]:

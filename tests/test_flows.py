@@ -61,6 +61,20 @@ class Flow(test_agents.Stage, test_documents.Case):
         self.assertEqual(asked[0]["label"], "Create an order")
         self.assertIn("3", json.dumps(asked[0]["details"]))
 
+    def test_a_table_on_a_server_is_read_and_changed_like_any_other(self):
+        base = self.desk.bases.do({"do": "create", "name": "Parts", "tables": [{"name": "Stock", "columns": [{"name": "Part", "kind": "text"}, {"name": "Count", "kind": "whole"}]}]})["id"]
+        ask = lambda what, **more: self.desk.bases.do({"do": what, "id": base, "table": "Stock", **more})
+        ask("import", csv="Part,Count\nBolt,2\nNut,5")
+        test_agents.on_a_server(self, base)
+        flow = {"name": "Count", "about": "", "input": [], "result": "{{total.all}}", "steps": [
+            {"id": "all", "name": "Read", "kind": "rows", "base": base, "with": {"table": "Stock"}, "after": []},
+            {"id": "total", "name": "Add up", "kind": "sum", "fields": [{"name": "all", "kind": "number", "sum": "sum(all.rows.Count)"}], "after": [{"step": "all"}]},
+            {"id": "put", "name": "Keep it", "kind": "add", "base": base, "with": {"table": "Stock", "values": {"Part": "All", "Count": "{{total.all}}"}}, "after": [{"step": "total"}]}]}
+        run, asked = self.go(flow, yes=False)
+        self.assertEqual((len(asked), len(ask("rows")["rows"])), (1, 2))
+        run, asked = self.go(flow)
+        self.assertEqual((run["end"], ask("rows")["rows"][-1][1:]), ("done", ["All", 7]), run["said"])
+
     def test_revoked_while_waiting_cannot_commit(self):
         before = len(self.look("orders"))
         run = self.flows.do({"do": "start", "flow": self.starts["Turn an email into an order"],

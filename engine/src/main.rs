@@ -16,17 +16,21 @@ mod ask;
 mod attack;
 mod base;
 mod cut;
+mod db;
 mod pcb;
 mod plan;
+mod postgres;
 mod export;
 mod fair;
 mod find;
 mod firmware;
+mod iceberg;
 mod flow;
 mod kernel;
 mod learn;
 mod memo;
 mod model;
+mod moving;
 mod orientation;
 mod net;
 mod parquet;
@@ -72,11 +76,18 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     if what == "create" {
         return Base::create(path, &given)?.view();
     }
+    postgres::know(&given["homes"]);
+    if let Some(given) = given.as_object_mut() {
+        given.remove("homes"); // Passwords go no further.
+    }
+    if let Some(said) = moving::run(path, &what, &given) {
+        return said;
+    }
     let mut base = Base::open(path)?;
     match what.as_str() {
         "view" => base.view(),
         "rows" => base.rows(&given),
-        "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?)),
+        "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?), given["location"].as_str()),
         "code" => export::code(&base, word(&given, "language")?),
         "keys" => serve::change_keys(&base, path, &given),
         "train" => learn::train(&base, &given),

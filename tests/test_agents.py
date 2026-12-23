@@ -2,13 +2,17 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
+import tempfile
 import threading
 import time
 import unittest
 from unittest.mock import patch
 
-from launcher import agents, bases
+from launcher import agents, bases, servers
 from tests import test_connections, test_documents
+from tests.postgres_double import Double
+from tests.test_servers import Vault
 
 MANUAL = "The spindle of mill 2 takes bearing SKF-7014.\n\nReplace the bearing when vibration passes 7.1 mm/s."
 
@@ -79,6 +83,25 @@ class Stage:
         self.until(lambda: not run["busy"] or run["waiting"])
 
 
+def on_a_server(case, base):
+    """Move a database to a stand-in for PostgreSQL, with the password in a keychain that only the test has."""
+    held, vault = tempfile.TemporaryDirectory(dir="/tmp"), Vault()
+    case.addCleanup(held.cleanup)
+    keep = patch.object(servers, "vault", vault)
+    keep.start()
+    case.addCleanup(keep.stop)
+    double = Double(Path(held.name).resolve())
+    case.addCleanup(double.close)
+    case.addCleanup(case.desk.bases.servers.close)
+    ask = lambda what, **more: case.desk.bases.do({"do": what, "id": base, **more})
+    ask("sign in", server={"host": "127.0.0.1", "port": double.port, "database": "parts", "user": "rattleos"}, password=double.password)
+    said = ask("copy", server={"host": "127.0.0.1", "port": double.port, "database": "parts", "user": "rattleos"})
+    case.assertTrue(said["fine"], said)
+    ask("move", server=said["server"])
+    case.assertEqual([b["server"]["host"] for b in case.desk.bases.view()["bases"] if b["id"] == base], ["127.0.0.1"])
+    return double
+
+
 @unittest.skipUnless(bases.ENGINE.is_file(), "needs make engine")
 class AgentsTest(Stage, test_documents.Case):
     def setUp(self):
@@ -91,6 +114,9 @@ class AgentsTest(Stage, test_documents.Case):
 
     def rows(self):
         return self.desk.bases.do({"do": "rows", "id": self.base, "table": "Stock"})["rows"]
+
+    def move(self):
+        return on_a_server(self, self.base)
 
     def test_it_searches_and_names_its_source(self):
         run = self.go([[("search_documents", {"question": "bearing of mill 2"})], "It takes SKF-7014 [1]."], documents=[self.doc])
@@ -132,6 +158,18 @@ class AgentsTest(Stage, test_documents.Case):
             self.agents.do({"do": "decide", "run": run["id"], "id": "step-1", "approve": True})
         self.desk.bases.do({"do": "undo", "id": self.base})
         self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
+
+    def test_a_database_on_a_server_works_the_same_and_no_model_sees_its_password(self):
+        double = self.move()
+        change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 1}})]
+        run = self.go([[("find_rows", {"table": "Stock"})], change, "Changed."], tables={self.base: {"Stock": ["find", "edit"]}})
+        self.assertEqual((run["waiting"]["label"], self.rows()), ("Change row 1 in Stock", [[1, "SKF-7014", 2]]))
+        self.decide(run, True)
+        self.assertEqual((self.rows(), run["answer"]), ([[1, "SKF-7014", 1]], "Changed."))
+        held = json.dumps([run, Model.asked], default=str)
+        self.assertNotIn(double.password, held)
+        written = b"".join(f.read_bytes() for f in self.desk.home.rglob("*") if f.is_file())
+        self.assertNotIn(double.password.encode(), written)
 
     def test_a_long_run_fits_the_model_and_loses_nothing(self):
         for i in range(60):

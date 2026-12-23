@@ -1,8 +1,11 @@
 //! A database that a person made: typed tables, a log of every change, and undo.
 //!
-//! The file is ordinary SQLite. The log has the format of apps/store.py, which checks, backs up and restores it.
+//! It is an ordinary SQLite file, or a schema on a PostgreSQL server that the file points to (see moving.rs). The log has the format
+//! of apps/store.py, which checks, backs up and restores it.
 
-use crate::sqlite::{Cell, Db};
+use crate::db::Db;
+use crate::moving;
+use crate::sqlite::Cell;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -13,6 +16,11 @@ pub const KINDS: [&str; 6] = ["text", "number", "whole", "date", "yes", "choice"
 const MOST: usize = 200_000; // Rows in one import.
 const LOG: &str = "CREATE TABLE changes(id INTEGER PRIMARY KEY, at TEXT NOT NULL, who TEXT NOT NULL CHECK(who IN ('person','assistant')),
     operation TEXT NOT NULL, arguments TEXT NOT NULL, result TEXT NOT NULL, hash TEXT NOT NULL)";
+/// The log can only grow, by rules that the database itself keeps.
+const GROWS: [&str; 2] = ["CREATE TRIGGER changes_stay BEFORE UPDATE ON changes BEGIN SELECT RAISE(ABORT, 'The change log can only grow.'); END",
+    "CREATE TRIGGER changes_last BEFORE DELETE ON changes BEGIN SELECT RAISE(ABORT, 'The change log can only grow.'); END"];
+const GROWS_THERE: [&str; 2] = ["CREATE FUNCTION changes_stay() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''The change log can only grow.''; END'",
+    "CREATE TRIGGER changes_stay BEFORE UPDATE OR DELETE OR TRUNCATE ON changes FOR EACH STATEMENT EXECUTE FUNCTION changes_stay()"];
 
 #[derive(Clone)]
 pub struct Column {
@@ -31,6 +39,8 @@ pub struct Base {
     pub db: Db,
     pub name: String,
     pub tables: Vec<Table>,
+    /// The description as it is kept: the name and tables, and where the database went if it moved.
+    pub held: Value,
 }
 
 pub fn quote(name: &str) -> String {
@@ -78,10 +88,14 @@ impl Column {
         out
     }
 
-    fn sql(&self) -> &'static str {
-        match self.kind.as_str() {
-            "number" => "REAL",
-            "whole" | "yes" => "INTEGER",
+    fn sql(&self, server: bool) -> &'static str {
+        match (self.kind.as_str(), server) {
+            ("number", false) => "REAL",
+            ("number", true) => "DOUBLE PRECISION",
+            ("whole" | "yes", false) => "INTEGER",
+            ("whole", true) => "BIGINT",
+            ("yes", true) => "BOOLEAN",
+            ("date", true) => "DATE",
             _ => "TEXT",
         }
     }
@@ -183,12 +197,17 @@ impl Table {
         json!({"name": self.name, "columns": self.columns.iter().map(Column::show).collect::<Vec<_>>()})
     }
 
-    fn make(&self) -> String {
-        let columns: Vec<String> = self.columns.iter().map(|c| format!("{} {}", quote(&c.name), c.sql())).collect();
-        format!("CREATE TABLE {}(id INTEGER PRIMARY KEY, {})", quote(&self.name), columns.join(", "))
+    fn make(&self, server: bool) -> String {
+        let columns: Vec<String> = self.columns.iter().map(|c| format!("{} {}", quote(&c.name), c.sql(server))).collect();
+        format!("CREATE TABLE {}(id {} PRIMARY KEY, {})", quote(&self.name), if server { "BIGINT" } else { "INTEGER" }, columns.join(", "))
     }
 
-    fn insert(&self) -> String {
+    /// The number of the next row. Only while nobody else can write.
+    fn next(&self, db: &Db) -> Result<i64, String> {
+        db.count(&format!("SELECT coalesce(max(id), 0) + 1 FROM {}", quote(&self.name)), &[])
+    }
+
+    pub fn insert(&self) -> String {
         let names: Vec<String> = self.columns.iter().map(|c| quote(&c.name)).collect();
         format!("INSERT INTO {}(id, {}) VALUES(?{})", quote(&self.name), names.join(", "), ", ?".repeat(names.len()))
     }
@@ -231,34 +250,64 @@ impl Base {
         if path.exists() {
             return Err("There is a database here already.".into());
         }
-        let base = Base { db: Db::open(path, true)?, name: title, tables };
-        base.db.whole(|| {
-            base.db.run(LOG, &[])?;
-            base.db.run("CREATE TRIGGER changes_stay BEFORE UPDATE ON changes BEGIN SELECT RAISE(ABORT, 'The change log can only grow.'); END", &[])?;
-            base.db.run("CREATE TRIGGER changes_last BEFORE DELETE ON changes BEGIN SELECT RAISE(ABORT, 'The change log can only grow.'); END", &[])?;
-            base.db.run("CREATE TABLE about(id INTEGER PRIMARY KEY CHECK(id=1), held TEXT NOT NULL)", &[])?;
-            for t in &base.tables {
-                base.db.run(&t.make(), &[])?;
-            }
-            base.keep()?;
+        let base = Base::build(Db::file(path, true)?, title, tables);
+        base.db.first(|| {
+            base.lay()?;
             base.note(given, "create", &json!({"name": base.name}), "Created")
         })?;
         Ok(base)
     }
 
-    pub fn open(path: &Path) -> Result<Base, String> {
-        let db = Db::open(path, false).map_err(|_| "That database isn't there any more.")?;
-        let held = match db.all("SELECT held FROM about", &[])?.into_iter().next().and_then(|r| r.into_iter().next()) {
-            Some(Cell::Text(t)) => serde_json::from_str::<Value>(&t).map_err(|e| format!("Damaged: {e}"))?,
-            _ => return Err("Damaged: the description of the tables is gone.".into()),
-        };
-        let tables = held["tables"].as_array().into_iter().flatten().map(Table::read).collect::<Result<_, _>>()?;
-        Ok(Base { db, name: word(&held, "name")?.into(), tables })
+    pub fn build(db: Db, name: String, tables: Vec<Table>) -> Base {
+        let held = json!({"name": name, "tables": tables.iter().map(Table::show).collect::<Vec<_>>()});
+        Base { db, name, tables, held }
     }
 
-    fn keep(&self) -> Result<(), String> {
-        let held = json!({"name": self.name, "tables": self.tables.iter().map(Table::show).collect::<Vec<_>>()});
-        self.db.run("INSERT OR REPLACE INTO about VALUES(1, ?)", &[Cell::Text(held.to_string())])
+    /// The empty tables, the log and the description. Inside a transaction.
+    pub fn lay(&self) -> Result<(), String> {
+        let server = self.db.place().is_some();
+        self.db.run(&if server { LOG.replacen("INTEGER", "BIGINT", 1) } else { LOG.into() }, &[])?;
+        for rule in if server { GROWS_THERE } else { GROWS } {
+            self.db.run(rule, &[])?;
+        }
+        self.db.run("CREATE TABLE about(id INTEGER PRIMARY KEY CHECK(id=1), held TEXT NOT NULL)", &[])?;
+        for t in &self.tables {
+            self.db.run(&t.make(server), &[])?;
+        }
+        self.keep(&self.held)
+    }
+
+    /// The database that belongs to this file, wherever it lives now.
+    pub fn open(path: &Path) -> Result<Base, String> {
+        moving::follow(path)
+    }
+
+    /// What is in this place itself, even if the database moved on.
+    pub fn at(db: Db) -> Result<Base, String> {
+        let held = Base::kept(&db)?;
+        let tables = held["tables"].as_array().into_iter().flatten().map(Table::read).collect::<Result<_, _>>()?;
+        Ok(Base { db, name: word(&held, "name")?.into(), tables, held })
+    }
+
+    fn kept(db: &Db) -> Result<Value, String> {
+        match db.all("SELECT held FROM about", &[])?.into_iter().next().and_then(|r| r.into_iter().next()) {
+            Some(Cell::Text(t)) => serde_json::from_str(&t).map_err(|e| format!("Damaged: {e}")),
+            _ => Err("Damaged: the description of the tables is gone.".into()),
+        }
+    }
+
+    pub fn keep(&self, held: &Value) -> Result<(), String> {
+        self.db.run("INSERT INTO about VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET held=excluded.held", &[Cell::Text(held.to_string())])
+    }
+
+    /// A change to the rows. Between opening and now, someone else may have moved the database or changed its tables.
+    fn whole<T>(&self, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+        self.db.whole(|| {
+            if Base::kept(&self.db)? != self.held {
+                return Err("The database was changed or moved a moment ago. Nothing was saved. Try again.".into());
+            }
+            work()
+        })
     }
 
     pub fn table(&self, given: &Value) -> Result<&Table, String> {
@@ -280,7 +329,7 @@ impl Base {
         let parts: Vec<String> = std::iter::once(&before).chain(&entry).map(|t| escaped(t)).collect();
         let hash: String = Sha256::digest(format!("[{}]", parts.join(", "))).iter().map(|b| format!("{b:02x}")).collect();
         let cells: Vec<Cell> = entry.into_iter().chain([hash]).map(Cell::Text).collect();
-        self.db.run("INSERT INTO changes(at, who, operation, arguments, result, hash) VALUES(?,?,?,?,?,?)", &cells)
+        self.db.run("INSERT INTO changes(id, at, who, operation, arguments, result, hash) SELECT coalesce(max(id), 0) + 1, ?, ?, ?, ?, ?, ? FROM changes", &cells)
     }
 
     /// The newest change that can be taken back: (its number, what it was, its details).
@@ -313,11 +362,12 @@ impl Base {
         let words = given["search"].as_str().unwrap_or("").trim();
         let (mut filter, mut values) = (String::new(), Vec::new());
         if !words.is_empty() {
-            let any: Vec<String> = t.columns.iter().map(|c| format!("instr(lower({}), lower(?1)) > 0", quote(&c.name))).collect();
-            filter = format!(" WHERE {} OR id = CAST(?1 AS INTEGER)", any.join(" OR "));
+            let any: Vec<String> = t.columns.iter().map(|c| format!("{}(lower(CAST({} AS TEXT)), lower(?1)) > 0", self.db.says("instr", "strpos"), quote(&c.name))).collect();
+            filter = format!(" WHERE {} OR CAST(id AS TEXT) = ?1", any.join(" OR "));
             values.push(Cell::Text(words.into()));
         }
-        let sort = t.columns.iter().find(|c| given["sort"] == json!(c.name)).map_or("id".into(), |c| quote(&c.name));
+        // Texts are put in order by their letters' numbers in both places, or a page would change when the database moves.
+        let sort = t.columns.iter().find(|c| given["sort"] == json!(c.name)).map_or("id".into(), |c| quote(&c.name) + if c.sql(true) == "TEXT" { self.db.says("", " COLLATE \"C\"") } else { "" });
         let way = if given["down"] == json!(true) { "DESC" } else { "ASC" };
         let (limit, from) = (given["limit"].as_u64().unwrap_or(200).min(if given["whole"] == json!(true) { WHOLE } else { 1000 }), given["from"].as_u64().unwrap_or(0));
         let total = self.db.count(&format!("SELECT count(*) FROM {}{filter}", quote(&t.name)), &values)?;
@@ -352,17 +402,19 @@ impl Base {
                 if let Some(odd) = values.keys().find(|k| !t.columns.iter().any(|c| &c.name == *k)) {
                     return Err(format!("{} has no column {odd}.", t.name));
                 }
-                let mut cells = vec![Cell::Null];
+                let mut cells = Vec::new();
                 for c in &t.columns {
                     cells.push(c.take(values.get(&c.name).unwrap_or(&Value::Null))?);
                 }
                 if cells.iter().all(|c| *c == Cell::Null) {
                     return Err("Fill in at least one field.".into());
                 }
-                let id = base.db.whole(|| {
+                let after = t.object(&cells);
+                let id = base.whole(|| {
+                    let id = t.next(&base.db)?;
+                    cells.insert(0, Cell::Int(id));
                     base.db.run(&t.insert(), &cells)?;
-                    let id = base.db.last();
-                    base.note(given, "add", &json!({"table": t.name, "ids": [id], "after": t.object(&cells[1..])}), &format!("Added row {id} to {}", t.name))?;
+                    base.note(given, "add", &json!({"table": t.name, "ids": [id], "after": after}), &format!("Added row {id} to {}", t.name))?;
                     Ok(id)
                 })?;
                 Ok(json!({"id": id}))
@@ -370,7 +422,7 @@ impl Base {
             "edit" => {
                 let t = base.table(given)?;
                 let (id, values) = (given["id"].as_i64().ok_or("Pick a row.")?, given["values"].as_object().ok_or("There is nothing to change.")?);
-                base.db.whole(|| {
+                base.whole(|| {
                     let was = t.object(&base.row(t, id)?);
                     base.write(t, id, values)?;
                     let now = t.object(&base.row(t, id)?);
@@ -390,7 +442,7 @@ impl Base {
                 if ids.is_empty() || ids.len() > 1000 {
                     return Err("Pick between 1 and 1,000 rows.".into());
                 }
-                base.db.whole(|| {
+                base.whole(|| {
                     let mut gone = Vec::new();
                     for id in &ids {
                         gone.push(json!([id, t.object(&base.row(t, *id)?)]));
@@ -408,13 +460,14 @@ impl Base {
                 if self.tables.iter().any(|x| x.name.to_lowercase() == t.name.to_lowercase()) {
                     return Err(format!("There is a table {} already.", t.name));
                 }
-                self.db.run("BEGIN IMMEDIATE", &[])?;
-                self.tables.push(t.clone());
-                self.finish(given, &t.make(), "table", &t.show(), &format!("Added the table {}", t.name))
+                let mut tables = self.tables.clone();
+                tables.push(t.clone());
+                self.rebuild(given, tables, &t.make(self.db.place().is_some()), "table", &t.show(), &format!("Added the table {}", t.name))
             }
             "column" => {
                 let (c, wanted) = (Column::read(&given["column"])?, self.table(given)?.name.clone());
-                let t = self.tables.iter_mut().find(|t| t.name == wanted).ok_or("There is no such table.")?;
+                let mut tables = self.tables.clone();
+                let t = tables.iter_mut().find(|t| t.name == wanted).ok_or("There is no such table.")?;
                 if c.name.to_lowercase() == "id" || t.columns.iter().any(|x| x.name.to_lowercase() == c.name.to_lowercase()) {
                     return Err(format!("{wanted} has a column {} already.", c.name));
                 }
@@ -422,21 +475,24 @@ impl Base {
                     return Err("A table holds at most 500 columns.".into());
                 }
                 t.columns.push(c.clone());
-                self.db.run("BEGIN IMMEDIATE", &[])?;
-                let sql = format!("ALTER TABLE {} ADD COLUMN {} {}", quote(&wanted), quote(&c.name), c.sql());
-                self.finish(given, &sql, "column", &json!({"table": wanted, "column": c.show()}), &format!("Added the column {} to {wanted}", c.name))
+                let sql = format!("ALTER TABLE {} ADD COLUMN {} {}", quote(&wanted), quote(&c.name), c.sql(self.db.place().is_some()));
+                self.rebuild(given, tables, &sql, "column", &json!({"table": wanted, "column": c.show()}), &format!("Added the column {} to {wanted}", c.name))
             }
             other => Err(format!("{other} isn't something a database does.")),
         }
     }
 
-    /// The end of a change to the tables themselves.
-    fn finish(&self, given: &Value, sql: &str, operation: &str, arguments: &Value, said: &str) -> Result<Value, String> {
-        let done = self.db.run(sql, &[]).and_then(|()| self.keep()).and_then(|()| self.note(given, operation, arguments, said)).and_then(|()| self.db.run("COMMIT", &[]));
-        if done.is_err() {
-            let _ = self.db.run("ROLLBACK", &[]);
-        }
-        done.map(|()| json!({}))
+    /// A change to the tables themselves.
+    fn rebuild(&mut self, given: &Value, tables: Vec<Table>, sql: &str, operation: &str, arguments: &Value, said: &str) -> Result<Value, String> {
+        let mut held = self.held.clone();
+        held["tables"] = json!(tables.iter().map(Table::show).collect::<Vec<_>>());
+        self.whole(|| {
+            self.db.run(sql, &[])?;
+            self.keep(&held)?;
+            self.note(given, operation, arguments, said)
+        })?;
+        (self.tables, self.held) = (tables, held);
+        Ok(json!({}))
     }
 
     fn import(&self, given: &Value) -> Result<Value, String> {
@@ -448,18 +504,16 @@ impl Base {
             return Err(format!("The first line has to name the columns, such as {}.", t.columns[0].name));
         }
         let unused: Vec<&String> = heads.iter().enumerate().filter(|(i, h)| !places.contains(&Some(*i)) && h.trim().to_lowercase() != "id").map(|(_, h)| h).collect();
-        let first = self.db.count(&format!("SELECT coalesce(max(id), 0) + 1 FROM {}", quote(&t.name)), &[])?;
-        self.db.whole(|| {
-            let mut insert = self.db.prepare(&t.insert())?;
-            for (n, row) in rows.iter().enumerate() {
+        self.whole(|| {
+            let first = t.next(&self.db)?;
+            self.db.many(&t.insert(), rows.iter().enumerate().map(|(n, row)| {
                 let mut cells = vec![Cell::Int(first + n as i64)];
                 for (c, at) in t.columns.iter().zip(&places) {
                     let value = at.and_then(|i| row.get(i)).map_or(Value::Null, |v| json!(v));
                     cells.push(c.take(&value).map_err(|why| format!("Line {}: {why} Nothing was added.", n + 2))?);
                 }
-                insert.bind(&cells)?;
-                insert.next()?;
-            }
+                Ok(cells)
+            }))?;
             self.note(given, "import", &json!({"table": t.name, "first": first, "count": rows.len()}), &format!("Added {} rows to {}", rows.len(), t.name))
         })?;
         Ok(json!({"added": rows.len(), "unused": unused}))
@@ -468,7 +522,10 @@ impl Base {
     fn undo(&self, given: &Value) -> Result<Value, String> {
         let (change, op, held, said) = self.last()?.ok_or("There is nothing to undo.")?;
         let t = self.table(&held)?;
-        self.db.whole(|| {
+        self.whole(|| {
+            if self.last()?.map(|l| l.0) != Some(change) {
+                return Err("Someone changed something a moment ago. Look first, then undo again.".into());
+            }
             match op.as_str() {
                 "add" | "import" => {
                     let first = held["first"].as_i64().or(held["ids"][0].as_i64()).unwrap_or(0);

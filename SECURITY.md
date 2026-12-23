@@ -11,6 +11,7 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 - Every AI tool call passes the gate. [The threat model](docs/THREAT_MODEL.md) lists what is outside it.
 - A key runs out after 30 to 365 days. The kernel's permission ends with it.
 - A customer or supplier that you keep here is left out of everything a model on another computer reads.
+- A database that you move to a PostgreSQL server on another computer is reached over TLS with a certificate that is valid for its name, or not at all. The server has to prove that it knows the password (SCRAM), so an imitation gets nothing. The password goes to the engine through its input, and never into a file, an address or a log.
 - Cloud models stop at the spending limit you set.
 - Each decision in the log is tied to the one before it, so a changed or missing one shows.
 - A skill is read before it is used, and a changed one stops the setup.
@@ -20,4 +21,4 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 
 ## Known gaps
 
-A connected program runs with your rights. **Tools** run as you, outside the gate. There is no company sign-in, no OAuth for connections and no signed update. Reading a skill finds known tricks, not every trick. Nobody outside this project has tried to break in yet. Only the newest version gets fixes.
+A connected program runs with your rights. **Tools** run as you, outside the gate. There is no company sign-in, no OAuth for connections and no signed update. Reading a skill finds known tricks, not every trick. Once a database lives on a server, whoever manages that server can read and change it, and the gate can't see that. Each backup checks the chain of the change log. That shows a careless change, but not a reader, and not someone who rewrites the whole log. Nobody outside this project has tried to break in yet. Only the newest version gets fixes.

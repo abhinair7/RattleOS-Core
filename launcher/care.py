@@ -55,7 +55,8 @@ class Care:
         """Every file that holds data, as [id, name, file, if it has copies]."""
         out = [("company", "Company records", self.records, True), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "Answer traces", self.home / "traces.sqlite", False)]
         names = {b["id"]: b["name"] for b in self.bases.view()["bases"]}
-        out += [(f"base:{f.parent.name}", names.get(f.parent.name, f.parent.name), f, True) for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite"))]
+        # One that lives on a server is checked whenever a backup of it is made. Its file here only says where it is.
+        out += [(f"base:{f.parent.name}", names.get(f.parent.name, f.parent.name), f, True) for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite")) if not self.bases.away(f)]
         return [s for s in out if s[2].is_file()]
 
     @staticmethod
@@ -134,7 +135,7 @@ class Care:
                             out.append({"name": name, "app": app, **said})
             except (sqlite3.Error, ValueError):
                 pass  # The check of the whole file says what is wrong with it.
-        for file in sorted(self.bases.folder.glob("[!.]*/data.sqlite")):
+        for file in (f for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite")) if not self.bases.away(f)):
             try:
                 with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
                     said = rhythm([datetime.fromisoformat(t[:10]) for t, in db.execute("SELECT at FROM changes ORDER BY id DESC LIMIT 400")], now)

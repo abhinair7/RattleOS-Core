@@ -96,7 +96,7 @@ What it doesn't do: run on a schedule, keep a setup for later, or use AWS or Azu
 | Choice | Instead of | Why | Cost |
 |---|---|---|---|
 | Decide outside the model | A stricter prompt | An instruction isn't a permission | Every tool needs a gate process |
-| One SQLite file | A database server | Stock and money have to be right, and a company can start in a minute | One computer writes |
+| One SQLite file | A database server | Stock and money have to be right, and a company can start in a minute | One computer writes. A database that people made can move to PostgreSQL if more should |
 | Plain JavaScript, no build step | React | Anyone can change a screen and reload | No types, and more care with names |
 | Fixed versions and hashes for installed servers | The newest version | A hijacked release doesn't get in | Someone has to update the locks |
 | Fixed commands in Tools | A command field in the page | A flaw in the page can't run anything else | A new command is a code change |

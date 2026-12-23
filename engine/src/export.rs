@@ -2,7 +2,10 @@
 
 use crate::base::{Base, Column, Table, quote};
 use crate::parquet;
-use crate::sqlite::{Cell, Db};
+use crate::db::Db;
+use crate::iceberg;
+use crate::moving;
+use crate::sqlite::Cell;
 use serde_json::{Value, json};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -99,8 +102,12 @@ fn sql(base: &Base, mysql: bool) -> Result<String, String> {
     Ok(if mysql { out } else { out + "COMMIT;\n" })
 }
 
+fn fields(t: &Table) -> Vec<parquet::Field> {
+    std::iter::once(("id", "whole")).chain(t.columns.iter().map(|c| (c.name.as_str(), c.kind.as_str()))).map(|(n, k)| parquet::Field { name: n.into(), kind: k.into() }).collect()
+}
+
 /// Write the database into a folder and return the files. One that is there already is never replaced.
-pub fn export(base: &Base, format: &str, folder: &Path) -> Result<Value, String> {
+pub fn export(base: &Base, format: &str, folder: &Path, location: Option<&str>) -> Result<Value, String> {
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
     let names = plains(base.tables.iter().map(|t| t.name.as_str()), &[]);
     let whole = plain(&base.name);
@@ -130,23 +137,40 @@ pub fn export(base: &Base, format: &str, folder: &Path) -> Result<Value, String>
                     }
                     out.into_bytes()
                 } else {
-                    let fields: Vec<parquet::Field> = std::iter::once(("id", "whole")).chain(t.columns.iter().map(|c| (c.name.as_str(), c.kind.as_str())))
-                        .map(|(n, k)| parquet::Field { name: n.into(), kind: k.into() }).collect();
-                    parquet::write(&fields, &rows)
+                    parquet::write(&fields(t), &rows)
                 }));
             }
         }
-        "sqlite" => {}
+        "sqlite" | "iceberg" => {}
         _ => return Err(format!("{format} isn't a format that RattleOS writes.")),
     }
     let place = |name: &str| -> PathBuf {
         let (stem, end) = name.rsplit_once('.').unwrap_or((name, ""));
         std::iter::once(folder.join(name)).chain((2..).map(|n| folder.join(format!("{stem}-{n}.{end}")))).find(|p| !p.exists()).unwrap_or_default()
     };
+    if format == "iceberg" {
+        // They name each other by their full address, so it is settled now.
+        let to = std::iter::once(whole.clone()).chain((2..).map(|n| format!("{whole}-{n}"))).map(|n| folder.join(format!("{n}-iceberg"))).find(|p| !p.exists()).unwrap_or_default();
+        let at = match location.map(|l| l.trim().trim_end_matches('/')).filter(|l| !l.is_empty()) {
+            Some(l) if l.len() < 1000 && !l.contains(char::is_control) && l.split_once("://").is_some_and(|(kind, rest)| !kind.is_empty() && kind.bytes().all(|b| b.is_ascii_alphanumeric()) && !rest.is_empty()) => l.to_string(),
+            Some(_) => return Err("Write the address as s3://bucket/folder, or leave it empty.".into()),
+            None => format!("file://{}", to.display()),
+        };
+        let mut made = Vec::new();
+        for (t, name) in base.tables.iter().zip(&names) {
+            iceberg::write(&to.join(name), &format!("{at}/{name}"), &fields(t), &all(base, t)?)?;
+            made.push(to.join(name));
+        }
+        return Ok(json!({"files": made}));
+    }
     if format == "sqlite" {
         let to = place(&format!("{whole}.sqlite"));
-        base.db.run("VACUUM INTO ?", &[Cell::Text(to.to_string_lossy().into())])?;
-        let copy = Db::open(&to, false)?;
+        if base.db.place().is_some() {
+            moving::file(base, &to)?;
+        } else {
+            base.db.run("VACUUM INTO ?", &[Cell::Text(to.to_string_lossy().into())])?;
+        }
+        let copy = Db::file(&to, false)?;
         // The copy is for other programs, so it holds the tables and not our own log.
         for own in ["changes", "about"] {
             copy.run(&format!("DROP TABLE {own}"), &[])?;

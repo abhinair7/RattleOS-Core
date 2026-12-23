@@ -17,6 +17,7 @@ import urllib.request
 
 from apps import store
 from launcher import bases
+from tests.readers import Avro, parquet
 from launcher.policy import HOST
 
 COLUMNS = [{"name": "Part", "kind": "text"}, {"name": "Weight (kg)", "kind": "number"}, {"name": "Count", "kind": "whole"}, {"name": "Due", "kind": "date"},
@@ -108,8 +109,41 @@ class BasesTest(unittest.TestCase):
             db.close()
         self.assertIn("`Weight (kg)` DOUBLE", files["mysql"].read_text())
         raw = files["parquet"].read_bytes()
-        self.assertEqual((raw[:4], raw[-4:]), (b"PAR1", b"PAR1"))
+        columns = parquet(raw)
+        self.assertEqual([(c[0], c[1]) for c in columns], [(n, i) for i, n in enumerate(["id", *FULL], 1)])
+        self.assertEqual([c[2] for c in columns], [[1, 2], [FULL["Part"], "Empty"], [1.5, None], [9007199254740991, None], [21243, None], [True, False], ["B's", None]])
         self.assertNotEqual(self.do("export", format="csv")["files"][0], str(files["csv"]))  # Nothing is replaced.
+
+    def test_iceberg_tables_lead_to_every_row(self):
+        self.do("table", name=None, table={"name": "Nothing yet", "columns": [{"name": "A", "kind": "text"}]})
+        self.do("import", csv="Part,Count,Due\n" + "\n".join(f"P{i},{i},2026-12-{i % 28 + 1:02}" for i in range(60_001)))
+        with self.assertRaisesRegex(ValueError, "s3://bucket"):
+            self.do("export", format="iceberg", location="bucket")
+        for location in (None, "s3://factory/tables/"):
+            full, empty = (Path(f) for f in self.do("export", format="iceberg", location=location)["files"])
+            root = f"file://{full.parent}" if location is None else "s3://factory/tables"
+            here = lambda address: full.parent / address[len(root) + 1:]
+            self.assertEqual((full / "metadata/version-hint.text").read_text(), "1")
+            held = json.loads((full / "metadata/v1.metadata.json").read_text())
+            self.assertEqual((held["format-version"], held["location"], held["last-column-id"]), (2, f"{root}/{full.name}", 7))
+            self.assertEqual([f["type"] for f in held["schemas"][0]["fields"]], ["long", "string", "double", "long", "date", "boolean", "string"])
+            snapshot = held["snapshots"][0]
+            self.assertEqual(held["current-snapshot-id"], snapshot["snapshot-id"])
+            # From the snapshot to the list, from the list to the manifest, and from there to the rows.
+            notes, schema, (one,) = Avro(here(snapshot["manifest-list"]).read_bytes()).file()
+            self.assertEqual([f["field-id"] for f in schema["fields"]], [500, 501, 502, 517, 515, 516, 503, 504, 505, 506, 512, 513, 514])
+            manifest = here(one["manifest_path"])
+            self.assertEqual((one["manifest_length"], one["added_snapshot_id"], one["added_rows_count"]), (manifest.stat().st_size, snapshot["snapshot-id"], 60_001))
+            notes, schema, (entry,) = Avro(manifest.read_bytes()).file()
+            self.assertEqual((json.loads(notes["schema"]), notes["content"], notes["format-version"]), (held["schemas"][0], "data", "2"))
+            data = entry["data_file"]
+            self.assertEqual((entry["status"], data["content"], data["file_format"], data["record_count"]), (1, 0, "PARQUET", 60_001))
+            self.assertEqual(data["file_size_in_bytes"], here(data["file_path"]).stat().st_size)
+            columns = {name: (number, values) for name, number, values in parquet(here(data["file_path"]).read_bytes())}
+            self.assertEqual({n: c[0] for n, c in columns.items()}, {f["name"]: f["id"] for f in held["schemas"][0]["fields"]})
+            self.assertEqual((columns["Count"][1], columns["Part"][1][-1]), (list(range(60_001)), "P60000"))
+            held = json.loads((empty / "metadata/v1.metadata.json").read_text())
+            self.assertEqual((held["snapshots"], "current-snapshot-id" in held), ([], False))
 
     def test_a_model_says_whether_it_learned_anything(self):
         made = self.held.do({"do": "create", "sample": True})["id"]

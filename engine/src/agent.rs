@@ -139,6 +139,7 @@ impl<'a> Run<'a> {
     pub fn open(job: &'a Value, program: &Path, input: std::io::Lines<std::io::StdinLock<'static>>) -> Result<Run<'a>, String> {
         // Earlier turns may hold anything that was read in them, and so may rows that were dropped into the task.
         let again = job["holds"] == json!(true) || job["history"].as_array().is_some_and(|h| !h.is_empty());
+        crate::postgres::know(&job["homes"]);
         let mut run = Run { job, kernel: Kernel::start(program)?, index: None, servers: BTreeMap::new(), sources: Vec::new(), from: Value::Null, outside: again, records: again.then(|| HERE.into()).into_iter().collect(), remote: BTreeSet::new(), reads: BTreeSet::new(), input, waited: Duration::ZERO };
         if job["knowledge"].is_object() { run.index = Some(Index::open(Path::new(word(&job["knowledge"], "index")?))?) }
         for s in job["servers"].as_array().into_iter().flatten() {

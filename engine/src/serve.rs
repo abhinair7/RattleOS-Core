@@ -321,8 +321,13 @@ pub fn serve(folder: &Path, port: u16, program: &Path) -> Result<(), String> {
     let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("Port {port} can't be used: {e}"))?;
     println!("{}", json!({"port": listener.local_addr().map_err(|e| e.to_string())?.port()}));
     // Whoever started this holds the other end. When they are gone, so is the API.
+    // Until then, a line that they send holds the passwords of the servers that databases live on.
     std::thread::spawn(|| {
-        let _ = std::io::copy(&mut std::io::stdin(), &mut std::io::sink());
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            if let Ok(said) = serde_json::from_str::<Value>(&line) {
+                crate::postgres::know(&said["homes"]);
+            }
+        }
         std::process::exit(0);
     });
     let busy = Arc::new(AtomicUsize::new(0));
