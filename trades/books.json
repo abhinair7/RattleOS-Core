@@ -1,0 +1,16 @@
+{
+  "id": "books",
+  "name": "Works by appointment",
+  "line": "Beds, rooms, chairs, classes or courts that are booked, or stay empty.",
+  "asks": [
+    {"key": "bookings", "ask": "Bookings in a month", "low": 300, "high": 12000, "nouns": ["bookings", "appointments", "patients", "guests"], "of_staff": [20, 120]},
+    {"key": "booking", "ask": "What a booking brings in", "low": 40, "high": 300, "unit": "money", "nouns": []},
+    {"key": "noshow", "ask": "Bookings that nobody comes to", "low": 0.04, "high": 0.18, "unit": "share", "nouns": ["no-shows"]}
+  ],
+  "ideas": [
+    {"id": "noshow", "name": "People who don't come", "hurts": "The chair is empty, and the waiting list is long.", "does": "It says which bookings are at risk and offers the place to the waiting list in time.", "loses": ["bookings", "noshow", "booking"], "ways": [{"from": 0, "way": "rule", "gain": [0.1, 0.25], "setup": [15, 50]}, {"from": 2000, "way": "forecast", "gain": [0.15, 0.35], "setup": [40, 120]}], "upkeep": [3, 10], "needs": ["bookings", "phone"], "by": "bookings", "proof": {"what": "bookings that nobody comes to", "share": "noshow", "less": [0.15, 0.3], "per": ["bookings"]}, "first": {"say": "People book and then don't come"}},
+    {"id": "roster", "name": "The right people at the right hour", "hurts": "Some hours are too much for the team, and others are too long.", "does": "The roster follows the bookings and what each person may do, and keeps to rest hours.", "loses": ["bookings", [0.03, 0.1], "hour"], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [40, 130]}], "upkeep": [4, 14], "needs": ["bookings", "plan"], "first": {"app": "planning"}},
+    {"id": "desk", "name": "Questions at the desk", "hurts": "The phone rings while someone stands in front of you.", "does": "Questions about times, prices and papers are answered from your own pages. Anything about health or money goes to a person.", "loses": ["bookings", [0.05, 0.2], "hour"], "ways": [{"from": 0, "way": "search", "gain": [0.2, 0.45], "setup": [20, 70]}], "upkeep": [3, 10], "needs": ["phone", "papers"], "model": {"asked": ["bookings", [0.5, 2]], "seconds": [5, 25]}, "first": {"app": "documents"}},
+    {"id": "forms", "name": "Forms before and after", "hurts": "The same answers are written into three forms.", "does": "What is known is filled in, what is missing is asked for before the day, and a person signs.", "loses": ["bookings", [0.05, 0.2], "hour"], "ways": [{"from": 0, "way": "model", "gain": [0.25, 0.5], "setup": [40, 130]}], "upkeep": [4, 14], "needs": ["bookings", "papers"], "model": {"asked": ["bookings", [1, 3]], "seconds": [10, 40]}, "first": {"app": "flows"}}
+  ]
+}

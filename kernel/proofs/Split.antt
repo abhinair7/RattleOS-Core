@@ -1,0 +1,61 @@
+from std.Bool use Bool, true, false, xor
+from std.Path use ap, fun_ext, refl, ◌∙◌, ◌≡◌
+from Rattle.rattleos_core.specs.Split use Bits, mix, last_part
+
+there_and_back : (m a b : Bool) → xor (xor (xor (xor m a) b) a) b ≡ m
+unfolding xor
+there_and_back true true true = refl
+there_and_back true true false = refl
+there_and_back true false true = refl
+there_and_back true false false = refl
+there_and_back false true true = refl
+there_and_back false true false = refl
+there_and_back false false true = refl
+there_and_back false false false = refl
+
+pub two_open : (file a b : Bits) → mix (mix (last_part file a b) a) b ≡ file
+two_open file a b = fun_ext (λ i. there_and_back (file i) (a i) (b i))
+
+missing_first : (m b c : Bool) → xor (xor m (xor (xor m b) c)) b ≡ c
+unfolding xor
+missing_first true true true = refl
+missing_first true true false = refl
+missing_first true false true = refl
+missing_first true false false = refl
+missing_first false true true = refl
+missing_first false true false = refl
+missing_first false false true = refl
+missing_first false false false = refl
+
+missing_second : (m a c : Bool) → xor (xor m a) (xor (xor m a) c) ≡ c
+unfolding xor
+missing_second true true true = refl
+missing_second true true false = refl
+missing_second true false true = refl
+missing_second true false false = refl
+missing_second false true true = refl
+missing_second false true false = refl
+missing_second false false true = refl
+missing_second false false false = refl
+
+only_first : (m a b c : Bool) → xor (xor m a) b ≡ c → a ≡ xor (xor m b) c
+unfolding xor
+only_first m a b c same = back m a b ∙ ap (xor (xor m b)) same where
+  back : (m a b : Bool) → a ≡ xor (xor m b) (xor (xor m a) b)
+  back true true true = refl
+  back true true false = refl
+  back true false true = refl
+  back true false false = refl
+  back false true true = refl
+  back false true false = refl
+  back false false true = refl
+  back false false false = refl
+
+pub stick_says_nothing : (file b c : Bits) → last_part file (mix (mix file b) c) b ≡ c
+stick_says_nothing file b c = fun_ext (λ i. missing_first (file i) (b i) (c i))
+
+pub one_way_each : (file a b c : Bits) → last_part file a b ≡ c → a ≡ mix (mix file b) c
+one_way_each file a b c same = fun_ext (λ i. only_first (file i) (a i) (b i) (c i) (ap (λ part. part i) same))
+
+pub spare_says_nothing : (file a c : Bits) → last_part file a (mix (mix file a) c) ≡ c
+spare_says_nothing file a c = fun_ext (λ i. missing_second (file i) (a i) (c i))

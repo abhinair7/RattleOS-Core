@@ -39,6 +39,7 @@ PARTS = (
 )
 WHY = {
     "stopped": "A person had stopped all AI.", "pace": "The kernel allowed it, and the gate stopped it for coming too fast.", "app": "This app isn't allowed to use this connection.", "expired": "The key of the connection had run out.",
+    "unsure": "An earlier call of this kind got no answer, and nobody had said yet if it happened.",
     "steered": "The conversation held text from outside, so each change needs a person.", "mixed": "The conversation held company records and text from outside, so sending needs a person.",
     "private": "This app's data has to stay on this computer.", "tool": "The connection has no such tool, or it changed since a person looked at it.", "permission": "Nobody allowed this call.",
 }
@@ -102,7 +103,7 @@ class Kernel:
         names = {n: a for a, n in APPS.items()}
         label = business.OPERATIONS[tool][2] if server == "business" and tool in business.OPERATIONS else tool if server == "business" else f"{self.desk.named(server)}: {tool}"
         held = json.loads(facts) if facts else {}
-        return {"id": uid, "when": when, "app": names.get(app), "label": label, "outcome": "blocked" if not admitted else "done" if phase == 3 else "failed" if phase in (4, 5) else "running",
+        return {"id": uid, "when": when, "app": names.get(app), "label": label, "outcome": "blocked" if not admitted else "done" if phase == 3 else "failed" if phase in (4, 5) else "unsure" if phase == 6 else "running",
                 "why": None if admitted else WHY.get(held.get("why")), "exact": bool(facts)}
 
     def view(self, body):

@@ -271,6 +271,14 @@ class Assistant(unittest.TestCase):
         done = subprocess.run(self.desk.gate(routes), input="".join(json.dumps(dict(l, jsonrpc="2.0")) + "\n" for l in lines), capture_output=True, text=True, timeout=60)
         self.assertIn(desk.DENIED, json.loads(done.stdout.splitlines()[-1])["error"]["message"])
 
+    def test_stopping_what_has_just_ended_is_no_error(self):
+        # Nobody has collected this one yet. macOS answers "not permitted" here, and that once looked like a failed answer.
+        child = subprocess.Popen(["true"], start_new_session=True)
+        os.waitid(os.P_PID, child.pid, os.WEXITED | os.WNOWAIT) if hasattr(os, "waitid") else time.sleep(0.5)
+        desk.end(child)
+        self.assertEqual(child.wait(5), 0)
+        desk.end(child)
+
     def test_cloud_needs_consent_and_stopping_ends_everything(self):
         with self.assertRaisesRegex(ValueError, "Anthropic"):
             self.desk.ask({"text": "hi", "model": "away"})

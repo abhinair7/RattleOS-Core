@@ -12,7 +12,7 @@ SCHEMA = "CREATE TABLE ways_back(change INTEGER PRIMARY KEY, touched TEXT NOT NU
 KEEP = 500  # The newest changes that can be taken back.
 APART = {"changes", "ways_back", "moves"}
 # Rows that only serve the books, or say again what another row shows.
-QUIET = {"stops", "uses", "made", "company"}
+QUIET = {"stops", "uses", "made", "company", "calls"}
 
 
 def quoted(name):

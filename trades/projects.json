@@ -1,0 +1,16 @@
+{
+  "id": "projects",
+  "name": "Works in projects",
+  "line": "Every job is a little different, and has a price, a date and a team.",
+  "asks": [
+    {"key": "projects", "ask": "Projects at a time", "low": 4, "high": 60, "nouns": ["projects", "building sites", "installations", "engagements"], "of_staff": [0.05, 0.4]},
+    {"key": "project", "ask": "What a project brings in", "low": 30000, "high": 800000, "unit": "money", "nouns": []},
+    {"key": "months", "ask": "Months that a project takes", "low": 2, "high": 12, "nouns": []}
+  ],
+  "ideas": [
+    {"id": "over", "name": "Costs that run away", "hurts": "The project is over its price, and it shows in the last month.", "does": "Hours, orders and progress are held against the price each week, and it says how it will end, with a range.", "loses": ["projects", "project", [0.002, 0.01]], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [25, 90]}], "upkeep": [4, 12], "needs": ["jobs", "money"], "first": {"app": "reports"}},
+    {"id": "changes", "name": "Extra work that nobody billed", "hurts": "The customer asked, the crew did it, and it never reached the invoice.", "does": "Photos, notes and messages are held against the contract. What isn't in it becomes a change order to sign.", "loses": ["projects", "project", [0.001, 0.006]], "ways": [{"from": 0, "way": "model", "gain": [0.15, 0.4], "setup": [30, 100]}], "upkeep": [4, 12], "needs": ["jobs", "papers"], "model": {"asked": ["projects", [20, 120]], "seconds": [10, 40]}, "first": {"say": "Extra work gets done and nobody writes the invoice"}},
+    {"id": "bids", "name": "Which jobs to bid for", "hurts": "Weeks go into offers that were never winnable.", "does": "Your past offers say where you win and where you earn. It gives the chance, the expected margin and the reasons.", "loses": ["projects", [0.5, 2], [10, 40], "hour"], "ways": [{"from": 0, "way": "table", "gain": [0.05, 0.15], "setup": [8, 25]}, {"from": 20, "way": "forecast", "gain": [0.1, 0.3], "setup": [40, 120]}], "upkeep": [3, 10], "needs": ["jobs", "customers"], "by": "projects", "first": {"say": "We don't follow up our quotes and don't know why we win or lose"}},
+    {"id": "handover", "name": "What the last team knew", "hurts": "Each project makes the mistake of the one before.", "does": "What went wrong, and what it cost, comes up when a new project looks like an old one.", "loses": ["projects", "project", [0.0005, 0.003]], "ways": [{"from": 0, "way": "search", "gain": [0.1, 0.3], "setup": [20, 70]}], "upkeep": [2, 8], "needs": ["jobs", "papers"], "first": {"app": "documents"}}
+  ]
+}

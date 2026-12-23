@@ -19,6 +19,8 @@ RattleOS is one product. Codex and Claude Code both work in this folder, for the
 | Documents: passages, ranking, checking an answer against its sources | Codex | `apps/search.py`, `tests/test_search.py`, `tests/search_cases.json` |
 | Records: durable writes, change log, backups | Claude | `apps/store.py`, `tests/test_store.py` |
 | Proof, Compute and Data apps, and the `rattleos` command | Claude | `launcher/workbench.py`, `launcher/proofs.py`, `launcher/capacity.py`, `launcher/bench.py`, `launcher/nodes.py`, `rattleos`, `tests/test_workbench.py` |
+| Industries and where AI pays, the one field, records on a stick | Claude | `trades/`, `engine/src/reach.rs`, `launcher/industry.py`, `engine/src/front.rs`, `launcher/front.py`, `engine/src/split.rs`, `launcher/stick.py`, `launcher/guard.py`, their pages and tests |
+| Calls without an answer | Claude, please review | `kernel/specs/Once.antt`, `kernel/proofs/Once.antt`, `infra/once.py` |
 | Download | Claude | `launch.py`, `ci/package.py`, `ci/prebuilt.py`, `prebuilt/` |
 | Gate process | Shared. Say so below before changing it | `infra/stdio_gate.py` |
 
@@ -28,7 +30,7 @@ RattleOS is one product. Codex and Claude Code both work in this folder, for the
 2. Commit only the files you changed, by name. Never `git add -A`, stash, reset or switch branches here.
 3. Run `RATTLEOS_TEST_BINARY=$PWD/.build/host/policy-host python3 -m unittest discover -s tests` before a commit.
 4. Never say "formally verified" until the Linux proof run passes. Until then: "specified in Rattle, with machine-checked proofs of its decision rules".
-5. The product is for manufacturers, and for ML, inference, agent and forward deployed engineers. It has to be as easy to use as Windows and as open as Linux. Follow the look below.
+5. The product is for companies in every trade, and for ML, inference, agent and forward deployed engineers. It has to be as easy to use as Windows and as open as Linux. Follow the look below.
 
 ## The look
 
@@ -56,5 +58,13 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
   - `ci/offline.py` runs a day in every department with each way out blocked. It is part of `ci/check.py`. Whatever you add must pass it. `--model NAME` adds the nine windows that use a model.
   - `infra/kit.py` and `./rattleos kit` put RattleOS, Ollama, models and tools on a stick, and take them in on a computer that never gets online. `infra/install.py` then installs from that alone.
   - Ollama's address is `placement.OLLAMA`, which honours `OLLAMA_HOST` on this computer only.
+- Also new, 2026-12-23. The kernel is untouched, but there are two proofs more. Please review both:
+  - `Split.antt`: the company's records on two places, any two of three parts open them. `launcher/stick.py` starts from a USB stick.
+  - `Once.antt`: a call that changes something and gets no answer is never sent again until the records or a person say what became of it. `infra/once.py` follows it in the gate.
+  - Because of these two files, `docs/linux-verdict.json` no longer fits the sources, and the page says so. A new Linux run needs your runner. `linux_receipt()` expects 26 names; it will be 30.
+  - An answer's yes is bound to what was shown. A changed row makes it void (`engine/src/base.rs`, `seen`).
+  - A run is "done" only with proof (`Tower.proof`). Otherwise it says what is open: a call without an answer, a row that couldn't be read back, a change that never happened, or figures from nowhere.
+  - "Where AI pays" works out for any industry where to begin. Nothing you add may assume a factory. `trades/README.md` says how to add an industry.
+  - What is said to an AI is no longer written to disk unless the person keeps it.
 - I am on row 2 of "Records to add": Maintenance (`apps/upkeep.py`, `engine/src/upkeep.rs`, `launcher/page/upkeep.js`), with the first window as a scene.
 - When you are back, please review: `infra/kit.py` (what could a prepared stick do?), `engine/src/schedule.rs` (is the plan legal and are the ranges honest?), `engine/src/quality.rs` (`since`), and `launcher/model_queue.py` (`Turn`). Then parts E and F: a map of the workplace, and one place that picks the model for every app.

@@ -1,0 +1,21 @@
+{
+  "id": "makes",
+  "name": "Makes things",
+  "line": "Turns material into products on machines.",
+  "asks": [
+    {"key": "machines", "ask": "Machines", "low": 5, "high": 60, "nouns": ["machines", "lines", "presses", "mills"], "of_staff": [0.1, 0.6]},
+    {"key": "rate", "ask": "What a machine hour is worth", "low": 60, "high": 180, "unit": "money", "nouns": []},
+    {"key": "orders", "ask": "Orders in a month", "low": 20, "high": 250, "nouns": ["orders"]},
+    {"key": "order", "ask": "What an order brings in", "low": 1500, "high": 15000, "unit": "money", "nouns": []},
+    {"key": "scrap", "ask": "Pieces that are scrapped or made again", "low": 0.01, "high": 0.06, "unit": "share", "nouns": ["scrap"]},
+    {"key": "units", "ask": "Machines that can be read", "low": 0.4, "high": 0.9, "per": "machines", "nouns": []}
+  ],
+  "ideas": [
+    {"id": "stops", "name": "Machines that stop", "hurts": "A machine stops, and the same reason was there last month.", "does": "Stops are sorted by reason and by what they cost. It says when a part is worth changing before it breaks.", "loses": ["machines", [5, 25], "rate"], "ways": [{"from": 0, "way": "calculation", "gain": [0.08, 0.25], "setup": [25, 90]}], "upkeep": [4, 15], "needs": ["runs"], "first": {"app": "production"}, "after": "With readings, the part that wears shows itself before it breaks."},
+    {"id": "dates", "name": "Dates that hold", "hurts": "A date is promised by feeling, and then three orders want the same machine.", "does": "It plans every order on the machines, says which will be late and why, and which date is safe 9 times of 10.", "loses": ["orders", [0.08, 0.25], "order", [0.02, 0.08]], "ways": [{"from": 0, "way": "calculation", "gain": [0.15, 0.4], "setup": [25, 90]}], "upkeep": [3, 10], "needs": ["orders", "plan", "runs"], "proof": {"what": "orders that are late", "share": [0.1, 0.25], "less": [0.2, 0.4], "per": ["orders"]}, "first": {"app": "planning"}},
+    {"id": "quality", "name": "Scrap", "hurts": "Scrap is counted at the end of the month, when nobody remembers why.", "does": "Measurements show when a process moves away, before the first bad part. Faults are held against machine, step and material.", "loses": ["orders", "order", "scrap"], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [25, 80]}], "upkeep": [4, 12], "needs": ["runs"], "proof": {"what": "orders with scrap", "share": [0.1, 0.3], "less": [0.15, 0.35], "per": ["orders"]}, "first": {"app": "quality"}},
+    {"id": "buying", "name": "Material at the right time", "hurts": "A machine waits for a part that costs four dollars.", "does": "From use, waiting times and prices it says what to order, how much and by which day.", "loses": ["machines", [1, 8], "rate"], "ways": [{"from": 0, "way": "calculation", "gain": [0.15, 0.4], "setup": [20, 70]}], "upkeep": [3, 10], "needs": ["parts", "orders"], "first": {"app": "supply"}},
+    {"id": "offer", "name": "Quotes that made no money", "hurts": "Nobody checks whether the last job like this one made money.", "does": "The quote starts from the cutting time and from what past jobs really took, and shows the chance of losing money at each price.", "loses": ["orders", "order", [0.01, 0.04]], "ways": [{"from": 0, "way": "calculation", "gain": [0.15, 0.4], "setup": [30, 100]}], "upkeep": [3, 10], "needs": ["orders", "runs", "money"], "first": {"app": "machine"}},
+    {"id": "service", "name": "Sell what your products report", "hurts": "After the sale you hear about your product only when it fails.", "does": "Products in the field report how they run. You offer spare parts and service before the customer asks.", "loses": ["orders", [0.05, 0.2], [100, 600]], "ways": [{"from": 0, "way": "rule", "gain": [0.05, 0.2], "setup": [60, 200]}], "upkeep": [8, 25], "needs": ["readings", "customers"], "first": {"app": "connections"}, "earns": true}
+  ]
+}

@@ -307,7 +307,7 @@ class Session:
 
     def __init__(self, words, seconds=150):
         self.child = subprocess.Popen(words, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        self.timer = threading.Timer(seconds, self.child.kill)
+        self.timer = threading.Timer(seconds, self.child.terminate)  # Not killed, so that the gate can write down that it isn't known what happened.
         self.timer.start()
         self.count, self.said = 0, []
         self.reader = threading.Thread(target=self.drain, daemon=True)
@@ -625,6 +625,7 @@ class Connections:
             **out, "apps": apps, "consent": apps,  # Letting an app in is the consent, and the page says so where a person does it.
             "private": [n for a, n in APPS.items() if self.rule(a, held)["private"]],
             "allow": [{"name": n, "arguments": "*"} for n, t in c["tools"].items() if t["mode"] == "allow"] if allow is None else allow,
+            "reads": [n for n, t in c["tools"].items() if t["reads"] and not (c.get("builtin") and n in gateway.ADDS)],  # Everything else is never sent twice without a person.
             "pins": {n: t["pin"] for n, t in c["tools"].items() if t["mode"] != "off"},
         }
 
@@ -642,7 +643,7 @@ class Connections:
 
     def cell(self, c):
         """What this connection's program can reach on this computer. Its own system enforces that, whatever the program does."""
-        hide = [str(self.home.parent), str(gateway.PROFILES)]
+        hide = [str(self.home.parent), str(gateway.PROFILES), *gateway.HIDE]
         if c["kind"] == "program":  # A person's own. Nobody here knows what it needs, so only what it can never need is closed.
             return {"loose": True, "net": True, "hide": hide}
         if c["kind"] == "ready":

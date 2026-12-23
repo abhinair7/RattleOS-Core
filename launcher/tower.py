@@ -2,6 +2,7 @@
 
 Nothing here starts anything. It reads what each part of the desktop already knows, so it needs no model and can't disagree with them.
 Each piece of work is written down before it starts. If RattleOS or the computer stops in the middle, it shows as cut off, never as done.
+What it was about isn't written down: those words stay in memory, and go when RattleOS ends.
 """
 
 from contextlib import closing
@@ -13,6 +14,9 @@ import sqlite3
 import time
 
 from apps import before, business
+from infra import once
+from infra.core import Journal
+from .connections import APPS
 
 DAY = 86_400
 MOST = 40  # Pieces of finished work that are shown.
@@ -32,6 +36,7 @@ def claims(text):
 class Tower:
     def __init__(self, desk):
         self.desk, self.file, self.boot = desk, desk.home / "work.sqlite", secrets.token_hex(8)
+        self.words = {}
 
     def open(self):
         self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -47,7 +52,11 @@ class Tower:
         try:
             with closing(self.open()) as db, db:
                 db.execute("DELETE FROM work WHERE id<=(SELECT max(id) FROM work)-?", (KEEP,))
-                return db.execute("INSERT INTO work(boot, kind, what, model, began, documents) VALUES(?,?,?,?,?,?)", (self.boot, kind, what[:200], model, time.time(), json.dumps(sorted(documents)))).lastrowid
+                ident = db.execute("INSERT INTO work(boot, kind, what, model, began, documents) VALUES(?,?,'',?,?,?)", (self.boot, kind, model, time.time(), json.dumps(sorted(documents)))).lastrowid
+            self.words[ident] = what[:200]
+            for old in [n for n in self.words if n <= ident - KEEP]:
+                del self.words[old]
+            return ident
         except (OSError, sqlite3.Error):
             return None
 
@@ -107,6 +116,41 @@ class Tower:
             out.append({"kind": "trials", "what": "Compare models on questions from your records", "began": progress["began"], "now": progress["now"], "model": None})
         return [{**r, "who": CALLED[r["kind"]]} for r in out]
 
+    def proof(self, run):
+        """Whether a run that ended is done. Its own word doesn't count, only what is known here. Otherwise, what is still open about it."""
+        try:
+            open_ = any(c["of"] == run["id"] for c in self.unsure())
+        except (OSError, sqlite3.Error, ValueError):
+            open_ = True  # The log can't be read, so nobody can say that all of it was answered.
+        return "unsure" if open_ else "unverified" if any(r["verified"] is not True for r in run.get("receipts", [])) else "claimed" if run.get("claims") else "unseen" if run.get("unseen") else "done"
+
+    def unsure(self):
+        """Calls that went out and got no answer. The company's records say themselves what became of theirs. For the others, a person has to look."""
+        desk, journal = self.desk, self.desk.profile / "audit.sqlite"
+        if not journal.is_file():
+            return []
+        try:
+            with closing(sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+                found = once.waiting(db)
+        except sqlite3.Error:
+            return []
+        out, names = [], {n: a for a, n in APPS.items()}
+        for one in found:
+            own = one["server"] == "business"
+            if own and desk.file.is_file():
+                self.settle(one["id"], business.happened(desk.file, one["id"]))
+                continue
+            tool, call = one["tool"], one["call"]
+            out.append({"kind": "unsure", "id": one["id"], "run": None, "of": one["run"], "what": business.OPERATIONS[tool][2] if own and tool in business.OPERATIONS else tool.replace("_", " ").replace("-", " ").capitalize(),
+                        "place": "the records" if own else desk.named(one["server"]), "app": names.get(one["app"]), "since": one["started"] / 1000, "deed": "unsure", "who": CALLED.get(names.get(one["app"]), "AI"),
+                        "details": [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in call["arguments"].items()] if call else [["What was sent", "Isn't known, because it was cut off"]]})
+        return out
+
+    def settle(self, ident, happened):
+        journal = Journal(self.desk.profile / "audit.sqlite")
+        with closing(journal.db):
+            once.settle(journal, ident, happened)
+
     def waiting(self):
         desk, out = self.desk, []
         for card in list(desk.cards.values()):
@@ -118,7 +162,7 @@ class Tower:
             if asked:
                 out.append({"kind": kind, "id": asked["id"], "run": run["id"], "for": run["name" if kind == "flows" else "ask"][:200], "what": asked["label"], "details": asked["details"], "touched": asked.get("touched"), "final": asked.get("final"),
                             "since": asked.get("at"), "deed": asked.get("kind") or ("change" if asked.get("changes") else "send")})
-        return [{**w, "who": CALLED[w["kind"]]} for w in out]
+        return [{**w, "who": CALLED[w["kind"]]} for w in out] + self.unsure()
 
     def done(self):
         since, out = time.time() - DAY, []
@@ -126,14 +170,14 @@ class Tower:
             try:
                 with closing(self.open()) as db:  # What another start of RattleOS left running never ended.
                     for row in db.execute("SELECT * FROM work WHERE coalesce(ended, began)>? AND (ended IS NOT NULL OR boot!=?) ORDER BY id DESC LIMIT ?", (since, self.boot, MOST)):
-                        out.append({"kind": row["kind"], "who": CALLED[row["kind"]], "what": row["what"], "at": row["ended"] or row["began"], "seconds": row["ended"] and row["ended"] - row["began"], "model": row["model"], "state": row["state"] if row["ended"] else "cut"})
+                        out.append({"kind": row["kind"], "who": CALLED[row["kind"]], "what": row["what"] or self.words.get(row["id"], ""), "at": row["ended"] or row["began"], "seconds": row["ended"] and row["ended"] - row["began"], "model": row["model"], "state": row["state"] if row["ended"] else "cut"})
             except sqlite3.Error:
                 pass
         if self.desk.traces.file.is_file():
             try:
                 with closing(self.desk.traces.open()) as db:
                     for row in db.execute("SELECT id, at, app, question, model, state, total, cost FROM traces WHERE at>? ORDER BY at DESC LIMIT ?", (since * 1000, MOST)):
-                        out.append({"kind": "assistant", "who": "Assistant", "what": row["question"][:200], "at": (row["at"] + row["total"]) / 1000, "seconds": row["total"] / 1000, "cost": row["cost"], "model": row["model"], "state": row["state"], "trace": row["id"]})
+                        out.append({"kind": "assistant", "who": "Assistant", "what": (row["question"] or self.desk.traces.words.get(row["id"], {}).get("question", ""))[:200], "at": (row["at"] + row["total"]) / 1000, "seconds": row["total"] / 1000, "cost": row["cost"], "model": row["model"], "state": row["state"], "trace": row["id"]})
             except sqlite3.Error:
                 pass  # Finished work is still shown without its times.
         out += [{"kind": "change", "who": "AI, after your yes", "what": d["result"], "at": d["when"], "state": "done", "change": d["id"], "back": d["back"], "touched": d["touched"]} for d in self.did(MOST) if d["who"] == "assistant" and d["when"] > since]
@@ -151,7 +195,12 @@ class Tower:
             return out
 
     def do(self, body):
-        """Stop one piece of work. The page names its kind, and only what is running can be stopped."""
+        """Stop one piece of work, or say what became of a call that got no answer. The page names it, and only what is there can be meant."""
+        if "settle" in body:
+            if type(body.get("happened")) is not bool or not isinstance(body["settle"], str):
+                raise ValueError("Say whether it happened.")
+            self.settle(body["settle"], body["happened"])
+            return self.view()
         kind = body.get("stop")
         parts = {"assistant": lambda: self.desk.quit({}), "agents": lambda: self.desk.agents.stop("You stopped it."), "flows": self.desk.flows.stop, "tune": lambda: self.desk.tune.stop("You stopped it."), "attack": self.desk.attack.stop, "trials": self.desk.trials.stop}
         if kind not in parts:

@@ -1,0 +1,44 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from std.Path use refl, ◌≡◌
+from Rattle.rattleos_core.specs.Once use ready, sent, settled, unknown, try, finished, refused, lost, Events, end, then, next, leaves, after, sends
+
+-- Neither another try nor a restart ends the waiting. Only a person's word does.
+pub waits_for_a_word : (events : Events) → after unknown events ≡ unknown
+unfolding after next
+waits_for_a_word end = refl
+waits_for_a_word (then e more) = waits_for_a_word more
+
+nothing_more : (rest : ℕ) → rest ≡ 0 → 0 + rest ≡ 0
+nothing_more rest none = grind
+
+never_from_unknown : (events : Events) → sends unknown events ≡ 0
+unfolding sends next leaves
+never_from_unknown end = refl
+never_from_unknown (then e more) = nothing_more (sends unknown more) (never_from_unknown more)
+
+never_from_settled : (events : Events) → sends settled events ≡ 0
+unfolding sends next leaves
+never_from_settled end = refl
+never_from_settled (then e more) = nothing_more (sends settled more) (never_from_settled more)
+
+never_from_sent : (events : Events) → sends sent events ≡ 0
+unfolding sends next leaves
+never_from_sent end = refl
+never_from_sent (then try more) = nothing_more (sends sent more) (never_from_sent more)
+never_from_sent (then finished more) = nothing_more (sends settled more) (never_from_settled more)
+never_from_sent (then refused more) = nothing_more (sends settled more) (never_from_settled more)
+never_from_sent (then lost more) = nothing_more (sends unknown more) (never_from_unknown more)
+
+still : (rest : ℕ) → rest ≤ 1 → 0 + rest ≤ 1
+still rest small = grind
+
+one : (rest : ℕ) → rest ≡ 0 → 1 + rest ≤ 1
+one rest none = grind
+
+pub at_most_once : (events : Events) → sends ready events ≤ 1
+unfolding sends next leaves
+at_most_once end = grind
+at_most_once (then try more) = one (sends sent more) (never_from_sent more)
+at_most_once (then finished more) = still (sends ready more) (at_most_once more)
+at_most_once (then refused more) = still (sends ready more) (at_most_once more)
+at_most_once (then lost more) = still (sends ready more) (at_most_once more)

@@ -63,8 +63,7 @@ class OneStatus(unittest.TestCase):
     def test_no_refund_after_uncertain_delivery(self):
         issue(self.folder, os.getppid(), self.folder)
         with patch("infra.stdio_gate.exchange", side_effect=TimeoutError) as worker:
-            with self.assertRaises(TimeoutError):
-                self.gate.handle(object(), self.packet)
+            self.assertIn("nobody knows", self.gate.handle(object(), self.packet)["error"]["message"])
             self.assertIn("error", self.gate.handle(object(), dict(self.packet, id=2)))
             worker.assert_called_once()
         with self.assertRaises(FileExistsError):

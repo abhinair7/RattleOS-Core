@@ -1,0 +1,13 @@
+-- How RattleOS splits a file over three places, any two of which open it. Bits of any length, one for each number.
+-- a and b are random, and c is the file mixed with both. The computer holds a and b, the stick b and c, the spare c and a.
+from Prim.Native.Nat use ℕ
+from std.Bool use Bool, xor
+
+abbrev pub Bits : Type 0
+Bits = ℕ → Bool
+
+abbrev pub mix : Bits → Bits → Bits
+mix x y i = xor (x i) (y i)
+
+abbrev pub last_part : Bits → Bits → Bits → Bits
+last_part file a b = mix (mix file a) b

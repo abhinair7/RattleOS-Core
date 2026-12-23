@@ -8,6 +8,10 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 
 - The desktop listens only on this computer, and needs a private link that changes at each start.
 - Keys are in the operating system's key store, never in a file.
+- Your records can be split between this computer and a USB stick, so that whoever has only one of them has noise. A checked proof covers the rule, for good random numbers. [What it rests on](docs/THREAT_MODEL.md#records-on-two-places).
+- A call that changes something and gets no answer is never sent again by itself, so nothing is paid twice. The records say if it happened, or a person who looked. A checked proof covers the rule.
+- A run counts as done only if every call was answered, every saved row reads back as it was meant, and its answer claims nothing that didn't happen.
+- What was asked of an AI and what it answered isn't written to disk, unless you keep it.
 - Every AI tool call passes the gate. [The threat model](docs/THREAT_MODEL.md) lists what is outside it.
 - A key runs out after 30 to 365 days. The kernel's permission ends with it.
 - A customer or supplier that you keep here is left out of everything a model on another computer reads.

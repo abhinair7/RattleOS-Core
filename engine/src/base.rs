@@ -395,6 +395,12 @@ impl Base {
         }).collect::<Vec<_>>()}))
     }
 
+    /// The row as a person gets to see it before they decide.
+    pub fn seen(&self, table: &str, id: i64) -> Result<Value, String> {
+        let t = self.table(&json!({"table": table}))?;
+        Ok(t.object(&self.row(t, id)?))
+    }
+
     fn row(&self, t: &Table, id: i64) -> Result<Vec<Cell>, String> {
         let found = self.db.all(&format!("SELECT * FROM {} WHERE id=?", quote(&t.name)), &[Cell::Int(id)])?;
         Ok(found.into_iter().next().ok_or("That row isn't there any more.")?.split_off(1))
@@ -452,6 +458,9 @@ impl Base {
                 let (id, values) = (given["id"].as_i64().ok_or("Pick a row.")?, given["values"].as_object().ok_or("There is nothing to change.")?);
                 let changed = base.whole(|| {
                     let was = t.object(&base.row(t, id)?);
+                    if given["was"].is_object() && given["was"] != was {
+                        return Err("The row changed after it was shown, so nothing was done. Ask again.".into());
+                    }
                     base.write(t, id, values)?;
                     let now = t.object(&base.row(t, id)?);
                     let before: Map<String, Value> = values.keys().filter(|k| was[*k] != now[*k]).map(|k| (k.clone(), was[k].clone())).collect();

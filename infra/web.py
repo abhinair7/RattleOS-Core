@@ -9,11 +9,11 @@ LOCAL = {"localhost", "127.0.0.1", "::1"}
 
 
 class Failed(Exception):
-    """In words for people. `status` is the answer's code, or 0 if there was no answer."""
+    """In words for people. `status` is the answer's code, or 0 if there was no answer. `sent` says that it may have been carried out all the same."""
 
-    def __init__(self, text, status=0):
+    def __init__(self, text, status=0, sent=False):
         super().__init__(text)
-        self.status = status
+        self.status, self.sent = status, sent
 
 
 def place(url):
@@ -53,7 +53,10 @@ class Call:
         secure = dict(context=ssl.create_default_context()) if parts.scheme == "https" else {}
         maker = http.client.HTTPSConnection if secure else http.client.HTTPConnection
         self.line = maker(parts.hostname, parts.port, timeout=timeout, **secure)
+        sent = False
         try:
+            self.line.connect()
+            sent = True
             self.line.request(method, path, body, {"User-Agent": "RattleOS/1", **(headers or {})})
             self.answer = self.line.getresponse()
         except ssl.SSLCertVerificationError:
@@ -61,7 +64,7 @@ class Call:
             raise Failed(f"{self.host} couldn't prove who it is. Its certificate isn't trusted here.") from None
         except (OSError, http.client.HTTPException) as error:
             self.line.close()
-            raise Failed(f"{self.host} didn't answer. {type(error).__name__}.") from None
+            raise Failed(f"{self.host} didn't answer. {type(error).__name__}.", sent=sent) from None
         self.status = self.answer.status
 
     def __enter__(self):
@@ -74,12 +77,13 @@ class Call:
         try:
             data = self.answer.read(limit + 1)
         except (OSError, http.client.HTTPException):
-            raise Failed(f"{self.host} stopped in the middle of its answer.") from None
+            raise Failed(f"{self.host} stopped in the middle of its answer.", sent=True) from None
         if len(data) > limit:
-            raise Failed(f"{self.host} sent more than {limit // 1000:,} KB.")
+            raise Failed(f"{self.host} sent more than {limit // 1000:,} KB.", sent=True)
         return data
 
     def check(self):
         if not 200 <= self.status < 300:
-            raise Failed(why(self.status, self.host), self.status)
+            # 501 and 503 say that it wasn't even begun. After any other error on their side, it may have been.
+            raise Failed(why(self.status, self.host), self.status, self.status >= 500 and self.status not in (501, 503))
         return self

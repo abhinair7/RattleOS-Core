@@ -37,6 +37,7 @@ TABLES = {
     "changes": ("Who changed the records and when", "Administration", "Changes"),
     "ways_back": ("Earlier values for undo", "Administration", "Changes"),
     "decisions": ("What was decided, why, what was expected and what came", "Management", "In the unit of its figure"),
+    "calls": ("Numbers of calls that were carried out, so none is done twice", "Administration", "Calls"),
     "kept": ("Customers and suppliers kept here", "Administration", "Records"),
 }
 
@@ -72,7 +73,7 @@ def view(desk):
             meaning, owner, unit = TABLES.get(name, ("Company table", "Unassigned", "Unspecified"))
             unit = unit.replace("Money", "money").replace("money", company["currency"] + " in hundredths")
             add("Table", name, meaning, owner, unit, stamp,
-                "Desktop user. Internal controls." if name in ("kept", "ways_back", "changes") else access,
+                "Desktop user. Internal controls." if name in ("kept", "ways_back", "changes", "calls") else access,
                 count=table["rows"], fields=table["columns"])
         for copy in store.backups(desk.file):
             add("Backup", copy["name"], "Company snapshot", "Administration", "Bytes",

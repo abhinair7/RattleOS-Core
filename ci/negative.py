@@ -15,6 +15,10 @@ for module, old, new, goal in [
     ("Gate", "(eqb consent 1)) 1", "(eqb consent 0)) 1", "cloud_consent"),
     ("Gate", " && (eqb private 0)", "", "private_stays"),
     ("Shield", "(counter + 1)", "(counter)", "advance"),
+    ("Split", "last_part file a b = mix (mix file a) b", "last_part file a b = mix file a", "two_open"),
+    ("Once", "next unknown e = unknown", "next unknown e = ready", "waits_for_a_word"),
+    ("Once", "leaves unknown e = 0", "leaves unknown e = 1", "at_most_once"),
+    ("Once", "next sent lost = unknown", "next sent lost = ready", "at_most_once"),
 ]:
     result = subprocess.run(
         [sys.executable, "ci/lemmas.py"],

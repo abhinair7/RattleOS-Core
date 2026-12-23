@@ -40,7 +40,10 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
 KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')), record INTEGER NOT NULL, PRIMARY KEY(kind, record));\n"
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
+SURE = """
+CREATE TABLE calls(id TEXT PRIMARY KEY, done INTEGER NOT NULL);
+"""
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -56,6 +59,7 @@ CREATE TEMP VIEW stops AS SELECT id, machine, CASE WHEN names_kept(reason) THEN 
 CREATE TEMP VIEW kept AS SELECT * FROM main.kept WHERE 0;
 CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
 CREATE TEMP VIEW ways_back AS SELECT * FROM main.ways_back WHERE 0;
+CREATE TEMP VIEW calls AS SELECT * FROM main.calls WHERE 0;
 CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='customer');
 CREATE TEMP VIEW orders AS SELECT * FROM main.orders WHERE customer NOT IN (SELECT record FROM main.kept WHERE kind='customer');
 CREATE TEMP VIEW lines AS SELECT * FROM main.lines WHERE sale IN (SELECT id FROM temp.orders);
@@ -644,9 +648,23 @@ def step(db, name, arguments, approved, who):
     return {**result, "touched": before.told(db, seen, written(db)), **({} if name in STAYS_DONE else {"change": entry})}
 
 
-def run(path, name, arguments, approved=None, who="person"):
+def run(path, name, arguments, approved=None, who="person", call=None):
     """Do one operation, entirely or not at all. `approved` is the seal of what a person saw and agreed to."""
-    return run_all(path, [(name, arguments, approved)], who)[0]
+    return run_all(path, [(name, arguments, approved)], who, call)[0]
+
+
+def happened(path, call):
+    """Whether the change of this call was made. If it wasn't, it can't be made any more: a call that comes late finds its number taken."""
+    with closing(connect(path)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            db.execute("INSERT OR IGNORE INTO calls VALUES(?,0)", (call,))
+            done = db.execute("SELECT done FROM calls WHERE id=?", (call,)).fetchone()[0]
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        db.execute("COMMIT")
+        return bool(done)
 
 
 def run_veiled(path, name, arguments):
@@ -668,8 +686,8 @@ def meant(path, name, arguments):
         return details(db, name, arguments)[0]
 
 
-def run_all(path, changes, who="person"):
-    """Do several, in their order: all of them, or nothing. Each is (name, arguments, seal)."""
+def run_all(path, changes, who="person", call=None):
+    """Do several, in their order: all of them, or nothing. Each is (name, arguments, seal). `call` is the number that the gate gave it."""
     for name, arguments, _ in changes:
         accepts(name, arguments, who)
     with closing(connect(path)) as db:
@@ -677,6 +695,10 @@ def run_all(path, changes, who="person"):
             raise Refused("Set up the company first.")
         db.execute("BEGIN IMMEDIATE")
         try:
+            if call is not None and any(OPERATIONS[name][1] for name, _, _ in changes):
+                if db.execute("SELECT 1 FROM calls WHERE id=?", (call,)).fetchone():
+                    raise Refused("This came too late. It was called off, or it is already done.")
+                db.execute("INSERT INTO calls VALUES(?,1)", (call,))
             results = [step(db, *change, who) for change in changes]
         except BaseException:
             db.execute("ROLLBACK")
@@ -910,7 +932,7 @@ def start(path, name, currency="USD", tax=0, sample=False):
         try:
             if company(db):
                 raise Refused("The company is already set up.")
-            db.execute("INSERT INTO company VALUES(1,?,?,?,?)", (name, currency, tax, bool(sample)))
+            db.execute("INSERT INTO company(id, name, currency, tax, sample) VALUES(1,?,?,?,?)", (name, currency, tax, bool(sample)))
             if sample:
                 invent(db)
             store.note(db, "person", "start", {"name": name, "sample": bool(sample)}, "Set up the company.")

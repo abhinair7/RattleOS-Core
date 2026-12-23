@@ -6,6 +6,8 @@ import threading
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from launcher import __main__ as launcher
+from launcher.desk import named
+from launcher.stick import opened
 
 
 class ManualDesk(launcher.Desk):
@@ -26,6 +28,7 @@ class CompanyHandler(launcher.Handler):
             "/api/desk/do",
             "/api/desk/load",
             "/api/desk/builder",
+            "/api/desk/industry",
             "/api/desk/report",
             "/api/desk/find",
             "/api/desk/source",
@@ -69,6 +72,7 @@ class CompanyHandler(launcher.Handler):
                 "/api/desk/supply",
                 "/api/desk/planned",
                 "/api/desk/quality",
+                "/api/desk/industry",
                 "/api/desk/decisions",
                 "/api/desk/catalog",
                 "/api/desk/documents",
@@ -93,7 +97,8 @@ class CompanyHandler(launcher.Handler):
 def serve(home):
     launcher.ROOT = home
     launcher.POLICY = policy = launcher.Policy(True)
-    CompanyHandler.desk = ManualDesk(home, policy, lambda: [], lambda *_: False)
+    files = opened(home, named(home))  # Those of a company on a stick are only there while RattleOS has them open.
+    CompanyHandler.desk = ManualDesk(files, policy, lambda: [], lambda *_: False, home)
     with launcher.ThreadingHTTPServer(("127.0.0.1", 0), CompanyHandler) as server:
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()

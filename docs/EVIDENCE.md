@@ -4,6 +4,8 @@
 
 The [receipt](linux-verdict.json) records compiler and binary hashes, plus 24 kernel, runtime and proof files and both JSON specifications. Its source comparison detects drift in those inputs. It is a checked-in report, not a signed attestation. Check the linked CI run independently. The compiler came from [bootstrap 50982439794](https://github.com/abhinair7-rattleos/RattleOS-Core/actions/runs/50982439794), which reached stage 4/5 equality before failing on two project obligations. The successful job verified the compiler SHA-256, rebuilt the standalone checker with Cargo release optimization level 1 and reran all project validations. Bazel reused cached actions. The compiler itself is outside the theorem.
 
+Two proofs were added on 23 December 2026 and aren't in that run: `Split.antt` (records on two places) and `Once.antt` (calls without an answer). The proof checker admits them on an Apple silicon Mac together with all others (`python3 ci/lemmas.py`, 111 declarations), and refuses weakened copies of them (`python3 ci/negative.py`). The kernel's own files haven't changed. Until the Linux run is repeated, RattleOS shows no matching Linux receipt, because the set of proof files is a different one now.
+
 ## ARM64 Mac checks
 
 | Check | Result and scope |

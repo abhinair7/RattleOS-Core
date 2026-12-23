@@ -204,16 +204,16 @@ impl<'a> Run<'a> {
     }
 
     /// Put something to a person and wait. The clock of the run stands still.
-    fn decision(&mut self, id: &str, name: &str, input: &Value) -> Result<Decision, String> {
+    fn decision(&mut self, id: &str, name: &str, input: &Value, was: &Value) -> Result<Decision, String> {
         let from = Instant::now();
-        tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input), "from": self.from}}));
+        tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input), "from": self.from, "was": was}}));
         let line = self.input.next().ok_or("RattleOS stopped.")?.map_err(|e| e.to_string())?;
         self.waited += from.elapsed();
         Decision::read(id, &line)
     }
 
     pub fn person(&mut self, id: &str, name: &str, input: &Value) -> Result<(bool, String), String> {
-        self.decision(id, name, input)?.permission()
+        self.decision(id, name, input, &Value::Null)?.permission()
     }
 
     fn may(&mut self, allowed: bool, size: usize) -> bool {
@@ -248,7 +248,7 @@ impl<'a> Run<'a> {
 
     /// A call that a person decides. RattleOS then sends exactly that call through a gate that allows nothing else.
     fn once(&mut self, id: &str, name: &str, input: &Value) -> Result<Done, String> {
-        match self.decision(id, name, input)? {
+        match self.decision(id, name, input, &Value::Null)? {
             Decision::Declined(_) => Ok(Done::Refused("A person declined this.".into())),
             Decision::Approved(_) => Err("The approved call returned no receipt.".into()),
             Decision::Completed(result) => {
@@ -309,16 +309,21 @@ impl<'a> Run<'a> {
                 let table = word(input, "table")?;
                 let Some(found) = self.bases().into_iter().find(|b| b["allow"][table].as_array().is_some_and(|m| m.contains(&json!(what)))) else { let _ = self.may(false, size); return refuse() };
                 let (file, base_id) = (word(found, "file")?.to_string(), found["id"].clone());
+                let mut was = Value::Null;
                 if what != "find" {
                     let wait = self.outside || self.job["approve"] != json!("none");
-                    if wait && !self.person(id, name, input)?.0 {
-                        let _ = self.may(false, size);
-                        return Ok(Done::Refused("A person declined this.".into()));
+                    if wait {
+                        // The row as it is now goes with the question, and a yes counts only for that row.
+                        if what == "edit" { was = input["id"].as_i64().and_then(|n| Base::open(Path::new(&file)).ok()?.seen(table, n).ok()).unwrap_or_default() }
+                        if !self.decision(id, name, input, &was)?.permission()?.0 {
+                            let _ = self.may(false, size);
+                            return Ok(Done::Refused("A person declined this.".into()));
+                        }
                     }
                 }
                 if !self.may(true, size) { return refuse() }
                 let mut base = Base::open(Path::new(&file))?;
-                let mut given = json!({"do": what, "table": table, "at": now(), "by": self.job["name"], "values": input["values"], "id": input["id"]});
+                let mut given = json!({"do": what, "table": table, "at": now(), "by": self.job["name"], "values": input["values"], "id": input["id"], "was": was});
                 if what == "find" {
                     for k in ["search", "sort", "down"] { given[k] = input[k].clone() }
                     // A model gets a page at a time. A workflow gets every row, since a sum over some of them would be wrong.

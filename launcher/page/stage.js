@@ -41,14 +41,14 @@ function standing(w, { label, view, aside, build }) {
     picture(src, alt) { root.classList.toggle('object', /\/(objects|goods|materials)\//.test(src)); const now = place.lastChild; if (now?.getAttribute('src') === src) return; const next = h('img', { src, alt: alt || '', class: /\/(objects|goods|materials)\//.test(src) ? 'thing-shot' : '', draggable: false }); place.append(next); next.decode().catch(() => {}).then(() => { next.classList.add('on'); setTimeout(() => { while (place.firstChild !== next && next.isConnected) place.firstChild.remove(); }, 700); }); },
     /* The front of a window as a scene. The thing that needs somebody stands in the hall, with its name behind it, as large as fits.
        The light in it is on while it runs. `line` says what it means, and what is in the drawers is listed below, always in the same place. */
-    scene({ word, line, acts = [], picture, lit, ring, alt }) {
-      root.classList.add('photo', 'staged'); const [wide, high,, light] = ON_STAGE[picture], key = `${picture} ${word}`;
+    scene({ word, line, acts = [], picture, thing: held, lit, ring, alt }) {
+      root.classList.add('photo', 'staged'); const [wide, high,, light] = held ? [1000, 1000, null, [50, 50, 90, 90]] : ON_STAGE[picture], key = `${held || picture} ${word}`;
       let unit = place.querySelector('.unit:not(.gone)'), name = place.querySelector('.giant');
       if (unit?.dataset.key !== key) {
-        const shot = kind => h('img', { src: `/art/stage/${picture}.webp`, class: kind, width: wide, height: high, alt: kind === 'dark' ? alt || word : '', draggable: false }), pen = document.createElement('canvas').getContext('2d'), old = unit;
+        const shot = kind => h('img', { src: held ? thing(held) : `/art/stage/${picture}.webp`, class: kind, width: wide, height: high, alt: kind === 'dark' ? alt || word : '', draggable: false }), pen = document.createElement('canvas').getContext('2d'), old = unit;
         // A long name of several words takes two lines, so that it stays large. A number stays beside its word.
         const cut = word.length > 9 ? word.search(/ [^\s\d]\S*$/) : -1, lines = cut > 0 ? [word.slice(0, cut), word.slice(cut + 1)] : [word];
-        name = h('div', { class: 'giant', 'aria-hidden': 'true' }, lines.join('\n')); unit = h('div', { class: 'unit', 'data-key': key }, shot('dark'), shot('lit'), h('div', { class: 'over' })); unit.style.setProperty('--light', `ellipse ${light[2]}% ${light[3]}% at ${light[0]}% ${light[1]}%`);
+        name = h('div', { class: 'giant', 'aria-hidden': 'true' }, lines.join('\n')); unit = h('div', { class: held ? 'unit held' : 'unit', 'data-key': key }, shot('dark'), shot('lit'), h('div', { class: 'over' })); unit.style.setProperty('--light', `ellipse ${light[2]}% ${light[3]}% at ${light[0]}% ${light[1]}%`);
         old?.remove(); place.replaceChildren(name, unit); pen.font = `600 100px ${getComputedStyle(name).fontFamily}`; root.style.setProperty('--em', Math.max(1, ...lines.map(l => pen.measureText(l).width / 100 - .05 * l.length)).toFixed(3)); root.style.setProperty('--lines', lines.length);
         unit.firstChild.decode().catch(() => {}).then(() => unit.classList.add('here'));
       }

@@ -12,11 +12,14 @@
 2. **Nothing acts until it's cleared** [13]. One word everywhere for "the kernel allowed it". It means "follows the rules", never "is a good decision", and never "delete".
 3. **Right first** [30]. In every comparison a wrong answer scores below zero and "I don't know" scores zero. Cost, speed and style count only among right answers.
 4. **Measured, then switched on.** An idea from a paper stays off until it wins on the company's own data by more than chance. Correct for how many were tried.
-5. **The simplest thing that works** [18, 20, 24, 31]: a rule before a model, one question before an agent, one database before five, one computer before a cluster.
+5. **The simplest thing that works** [18, 20, 24, 31]: a rule before a model, one question before an agent, one database before five, one computer before a cluster. An agent is a choice, not an industry: it is one way to do a job, and it is suggested only when it clearly beats leaving the job alone, a table and a workflow. RattleOS says so where a person is about to set one up. (Done 2026-12-23: `CLEARLY` in `engine/src/plan.rs`, `simpler` in `launcher/agents.py`.)
 6. **Keep an old habit only if it still helps** [35]. Act on the thing itself; don't make people write to a chat window.
 7. **The look** [12]: one real object or photograph per window, one headline, one line, one main action, detail in a drawer. Color only for what needs a person. No emojis, icon-library look, glass, blur, orbs, dot grids, sparkles, bento boards, three-card rows, fake terminals, rainbow colors, hover motion, all-caps labels, or "It's not X, it's Y".
 8. **Plain words** [5]: short active sentences, one instruction each, one meaning per word.
 9. **Say what isn't proven.** "Proven" is only for what the Rattle proofs cover. Statistics are "tested".
+
+10. **Two languages carry it.** Rattle for what has to be proven, Rust for what has to run. As models write more of the code, what is left to a person is saying what must be true and checking it, and that is what a proof does. Python and JavaScript stay for the glue and the page. No further languages. (Decided 2026-12-23.)
+11. **Nothing is kept unless a person says so.** What was asked and answered lives in memory only. This is how it is built, not a setting that a company could forget.
 
 ## The parts
 
@@ -153,3 +156,61 @@ Codex reviewed the supply chain four times. The two small faults from the last r
 
 ## Where each note went
 1 H · 2 E · 3 F · 4 B, F · 5 rules, J · 6 H, J · 7 D, J · 8 G · 9 B, I · 10 A · 11 B, D · 12 rules, C, J · 13 rules, A, C · 14 C · 15 I · 16 A · 17 D, J · 18 D · 19 B, F, H · 20 E, I, J · 21 B, E · 22 D, E, H · 23 F · 24 E · 25 D · 26 A, F, I · 27 D · 28 B, E, G · 29 B, D · 30 rules, B, F · 31 G · 32 D · 33 A · 34 D, I · 35 rules, C
+
+## What a senior in the trade would pay for (23 December 2026)
+
+| What he said | RattleOS now | Still open |
+|---|---|---|
+| Choose languages by what the future holds | Rule 10 | |
+| As easy as a BIOS | One start screen that has tested every part | Starting a computer from the stick itself. That needs downloads, so it is asked first |
+| Zero data retention as architecture | Rule 11. `tests/test_words.py` talks to the assistant and an agent and then reads every byte that was left on the disk | A model at a provider keeps what the provider's terms say. [Anthropic, for one, offers zero retention only by arrangement](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention). A model here keeps nothing |
+| Everything connected when the computer opens | Records, documents, models here, databases and connections are there and tested at the start | |
+| Data on hardware that nobody can work out, however good computers and models get | The company on a USB stick: `engine/src/split.rs`, `launcher/stick.py`, proofs in `kernel/proofs/Split.antt` | Linux isn't tested. Someone outside the project should try to break it |
+| Just speak, and it does what the place, the trade and the task need | The question field answers from the records without a model, and otherwise picks the simplest way: a record, a rule, a workflow, and an agent only where it clearly wins | |
+
+One correction to what he had heard: the hashing in Bitcoin hasn't been reversed. Coins were stolen with stolen keys. What is at risk are its signatures, once large quantum computers exist: in March 2026 [Google Research](https://research.google/pubs/securing-elliptic-curve-cryptocurrencies-against-quantum-vulnerabilities-resource-estimates-and-mitigations-2/) lowered the estimate of what that takes. The conclusion still holds, so the stick rests on neither.
+
+## The notes of 23 December 2026
+Read against the code, not from memory. "Has" means that a test shows it.
+
+| Note | RattleOS has | To add |
+|---|---|---|
+| Securing long runs of several agents (Ken Huang, "Harness Engineering") | Rights per app, table, tool and site. Text from outside makes every later change wait for a person. Company data and text from outside together make every sending wait. Each decision with who asked, chained by fingerprint. Refusals tested as hard as permissions (`tests/test_holes.py`, `tests/test_agents.py`). One run can be stopped without the others | E: when one agent hands work to another, the second gets the narrower rights of both, and the log names both. G: a tested setup counts as untested once its model, instructions or tools changed, also when the model kept its name |
+| [OpenClaw taken over by a document](https://labs.zenity.io/post/openclaw-or-opendoor-indirect-prompt-injection-makes-openclaw-vulnerable-to-backdoors-and-much-more) (Zenity Labs, February 2026) | The case runs in Security, "A turned assistant, tried here": an agent obeys the hidden order in full, and the six steps after it are tried on the real engine and kernel. The first stage, being fooled, can happen here too, and the window says so | When agents get a memory (E), a further attempt: an order from outside that wants to be remembered |
+| [C3 AI CHARM](https://c3.ai/charm), a pretrained model for sensor readings. In private preview, from $1,000 a month. Its figures are the maker's own | Forecasts with ranges, tested on weeks that they haven't seen | Maintenance, without a model or the internet: readings of a machine against its own normal; what fixed it before, with the past case shown; a question to a person when no past case is close, whose answer is kept |
+| 13 ideas that Y Combinator wants to fund | [The live list](https://www.ycombinator.com/rfs) is now the one for Winter 2027, and it differs. Two of its items describe what RattleOS does: AI where no internet may be used, and companies that own their intelligence instead of renting it | J: say this in the README and the memo. I: several people in one agent's run. D: when a connected service changes how it wants to be asked, say what changed and draft the new call. A: a report for auditors from the log |
+| Looking inside a model (the X-ray study) | A comparison is decided by right answers on questions held back | A picture of a model's inside is shown as a picture, and never as a sign of quality. Removing a model's refusals stays out, see F |
+| Plain words before new jargon | Rule 8 | Nothing |
+
+## Every trade, and the IT team (23 December 2026)
+The product isn't only for manufacturers. A company that is good at its trade asks where AI helps, not how AI works. And a report of orders and sales is something it can get elsewhere. What it can't get is an answer to: with the few hours that our IT team has, what should we connect and build first, so that the whole company gets the most out of it?
+
+| Part | State |
+|---|---|
+| Industries by official code and by how they really work (`trades/`) | Done |
+| The plan: ideas chosen together because they share connections, ordered by when the money comes, limited by the team's hours, with the number that is worth asking for next (`engine/src/reach.rs`) | Done, tested against every combination |
+| Window "Where AI pays", also from a sentence in the question field | Done |
+| Ten more problems that the Builder knows, from field service and other trades | Done |
+| HVAC records: installed systems, dispatch, contracts, quotes, warranty, refrigerant | With row 2 and 3 of "Records to add" |
+| A trial that is measured in RattleOS itself, and ends or widens the idea | Open, with G |
+| Someone from each trade says whether the plan makes sense | Open. The ranges are judgement until then |
+
+## Five rules for AI that acts on a computer (23 December 2026)
+From [NVIDIA's NOCA](https://research.nvidia.com/ai-security/five-controls-help-keep-computer-use-agents-within-scope), published on 18 December 2026. It is a research project under Apache-2.0 that asks an AI model to judge the evidence and keeps the list of sent calls in memory.
+
+| Rule | In RattleOS |
+|---|---|
+| Whoever proposes doesn't decide | The Rattle kernel decides each call. Proven |
+| An action holds only for what was seen | A yes is void if the row or the records changed since. Tested |
+| Look, don't repeat | A call without an answer waits until someone knows. Rule proven, code tested. The list is on disk and survives a restart |
+| A yes to exactly this call | The policy holds one call with its exact arguments, and is deleted after it. Tested |
+| Done only with proof | Checked by code, not by a model. Tested |
+
+## New open models (read on 23 December 2026)
+| Model | Needs | So |
+|---|---|---|
+| [Muse Glimmer 1.5](https://dev.meta.ai/models/muse-glimmer), 30B, Apache 2.0 with a usage policy | 15.7 GB as INT4, so a graphics card with 24 GB or a Mac with 32 GB | For one workstation or a small server |
+| [Mistral 5 Nano](https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview), 95B with 6.7B active | One H100 or H200 | For one server that many people share |
+| [Mistral 5 Flash](https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview), 422B with 24B active | 8 H100 or 4 H200 | Only where Nano was measured and isn't enough |
+
+The difference between Nano and Flash: on the makers' own index 35.6 against 40.4, for about four times the memory and twice the price. Glimmer gets 34 there, on a tenth of the hardware. Licence of the Mistral models: modified MIT, with a separate agreement above $1 billion of revenue or for hosting them for others. These are the makers' figures. Which one is right for a task is decided by the comparison on the company's own questions.

@@ -5,4 +5,6 @@ pub mod Mmu
 pub mod Gate
 pub mod Shield
 pub mod Refinement
+pub mod Split
+pub mod Once
 pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

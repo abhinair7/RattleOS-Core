@@ -1,0 +1,17 @@
+{
+  "id": "sells",
+  "name": "Sells over the counter",
+  "line": "Has shops, counters or kitchens, and customers who walk in.",
+  "asks": [
+    {"key": "sites", "ask": "Shops or places", "low": 2, "high": 40, "nouns": ["shops", "stores", "locations", "restaurants", "branches", "sites"], "of_staff": [0.03, 0.15]},
+    {"key": "takings", "ask": "What one place takes in a month", "low": 40000, "high": 250000, "unit": "money", "nouns": []},
+    {"key": "gross", "ask": "What is left after buying the goods", "low": 0.25, "high": 0.6, "unit": "share", "nouns": []},
+    {"key": "waste", "ask": "What is thrown away or marked down", "low": 0.01, "high": 0.06, "unit": "share", "nouns": []}
+  ],
+  "ideas": [
+    {"id": "order", "name": "How much to order", "hurts": "Too much goes into the bin, and too little sends people away.", "does": "For each place and day it says how much will sell, with a range, and the order that costs least on average.", "loses": ["sites", "takings", "waste"], "ways": [{"from": 0, "way": "forecast", "gain": [0.1, 0.3], "setup": [30, 100]}], "upkeep": [4, 12], "needs": ["sales", "parts"], "proof": {"what": "goods thrown away", "share": "waste", "less": [0.1, 0.3], "per": ["sites", "takings", [0.05, 0.2]]}, "first": {"app": "bases"}},
+    {"id": "shifts", "name": "Who works when", "hurts": "Four people stand around at three, and two run at six.", "does": "The roster follows the expected customers, and keeps to rest hours, contracts and wishes.", "loses": ["sites", "takings", [0.01, 0.03]], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [30, 100]}], "upkeep": [4, 12], "needs": ["sales", "plan"], "first": {"app": "planning"}},
+    {"id": "shelf", "name": "What sells beside what", "hurts": "Every shop has the same shelf, and no two streets are the same.", "does": "Two versions run in different shops side by side. The numbers say which one sells more, and how sure that is.", "loses": ["sites", "takings", "gross", [0.02, 0.05]], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [25, 80]}], "upkeep": [5, 15], "needs": ["sales"], "first": {"app": "reports"}, "earns": true},
+    {"id": "reviews", "name": "What customers write", "hurts": "Three hundred reviews, and nobody reads them all.", "does": "They are sorted by place and by what went wrong, with the sentences to prove it.", "loses": ["sites", [2, 8], "hour"], "ways": [{"from": 0, "way": "model", "gain": [0.3, 0.6], "setup": [10, 40]}], "upkeep": [2, 6], "needs": ["papers"], "model": {"asked": ["sites", [20, 120]], "seconds": [5, 20]}, "first": {"app": "documents"}}
+  ]
+}

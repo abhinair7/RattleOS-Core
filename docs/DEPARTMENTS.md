@@ -246,6 +246,18 @@ What each department of a manufacturer struggles with, decides and measures, and
 ## On a farm
 The same shape with other records: **fields and crops** (water balance, growing degree days, cost and margin per acre), **livestock** (feed cost, growth, losses), **machinery** (hours, service before harvest), **selling** (contracts against expected harvest; no trading advice), **finance** (current ratio, debt to assets, cost groups), **compliance** (treatments, lots and certificates). Formulas and tests are in PLAN_FACTS.
 
+## In other trades
+The departments above were read for a manufacturer. `trades/` holds what other companies live from: nine kinds of work, 113 industries, 54 ideas. HVAC is the first in depth.
+
+### HVAC and field service
+- **Hurts:** contracts lapse unnoticed, the van leaves without the part, calls go unanswered in the evening, reports are typed up after the last visit, old systems fail on the hottest day and the customer takes whoever comes first.
+- **Decides:** who drives where; repair or replace; which contracts to call about; what a guarantee of running hours would cost.
+- **KPIs:** fixed on the first visit, second visits within 30 days, contracts renewed, quotes won and days until the quote, billed share of paid hours, leak rate per system.
+- **RattleOS:** works out which of 22 ideas pay at this size and which connections they share. Leak rates and repair dates come out by arithmetic. An agent is suggested for one idea of 22.
+- **The law:** since January 1, 2026, leak rules cover systems from 15 pounds of a refrigerant with an HFC or a substitute with a warming potential above 53, except home and light commercial air conditioning ([EPA](https://www.epa.gov/system/files/documents/2026-01/er-r-fact-sheet-leak-repair-2026-01-13_1.pdf)).
+- **Object:** a pressure gauge.
+- **To do:** customers' installed systems as records, dispatch, contracts, quotes, warranty.
+
 ## Records to add
 Most departments need the same few. This order opens the most windows with the fewest new tables.
 
@@ -276,7 +288,12 @@ A department is done when its KPIs match a published example, its main decision 
 - Purchasing: the risk measures rated most effective are a second source 74% and seeing into the supply chain 64% ([Deloitte](https://deloitte.com/us/en/about/press-room/2025-chief-procurement-officer-survey.html)).
 - Cash conversion cycle = DSO + DIO − DPO ([Hackett](https://www.thehackettgroup.com/working-capital/)).
 
+- Use of AI by sector: 18% of all US firms at the end of 2025. Information 38%, professional services 34%, education 31%, finance 30%, real estate 24% ([Census Bureau](https://www.census.gov/library/working-papers/2026/adrm/CES-WP-26-25.html)). In May 2026 it was 19.8%, and 37% of firms with 250 people or more ([Census Bureau](https://census.gov/library/stories/2026/05/ai-use-businesses.html)).
+- IT teams spend 36% of their time on connecting programs, and 27% of a company's programs are connected ([MuleSoft, 2026](https://www.salesforce.com/news/stories/connectivity-report-announcement-2026/), a maker's survey). So the plan looks for connections that open several ideas.
+- 38% of commercial HVAC contractors saw a measurable effect of AI in 2026, after 17% in 2025 ([ServiceTitan through Contracting Business](https://www.contractingbusiness.com/industry-news/news/55367379/servicetitan-report-finds-ai-adoption-doubles-among-commercial-hvac-contractors), a maker's survey).
+
 **From search summaries only; read the original before quoting**
+- HVAC, from makers of software: fixed on the first visit 80 to 87%, second visits 7 to 9%, 30% of quotes won.
 - Purchasing savings 7.6% in 2025 (Ardent Partners through GEP). Warehouse best in class: picking 99.68%, dock-to-stock under 3.5 hours (WERC through Yale).
 - Hourly turnover 31% a year and 34 days to fill a job (Aon through Manufacturers Alliance). Fixed at first visit 77% (Aquant). Accounts payable: median $6.00 per invoice (APQC).
 - Job shops win 20 to 30% of quotes; over half of one shop's wins were quoted within three days (Paperless Parts, The Fabricator). About 8% of projects finish on time and on budget (PMI blog). Near misses are tracked by 84% (EHS Today, 2021). Cost per service desk contact $20.61 (MetricNet).

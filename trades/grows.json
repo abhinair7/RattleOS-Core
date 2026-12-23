@@ -1,0 +1,17 @@
+{
+  "id": "grows",
+  "name": "Grows things",
+  "line": "Works with fields, animals, water and weather.",
+  "asks": [
+    {"key": "acres", "ask": "Acres", "low": 300, "high": 6000, "nouns": ["acres"], "of_staff": [60, 400]},
+    {"key": "yield", "ask": "What an acre brings in a month, over the year", "low": 30, "high": 120, "unit": "money", "nouns": []},
+    {"key": "water", "ask": "What water and energy cost for each acre in a month", "low": 2, "high": 15, "unit": "money", "nouns": []},
+    {"key": "units", "ask": "Pumps, dryers and coolers that can be read", "low": 3, "high": 30, "nouns": ["pumps", "dryers"]}
+  ],
+  "ideas": [
+    {"id": "irrigate", "name": "Water when it is needed", "hurts": "Water runs by the calendar and not by the soil.", "does": "It keeps the account of each field: rain, heat, crop and soil. It says when and how much, and a person turns the valve.", "loses": ["acres", "water"], "ways": [{"from": 0, "way": "calculation", "gain": [0.08, 0.25], "setup": [25, 80]}], "upkeep": [3, 10], "needs": ["fields"], "first": {"app": "bases"}},
+    {"id": "scout", "name": "What stands wrong where", "hurts": "A corner of the field fails, and it shows from the road when it is too late.", "does": "Pictures and yields are held against the rest of the same field, and it says where to walk first.", "loses": ["acres", "yield", [0.01, 0.04]], "ways": [{"from": 0, "way": "search", "gain": [0.05, 0.2], "setup": [30, 100]}], "upkeep": [4, 12], "needs": ["fields", "papers"], "first": {"app": "bases"}},
+    {"id": "costs", "name": "What each acre really earns", "hurts": "The farm makes money, and nobody knows which field does.", "does": "Seed, work, water and sales are put on the field where they belong.", "loses": ["acres", "yield", [0.01, 0.05]], "ways": [{"from": 0, "way": "table", "gain": [0.1, 0.3], "setup": [15, 50]}], "upkeep": [3, 8], "needs": ["fields", "money"], "first": {"say": "We don't know which field makes money"}},
+    {"id": "proof", "name": "Papers for buyers and inspectors", "hurts": "Before every audit, two weeks go into folders.", "does": "Each treatment and lot is written down once in the field, and the report is ready when someone asks.", "loses": ["acres", [0.002, 0.01], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.3, 0.6], "setup": [15, 50]}], "upkeep": [2, 6], "needs": ["fields", "papers"], "first": {"say": "Checks are written on paper and nobody can search them"}}
+  ]
+}

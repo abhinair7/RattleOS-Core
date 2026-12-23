@@ -1,0 +1,17 @@
+{
+  "id": "cases",
+  "name": "Works on cases",
+  "line": "Claims, files, applications and contracts that somebody has to decide.",
+  "asks": [
+    {"key": "cases", "ask": "Cases in a month", "low": 80, "high": 4000, "nouns": ["cases", "claims", "files", "applications", "loans", "policies"], "of_staff": [8, 60]},
+    {"key": "each", "ask": "Hours that a case takes", "low": 1, "high": 8, "nouns": []},
+    {"key": "back", "ask": "Cases that come back because something is missing", "low": 0.1, "high": 0.35, "unit": "share", "nouns": []}
+  ],
+  "ideas": [
+    {"id": "missing", "name": "Files that aren't complete", "hurts": "The case waits three weeks for one paper.", "does": "On the first day a rule says what is missing, and asks for all of it at once.", "loses": ["cases", "back", [0.4, 1.2], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.25, 0.5], "setup": [20, 70]}], "upkeep": [3, 10], "needs": ["cases"], "proof": {"what": "cases that come back", "share": "back", "less": [0.2, 0.4], "per": ["cases"]}, "first": {"say": "Cases come back because papers are missing"}},
+    {"id": "read", "name": "Reading before deciding", "hurts": "Half of the time goes into finding the three pages that matter.", "does": "The pages that decide are found and quoted, each with its place. The person reads those and decides.", "loses": ["cases", "each", [0.2, 0.45], "hour"], "ways": [{"from": 0, "way": "search", "gain": [0.15, 0.35], "setup": [40, 140]}], "upkeep": [5, 18], "needs": ["cases", "papers"], "model": {"asked": ["cases", [5, 20]], "seconds": [10, 40]}, "proof": {"what": "cases that take longer than planned", "share": [0.2, 0.4], "less": [0.15, 0.35], "per": ["cases"]}, "first": {"app": "documents"}},
+    {"id": "sort", "name": "Who should do this one", "hurts": "Simple cases wait behind hard ones.", "does": "A rule sorts by amount, deadline and kind. Whoever has done such cases gets them.", "loses": ["cases", "each", [0.05, 0.15], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.15, 0.35], "setup": [20, 70]}], "upkeep": [3, 10], "needs": ["cases", "plan"], "first": {"app": "flows"}},
+    {"id": "odd", "name": "What doesn't look like the others", "hurts": "One case in a thousand is wrong, and it looks like all the others.", "does": "Each case is held against those like it. What stands out goes to a person, with the reason in words.", "loses": ["cases", [2, 12]], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [60, 200]}], "upkeep": [6, 20], "needs": ["cases", "money"], "first": {"app": "bases"}},
+    {"id": "answer", "name": "Letters and decisions", "hurts": "Every letter is written again from an old one.", "does": "A draft from your own approved sentences and the facts of the case. Nothing goes out without a person.", "loses": ["cases", [0.2, 0.7], "hour"], "ways": [{"from": 0, "way": "model", "gain": [0.25, 0.5], "setup": [30, 100]}], "upkeep": [4, 14], "needs": ["cases", "papers"], "model": {"asked": ["cases", [1, 3]], "seconds": [20, 60]}, "first": {"app": "flows"}}
+  ]
+}

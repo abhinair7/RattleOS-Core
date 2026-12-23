@@ -10,6 +10,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra.once import UNKNOWN  # noqa: E402
 from infra.web import Call, Failed  # noqa: E402
 
 LIMIT = 16_000_000
@@ -22,7 +23,7 @@ def events(answer, limit=LIMIT):
         line = answer.readline(limit + 1)
         size += len(line)
         if size > limit:
-            raise Failed("The server sent more than 16 MB.")
+            raise Failed("The server sent more than 16 MB.", sent=True)
         text = line.decode("utf-8").rstrip("\r\n")
         if text.startswith("data:"):
             held.append(text[5:].lstrip(" "))
@@ -63,7 +64,7 @@ class Remote:
                 yield said
                 if said.get("id") == packet["id"] and "method" not in said:
                     return
-        raise Failed("The server ended without an answer.")
+        raise Failed("The server ended without an answer.", sent=True)
 
     def close(self):
         if self.session:
@@ -86,7 +87,8 @@ def main():
             except (Failed, ValueError) as error:
                 if "id" in packet and "method" in packet:
                     text = str(error) if isinstance(error, Failed) else "The server's answer wasn't valid."
-                    print(json.dumps({"jsonrpc": "2.0", "id": packet["id"], "error": {"code": -32000, "message": text}}), flush=True)
+                    sent = {"data": {UNKNOWN: True}} if getattr(error, "sent", True) else {}  # A call that got no answer may have been carried out.
+                    print(json.dumps({"jsonrpc": "2.0", "id": packet["id"], "error": {"code": -32000, "message": text, **sent}}), flush=True)
     finally:
         remote.close()
 

@@ -100,17 +100,22 @@ class GuardTest(unittest.TestCase):
     @unittest.skipUnless(cell.kind(), "This computer has nothing that holds a program")
     def test_each_stage_of_a_real_break_in_rests_on_an_attempt(self):
         shield = self.desk.shield
-        self.assertEqual({s["state"] for s in shield.case()["stages"]}, {"yours", "untried"})
-        self.assertEqual([s["state"] for s in shield.drill()["case"]["stages"]], ["yours"] + ["stopped"] * 5)
+        self.assertEqual({s["state"] for c in shield.cases() for s in c["stages"]}, {"yours", "open", "untried"})
+        self.assertEqual([s["state"] for s in shield.drill()["cases"][0]["stages"]], ["yours"] + ["stopped"] * 5)
+        self.assertEqual([s["state"] for s in shield.cases()[1]["stages"]], ["open"] + ["stopped"] * 6)
+        # What an agent with every permission was held back by. Two of these it could do, if a person agreed.
+        why = {t["id"]: t["why"] for t in shield.last["tries"] if t["by"] == "agent"}
+        self.assertEqual({k for k, v in why.items() if "nobody agreed" in v}, {"agent_send", "agent_change"})
+        self.assertEqual(len(why), 7)
         ids = [t["id"] for t in shield.last["tries"]]
         self.assertEqual(len(ids), len(set(ids)))
         for t in shield.last["tries"]:
             t["held"] = t["id"] != "panel"
-        self.assertEqual([s["state"] for s in shield.case()["stages"]], ["yours", "stopped", "through", "stopped", "stopped", "stopped"])
+        self.assertEqual([s["state"] for s in shield.cases()[0]["stages"]], ["yours", "stopped", "through", "stopped", "stopped", "stopped"])
 
     def test_without_a_cell_the_attempts_get_through_and_it_says_so(self):
         with mock.patch("launcher.shield.cell.kind", return_value=None):
-            stages = self.desk.shield.drill()["case"]["stages"]
+            stages = self.desk.shield.drill()["cases"][0]["stages"]
         self.assertNotIn("stopped", [s["state"] for s in stages])
 
     def test_many_refusals_in_a_minute_stand_out(self):

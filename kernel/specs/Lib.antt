@@ -2,7 +2,11 @@ pub mod State
 pub mod Mmu
 pub mod Gate
 pub mod Shield
+pub mod Split
+pub mod Once
 
 pub use Rattle.rattleos_core.specs.Mmu as mmu
 pub use Rattle.rattleos_core.specs.Gate as gate
 pub use Rattle.rattleos_core.specs.Shield as shield
+pub use Rattle.rattleos_core.specs.Split as split
+pub use Rattle.rattleos_core.specs.Once as once

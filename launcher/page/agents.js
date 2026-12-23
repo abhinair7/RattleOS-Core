@@ -5,16 +5,16 @@ const DEED = { running: ['warn', 'Working'], waiting: ['warn', 'Waits for you'],
 const ENDED = { time: 'It ran out of time.', tokens: 'It used up its tokens.', steps: 'It used up its steps.', length: 'Its answer was cut off at the longest length.', circles: 'It was going round in circles, so it had to answer.' };
 
 function agents(w) {
-  const root = h('div', { class: 'body' }), stage = h('div', { style: 'display:contents' }); let data, set, gaps = [], run, timer, shown, dropped, tasked;
+  const root = h('div', { class: 'body' }), stage = h('div', { style: 'display:contents' }); let data, set, gaps = [], plain, run, timer, shown, dropped, tasked;
   w.closed = () => clearTimeout(timer);
   const look = async () => { data = await api('/api/desk/agents'); run = data.run; };
 
   // A task that another window hands over
-  const given = oops(async task => { const said = await askAgents('suggest', { text: task }); gaps = said.gaps; use(said.cases[0], task, said.cases); });
+  const given = oops(async task => { const said = await askAgents('suggest', { text: task }); gaps = said.gaps; plain = said.simpler; use(said.cases[0], task, said.cases); });
 
   // First screen: one question
   function start() {
-    set = null; const ask = question({ src: '/art/objects/gripper.webp', head: 'What should the agent do?', text: 'You choose what it may read and change. The Rattle kernel decides every step it takes.', hint: 'Compare supplier invoices with our orders…', does: h('button', { class: 'do main' }, 'Set it up'), more: [run && button('Back to the last one', () => { use(shown?.case || data.cases[0], run.ask); }, '')], go: oops(async t => { const said = await askAgents('suggest', { text: t }); gaps = said.gaps; use(said.cases[0], said.text, said.cases); }), picks: data.cases.map(c => [c.name, '', () => { gaps = []; use(c, ''); }]) });
+    set = null; const ask = question({ src: '/art/objects/gripper.webp', head: 'What should the agent do?', text: 'You choose what it may read and change. The Rattle kernel decides every step it takes.', hint: 'Compare supplier invoices with our orders…', does: h('button', { class: 'do main' }, 'Set it up'), more: [run && button('Back to the last one', () => { use(shown?.case || data.cases[0], run.ask); }, '')], go: oops(async t => { const said = await askAgents('suggest', { text: t }); gaps = said.gaps; plain = said.simpler; use(said.cases[0], said.text, said.cases); }), picks: data.cases.map(c => [c.name, '', () => { gaps = []; plain = null; use(c, ''); }]) });
     stage.replaceChildren(ask.root); ask.box.focus({ preventScroll: true });
   }
 
@@ -88,6 +88,7 @@ function agents(w) {
     const model = data.models.find(m => m.id === set.model), pick = h('select', { 'aria-label': 'Model', onchange: () => { set.model = pick.value; set.consent = false; set.tested = null; paint(); } }, data.models.map(m => h('option', { value: m.id }, m.place === 'here' ? `${m.label}, on this computer` : m.label))); pick.value = set.model || '';
     return h('div', {}, h('button', { class: 'plain', onclick: oops(async () => { await look(); start(); }) }, 'New agent'), h('h1', {}, set.name),
       set.others.length > 1 && h('p', { class: 'dim' }, 'Or: ', set.others.filter(o => o.id !== set.id).map((o, i) => [i ? ', ' : '', h('button', { class: 'plain', onclick: () => use(o, set.ask, set.others) }, o.name)])),
+      plain && h('div', { class: 'note' }, h('p', {}, `You may not need an agent for this. ${plain.name} did best in ${plain.of} of 100 cases like it, works without AI and gives the same answer every time.`), h('p', { class: 'next' }, button('Look at that first', () => launch('builder', { text: plain.text }), ''))),
       gaps.map(g => h('div', { class: 'note bad' }, g)),
       h('section', {}, h('h2', {}, 'Model'), data.models.length ? pick : h('button', { class: 'plain', onclick: () => launch('connections', { at: 'here' }) }, 'Download a model first'), model?.remote && h('label', { class: 'tick', style: 'margin-top:8px' }, h('input', { type: 'checkbox', checked: set.consent, onchange: e => { set.consent = e.target.checked; } }), `Send what it reads to ${model.label}`)),
       set.tested && h('p', { class: 'dim' }, set.tested, ' ', h('button', { class: 'plain', onclick: () => launch('tune') }, 'See the test')), reach(), more());
@@ -130,7 +131,7 @@ function agents(w) {
       run?.receipts?.length > 0 && h('section', {}, run.receipts.map(r => h('p', { class: r.verified ? 'dim' : 'warn' }, r.table + ', row ' + r.row + (r.verified ? ', saved values checked' : ', saved but unverified. Check before retrying.')))),
       run?.check && !run.busy && h('section', {}, h('h2', {}, run.issue ? 'The check failed' : 'The check passed'),
         run.issue ? h('p', { class: 'warn' }, run.issue) : h('p', {}, `${checks.find(([v]) => v === run.check)?.[1]}.`)),
-      run?.answer && h('section', {}, h('h2', {}, run.failed ? 'It didn’t finish' : 'Answer'), h('div', { class: 'verdict' + (run.failed ? ' error' : '') }, run.answer), run.claims && h('p', { class: 'warn', style: 'margin-top:12px' }, 'It says that it changed something. This run changed nothing in your records.'),
+      run?.answer && h('section', {}, h('h2', {}, run.failed ? 'It didn’t finish' : OPEN_ENDS[run.end] ? 'Answer, not proven yet' : 'Answer'), h('div', { class: 'verdict' + (run.failed ? ' error' : '') }, run.answer), run.end === 'unsure' && h('p', { class: 'warn', style: 'margin-top:12px' }, 'A call of this run got no answer, so nobody knows if it happened. ', h('button', { class: 'plain', onclick: () => launch('work') }, 'Look and settle it')), run.claims && h('p', { class: 'warn', style: 'margin-top:12px' }, 'It says that it changed something. This run changed nothing in your records.'),
         run.unseen?.length > 0 && h('p', { class: 'warn', style: 'margin-top:12px' }, `${run.unseen.join(', ')} ${run.unseen.length === 1 ? 'stands' : 'stand'} in nothing that it read. It may have worked ${run.unseen.length === 1 ? 'that' : 'those'} out, or made ${run.unseen.length === 1 ? 'it' : 'them'} up, so check before you use ${run.unseen.length === 1 ? 'it' : 'them'}.`),
         run.sources.length > 0 && h('div', { class: 'may', style: 'margin-top:12px' }, run.sources.map(s => h('details', {}, h('summary', {}, `[${s.number}] ${s.name}, page ${s.page}`), h('p', { class: 'dim', style: 'white-space:pre-wrap;margin-top:4px' }, s.text),
           !run.busy && !run.failed && h('button', { class: 'plain', onclick: pin('pin', { run: run.id, number: s.number }) }, 'Save source for one hour'),
@@ -142,7 +143,7 @@ function agents(w) {
   function paint() { const left = form(), old = stage.querySelector('.crew>:first-child'), y = old?.scrollTop || 0; stage.replaceChildren(h('div', { class: 'crew' }, left, work)); left.scrollTop = y; paintWork(); }
 
   // Rows that were dropped here become part of the task. Where they came from is told along, so that private ones stay here.
-  function take(d) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); gaps = []; use(data.cases[0], `\n\nData, ${d.name}:\n${tabbed(d)}`); set.from = [d.source]; const t = stage.querySelector('textarea[aria-label="Its task"]'); t?.focus(); t?.setSelectionRange(0, 0); if (t) t.scrollTop = 0; }
+  function take(d) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); gaps = []; plain = null; use(data.cases[0], `\n\nData, ${d.name}:\n${tabbed(d)}`); set.from = [d.source]; const t = stage.querySelector('textarea[aria-label="Its task"]'); t?.focus(); t?.setSelectionRange(0, 0); if (t) t.scrollTop = 0; }
   oops(async () => { await look(); if (dropped) { take(dropped); dropped = null; } else if (tasked) await given(tasked); else if (run && (run.busy || run.waiting)) { use(data.cases[0], run.ask); watch(); } else start(); })();
   // Documents, tables or models may have changed in another window.
   return { show: [stage], update: () => { if (data && !run?.busy) oops(async () => { const was = JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped, data.pins]); await look(); if (set && was !== JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped, data.pins]) && !stage.contains(document.activeElement)) paint(); })(); }, go: g => { if (g.task) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); if (data) given(g.task); else tasked = g.task; return; } if (g.take) { if (data) take(g.take); else dropped = g.take; } else if (g.at === 'new' && !run?.busy && data) start(); } };

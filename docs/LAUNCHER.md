@@ -61,6 +61,14 @@ Connections has the same under “Without internet”. The kit lists the SHA-256
 - After a kit with tools was taken in, tools are installed from it alone, and never from the internet. Delete `.build/kit` to change that.
 - Building the engine from source needs Rust and 21 libraries. `cargo vendor` takes those along.
 
+### A company on a stick
+
+**USB stick**, in the Protect group, splits the records between this computer and a stick. Pick one, and RattleOS closes for a moment, splits everything, opens it again and compares every byte before it counts. The folder from before stays, under the name `company before the stick`, until you remove it.
+
+From then on the desktop opens when the stick comes and closes when it goes. A change that you make is on both before the window says so. A second stick is the spare: it opens the records together with the computer or with the first stick, and is brought up to date whenever it is plugged in. On a new computer, plug in both. If a stick is lost, plug the spare in and make a new one; the lost one then opens nothing.
+
+`./rattleos` commands find the open files by themselves while the stick is in. Without it they say so. `python3 ci/offline.py --stick NAME` runs a whole day from a stick with the internet off, and then looks for anything readable outside of memory. [What this rests on](THREAT_MODEL.md#records-on-two-places) has the limits.
+
 ### What needs you
 
 Overview shows one thing at a time: the one that is worth the most money right now. `needs()` in `apps/business.py` lists what customers owe past its date, machines that stand still, orders that can ship, orders that can't and why, late work orders, late deliveries, materials nobody ordered and low stock, and sorts them by the money that hangs on them. No model is involved. “Everything on one screen” brings back the dense board.

@@ -17,6 +17,8 @@ const APPS = {
   assistant: { name: 'Assistant', size: [660, 680], icon: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v4M17 18h4', make: assistant },
   permissions: { name: 'Permissions', size: [1180, 780], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: permissions },
   shield: { name: 'Security', size: [980, 760], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM12 9v4M12 16h.01', make: w => shield(w) },
+  industry: { name: 'Where AI pays', size: [1240, 800], full: true, icon: 'M4 20V10M10 20V4M16 20v-8M22 20H2', make: w => industry(w) },
+  stick: { name: 'USB stick', size: [1240, 800], full: true, icon: 'M8 11h8v10H8zM9.500 3h5v8h-5zM11.500 6h1', make: w => stick(w) },
   proof: { name: 'Rattle kernel', size: [1180, 780], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: proof },
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
   tune: { name: 'Best setup', size: [1060, 760], icon: 'M4 7H14M18 7H20M4 17H8M12 17H20M16 5V9M10 15V19', make: w => tune(w) },
@@ -84,14 +86,14 @@ const TOOLS = Object.fromEntries([
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
 // The desktop holds what people open every day. Start and search have everything.
-const DESKTOP = ['builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
+const DESKTOP = ['industry', 'builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
 const GROUPS = [
-  ['Company', ['overview', 'supply', 'planning', 'production', 'quality', 'customers', 'orders', 'stock', 'invoices']],
+  ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'customers', 'orders', 'stock', 'invoices']],
   ['Look and ask', ['assistant', 'work', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
-  ['Protect', ['shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
+  ['Protect', ['stick', 'shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
   ['System', ['data', 'compute', 'accounts', 'setup']],
 ];
 const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));
@@ -106,7 +108,7 @@ function menu() {
 function hello() {
   const name = h('input', { required: true, maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', {}, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), role = h('select', {}, Object.entries(ROLES).map(([v, [t]]) => h('option', { value: v }, t))), error = h('p', { class: 'error', role: 'alert' }); let sample = true;
   const go = async e => { e.preventDefault(); const body = { name: name.value, currency: currency.value, tax: tax.value || '0', sample }; try { S = await api('/api/desk/start', body); await setLook({ overview: ROLES[role.value][1] }).catch(() => {}); $('hello').hidden = true; ready(); } catch (x) { error.textContent = x.message; } };
-  $('hello').replaceChildren(h('form', { onsubmit: go }, h('h1', {}, 'Welcome. What\'s your company called?'), h('label', {}, 'Company name', name), h('label', {}, 'What will you use it for first?', role), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax)), error, h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: e => { sample = false; e.target.form.requestSubmit(); sample = true; } }, 'Start empty'), h('button', { class: 'do main' }, 'Start with example records')), h('p', { class: 'dim' }, 'Example records are made up, so you can try everything. Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) name.focus();
+  $('hello').replaceChildren(h('form', { onsubmit: go }, h('h1', {}, 'Welcome. What\'s your company called?'), h('label', {}, 'Company name', name), h('label', {}, 'What will you use it for first?', role), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax)), error, h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: e => { sample = false; e.target.form.requestSubmit(); sample = true; } }, 'Start empty'), h('button', { class: 'do main' }, 'Start with example records')), h('p', { class: 'dim' }, 'Example records are made up, so you can try everything. Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) name.focus(); onSticks($('hello'));
 }
 // Without the key nothing can be shown, so the page says what to do and stays that way.
 function locked() {
@@ -136,6 +138,7 @@ const tick = () => { const n = new Date(); $('clock').textContent = `${n.toLocal
 let look = { theme: 'dark', density: 'compact', wallpaper: 'hall', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
 function wear() { for (const k of ['theme', 'density', 'wallpaper']) document.documentElement.dataset[k] = look[k]; for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
 async function setLook(change) { const { file, error, ...now } = look; look = await api('/api/desk/look', { ...now, ...change }); wear(); if (S.company) for (const w of open.values()) w.update(); if (!$('panel').hidden) panel(); }
+function begin() { let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } ready(); if (!S.company) hello(); else for (const id of (Array.isArray(was) ? was : []).filter(id => APPS[id])) launch(id); api('/api/desk/controls').then(s => { system = s; quick(); }).catch(() => {}); }
 if (!sessionStorage.getItem('seen')) { sessionStorage.setItem('seen', '1'); film(); }
-Promise.all([refresh(), api('/api/desk/look').then(l => { look = l; if (l.error) toast(l.error, true); }).catch(() => {})]).then(() => { wear(); let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } ready(); if (!S.company) hello(); else for (const id of (Array.isArray(was) ? was : []).filter(id => APPS[id])) launch(id); api('/api/desk/controls').then(s => { system = s; quick(); }).catch(() => {}); }).catch(e => { dock(); toast(e.message, true); });
-follow();
+Promise.all([refresh(), api('/api/desk/look').then(l => { look = l; if (l.error) toast(l.error, true); }).catch(() => {})]).then(() => { wear(); if (S.locked) return door(S); begin(); tellOnce(); }).catch(e => { dock(); toast(e.message, true); });
+follow(); setTimeout(guardPage, 700);

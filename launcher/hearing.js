@@ -98,6 +98,7 @@ async function perform(a, text, voice, card) {
     return go(() => a.what === 'close' ? shut(w.id) : a.what === 'minimize' ? away(w.id) : a.what === 'maximize' ? w.el.classList.contains('full') || fill(w.el) : fill(w.el, a.what)); }
   if (a.kind === 'ask') { if (manual) return said('Asking a model is off in this app. Open RattleOS in a browser to ask.', voice, 6000); return go(() => { launch('assistant', a.text || text); if (voice) aloud(); }); }
   if (a.kind === 'answer') { launch('answer', a.text); return said(a.say, voice, 9000); }
+  if (a.kind === 'industry') return go(() => launch('industry', { text: a.text || text }));
   if (a.kind === 'solve') return go(() => solveFor(a.text || text));
   if (a.kind === 'stop') return leave();
   if (a.kind === 'choose' || a.kind === 'more') {

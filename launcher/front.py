@@ -1,0 +1,199 @@
+"""The one field that everything can be said to. Each sentence takes the simplest way that settles it: a change, a window, an answer
+from the records or the documents, then a job for an agent that may read what the job needs and nothing else, or something to build.
+
+No model picks the way. An agent is started for one job, can't change anything, and is gone when it has answered.
+"""
+
+from datetime import datetime
+import json
+import re
+import time
+
+from apps import business, server
+from apps.ask import QUESTION
+
+from .bases import ask as engine
+
+READS = [name for name, op in business.OPERATIONS.items() if not op[1]]
+ORDERS = re.compile(r"(?:please |can you |could you )?(?:(?:do not|don['’]?t|never|no|cancel|stop|wait|halt|undo|forget)\b|(?:ship|mark|new|add|set|restart|resume|record|move|turn|put|book|pay|close|open|start|switch|change|delete|remove|take|show)\b)", re.I)
+# Where each kind of record is looked at, what it is called, the column that tells most about it, and what is added up.
+SHOWN = {
+    "machines": ("production", "Machines", "status", "minutes_lost"), "stops": ("production", "Machine stops", "reason", "minutes"), "work_orders": ("production", "Work orders", "status", "quantity"),
+    "runs": ("production", "What ran", "step", "good"), "faults": ("quality", "Faults", "kind", "pieces"), "measures": ("quality", "Measurements", "name", None), "steps": ("production", "Steps", "machine", "each"),
+    "orders": ("orders", "Orders", "status", "total"), "invoices": ("invoices", "Invoices", "status", "total"), "customers": ("customers", "Customers", "name", "owes"), "products": ("stock", "Products", "name", "stock"),
+    "suppliers": ("supply", "Suppliers", "name", "open_purchases"), "materials": ("supply", "Materials", "name", "stock"), "purchases": ("supply", "Purchase orders", "supplier", "total"),
+    "decisions": ("reports", "Decisions", "title", None), "shifts": ("planning", "Working hours", "name", None), "closed": ("planning", "Days off", "name", None),
+}
+UNITS = {"minutes": "min", "minutes_lost": "min lost", "each": "min each"}
+BUY = re.compile(r"\b(?:buy|reorder|purchas\w*|order (?:next|now|this|soon)|run(?:ning)? out|short of)\b", re.I)
+LONG = 5  # Fewer words than this, and an order that wasn't understood is better repeated.
+WORDS = {"ok": 0, "warn": 1, "bad": 2}
+
+
+def needs(desk, text, meant):
+    """What a sentence needs when the records and the documents don't settle it. What was understood already stays as it is."""
+    unclear = meant["kind"] == "stop" and meant.get("say") == "No change." or meant["kind"] == "more" and meant.get("field") == "text"
+    if meant["kind"] not in ("ask", "solve") and not (unclear and len(text.split()) >= LONG and not ORDERS.match(text.strip())):
+        return meant
+    if desk.industry.meant(text):
+        return {"kind": "industry", "say": "Working out where AI pays.", "text": text}
+    said = engine("front", {"text": text, "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, text))[1]})
+    if said["way"] == "build":
+        return {"kind": "solve", "say": "Opening the Builder.", "text": text}
+    return {"kind": "agent", "say": "This takes reading. An agent can do it.", "text": text, **plan(desk, text, said["reads"], known[0])}
+
+
+def things(desk, text):
+    """The records that the sentence calls by name, as they are written there. "The lathe" is Lathe 3 if there is one lathe."""
+    low, state = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} ", desk.state()
+    found, kinds = [], []
+    for kind, rows in (("machine", "machines"), ("customer", "customers"), ("supplier", "suppliers"), ("material", "materials"), ("product", "products")):
+        written = {re.sub(r"[^a-z0-9]+", " ", r["name"].lower()).strip(): r["name"] for r in state.get(rows) or []}
+        here = [name for plain_, name in written.items() if plain_ and (f" {plain_} " in low or f" {plain_}s " in low)]
+        if not here:
+            here = [name for plain_, name in written.items() if (short := plain_.rstrip(" 0123456789")) != plain_ and short and f" {short} " in low]
+        if here:
+            found += here
+            kinds.append(kind)
+    return found, kinds
+
+
+def due(desk):
+    """What to buy next, as the supply chain window works it out from use, waiting times and prices."""
+    seen = desk.supply.view()
+    names = {m["id"]: m["name"] for m in desk.state()["materials"]}
+    makers = {s["id"]: s["name"] for s in desk.state()["suppliers"]}
+    now = sorted((m for m in seen["materials"] if m["plan"] and m["plan"].get("by")), key=lambda m: m["plan"]["by"])
+    rows = [{"material": names[m["id"]], "amount": m["plan"]["amount"], "order by": m["plan"]["by"], "total": round(m["plan"]["cost"]), "from": makers.get(m["plan"].get("supplier"))} for m in now if m["id"] in names]
+    if not rows:
+        return []
+    return [{"name": "due", "label": "What to order next", "window": "supply", "of": len(rows), "since": None, "unit": "money", "most": [[f"{r['material']}, by {r['order by']}", None, r["total"]] for r in rows[:4]], "kinds": len(rows), "rows": server.readable(rows[:6])}]
+
+
+def facts(desk, reads, about):
+    """What the records themselves say, before any model is asked: how much there is of it, what it is mostly, and the newest rows."""
+    out = []
+    for name in reads:
+        window, label, tells, adds = SHOWN.get(name, (None,) * 4)
+        if not window:
+            continue
+        rows = business.run(desk.file, name, {})
+        if about:
+            near = [r for r in rows if any(thing in json.dumps(r, ensure_ascii=False) for thing in about)]
+            if not near:
+                continue
+            rows = near
+        if name == "stops":
+            now = datetime.now()
+            for r in rows:
+                r["minutes"] = round(((datetime.fromisoformat(r["ended"]) if r["ended"] else now) - datetime.fromisoformat(r["began"])).total_seconds() / 60)
+        if not rows:
+            continue
+        if tells in ("name", "title"):  # One record is one line here, so the ones that need someone come first.
+            rows.sort(key=lambda r: (not r.get("low"), -(r.get(adds) or 0) if adds else 0))
+            most = [(r[tells], (None, r.get(adds) if adds else None)) for r in rows]
+        else:
+            most = None
+        sums = {}
+        for r in rows:
+            seen = sums.setdefault(str(r.get(tells) or "none"), [0, 0])
+            seen[0] += 1
+            seen[1] += (r.get(adds) or 0) if adds else 0
+        most = most or sorted(sums.items(), key=lambda s: (-s[1][1], -s[1][0], s[0]))
+        when = [str(r[k])[:10] for r in rows for k in ("day", "began", "due", "first") if r.get(k)][:len(rows)]
+        out.append({"name": name, "label": label, "window": window, "of": len(rows), "since": min(when) if when else None, "unit": "money" if adds in server.MONEY else UNITS.get(adds, (adds or "").replace("_", " ")),
+                    "most": [[what, *counted] for what, counted in most[:4]], "kinds": len(most), "rows": server.readable(rows[:4])})
+    return out
+
+
+def told(found, about, currency):
+    """The same facts for a model, in as few words as they need."""
+    lines = []
+    for f in found:
+        amount = lambda v: f"{v / 100:,.2f} {currency}" if f["unit"] == "money" else f"{v:g} {f['unit']}"
+        lines.append(f"{f['label']}{' about ' + ' and '.join(about) if about else ''}: {f['of']}{' since ' + f['since'] if f['since'] else ''}. " + "; ".join(what + ": " + ", ".join(filter(None, [times and ("once" if times == 1 else f"{times} times"), amount(total) if f["unit"] and total else ""])) for what, times, total in f["most"]) + ".")
+        lines += ["  " + ", ".join(f"{k} {json.dumps(v, ensure_ascii=False) if isinstance(v, (list, dict)) else v}" for k, v in r.items() if v not in (None, "", []) and k not in ("id", "email", "phone"))[:300] for r in f["rows"][:3]]
+    return "\n".join(lines)
+
+
+def plan(desk, text, reads, about=()):
+    """The agent for this one job: what it may read, how it should work, and which model does it. Nothing runs yet."""
+    from . import agents
+
+    allowed = desk.allowed()
+    case = agents.suggest(text)["cases"][0]
+    readable = {d["id"]: d["name"] for d in desk.documents.view()["rows"]} if desk.documents.file.exists() else {}
+    readable = {i: n for i, n in readable.items() if i in desk.documents.readable(agents.APP, False)}
+    here = desk.agents.awake([m for m in desk.agents.models() if not m["remote"]])
+    return {
+        "reads": [{"name": n, "label": SHOWN[n][1] if n in SHOWN else business.OPERATIONS[n][2]} for n in reads if n in allowed], "about": list(about), "facts": [*(due(desk) if BUY.search(text) and not about and "materials" in allowed else []), *facts(desk, [n for n in reads if n in allowed], about)],
+        "kept": [business.OPERATIONS[n][2] for n in reads if n not in allowed],
+        "documents": [{"id": i, "name": n} for i, n in readable.items()], "case": case["name"], "models": [{"id": m["id"], "label": m["label"]} for m in here],
+        "stopped": desk.halted(),
+    }
+
+
+def spawn(desk, body):
+    """Start the agent for a sentence. What a person took away from it stays away."""
+    from . import agents
+
+    text = body.get("text")
+    if not isinstance(text, str) or not text.strip() or len(text) > 4000:
+        raise ValueError("Say what you need in at most 4,000 characters.")
+    said = engine("front", {"text": f"check {text}", "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, text))[1]})
+    ready = plan(desk, text, said["reads"], known[0])
+    without = body.get("without") or []
+    if not isinstance(without, list):
+        raise ValueError("Say what it may not read as a list.")
+    case = agents.suggest(text)["cases"][0]
+    settings = {**{k: case[k] for k in agents.USUAL if k in case}, "context": 8192, "max_tokens": 700, "steps": 6, "seconds": 300, "size": 900, "count": 4}
+    found = [f for f in ready["facts"] if f["name"] not in without]
+    picked = body.get("model")
+    return desk.agents.start({
+        **settings, "ask": text, "rules": f"{case['rules']}\n{works(desk)}", "model": picked or (ready["models"][0]["id"] if ready["models"] else None),
+        "facts": told(found, ready["about"], desk.ready()["currency"]), "others": [] if picked else [m["id"] for m in ready["models"][1:]],
+        "records": [r["name"] for r in ready["reads"] if r["name"] not in without],
+        "documents": [d["id"] for d in ready["documents"] if d["id"] not in without],
+    })
+
+
+def works(desk):
+    """What an agent has to know about this company before it reads anything."""
+    company, state = desk.ready(), desk.state()
+    does = desk.industry.does()
+    kinds = sorted({m["kind"] for m in state["machines"]})
+    return " ".join(filter(None, [
+        f"What the company does: {does}" if does else "",
+        f"Its machines: {', '.join(kinds)[:300]}." if kinds else "",
+        f"Amounts are in {company['currency']}. Today is {time.strftime('%A %d %B %Y')}.",
+        "What the records say about the task stands below it. Look something up only if it is missing there. Use only figures that stand there, and say which records they are from. If they don't say it, say so. Begin with the answer. At most 150 words, without headings.",
+    ]))
+
+
+# What was tested when RattleOS started
+
+def view(desk, health):
+    """One line for each part, with what its test found just now. The worst finding of a part is the one that is told."""
+    if not desk.ready():
+        return {"parts": []}
+    seen = health.view()
+    by = {c["name"]: c for c in seen["checks"]}
+
+    def part(name, app, *checks, go=None):
+        all_ = [by[c] for c in checks if c in by]
+        worst = max(all_, key=lambda c: WORDS[c["state"]]) if all_ else {"state": "ok", "detail": ""}
+        fine = worst["state"] == "ok"
+        return {"name": name, "state": worst["state"], "said": worst["detail"], "app": app if fine else worst["app"] or app, "go": go if fine else worst["go"]}
+
+    documents = desk.documents.view()["rows"] if desk.documents.file.exists() else []
+    waiting = sum(f["count"] for f in seen["findings"])
+    parts = [
+        part("Records", "data", "Company records", "Your data"),
+        part("Copies", "data", "Backups", "Copies in another place", go="backups"),
+        {"name": "Documents", "state": "ok", "said": f"{len(documents)} to search" if documents else "None yet", "app": "documents", "go": None},
+        part("Models", "connections", "Local models", go={"at": "here"}),
+        part("Connections", "connections", "Connections"),
+        part("Rules", "proof", "Kernel answers", "Proof checker"),
+        {"name": "For you", "state": "warn" if waiting else "ok", "said": seen["findings"][0]["name"] + (f", and {waiting - seen['findings'][0]['count']} more" if waiting > seen["findings"][0]["count"] else "") if waiting else "Nothing waits", "app": "overview", "go": None},
+    ]
+    return {"parts": parts, "checked": seen["checked"]}

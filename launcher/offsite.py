@@ -32,10 +32,11 @@ def recovery_key():
 
 
 class Offsite:
-    def __init__(self, records, tools, vaulted="offsite"):
+    def __init__(self, records, tools, vaulted="offsite", known=None):
+        """`known` is where the records are when they are on this computer's own disk. The keychain knows them by that."""
         self.records, self.tools = Path(records), Path(tools)
         self.file = self.records.parent / "offsite.json"
-        self.name = f"{vaulted}-{hashlib.sha256(str(self.records.resolve()).encode()).hexdigest()[:8]}"
+        self.name = f"{vaulted}-{hashlib.sha256(str(Path(known or records).resolve()).encode()).hexdigest()[:8]}"
         self.lock, self.busy, self.trouble = threading.Lock(), None, None
 
     def load(self):

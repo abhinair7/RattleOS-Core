@@ -1,0 +1,50 @@
+-- What may happen to one call that changes something, whoever asks for it and however often. A program can try to send it, and the
+-- answer can be that it was done, that it was refused, or nothing at all. Then nobody knows if it happened, and it waits for a person.
+from Prim.Native.Nat use ℕ, ◌+◌
+
+pub data Phase : Type 0 where
+  ready : Phase
+  sent : Phase
+  settled : Phase
+  unknown : Phase
+
+-- What can happen without a person. A person's word is not among it.
+pub data Event : Type 0 where
+  try : Event
+  finished : Event
+  refused : Event
+  lost : Event
+
+pub data Events : Type 0 where
+  end : Events
+  then : Event → Events → Events
+
+unfoldable pub next : Phase → Event → Phase
+next ready try = sent
+next ready finished = ready
+next ready refused = ready
+next ready lost = ready
+next sent try = sent
+next sent finished = settled
+next sent refused = settled
+next sent lost = unknown
+next settled e = settled
+next unknown e = unknown
+
+-- It leaves this computer only on a try, and only while it was never sent.
+unfoldable pub leaves : Phase → Event → ℕ
+leaves ready try = 1
+leaves ready finished = 0
+leaves ready refused = 0
+leaves ready lost = 0
+leaves sent e = 0
+leaves settled e = 0
+leaves unknown e = 0
+
+unfoldable pub after : Phase → Events → Phase
+after p end = p
+after p (then e more) = after (next p e) more
+
+unfoldable pub sends : Phase → Events → ℕ
+sends p end = 0
+sends p (then e more) = leaves p e + sends (next p e) more

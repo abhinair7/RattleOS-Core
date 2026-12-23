@@ -46,12 +46,12 @@ def replace(path, value):
 
 
 class Workbench:
-    def __init__(self, home, records, policy, tools=None):
+    def __init__(self, home, records, policy, tools=None, known=None):
         self.file, self.records, self.policy = home / "desktop.json", records, policy
         self.models, self.load, self.lock, self.trouble = {}, None, threading.Lock(), None
         from .offsite import Offsite  # It writes its settings with replace(), above.
 
-        self.offsite = Offsite(records, tools or records.parent / "tools")
+        self.offsite = Offsite(records, tools or records.parent / "tools", known=known)
         self.reports = reports.Reports(records, records.parent / "traces.sqlite")
 
     # How the desktop looks, in a file that people can also edit and copy to other computers.

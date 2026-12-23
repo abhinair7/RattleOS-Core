@@ -1,0 +1,23 @@
+{
+  "about": "What an idea has to be connected to. Several ideas share one, so it is paid for once.",
+  "bases": [
+    {"id": "customers", "short": "Customers", "name": "Customers and contracts", "hours": [6, 30], "app": "customers", "have": "customers"},
+    {"id": "visits", "short": "Visits", "name": "The visits: where, what was wrong, what fixed it", "hours": [15, 60], "app": "bases"},
+    {"id": "phone", "short": "Phone", "name": "Phone and messages", "hours": [15, 50], "app": "connections"},
+    {"id": "money", "short": "Invoices and costs", "name": "Invoices and costs", "hours": [8, 40], "app": "invoices", "have": "invoices"},
+    {"id": "parts", "short": "Parts and stock", "name": "Parts and stock", "hours": [10, 50], "app": "stock", "have": "products"},
+    {"id": "papers", "short": "Manuals and files", "name": "Manuals, contracts and other files", "hours": [4, 20], "app": "documents", "have": "documents"},
+    {"id": "readings", "short": "Readings", "name": "Readings from the equipment, never control of it", "hours": [20, 80], "each": {"hours": [0.5, 3], "per": "units"}, "app": "connections"},
+    {"id": "orders", "short": "Orders", "name": "Orders and deliveries", "hours": [10, 50], "app": "orders", "have": "orders"},
+    {"id": "plan", "short": "Calendar", "name": "The calendar, and who can do what", "hours": [8, 30], "app": "planning"},
+    {"id": "tickets", "short": "Requests", "name": "Requests to IT", "hours": [6, 25], "app": "bases"},
+    {"id": "people", "short": "People and rights", "name": "Who works here, and what they may open", "hours": [8, 30], "app": "accounts"},
+    {"id": "cases", "short": "Cases", "name": "Cases with their papers", "hours": [15, 70], "app": "documents"},
+    {"id": "jobs", "short": "Projects", "name": "Projects with their hours and costs", "hours": [12, 50], "app": "bases"},
+    {"id": "runs", "short": "Machine runs", "name": "What ran on which machine, and what stopped it", "hours": [12, 50], "app": "production", "have": "runs"},
+    {"id": "sales", "short": "Sales", "name": "What was sold, by day and place", "hours": [6, 30], "app": "bases"},
+    {"id": "trips", "short": "Trips", "name": "Vehicles and trips", "hours": [12, 50], "app": "bases"},
+    {"id": "fields", "short": "Fields", "name": "Fields, soil and weather", "hours": [10, 40], "app": "bases"},
+    {"id": "bookings", "short": "Bookings", "name": "Bookings and appointments", "hours": [8, 35], "app": "bases"}
+  ]
+}

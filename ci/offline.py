@@ -3,6 +3,7 @@
     python3 ci/offline.py                this checkout
     python3 ci/offline.py FOLDER         an unpacked download
     python3 ci/offline.py --model NAME   every AI window too, with a model that Ollama has on this computer
+    python3 ci/offline.py --stick NAME   from a USB stick with that name, and then looks for anything readable outside of memory
 
 It starts with an empty home and only the programs that every computer has: no Ollama, no Node, no Claude Code. What tries to reach
 another computer is refused and written down with the line of code that did it. Nothing is installed, and the folder is thrown away.
@@ -11,6 +12,7 @@ With a model, a second Ollama starts that macOS itself keeps off the network. Ra
 
 import argparse
 import atexit
+import hashlib
 from datetime import date, timedelta
 import http.client
 import json
@@ -61,6 +63,8 @@ DAY = [
     ("Early signals", "signals", {"do": "example"}),
     ("Look for a part number in a manual", "find", {"text": "heat K7741 yield"}),
     ("Answer from the manuals", "document-answer", {"text": "what is the yield of heat K7741"}),
+    ("Work out where AI pays", "industry", {"do": "say", "text": "We are an HVAC company with 120 technicians"}),
+    ("Say anything to the one field", "say", {"text": "why does the lathe produce so much scrap?"}),
     ("Argue about what to build", "builder", {"do": "say", "text": "Every morning somebody copies late orders into an email"}),
     ("Describe a circuit board", "pcb", {"do": "words", "words": "A board with a temperature sensor and RS-485"}),
     ("Cut a part before the machine does", "cut", {"sample": True}),
@@ -157,6 +161,30 @@ def think(desk, model, product, only):
     return trouble
 
 
+def on_stick(desk, name):
+    """Moves the company that was just set up to a stick, and waits until it is open again."""
+    status, said = desk.ask("/api/desk/stick", {"do": "make", "stick": f"/Volumes/{name}" if sys.platform == "darwin" else name})
+    if status != 200:
+        sys.exit(f"The stick wasn't taken: {said[:300].decode()}")
+    for _ in range(100):
+        time.sleep(.2)
+        try:
+            now = json.loads(desk.ask("/api/desk/stick")[1])
+        except (OSError, http.client.HTTPException, ValueError):
+            continue
+        if now["state"] == "open":
+            return
+        if now["state"] == "whole" and now["said"]:
+            sys.exit(now["said"])
+    sys.exit("The stick never opened.")
+
+
+def readable(desk, words, stick):
+    """Files outside of memory with words that only the records and the questions have."""
+    places = [desk.box, desk.profile, Path("/Volumes") / stick if sys.platform == "darwin" else Path(stick)]
+    return [f"{f} has {w}" for top in places for f in top.rglob("*") if f.is_file() and f.suffix != ".pyc" and "before the stick" not in str(f) for w in words if w.encode() in f.read_bytes()]
+
+
 class Desk:
     def __init__(self, folder, box, more=None):
         self.box, self.port, self.out = Path(box), free(), Path(box) / "out"
@@ -173,8 +201,11 @@ class Desk:
             (self.box / "bin" / name).chmod(0o755)
         home = self.box / "home"
         home.mkdir()
-        self.env = {"HOME": str(home), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "PYTHONPATH": str(self.box / "guard"), "RATTLEOS_GUARD": str(self.tried), **(more or {})}
-        self.on = subprocess.Popen([sys.executable, "launch.py", "--port", str(self.port), "--no-open"], cwd=folder, env=self.env, stdout=open(self.out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
+        (self.box / "temporary").mkdir()
+        work = (home / "work").resolve()  # Not the usual name, so that this checkout's own permissions and journal stay out of it.
+        self.profile = folder / ".local" / f"company-{hashlib.sha256(str(work).encode()).hexdigest()[:8]}"
+        self.env = {"HOME": str(home), "TMPDIR": str(self.box / "temporary"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "PYTHONPATH": str(self.box / "guard"), "RATTLEOS_GUARD": str(self.tried), **(more or {})}
+        self.on = subprocess.Popen([sys.executable, "launch.py", "--port", str(self.port), "--no-open", "--home", str(work)], cwd=folder, env=self.env, stdout=open(self.out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
         atexit.register(end, self.on)
         for _ in range(80):
             if "#" in self.out.read_text():
@@ -210,7 +241,7 @@ def pages(folder):
     return json.loads(done.stdout)
 
 
-def main(folder=ROOT, model=None, only=None):
+def main(folder=ROOT, model=None, only=None, stick=None):
     trouble = []
     with tempfile.TemporaryDirectory() as box:
         ollama = Ollama(box) if model else None
@@ -230,6 +261,8 @@ def main(folder=ROOT, model=None, only=None):
                         print(f"{'ok  ' if status == 200 else 'FAIL'}  Read {file.name}" + ("" if status == 200 else f"  {said[:200].decode()}"))
                         if status != 200:
                             trouble.append(file.name)
+                    if stick:
+                        on_stick(desk, stick)
             if model:
                 trouble += think(desk, model, json.loads(desk.ask("/api/desk")[1])["products"][0]["name"], only)
             all_pages = [] if only else pages(folder)
@@ -242,10 +275,16 @@ def main(folder=ROOT, model=None, only=None):
                     trouble.append(path)
                     print(f"FAIL  {path}: {said[:200].decode()}")
             print(f"{len(all_pages)} pages opened")
+            if stick:
+                end(desk.on)
+                left = readable(desk, ["Atlas Test Range", "K7741", "housing screws", "runs hottest"], stick)
+                print("\n".join(left) or "Nothing readable is left on this computer or on the stick")
+                trouble += left
         finally:
             end(desk.on)
             if ollama:
                 end(ollama.on)
+            shutil.rmtree(desk.profile, ignore_errors=True)
         if trouble:
             print(desk.out.read_text()[-3000:])
         tried = sorted(set(desk.tried.read_text().splitlines()))
@@ -260,5 +299,6 @@ if __name__ == "__main__":
     asked.add_argument("folder", nargs="?", type=Path, default=ROOT)
     asked.add_argument("--model")
     asked.add_argument("--only", help="part of the name of an AI step")
+    asked.add_argument("--stick", help="the name of a USB stick that is plugged in")
     asked = asked.parse_args()
-    sys.exit(not main(asked.folder.resolve(), asked.model, asked.only))
+    sys.exit(not main(asked.folder.resolve(), asked.model, asked.only, asked.stick))

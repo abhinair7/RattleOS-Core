@@ -1,4 +1,4 @@
-# From 36 voice notes to product tests
+# From 37 voice notes to product tests
 
 This is the second collection, numbered independently of [the original plan](PLAN.md). The recording supplies ideas, not measured results. Start with a staff member doing real work, keep the original available, and show what changed. Every row below is a delivery test, not a claim that it already passes.
 
@@ -54,6 +54,10 @@ Use local regression cases from actual edits. Test wrong IDs and malformed decis
 ## 36. Service costs and dependence
 
 Trace which models depend on the same provider, hosting infrastructure or local machine. The operator selects the group because model names alone do not identify a provider. Compare the share of requests affected by losing those routes and the reported cost under a hypothetical price change. Report unpriced requests separately. Avoid using a public routing share as a customer forecast. Neither a cheaper model nor an available replacement earns permission to receive data.
+
+## 37. Five rules, small models, bodies
+
+Separate authority, actions bound to what was seen, looking instead of repeating, a yes to one exact call, and done only with proof. All five are in the build; [PLAN.md](PLAN.md) says for each whether it is proven or tested. Acceptance test: `tests/test_once.py`, `tests/test_tower.py`, and three weakened copies of `Once.antt` that the proof checker refuses. Still open: robots and vehicles. The same five rules hold for a machine that moves, but RattleOS only reads machines so far, and doesn't move any.
 
 ## Research queue
 

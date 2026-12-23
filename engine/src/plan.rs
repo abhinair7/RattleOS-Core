@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 
 const DRAWS: usize = 6000;
 const WEEKS: f64 = 26.0; // What it takes to set up is spread over half a year.
+const CLEARLY: f64 = 0.75; // How often an agent has to come out ahead before it is recommended.
 const WAYS: [(&str, &str); 4] = [("none", "Leave it as it is"), ("table", "One shared table"), ("flow", "A table and a workflow"), ("agent", "An agent")];
 const KEYS: [&str; 3] = ["n", "m", "vary"];
 
@@ -116,7 +117,13 @@ fn worth(r: &Value, known: &Value, limits: &Value, models: bool) -> Worth {
 
 impl Worth {
     fn mean(&self, way: usize) -> f64 { self.net.iter().map(|d| d[way]).sum::<f64>() / self.net.len() as f64 }
-    fn best(&self) -> usize { (0..4).filter(|&w| self.may[w]).fold(0, |a, b| if self.mean(b) > self.mean(a) + 1e-9 { b } else { a }) }
+    /// The way that saves most. An agent is a choice and not the usual answer: it has to beat the best way without one in three of
+    /// four draws, since what it gets wrong unnoticed isn't in these minutes.
+    fn best(&self) -> usize {
+        let plain = (0..3).filter(|&w| self.may[w]).fold(0, |a, b| if self.mean(b) > self.mean(a) + 1e-9 { b } else { a });
+        let ahead = self.net.iter().filter(|d| d[3] > d[plain]).count() as f64 / self.net.len() as f64;
+        if self.may[3] && self.mean(3) > self.mean(plain) && ahead >= CLEARLY { 3 } else { plain }
+    }
     /// How often a way comes out ahead of all others.
     fn wins(&self, way: usize) -> f64 { self.net.iter().filter(|d| (0..4).all(|w| w == way || !self.may[w] || d[w] <= d[way])).count() as f64 / self.net.len() as f64 }
     fn span(&self, way: usize) -> (f64, f64) { let mut v: Vec<f64> = self.net.iter().map(|d| d[way]).collect(); v.sort_by(f64::total_cmp); (v[v.len() / 20], v[v.len() - 1 - v.len() / 20]) }
@@ -322,7 +329,8 @@ pub fn run(given: &Value) -> Result<Value, String> {
     else if fresh {
         let next = (0..4).filter(|&i| i != best && w.may[i]).max_by(|a, b| gain(*a).total_cmp(&gain(*b))).unwrap_or(0);
         say.push(format!("{} {}. It should save about {} a week, and comes out best in {:.0} of 100 cases that fit what I know.", if new { "I'd build" } else if took { "With that, I'd build" } else { "The numbers still speak for" }, name(best).to_lowercase(), minutes(gain(best)), 100.0 * w.wins(best)));
-        if next != 0 && (new || why) { say.push(format!("Next is {}, {} a week behind.", name(next).to_lowercase(), minutes(gain(best) - gain(next)))) }
+        if next == 3 && gain(3) > gain(best) { if new || why { say.push(format!("An agent could save about {} more a week. It was ahead in only {:.0} of 100 cases though, so I'd begin without one.", minutes(gain(3) - gain(best)), w.wins(3) * 100.0)) } }
+        else if next != 0 && (new || why) { say.push(format!("Next is {}, {} a week behind.", name(next).to_lowercase(), minutes(gain(best) - gain(next)))) }
         if new || why { say.push(match WAYS[best].0 {
             "table" => format!("What speaks against it: somebody has to look at the table. It won't tell anyone about a late {one} by itself."),
             "flow" if company => format!("What speaks against it: it is only as good as what people write down in {}.", text(&r["company"], "place")),
@@ -334,10 +342,10 @@ pub fn run(given: &Value) -> Result<Value, String> {
         if !w.may[i] { say.push(format!("{} isn't possible yet. {}.", name(i), ways.iter().find(|x| x["id"] == json!(WAYS[i].0)).map_or("", |x| text(x, "lacks")))) }
         else {
             // At which share of odd cases would the person be right?
-            let flip = (1..=19).map(|k| k as f64 * 0.05).find(|v| { let mut k = if known.is_object() { known.clone() } else { json!({}) }; k["vary"] = json!(v); let t = worth(&r, &k, &talk["limits"], models); t.mean(i) > t.mean(best) });
+            let flip = (1..=19).map(|k| k as f64 * 0.05).find(|v| { let mut k = if known.is_object() { known.clone() } else { json!({}) }; k["vary"] = json!(v); let t = worth(&r, &k, &talk["limits"], models); if i == 3 { t.best() == 3 } else { t.mean(i) > t.mean(best) } });
             say.push(match (i, flip) {
-                (3, Some(v)) => format!("An agent wins once more than about {:.0}% of the {many} need judgement, because fixed steps can't handle those. I count on {:.0}%. If yours are messier, tell me and I'll change my mind.", v * 100.0, average(2) * 100.0),
-                (3, None) => format!("With these numbers an agent stays behind however different the {many} are: checking its work takes more time than it saves."),
+                (3, Some(v)) => format!("An agent wins clearly once more than about {:.0}% of the {many} need judgement, because fixed steps can't handle those. I count on {:.0}%. If yours are messier, tell me and I'll change my mind.", v * 100.0, average(2) * 100.0),
+                (3, None) => format!("With these numbers an agent never wins clearly, however different the {many} are: checking its work takes much of the time that it saves."),
                 (0, _) => format!("You can leave it. That costs about {} a week, if my numbers are right.", minutes(gain(best))),
                 _ => format!("{} works too. It saves about {} a week less.", name(i), minutes(gain(best) - gain(i))),
             });
@@ -418,11 +426,30 @@ mod tests {
         assert_eq!(few["best"], json!("none"), "not worth building for one a week");
     }
     #[test]
+    fn an_agent_has_to_win_clearly() {
+        let mut agents = 0;
+        for r in recipes() {
+            for vary in [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95] {
+                for (n, m) in [(5.0, 5.0), (30.0, 10.0), (80.0, 30.0)] {
+                    let w = worth(&r, &json!({"n": n, "m": m, "vary": vary}), &json!({}), true);
+                    if w.best() != 3 { continue }
+                    agents += 1;
+                    for plain in (0..3).filter(|&p| w.may[p]) {
+                        assert!(w.net.iter().filter(|d| d[3] > d[plain]).count() as f64 >= CLEARLY * w.net.len() as f64, "{} {n} {m} {vary}", r["id"]);
+                    }
+                }
+            }
+        }
+        assert!(agents > 0, "and where it does win clearly, it is recommended");
+    }
+    #[test]
     fn a_question_is_not_an_order() {
         let first = turn(&Value::Null, "suppliers deliver late", 1);
         let asked = turn(&first["talk"], "why not an agent?", 1);
         assert_eq!(asked["plan"]["way"], json!("flow"));
-        assert!(asked["say"].to_string().contains("agent wins"), "{asked}");
+        assert!(asked["say"].to_string().contains("agent never wins clearly"), "{asked}");
+        let tidy = run(&json!({"talk": {"issues": ["complaints"], "at": 0, "known": {"complaints": {"n": 60, "m": 30, "vary": 0.05}}, "limits": {}}, "text": "why not an agent?", "here": {"models": 1}})).unwrap();
+        assert!(tidy["say"].to_string().contains("agent wins clearly once"), "{tidy}");
         assert_eq!(turn(&asked["talk"], "I'd rather have an agent", 1)["plan"]["way"], json!("agent"));
     }
     #[test]

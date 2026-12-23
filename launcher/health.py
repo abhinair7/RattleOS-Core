@@ -49,6 +49,7 @@ def findings(records, now=None):
 class Health:
     def __init__(self, policy, records, offsite, links, traces):
         self.policy, self.records, self.offsite, self.links, self.traces, self.care = policy, Path(records), offsite, links, traces, None
+        self.spare = None  # When the spare of a company on a stick was last brought up to date. None if it isn't on one.
 
     def view(self):
         checks = [{**c, "area": AREAS_OF[c["name"]], "app": "data" if c["name"] == "Backups" else "proof" if AREAS_OF[c["name"]] == "AI safety" else None, "go": "backups" if c["name"] == "Backups" else None} for c in proofs.health(self.policy, self.records)]
@@ -61,6 +62,12 @@ class Health:
             checks.append({"area": area, "name": name, "state": state, "detail": detail, "app": app, "go": go})
 
         def copies():
+            if self.spare:
+                spare = self.spare()
+                if not spare:
+                    return "warn", "Half is on the stick, and there is no spare. A stick that breaks takes the records with it"
+                days = (time.time() - spare["at"]) / 86400
+                return ("warn" if days > 7 and not spare["same"] else "ok"), "On the stick and on a spare, which has " + ("everything" if spare["same"] else f"what there was {round(days)} days ago" if days >= 2 else "all but the newest changes")
             seen = self.offsite.view()
             place = seen["place"]
             if not place:
@@ -92,7 +99,7 @@ class Health:
                 return "ok", "None in the last 24 hours"
             return ("bad" if failed * 2 > len(rows) else "warn" if failed else "ok"), f"{failed} of {len(rows)} failed in the last 24 hours"
 
-        check("Records", "Copies in another place", copies, "data", "backups")
+        check("Records", "Copies in another place", copies, "stick" if self.spare else "data", "spare" if self.spare else "backups")
         def whole():
             seen = self.care.view()["stores"] if self.care else []
             bad = [s for s in seen if s["trouble"]]

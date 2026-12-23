@@ -1,0 +1,18 @@
+{
+  "id": "moves",
+  "name": "Moves and stores things",
+  "line": "Buys, stores and delivers what others make or use.",
+  "asks": [
+    {"key": "trucks", "ask": "Vehicles", "low": 3, "high": 60, "nouns": ["trucks", "vehicles", "vans", "trailers"], "of_staff": [0.2, 0.6]},
+    {"key": "lines", "ask": "Order lines in a month", "low": 1500, "high": 40000, "nouns": ["order lines", "lines", "shipments", "orders"]},
+    {"key": "stock", "ask": "What lies in the warehouse", "low": 300000, "high": 6000000, "unit": "money", "nouns": []},
+    {"key": "wrong", "ask": "Lines that arrive wrong, late or not at all", "low": 0.01, "high": 0.05, "unit": "share", "nouns": []}
+  ],
+  "ideas": [
+    {"id": "fill", "name": "Out of stock here, too much there", "hurts": "The customer buys elsewhere while your money lies in things that nobody wants.", "does": "For each item it works out how much to keep for the service that you promise, and what to stop buying.", "loses": ["stock", [0.008, 0.02]], "ways": [{"from": 0, "way": "calculation", "gain": [0.1, 0.3], "setup": [25, 90]}], "upkeep": [4, 12], "needs": ["parts", "orders"], "first": {"app": "supply"}},
+    {"id": "tours", "name": "Tours", "hurts": "The same roads are driven twice a day.", "does": "Stops, time windows, weights and hours at the wheel are planned together by calculation.", "loses": ["trucks", [400, 1600]], "ways": [{"from": 0, "way": "table", "gain": [0.02, 0.06], "setup": [4, 12]}, {"from": 5, "way": "calculation", "gain": [0.05, 0.15], "setup": [50, 160]}], "upkeep": [4, 15], "needs": ["trips", "orders"], "by": "trucks", "first": {"app": "planning"}},
+    {"id": "claims", "name": "Wrong, late, damaged", "hurts": "Every complaint is worked out again from zero.", "does": "Order, picking, trip and photo are put side by side. What is clear is settled by a rule, and the rest goes to a person.", "loses": ["lines", "wrong", [0.2, 0.6], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.2, 0.45], "setup": [30, 90]}], "upkeep": [4, 12], "needs": ["orders", "trips"], "proof": {"what": "lines with a complaint", "share": "wrong", "less": [0.1, 0.3], "per": ["lines"]}, "first": {"say": "Complaints about deliveries get lost or repeat"}},
+    {"id": "intake", "name": "Orders by email", "hurts": "Orders arrive as email, PDF and photo, and are typed in again.", "does": "The order is read here and laid beside the customer's usual one. What differs is marked, and a person says yes.", "loses": ["lines", [0.01, 0.03], "hour"], "ways": [{"from": 0, "way": "model", "gain": [0.3, 0.6], "setup": [30, 100]}], "upkeep": [4, 12], "needs": ["orders", "customers"], "model": {"asked": ["lines", [0.1, 0.3]], "seconds": [15, 60]}, "first": {"say": "Orders arrive by email and someone types them in again"}},
+    {"id": "market", "name": "Know what they will need", "hurts": "You hear about a shortage when your customers do.", "does": "From what each customer buys and when, it says who is late with an order and what they will need next.", "loses": ["lines", [0.4, 2]], "ways": [{"from": 0, "way": "forecast", "gain": [0.03, 0.1], "setup": [40, 120]}], "upkeep": [4, 12], "needs": ["orders", "customers"], "first": {"app": "customers"}, "earns": true}
+  ]
+}

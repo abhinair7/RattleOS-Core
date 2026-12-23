@@ -125,7 +125,7 @@ def do_records(o):
             values[key] = value
     if o.operation not in business.OPERATIONS:
         raise ValueError("The operations are " + ", ".join(business.OPERATIONS))
-    found = business.run(Path(o.home).expanduser() / "company/company.sqlite", o.operation, values)
+    found = business.run(o.home / "company/company.sqlite", o.operation, values)
     return found, json.dumps(found, indent=2, ensure_ascii=False)
 
 
@@ -133,7 +133,7 @@ def do_ask(o):
     """The same answer as in the search field. No model is asked."""
     from apps import ask
     from launcher.documents import Documents
-    home = Path(o.home).expanduser() / "company"
+    home = o.home / "company"
     if not (home / "company.sqlite").is_file():
         raise ValueError("There are no records yet. Start RattleOS and set up your company first.")
     said = ask.everywhere(home / "company.sqlite", lambda text: Documents(home, policy(), None).answer({"text": text})["near"], " ".join(o.question))
@@ -148,7 +148,7 @@ def do_ask(o):
 
 
 def do_backups(o):
-    file = Path(o.home).expanduser() / "company/company.sqlite"
+    file = o.home / "company/company.sqlite"
     if o.restore:
         said = store.restore(file, o.restore)
         return said, f"Restored {o.restore}. What was there before is in {said['kept']}."
@@ -262,8 +262,8 @@ def do_drill(o):
     from launcher.shield import Shield
     from launcher.connections import Connections
 
-    home, kernel = Path(o.home).expanduser().resolve(), policy()
-    desk = SimpleNamespace(home=home / "company", file=home / "company/company.sqlite", policy=kernel, profile=Connections(home / "company", named(home), kernel).profile.folder)
+    home, kernel = o.home, policy()
+    desk = SimpleNamespace(home=home / "company", file=home / "company/company.sqlite", policy=kernel, profile=Connections(home / "company", named(o.base), kernel).profile.folder)
     desk.kernel, shield = Kernel(desk), Shield(desk)
     shield.last = {"at": time.time(), "tries": [*shield.program(), *shield.calls()]}
     tries, case = shield.last["tries"], shield.case()
@@ -290,9 +290,9 @@ def do_health(o):
     from launcher.offsite import Offsite
     from launcher.traces import Traces
 
-    home, kernel = Path(o.home).expanduser().resolve(), policy()
+    home, kernel = o.home, policy()
     file = home / "company/company.sqlite"
-    links = Connections(home / "company", named(home), kernel)
+    links = Connections(home / "company", named(o.base), kernel)
     seen = Health(kernel, file, Offsite(file, links.profile.folder / "tools"), links, Traces(home / "company")).view()
     o.failed = seen["state"] == "bad"
     words = {"ok": "works", "warn": "look", "bad": "BROKEN"}
@@ -329,12 +329,12 @@ def do_evals(o):
     from launcher import evals
     from launcher.trials import DATABASE, Trials
 
-    home = Path(o.home).expanduser().resolve()
+    home = o.home
     if o.action == "run":
         from launcher import __main__ as launcher
 
         launcher.POLICY = policy()
-        desk = launcher.Desk(home, launcher.POLICY, launcher.assistant_models, launcher.admit_assistant)
+        desk = launcher.Desk(home, launcher.POLICY, launcher.assistant_models, launcher.admit_assistant, o.base)
         trials = getattr(desk, "trials", None) or Trials(desk)
         try:
             trials.start(dict(models=o.model, repeats=o.repeats, suite=o.suite, consent=o.consent))
@@ -465,6 +465,10 @@ def main(words=None):
     check.add_argument("--must-pass", action="append", default=[], help="required tag, repeat for more")
     o = p.parse_args(words)
     try:
+        o.base = Path(o.home).expanduser().resolve()
+        if o.go in (do_records, do_ask, do_backups, do_drill, do_health, do_evals):
+            from launcher import desk, stick
+            o.home = stick.opened(o.base, desk.named(o.base))
         data, text = o.go(o)
     except KeyboardInterrupt:
         return 130

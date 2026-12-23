@@ -9,6 +9,7 @@
 //! `rattleos-engine ask` answers a question from the company's records, or says which word it doesn't know. See ask.rs.
 //! `rattleos-engine attack` reads what a scanner's attacks on a model did. See attack.rs.
 //! `rattleos-engine agent KERNEL` runs one agent. See agent.rs.
+//! `rattleos-engine split` keeps a company's files over three places, any two of which open them. See split.rs.
 //! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
 
 mod agent;
@@ -24,6 +25,7 @@ mod export;
 mod fair;
 mod find;
 mod firmware;
+mod front;
 mod iceberg;
 mod flow;
 mod kernel;
@@ -37,6 +39,7 @@ mod parquet;
 mod pick;
 mod quality;
 mod queue;
+mod reach;
 mod recall;
 mod room;
 mod schedule;
@@ -44,11 +47,13 @@ mod serve;
 mod shop;
 mod signals;
 mod skill;
+mod split;
 mod sqlite;
 mod stats;
 mod sums;
 mod supply;
 mod tune;
+mod upkeep;
 mod web;
 mod words;
 
@@ -108,6 +113,7 @@ fn main() -> ExitCode {
         [serve, folder, port, kernel] if serve == "serve" => port.parse().map_err(|_| "That isn't a port.".to_string())
             .and_then(|port| serve::serve(Path::new(folder), port, Path::new(kernel))).map(|()| Value::Null),
         [tune] if tune == "tune" => tune::run(),
+        [split] if split == "split" => split::run(),
         [flow, check] if flow == "flow" && check == "check" => input().and_then(|given| flow::check(&given)),
         [flow, kernel] if flow == "flow" => flow::run(std::path::Path::new(kernel)),
         [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
@@ -116,6 +122,9 @@ fn main() -> ExitCode {
         [one] if one == "schedule" => input().and_then(|given| schedule::run(&given)),
         [one] if one == "shop" => input().and_then(|given| shop::run(&given)),
         [one] if one == "quality" => input().and_then(|given| quality::run(&given)),
+        [one] if one == "upkeep" => input().and_then(|given| upkeep::run(&given)),
+        [one] if one == "front" => input().and_then(|given| front::run(&given)),
+        [one] if one == "reach" => input().and_then(|given| if given["share"].is_number() { reach::trial(&given) } else if given["hear"].is_string() { reach::hear(&given) } else { reach::run(&given) }),
         [one] if one == "memo" => input().and_then(|given| memo::run(&given)),
         [one] if one == "ask" => input().and_then(|given| ask::run(&given)),
         [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" => {

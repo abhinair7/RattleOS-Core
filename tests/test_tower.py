@@ -43,16 +43,18 @@ class TowerTests(unittest.TestCase):
         self.assertEqual([(d["what"], d["state"]) for d in self.tower.done()], [("Remind late payers", "stopped"), ("Compare two offers", "done")])
         # RattleOS starts again, and the letters were never finished.
         later = Tower(self.desk)
-        self.assertEqual({d["what"]: d["state"] for d in later.done()}, {"Read the letters": "cut", "Remind late payers": "stopped", "Compare two offers": "done"})
+        # Its words went with the RattleOS that knew them, and none of them were ever on the disk.
+        self.assertEqual([d["state"] for d in later.done()], ["cut", "stopped", "done"])
+        for word in (b"letters", b"payers", b"offers"):
+            self.assertNotIn(word, self.tower.file.read_bytes())
         self.assertIsNone(next(d for d in later.done() if d["state"] == "cut")["seconds"])
         later.forget("d1")
-        self.assertNotIn("Read the letters", [d["what"] for d in later.done()])
-        self.assertNotIn(b"Read the letters", self.tower.file.read_bytes())
+        self.assertEqual([d["state"] for d in later.done()], ["stopped", "done"])
 
     def test_a_question_is_kept_only_until_its_trace_is(self):
         ident = self.tower.begin("assistant", "Who owes us money?", "Here")
         self.tower.rests(ident, ["d2"])
-        self.assertEqual([(d["what"], d["state"]) for d in Tower(self.desk).done()], [("Who owes us money?", "cut")])
+        self.assertEqual([(d["what"], d["state"]) for d in Tower(self.desk).done()], [("", "cut")])
         Tower(self.desk).clear()
         self.assertEqual(Tower(self.desk).done(), [])
         ident = self.tower.begin("assistant", "Who is late?", "Here")
@@ -100,6 +102,20 @@ class TowerTests(unittest.TestCase):
         for wrong in ("everything", None, []):
             with self.assertRaises((ValueError, TypeError)):
                 self.tower.do({"stop": wrong})
+
+    def test_a_run_is_done_only_with_proof(self):
+        run = {"id": "r1"}
+        self.assertEqual(self.tower.proof(run), "done")
+        self.assertEqual(self.tower.proof({**run, "unseen": ["42"]}), "unseen")
+        self.assertEqual(self.tower.proof({**run, "unseen": ["42"], "claims": True}), "claimed")
+        self.assertEqual(self.tower.proof({**run, "claims": True, "receipts": [{"verified": True}, {"verified": None}]}), "unverified")
+        call = {"id": "c1", "server": "bank", "tool": "pay_bill", "app": 3, "run": "r1", "started": 1000, "phase": 6, "call": {"name": "pay_bill", "arguments": {"to": "Aquila"}}}
+        with patch("launcher.tower.once.waiting", return_value=[call]), patch.object(Path, "is_file", return_value=True), patch("launcher.tower.sqlite3.connect"):
+            self.assertEqual((self.tower.proof({**run, "claims": True}), self.tower.proof({"id": "r2"})), ("unsure", "done"))
+            card = self.tower.unsure()[0]
+            self.assertEqual((card["what"], card["details"]), ("Pay bill", [["to", "Aquila"]]))
+        with patch.object(self.tower, "unsure", side_effect=OSError):  # A log that can't be read proves nothing.
+            self.assertEqual(self.tower.proof(run), "unsure")
 
     def test_an_answer_that_says_it_did_something(self):
         for said in ("I have shipped order 48.", "I’ve added Acme as a customer.", "Done! I updated the price.", "Order 4 was successfully shipped.", "I've now sent the invoice."):

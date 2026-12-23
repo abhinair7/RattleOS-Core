@@ -3,7 +3,8 @@
 //! `{"role": "user" | "assistant" | "tool", "text", "calls": [{"id", "name", "input"}], "id"}`.
 
 use crate::serve::now;
-use crate::web::{escaped, request, signed};
+use crate::agent::tell;
+use crate::web::{escaped, listen, request, signed};
 use serde_json::{Map, Value, json};
 
 pub struct Said {
@@ -27,7 +28,20 @@ impl Model<'_> {
     pub fn ask(&mut self, rules: &str, talk: &[Value], tools: &[Value], shape: Option<&Value>) -> Result<Said, String> {
         for _ in 0..2 {
             let (url, headers, body) = self.wrap(rules, talk, tools, shape)?;
-            let answer = request("POST", &url, &headers, Some(&body), self.set["seconds"].as_u64().unwrap_or(300))?;
+            let seconds = self.set["seconds"].as_u64().unwrap_or(300);
+            let answer = if self.aloud() {
+                // What it writes is shown as it comes, and one that is silent for too long is given up.
+                listen("POST", &url, &headers, Some(&body), seconds, self.set["patience"].as_u64().unwrap_or(0), &mut |line| {
+                    if let Some(more) = serde_json::from_str::<Value>(line).ok().and_then(|v| v["message"]["content"].as_str().map(String::from)).filter(|t| !t.is_empty()) {
+                        tell(json!({"more": more}));
+                    }
+                })?
+            } else {
+                request("POST", &url, &headers, Some(&body), seconds)?
+            };
+            if answer.status == 200 && self.aloud() {
+                return self.unwrap(&joined(&answer.body));
+            }
             if answer.status == 200 {
                 let held = serde_json::from_str(&answer.body).map_err(|_| "The model's answer can't be read.")?;
                 return self.unwrap(&held);
@@ -49,6 +63,10 @@ impl Model<'_> {
         Err("The model refused its settings.".into())
     }
 
+    fn aloud(&self) -> bool {
+        self.set["aloud"] == json!(true) && text(self.set, "place") == "ollama"
+    }
+
     fn settings(&self, names: &[(&str, &str)]) -> Map<String, Value> {
         names.iter().filter(|(ours, _)| !self.set[*ours].is_null() && !(self.plain && ["temperature", "top_p"].contains(ours))).map(|(ours, theirs)| (theirs.to_string(), self.set[*ours].clone())).collect()
     }
@@ -67,7 +85,7 @@ impl Model<'_> {
                     });
                 }
                 let options = self.settings(&[("temperature", "temperature"), ("top_p", "top_p"), ("max_tokens", "num_predict"), ("context", "num_ctx")]);
-                let mut body = json!({"model": model, "messages": messages, "stream": false, "options": options});
+                let mut body = json!({"model": model, "messages": messages, "stream": self.aloud(), "options": options});
                 if !tools.is_empty() {
                     body["tools"] = tools.iter().map(|t| json!({"type": "function", "function": {"name": t["name"], "description": t["about"], "parameters": t["input"]}})).collect();
                 }
@@ -167,6 +185,18 @@ impl Model<'_> {
         let said = match said.rsplit_once("</think>") { Some((_, after)) => after.trim().to_string(), None => said.trim().to_string() };
         Ok(Said { text: said, calls, read: read.as_u64().unwrap_or(0), wrote: wrote.as_u64().unwrap_or(0), cut })
     }
+}
+
+/// The one answer that many lines make: all of the text, every call, and the counts of the last line.
+fn joined(lines: &str) -> Value {
+    let (mut said, mut calls, mut last) = (String::new(), Vec::new(), Value::Null);
+    for part in lines.lines().filter_map(|l| serde_json::from_str::<Value>(l).ok()) {
+        said += part["message"]["content"].as_str().unwrap_or("");
+        calls.extend(part["message"]["tool_calls"].as_array().into_iter().flatten().cloned());
+        last = part;
+    }
+    last["message"] = json!({"content": said, "tool_calls": calls});
+    last
 }
 
 /// The meaning of each text as numbers, from an embedding model.

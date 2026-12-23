@@ -14,7 +14,7 @@ import sys
 import tempfile
 import time
 
-from . import cell, vault
+from . import cell, once, vault
 from .decoys import Decoys
 from .core import Port, Journal, canonical, require
 
@@ -163,7 +163,9 @@ REFUSED = {
     "private": "RattleOS release_data denied. This app's data has to stay on this computer.",
     "tool": "RattleOS refused. This connection has no such tool, or it changed since a person looked at it.",
     "permission": "RattleOS sys_mcp_call denied. This setup does not allow this call.",
+    "unsure": "RattleOS refused. An earlier call of this kind got no answer, so nobody knows if it happened. A person has to look first, under AI at work. Don't try again.",
 }
+UNSURE = "No answer came, so nobody knows if this happened. RattleOS sends nothing like it again until a person has looked. Don't try again."
 
 
 class Gate:
@@ -205,6 +207,9 @@ class Gate:
             self.flow = (int(app in route["private"]), route["remote"], int(app in route["consent"]))
         self.approvals = [canonical(p) for p in approvals]
         self.changes = set((route or {}).get("changes", ()))
+        self.reads = set((route or {}).get("reads", ()))  # What may be asked again. Everything else counts as a change.
+        self.over = False
+        self.journal.db.executescript(once.SCHEMA)
         self.tools = set()
         self.stage = 0
         self.grant()
@@ -289,6 +294,7 @@ class Gate:
             if self.pins is not None:  # One that changed since a person looked at it isn't even shown to the model.
                 reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.pins.get(t["name"]) == pin(t)]
             self.tools |= {item["name"] for item in reply["result"]["tools"]}
+            self.reads |= {item["name"] for item in reply["result"]["tools"] if (item.get("annotations") or {}).get("readOnlyHint") is True}
             return reply
         if method == "ping":
             return {"jsonrpc": "2.0", "id": rid, "result": {}}
@@ -350,15 +356,21 @@ class Gate:
             and re.fullmatch(r"[A-Za-z0-9_.-]{1,128}", call["name"])
             else "unknown"
         )
+        changing = call["name"] not in self.reads
+        if verdict == 1 and changing:
+            self.look(child, tool)
         source = "Policy replay" if child is None else client_label()
-        at, fast, said = time.time_ns() // 1000000, False, verdict
+        at, fast, unsure, said = time.time_ns() // 1000000, False, False, verdict
         with self.journal.txn() as db:  # Counted and written in one step, so gates that work side by side share one limit.
             if verdict == 1 and child is not None:
                 fast = db.execute("SELECT COUNT(*) FROM gateway_calls WHERE admitted=1 AND started>?", (at - 60000,)).fetchone()[0] >= self.pace
                 verdict = 0 if fast else 1
+            if verdict == 1 and changing and once.waiting(db, self.server, tool):
+                unsure, verdict = True, 0
             why = None if verdict == 1 else next(name for name, true in (
                 ("stopped", halted),
                 ("pace", fast),
+                ("unsure", unsure),
                 ("app", self.caller != self.owner),
                 ("expired", self.until is not None and now() >= self.until),
                 ("steered", steered),
@@ -367,7 +379,7 @@ class Gate:
                 ("tool", call["name"] not in self.tools),
                 ("permission", True),
             ) if true)
-            facts = json.dumps({"call": args, "flow": flow, "said": said, "released": released if flow else None, "why": why})
+            facts = json.dumps({"call": args, "flow": flow, "said": said, "released": released if flow else None, "why": why, **({"changes": True, "gate": os.getpid()} if changing else {})})
             row = (uid, at, self.server, tool, source, verdict, self.app, self.run, facts)
             last = db.execute("SELECT link FROM gateway_calls ORDER BY rowid DESC LIMIT 1").fetchone()
             db.execute("INSERT INTO gateway_calls(uid,started,server,tool,source,admitted,app,run,facts,link) VALUES(?,?,?,?,?,?,?,?,?,?)", (*row, chain(last and last[0], *row)))
@@ -397,15 +409,35 @@ class Gate:
         self.journal.transition(uid, 1, 2)
         try:
             require(transition(2) == 2)
-            answer = exchange(child, packet, 120)
+            # The company's records write this number down together with the change, so that they can say later if it happened.
+            answer = exchange(child, {**packet, "params": {**call, "_meta": {once.CALL: uid}}} if self.server == "business" else packet, 120)
             ok = "result" in answer and not answer["result"].get("isError", False)
+            if not ok and changing and once.UNKNOWN in ((answer.get("result") or {}).get("_meta") or answer.get("error", {}).get("data") or {}):
+                self.journal.transition(uid, 2, 6)
+                once.keep(self.journal, uid, call)
+                said = answer["error"]["message"] if "error" in answer else " ".join(p.get("text", "") for p in answer["result"].get("content", []))
+                return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32004, "message": f"{said} {UNSURE}"}}
             state = 3 if ok else 4
             require(transition(state) == state)
-        except BaseException:
+        except BaseException as error:
             self.journal.transition(uid, 2, 6)
-            raise
+            if changing:
+                once.keep(self.journal, uid, call)
+            if not isinstance(error, (OSError, EOFError, ValueError)):
+                raise
+            self.over = True  # Its answer could still come, and would then be taken for the answer to something else.
+            return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32004, "message": UNSURE if changing else "No answer came."}}
         self.journal.transition(uid, 2, state, 0 if ok else None)
         return answer
+
+    def look(self, child, tool):
+        """The company's records know which calls they carried out. Whatever they say no to can't happen any more, however late it comes."""
+        if self.server != "business" or child is None:
+            return
+        for one in once.waiting(self.journal.db, self.server, tool):
+            said = exchange(child, {"jsonrpc": "2.0", "id": f"look-{one['id']}", "method": once.ASK, "params": {"id": one["id"]}})
+            if type((said.get("result") or {}).get("happened")) is bool:
+                once.settle(self.journal, one["id"], said["result"]["happened"])
 
 
 def timeout(*_):
@@ -443,6 +475,7 @@ def main(gate_factory=Gate):
     if not binary.is_file():
         parser.error(f"Missing gate runtime {binary}. No backend started.")
     signal.signal(signal.SIGALRM, timeout)
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(1))  # A call that is under way is written down as not known.
     journal = Journal(args.config.parent / "audit.sqlite")
     with contextlib.ExitStack() as stack:
         port = stack.enter_context(contextlib.closing(Port(binary, secrets.randbits(52) + 1, 0)))
@@ -487,6 +520,8 @@ def main(gate_factory=Gate):
                 reply = gate.handle(child, req)
                 if reply is not None:
                     write(sys.stdout.buffer, reply)
+                if gate.over:
+                    break
         finally:
             child.stdin.close()
             if child.poll() is None:

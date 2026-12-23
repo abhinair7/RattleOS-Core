@@ -5,8 +5,9 @@ from .activity import activity
 from .advice import GUIDE
 from . import gateway, placement
 from .bases import ENGINE
+from .stick import Stick
 from .connections import vouched
-from .desk import NAME as COMPANY, Desk
+from .desk import NAME as COMPANY, Desk, named
 from infra import skills
 import sqlite3
 from infra.core import decode
@@ -33,7 +34,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TOKEN = secrets.token_urlsafe(24)
+TOKEN, HANDED = secrets.token_urlsafe(24), {}
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
     **{f"/{name}.js": (HERE / f"{name}.js", "text/javascript") for name in ("desk", "links", "hearing", "ears")},
@@ -763,6 +764,7 @@ def known(page):
 class Handler(BaseHTTPRequestHandler):
     job, lock = None, threading.Lock()
     desk = None
+    stick = None
     preview = None
 
     protocol_version = "HTTP/1.1"
@@ -876,7 +878,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {})
         if path == "/api/desk" or path.startswith("/api/desk/"):
             try:
-                return self.reply(200, self.desk.get(path))
+                if path.startswith("/api/desk/stick") and self.stick:
+                    return self.reply(200, self.stick.get(path))
+                said = self.desk.get(path)
+                if path == "/api/desk" and self.stick and self.stick.state == "open":
+                    said["carried"] = {"said": self.stick.said}
+                return self.reply(200, said)
             except LookupError:
                 return self.reply(404, {"error": "Not found."})
             except (OSError, ValueError, RuntimeError, EOFError, sqlite3.Error) as error:
@@ -902,13 +909,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/desk/documents":  # The file itself. Its name is in a header, since an address may be kept in logs.
                 self.close_connection = True
                 previous = self.headers.get("X-Replaces")
-                return self.reply(200, self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size,
-                                                               int(previous) if previous is not None else None))
+                said = self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size, int(previous) if previous is not None else None)
+                if self.stick:
+                    self.stick.save()
+                return self.reply(200, said)
             if not 0 < size <= 4_000_000:
                 return self.reply(413, {"error": "Invalid request size"})
             body = decode(self.rfile.read(size), 4_000_000, fractions=self.path in FRACTIONS)
             if self.path.startswith("/api/desk/"):
-                return self.reply(200, self.desk.post(self.path, body))
+                if self.path == "/api/desk/stick" and self.stick:
+                    return self.reply(200, self.stick.do(body))
+                said = self.desk.post(self.path, body)
+                if self.stick:
+                    self.stick.save()  # What a person did counts once it is on the stick too.
+                return self.reply(200, said)
             if self.path == "/api/setup":
                 with Handler.lock:
                     running = Handler.job and not (
@@ -941,6 +955,26 @@ class Handler(BaseHTTPRequestHandler):
         ) as error:
             return self.reply(400, {"error": str(error)})
         self.reply(404, {"error": "Not found."})
+
+
+def handed():
+    """What the RattleOS before this one left: the same private link, and what it said last."""
+    global TOKEN
+    pipe = os.environ.pop("RATTLEOS_HANDED", "")
+    if pipe.isdigit():
+        with os.fdopen(int(pipe)) as source:
+            HANDED.update(json.load(source))
+        TOKEN = HANDED.pop("token")
+
+
+def anew(given, port):
+    """Start again in the same process, so that nothing of what was open is left in its memory. The page finds it at the same address."""
+    ours, theirs = os.pipe()
+    os.write(theirs, json.dumps({**given, "token": TOKEN}).encode())
+    os.close(theirs)
+    os.set_inheritable(ours, True)
+    os.environ["RATTLEOS_HANDED"] = str(ours)
+    os.execv(sys.executable, [sys.executable, "-m", "launcher", *sys.argv[1:], "--no-open", "--port", str(port)])
 
 
 if __name__ == "__main__":
@@ -984,11 +1018,34 @@ if __name__ == "__main__":
         if not NAME.fullmatch(options.preview_cloud):
             parser.error("Invalid setup name")
         Handler.preview = snapshot(ROOT / options.preview_cloud, POLICY)
-    Handler.desk = Desk(ROOT, POLICY, assistant_models, admit_assistant)
-    if Handler.preview is None and not options.review:
-        threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.bases.due,), daemon=True).start()
-        threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
+    handed()
     server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
+
+    def furnish(home):
+        """Start the desktop on these files."""
+        Handler.desk = Desk(home, POLICY, assistant_models, admit_assistant, ROOT)
+        if home != ROOT:
+            Handler.desk.health.spare = Handler.stick.noted
+        if Handler.preview is None:
+            threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.bases.due,), daemon=True).start()
+            threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
+
+    def strip():
+        """End the desktop, and everything that it started."""
+        desk, Handler.desk = Handler.desk, Handler.stick
+        if desk is not Handler.stick:
+            ends = threading.Thread(target=desk.close, daemon=True)
+            ends.start()
+            ends.join(5)
+
+    Handler.stick = stick = Stick(ROOT, named(ROOT), furnish, strip, lambda given: anew(given, server.server_port))
+    stick.said, stick.waits = HANDED.get("said", ""), HANDED.get("waits", False)
+    if stick.split():
+        Handler.desk = stick
+    else:
+        furnish(ROOT)
+    if Handler.preview is None:
+        threading.Thread(target=stick.watch, daemon=True).start()
     address = f"http://127.0.0.1:{server.server_port}"
     link = f"{address}/#{TOKEN}"
     print(f"RattleOS is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
@@ -1000,3 +1057,5 @@ if __name__ == "__main__":
         server.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        stick.finish()

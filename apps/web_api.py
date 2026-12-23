@@ -12,6 +12,7 @@ import sys
 from urllib.parse import quote, urlencode
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra.once import UNKNOWN  # noqa: E402
 from infra.web import Call, Failed, place  # noqa: E402
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
@@ -78,8 +79,8 @@ def call(api, name, arguments, key):
             try:
                 sent.check()
             except Failed as error:
-                text = f"{error} {text[:2000]}"
-    return (text[:SHOWN] + "\n(cut off here)" if len(text) > SHOWN else text or "(an empty answer)"), good
+                raise Failed(f"{error} {text[:2000]}", error.status, error.sent) from None
+    return text[:SHOWN] + "\n(cut off here)" if len(text) > SHOWN else text or "(an empty answer)"
 
 
 def answer(api, method, params, key):
@@ -88,10 +89,10 @@ def answer(api, method, params, key):
     if method == "tools/list":
         return {"tools": list(tools(api))}
     try:
-        text, good = call(api, params["name"], params.get("arguments", {}), key)
+        text, good, sent = call(api, params["name"], params.get("arguments", {}), key), True, False
     except (Failed, ValueError) as error:
-        text, good = str(error), False
-    return {"content": [{"type": "text", "text": text}], "isError": not good}
+        text, good, sent = str(error), False, getattr(error, "sent", False)
+    return {"content": [{"type": "text", "text": text}], "isError": not good, **({"_meta": {UNKNOWN: True}} if sent else {})}
 
 
 def main():

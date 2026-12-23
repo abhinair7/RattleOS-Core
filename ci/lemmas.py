@@ -20,8 +20,8 @@ with tempfile.TemporaryDirectory() as t:
     )
     names = []
     for section, modules in [
-        ("specs", ["State", "Mmu", "Gate", "Shield"]),
-        ("proofs", ["Mmu", "Gate", "Shield", "Refinement"]),
+        ("specs", ["State", "Mmu", "Gate", "Shield", "Split", "Once"]),
+        ("proofs", ["Mmu", "Gate", "Shield", "Refinement", "Split", "Once"]),
     ]:
         for module in modules:
             name = section.capitalize() + module

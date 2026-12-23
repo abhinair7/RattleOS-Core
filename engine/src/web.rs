@@ -3,7 +3,7 @@
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Command, Stdio};
 
 const MOST: u64 = 32 << 20;
@@ -47,6 +47,11 @@ pub fn here(url: &str) -> bool {
 }
 
 pub fn request(method: &str, url: &str, headers: &[(&str, String)], body: Option<&str>, seconds: u64) -> Result<Answer, String> {
+    listen(method, url, headers, body, seconds, 0, &mut |_| {})
+}
+
+/// The same, and each line is given to `each` as it comes. If nothing comes for `patience` seconds, it ends. 0 waits as long as `seconds`.
+pub fn listen(method: &str, url: &str, headers: &[(&str, String)], body: Option<&str>, seconds: u64, patience: u64, each: &mut dyn FnMut(&str)) -> Result<Answer, String> {
     let local = here(url);
     if !url.starts_with("https://") && !local {
         return Err("An address on another computer has to start with https://.".into());
@@ -55,6 +60,9 @@ pub fn request(method: &str, url: &str, headers: &[(&str, String)], body: Option
         return Err("That address can't be read.".into());
     }
     let mut config = format!("url = {}\nrequest = \"{method}\"\nmax-time = {seconds}\nconnect-timeout = 15\nproto = \"{}\"\nmax-filesize = {MOST}\nglobally = 0\n", quoted(url), if local { "=http,https" } else { "=https" }).replace("globally = 0\n", "globoff\n");
+    if patience > 0 {
+        let _ = writeln!(config, "speed-limit = 1\nspeed-time = {patience}\nno-buffer");
+    }
     config += "silent\nshow-error\ncompressed\nwrite-out = \"\\n%{http_code} %{redirect_url}\"\n";
     if local {
         config += "noproxy = \"*\"\n";
@@ -74,7 +82,12 @@ pub fn request(method: &str, url: &str, headers: &[(&str, String)], body: Option
     let mut child = Command::new("curl").args(["-q", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl didn't start: {e}"))?;
     child.stdin.take().expect("piped").write_all(config.as_bytes()).map_err(|e| e.to_string())?;
     let mut held = Vec::new();
-    child.stdout.take().expect("piped").take(MOST + 4096).read_to_end(&mut held).map_err(|e| e.to_string())?;
+    let mut from = BufReader::new(child.stdout.take().expect("piped").take(MOST + 4096));
+    loop {
+        let begins = held.len();
+        if from.read_until(b'\n', &mut held).map_err(|e| e.to_string())? == 0 { break }
+        each(&String::from_utf8_lossy(&held[begins..]));
+    }
     let mut said = String::new();
     let _ = child.stderr.take().expect("piped").take(4096).read_to_string(&mut said);
     if !child.wait().map_err(|e| e.to_string())?.success() {

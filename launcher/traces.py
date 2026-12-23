@@ -1,5 +1,8 @@
 """What each answer took: every model call and tool call with its time, tokens and cost. Kept only on this computer.
 
+The words are another matter. What was asked, what was answered and what a tool was given stay in memory, for the newest answers, and
+go when RattleOS ends. No setting writes them down. A person can keep the words of one answer, and that one only.
+
 Times are taken here as each event arrives, so they include the gate and the model's program. Tokens and cost are what
 Claude Code reports. A model on this computer has no cost, and one on a company's own server has none that we know.
 """
@@ -12,6 +15,7 @@ import sqlite3
 import time
 
 KEEP = 2000
+HELD = 200  # Answers whose words stay in memory.
 FIELDS = "id at app model place question answer state total first input cached output cost spans good documents".split()
 TABLE = """CREATE TABLE IF NOT EXISTS traces(id TEXT PRIMARY KEY, at INTEGER NOT NULL, app TEXT NOT NULL, model TEXT NOT NULL,
     place TEXT NOT NULL, question TEXT NOT NULL, answer TEXT NOT NULL, state TEXT NOT NULL, total INTEGER NOT NULL, first INTEGER,
@@ -71,7 +75,7 @@ class Trace:
 
     def finish(self, message, stopped):
         self.row["total"], self.row["answer"] = self.now(), message["text"]
-        self.row["state"] = "stopped" if stopped else "failed" if message.get("failed") else "done"
+        self.row["state"] = "stopped" if stopped else "failed" if message.get("failed") else message.get("proof", "done")
         for span in self.spans:
             span.pop("usage", None)
             if span["end"] is None:
@@ -81,7 +85,7 @@ class Trace:
 
 class Traces:
     def __init__(self, home):
-        self.file = home / "traces.sqlite"
+        self.file, self.words = home / "traces.sqlite", {}
 
     def open(self):
         self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -92,28 +96,61 @@ class Traces:
         db.execute(TABLE)
         return db
 
+    @staticmethod
+    def bare(row):
+        """The same without a word of what was said."""
+        spans = [{k: v for k, v in s.items() if k != "arguments"} for s in json.loads(row["spans"])]
+        return {**row, "question": "", "answer": "", "spans": json.dumps(spans)}
+
     def add(self, row):
+        self.words[row["id"]] = {k: row[k] for k in ("question", "answer", "spans", "documents")}
+        while len(self.words) > HELD:
+            self.words.pop(next(iter(self.words)))
+        row = self.bare(row)
         with closing(self.open()) as db, db:
             db.execute(f"INSERT INTO traces({','.join(FIELDS)}) VALUES({','.join('?' * len(FIELDS))})", [row[f] for f in FIELDS])
             db.execute("DELETE FROM traces WHERE id NOT IN (SELECT id FROM traces ORDER BY at DESC LIMIT ?)", (KEEP,))
 
     def view(self):
         if not self.file.is_file():
-            return {"rows": [], "models": []}
+            return {"rows": [], "kept": 0, "models": []}
         with closing(self.open()) as db:
             rows = [dict(r) for r in db.execute(f"SELECT {','.join(f for f in FIELDS if f not in ('answer', 'spans'))} FROM traces ORDER BY at DESC")]
+        for row in rows:  # Whether its words are in memory, on the disk because a person kept them, or gone.
+            row["held"] = "kept" if row["question"] else "now" if row["id"] in self.words else ""
+            row["question"] = row["question"] or self.words.get(row["id"], {}).get("question", "")
         groups = {}
         for row in rows:
             groups.setdefault((row["model"], row["place"]), []).append(row)
-        return {"rows": rows[:200], "models": [summary(*key, group) for key, group in groups.items()]}
+        return {"rows": rows[:200], "kept": sum(r["held"] == "kept" for r in rows), "models": [summary(*key, group) for key, group in groups.items()]}
 
     def one(self, body):
         with closing(self.open()) as db:
             row = db.execute("SELECT * FROM traces WHERE id=?", (str(body.get("id")),)).fetchone()
         if not row:
             raise ValueError("That trace isn't kept any more.")
-        row = {**dict(row), "spans": json.loads(row["spans"]), "documents": json.loads(row["documents"])}
+        row = dict(row)
+        row["held"] = "kept" if row["question"] else "now" if row["id"] in self.words else ""
+        if row["held"] == "now":
+            row.update(self.words[row["id"]])
+        row = {**row, "spans": json.loads(row["spans"]), "documents": json.loads(row["documents"])}
         return {"otlp": otlp(row)} if body.get("otlp") is True else row
+
+    def keep(self, body):
+        """A person keeps the words of one answer, or removes them. With `all`, no words are left on the disk."""
+        ident, yes = str(body.get("id")), body.get("yes")
+        if yes not in (True, False) or body.get("all") and yes:
+            raise ValueError("Say whether the words of this answer are kept.")
+        with closing(self.open()) as db, db:
+            if yes:
+                if ident not in self.words:
+                    raise ValueError("The words of that answer are gone. Only its times are left.")
+                w = self.words[ident]
+                db.execute("UPDATE traces SET question=?, answer=?, spans=? WHERE id=?", (w["question"] or "No question", w["answer"], w["spans"], ident))
+            else:
+                for row in db.execute("SELECT * FROM traces WHERE question!='' AND (? OR id=?)", (bool(body.get("all")), ident)).fetchall():
+                    db.execute("UPDATE traces SET question='', answer='', spans=? WHERE id=?", (self.bare(dict(row))["spans"], row["id"]))
+        return self.view()
 
     def rate(self, body):
         """A person says whether the answer was right. That is the only quality this can know."""
@@ -126,6 +163,7 @@ class Traces:
 
     def forget(self, document):
         """A document was removed, so the traces of answers that rest on it go too."""
+        self.words = {k: w for k, w in self.words.items() if document not in json.loads(w["documents"])}
         if self.file.is_file():
             with closing(self.open()) as db, db:
                 db.execute("DELETE FROM traces WHERE EXISTS (SELECT 1 FROM json_each(documents) WHERE value=?)", (document,))
@@ -133,6 +171,7 @@ class Traces:
     def clear(self, body):
         if body.get("yes") is not True:
             raise ValueError("Say yes to delete every trace.")
+        self.words = {}
         with closing(self.open()) as db, db:
             db.execute("DELETE FROM traces")
         return self.view()

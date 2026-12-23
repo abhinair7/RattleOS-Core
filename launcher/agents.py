@@ -17,16 +17,19 @@ import threading
 import time
 import urllib.request
 
+from apps.business import OPERATIONS
 from infra.decoys import STOP
 
+from . import builder, front
 from .bases import ENGINE, ask as engine
 from .connections import APPS
 from .model_queue import models as inference
 from .placement import OLLAMA
 from .policy import HOST
 from .tower import claims
+from .workbench import replace
 
-APP = "agents"
+APP, SILENT = "agents", 60
 SITE = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 BASE = "You work for {company}. Answer in plain, short sentences. Never guess a fact or a figure."
 # Each: what it is, the words that point to it, its instructions, and the settings that differ from USUAL.
@@ -62,6 +65,10 @@ GAPS = [
 ]
 
 
+def both(names):
+    return " and ".join(names)
+
+
 def roots(text):
     """Words without their endings, so that "stopping" and "stops" are the same."""
     cut = (re.sub(r"(ing|ed|es|s|e)$", "", w) if len(w) > 3 else w for w in re.findall(r"[a-z0-9]+", text.lower()))
@@ -78,9 +85,26 @@ def suggest(text):
     return {"text": text.strip(), "cases": [shown(c) for c in fits[:3]], "gaps": [said for pattern, said in GAPS if re.search(pattern, text.lower())]}
 
 
+def simpler(text):
+    """What does the same without an agent, if the Builder knows this kind of problem and comes to that. An agent is a choice."""
+    try:
+        said = builder.think({"talk": None, "text": text, "here": {"models": 1}})
+        best = next(w for w in said["ways"] if w["id"] == said["best"])
+    except (ValueError, KeyError, StopIteration, OSError, subprocess.SubprocessError):
+        return None
+    return None if best["id"] in ("agent", "none") else {"name": best["name"], "of": round(best["wins"] * 100), "text": text.strip()[:1000]}
+
+
 def shown(case):
     ident, name, _, rules, differs = case
     return {"id": ident, "name": name, "rules": rules, **{**USUAL, **differs}}
+
+
+def detail(asked, field, value):
+    """A line of what is asked for, and what stands there now. The yes counts only while that is still so."""
+    text = lambda v: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+    was = asked.get("was")
+    return [field, text(value) + (f" (now {text(was[field]) if was[field] not in (None, '') else 'empty'})" if isinstance(was, dict) and field in was else "")]
 
 
 def between(body, name, low, high, whole=True):
@@ -223,9 +247,12 @@ class Agents:
         if what in ("pin", "unpin", "remember", "annotate"):
             return {"pins": self.bookmarks(body)}
         if what == "suggest":
-            return suggest(body.get("text"))
+            said = suggest(body.get("text"))
+            return {**said, "simpler": simpler(said["text"])}
         if what == "start":
             return self.start(body)
+        if what == "spawn":
+            return front.spawn(self.desk, body)
         if what == "decide":
             return self.decide(body)
         if what == "stop":
@@ -253,8 +280,11 @@ class Agents:
         chosen = self.desk.chosen(APP, body.get("model"), body.get("consent") is True)
         if chosen["place"] == "cloud":
             raise ValueError("Pick a model on this computer or on your own server.")
-        holds = bool(self.desk.carried(body, chosen["remote"], text, rules))
-        job = {"name": "Agent", "subject": APPS[APP], "ask": text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
+        facts, others = body.get("facts") or "", body.get("others") or []
+        if not isinstance(facts, str) or len(facts) > 20_000 or not isinstance(others, list):
+            raise ValueError("Give it a task of at most 20,000 characters.")
+        holds = bool(self.desk.carried(body, chosen["remote"], text, rules)) or bool(facts)
+        job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}\n\nWhat the records say:\n{facts}" if facts else text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
                "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": self.model(chosen, body)}
         job["bases"] = self.tables(body.get("tables") or {})
         if body.get("hosts"):
@@ -268,6 +298,12 @@ class Agents:
             raise ValueError("Choose saved pages from the list.")
         if pages:
             self.selected_pages(pages, wanted)
+        # Of the company's own records, only the kinds that were picked, and only to read.
+        records = body.get("records") or []
+        if not isinstance(records, list) or not set(records) <= set(front.READS) & self.desk.allowed():
+            raise ValueError("Pick records that an AI may read. Rules shows which.")
+        if records and chosen["remote"] and (names := self.desk.names(text)):
+            raise ValueError(f"This names {names[0]}, which stays on this computer. Use a model here.")
         check = body.get("check", "")
         if check not in ("", "quote", "write"):
             raise ValueError("Choose an available check.")
@@ -278,7 +314,7 @@ class Agents:
         if check == "write" and not any({"edit", "add"} & set(a) for b in job["bases"] for a in b["allow"].values()):
             raise ValueError("Choose a table that allows changes first.")
         # A follow-up is told what was said before only if nothing else about the agent changed.
-        same = hashlib.sha256(json.dumps([{k: v for k, v in job.items() if k != "ask"}, sorted(wanted), sorted(pages), body.get("connections") is True], sort_keys=True).encode()).hexdigest()
+        same = hashlib.sha256(json.dumps([{k: v for k, v in job.items() if k != "ask"}, sorted(wanted), sorted(pages), sorted(records), body.get("connections") is True], sort_keys=True).encode()).hexdigest()
         with self.lock:
             if self.run and self.run["busy"]:
                 raise ValueError("An agent is still working. Stop it first.")
@@ -287,9 +323,34 @@ class Agents:
                 self.turns = []
             self.same, self.why = same, None
             job["history"], job["holds"] = list(self.turns), holds
-            run = self.run = {"check": check, "id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
+            job["records"], job["others"] = sorted(set(records)), [m for m in self.models() if m["id"] in others and not m["remote"]]
+            run = self.run = {"check": check, "reads": job["records"], "id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
         threading.Thread(target=self.work, args=(job, run, body, chosen, sorted(wanted)), daemon=True).start()
         return {"run": run}
+
+    # A model that is listed may still not answer, because it doesn't fit or its runner hangs. So if no word comes for a while, the next
+    # one takes the job. How long each took to its first word is kept, so that the next job begins with the quickest.
+
+    def tried(self):
+        try:
+            return json.loads((self.desk.profile / "awake.json").read_text())
+        except (OSError, ValueError):
+            return {}
+
+    def awake(self, models):
+        """The models in the order in which they are asked: those that answered, the quickest first, then new ones, then the silent."""
+        held = self.tried()
+        return sorted(models, key=lambda m: (1, 0) if (was := held.get(m["id"])) is None else (0, was["seconds"]) if was["ok"] else (2, 0))
+
+    def attempt(self, one, job, run, body, wanted, turn):
+        """Whether this model said anything. If not, nothing of the run has happened yet."""
+        began, run["first"], run["away"] = time.time(), None, one["remote"]
+        job["model"] = {**self.model(one, body), **({"aloud": True, "patience": SILENT} if one["place"] == "here" else {})}
+        self.once(job, run, wanted, turn)
+        said = bool(run["first"] or run["steps"] and any(s["id"] for s in run["steps"]) or not run.get("failed"))
+        if one["place"] == "here" and not self.why:
+            replace(self.desk.profile / "awake.json", {**self.tried(), one["id"]: {"ok": said, "seconds": round((run["first"] or time.time()) - began, 1), "at": int(began)}})
+        return said
 
     def model(self, chosen, body):
         out = {"model": chosen["id"], "temperature": between(body, "temperature", 0, 2, False), "top_p": between(body, "top_p", 0.01, 1, False), "max_tokens": between(body, "max_tokens", 64, 32_000), "seconds": 300}
@@ -368,34 +429,32 @@ class Agents:
         kept = self.desk.tower.begin("agents", run["ask"], run["model"], wanted)
         check, turn = run["check"], inference.turn("Agent", not chosen["remote"], cancelled=lambda: bool(self.why), state=run)
         self.turn = turn
+        route = self.desk.profile / f"agent-{run['id']}.json"
         try:
             turn.take()
             if wanted:
                 job["knowledge"] = self.index(wanted, body, run)
+            others = job.pop("others")
+            if records := job.pop("records"):
+                job["servers"] = [self.own(route, records, chosen, run)]
             if body.get("connections") is True:
                 # The gate can't see what the engine reads, so it is told to expect everything that this agent could have read.
-                talk = ["--run", run["id"], "--seen", "outside", *(["records"] if wanted or job["bases"] or job["history"] or job["holds"] else [])]
+                talk = ["--run", run["id"], "--seen", "outside", *(["records"] if wanted or job.get("servers") or job["bases"] or job["history"] or job["holds"] else [])]
                 # A tool skips the wait only if it said that it reads when a person allowed it. The gate hides it once it says anything else.
                 reading = self.desk.links.reading()
-                job["servers"] = [{"id": ident, "name": self.desk.named(ident), "words": words, **reading[ident]} for ident, words in self.desk.links.config(APP, talk).items()]
-            with self.lock:
-                if self.why:
-                    raise RuntimeError(self.why)
-                if self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, chosen["remote"])):
-                    raise RuntimeError("The rules changed before it started. Start it again.")
-                child = self.child = subprocess.Popen([str(ENGINE), "agent", str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
-            child.stdin.write(json.dumps({**job, "homes": self.desk.bases.homes([b["id"] for b in job["bases"]])}) + "\n")  # With passwords, so only here.
-            child.stdin.flush()
-            for line in child.stdout:
-                event = json.loads(line)
-                asked = event.get("ask")
-                if self.desk.security.stopped(run["id"], "engine", {"name": asked["tool"], "arguments": asked["input"]} if asked else None):
-                    self.stop(STOP)
+                job["servers"] = [*job.get("servers", []), *({"id": ident, "name": self.desk.named(ident), "words": words, **reading[ident]} for ident, words in self.desk.links.config(APP, talk).items())]
+            silent = []
+            for one in [chosen, *others]:
+                run["model"] = one["label"]
+                if silent:
+                    run.update(answer="", failed=False)
+                    run["steps"].append({"id": "", "label": f"{both(silent)} didn’t answer, so {one['label']} does it.", "state": "note"})
+                if self.attempt(one, job, run, body, wanted, turn) or self.why:
                     break
-                if asked:
-                    turn.rest()
-                self.see(event, run, job, wanted)
-            child.wait()
+                silent.append(one["label"])
+            else:
+                if len(silent) > 1:
+                    run["answer"] = f"{both(silent)} didn’t answer."
             if self.why:
                 raise RuntimeError(self.why)
             if not run["answer"] and not run.get("failed"):
@@ -403,6 +462,7 @@ class Agents:
         except Exception as error:  # Whatever went wrong, the page has to say so.
             run.update(answer=self.why or str(error)[-400:], failed=True)
         finally:
+            route.unlink(missing_ok=True)
             turn.over()
             with self.lock:
                 child, self.child = self.child, None
@@ -418,19 +478,49 @@ class Agents:
                 if check:
                     run["issue"] = self.inspect(check, run)
                 run.update(busy=False, queued=False, waiting=None, took=time.time() - run["began"])
-            self.desk.tower.over(kept, "stopped" if self.why else "failed" if run.get("failed") else "done")
+            run["end"] = "stopped" if self.why else "failed" if run.get("failed") else self.desk.tower.proof(run)
+            self.desk.tower.over(kept, run["end"])
+
+    def once(self, job, run, wanted, turn):
+        """The engine works on the job until it has an answer or gives up."""
+        with self.lock:
+            if self.why:
+                raise RuntimeError(self.why)
+            if self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, run["away"])):
+                raise RuntimeError("The rules changed before it started. Start it again.")
+            child = self.child = subprocess.Popen([str(ENGINE), "agent", str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
+        child.stdin.write(json.dumps({**job, "homes": self.desk.bases.homes([b["id"] for b in job["bases"]])}) + "\n")  # With passwords, so only here.
+        child.stdin.flush()
+        for line in child.stdout:
+            event = json.loads(line)
+            asked = event.get("ask")
+            if self.desk.security.stopped(run["id"], "engine", {"name": asked["tool"], "arguments": asked["input"]} if asked else None):
+                self.stop(STOP)
+                break
+            if asked:
+                turn.rest()
+            self.see(event, run, job, wanted)
+        child.wait()
+        child.stdout.close()
+
+    def own(self, route, records, chosen, run):
+        """The company's records behind a gate of this run's own. For this agent no other operation exists, so it can't ask for one."""
+        with self.desk.rules:
+            self.desk.write_routes(route, [{"name": n, "arguments": "*"} for n in records if n in self.desk.allowed()], veil=self.desk.veiled(chosen["remote"]), only=records)
+        return {"id": "business", "name": "Records", "words": self.desk.gate(route, ["--run", run["id"], "--seen", "outside", "records"]), "remote": False, "reads": records}
 
     def see(self, event, run, job, wanted):
         """One event of the engine."""
         if "step" in event:
-            run["steps"].append({"id": event["step"]["id"], "label": event["step"]["label"], "state": "running"})
+            own = event["step"].get("tool", "").partition("business__")[2]
+            run["steps"].append({"id": event["step"]["id"], "label": OPERATIONS[own][2] if own in OPERATIONS else event["step"]["label"], "state": "running"})
         elif "ask" in event:
             asked = event["ask"]
             step = next(s for s in reversed(run["steps"]) if s["id"] == asked["id"])
             step["state"] = "waiting"
             server, _, tool = asked["tool"].partition("__")
             values = asked["input"].get("values") if asked["tool"] in ("add_row", "change_row") else asked["input"]
-            details = [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in (values if isinstance(values, dict) else {}).items()]
+            details = [detail(asked, k, v) for k, v in (values if isinstance(values, dict) else {}).items()]
             run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row"), "at": time.time()}
             if tool:
                 run["card"] = {"name": tool, "arguments": asked["input"], "server": server, "app": APP, "from": wanted}
@@ -445,7 +535,9 @@ class Agents:
             step = next(s for s in reversed(run["steps"]) if s["id"] == done["id"])
             step.update(state=done.get("state") or ("done" if done.get("ok") else "failed"), said=done["said"])
         elif "room" in event:
-            run["room"] = event["room"]
+            run["room"], run["draft"] = event["room"], ""
+        elif "more" in event:
+            run["first"], run["draft"] = run["first"] or time.time(), run.get("draft", "") + event["more"]
         elif "note" in event or "say" in event:
             run["steps"].append({"id": "", "label": event.get("note") or event["say"], "state": "note"})
         elif "answer" in event:

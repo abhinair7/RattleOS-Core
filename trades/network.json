@@ -1,0 +1,16 @@
+{
+  "id": "network",
+  "name": "Runs what must not stop",
+  "line": "Power, water, networks, buildings and mines, day and night.",
+  "asks": [
+    {"key": "units", "ask": "Machines and sites that can be read", "low": 20, "high": 800, "nouns": ["sites", "buildings", "stations", "substations", "pumps", "towers", "properties"], "of_staff": [0.3, 3]},
+    {"key": "outage", "ask": "What an hour of standing still costs", "low": 300, "high": 8000, "unit": "money", "nouns": []},
+    {"key": "energy", "ask": "What energy costs in a month", "low": 10000, "high": 400000, "unit": "money", "nouns": []}
+  ],
+  "ideas": [
+    {"id": "warn", "name": "Before it stops", "hurts": "The alarm comes when it already stands.", "does": "Each machine is held against its own normal. A warning says what changed, since when, and what helped last time.", "loses": ["units", [0.005, 0.03], [1, 6], "outage"], "ways": [{"from": 0, "way": "rule", "gain": [0.05, 0.2], "setup": [60, 200]}], "upkeep": [10, 40], "needs": ["readings", "visits"], "first": {"app": "connections"}},
+    {"id": "alarms", "name": "Alarms that nobody reads", "hurts": "Two hundred alarms a shift, and one of them matters.", "does": "Alarms that always come together become one. Which may be silent is a person's decision, and it is written down.", "loses": ["units", [0.2, 1], "hour"], "ways": [{"from": 0, "way": "calculation", "gain": [0.2, 0.5], "setup": [30, 100]}], "upkeep": [4, 14], "needs": ["readings"], "first": {"app": "quality"}},
+    {"id": "power", "name": "Energy that nobody uses", "hurts": "Something runs all night, and nobody knows what.", "does": "Use is held against weather and work. It names the hours and machines where it doesn't fit, and measures what a change saved.", "loses": ["energy"], "ways": [{"from": 0, "way": "calculation", "gain": [0.02, 0.08], "setup": [30, 100]}], "upkeep": [4, 14], "needs": ["readings", "money"], "first": {"app": "bases"}},
+    {"id": "permits", "name": "Inspections and permits", "hurts": "A permit runs out, and the site stands.", "does": "Every date is watched by a rule, with the paper behind it.", "loses": ["units", [0.02, 0.1], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.3, 0.6], "setup": [15, 50]}], "upkeep": [2, 6], "needs": ["papers"], "first": {"say": "Permits and certificates expire and nobody notices"}}
+  ]
+}

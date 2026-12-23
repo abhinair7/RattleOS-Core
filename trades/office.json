@@ -1,0 +1,16 @@
+{
+  "id": "office",
+  "name": "Runs an office",
+  "line": "What every company has, whatever it sells.",
+  "asks": [
+    {"key": "staff", "ask": "People in the company", "low": 20, "high": 300, "nouns": ["people", "employees", "staff"]},
+    {"key": "hour", "ask": "What an hour of work costs you", "low": 30, "high": 65, "unit": "money", "nouns": ["an hour", "per hour"]}
+  ],
+  "ideas": [
+    {"id": "access", "name": "Accounts and rights", "hurts": "New people wait for access, and people who left still have theirs.", "does": "One list says who may open what. A new job gives the rights, leaving takes them away, and each change is written down.", "loses": ["staff", [0.05, 0.2], [0.5, 1.5], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.3, 0.6], "setup": [15, 50]}], "upkeep": [1, 4], "needs": ["people", "tickets"], "first": {"say": "We forget to close the accounts of people who left"}},
+    {"id": "helpdesk", "name": "The same questions to IT", "hurts": "IT answers the same twenty questions every week.", "does": "The answers that solved it before come up while someone is still typing the question. What is new goes to a person.", "loses": ["staff", [0.3, 1.0], [0.25, 0.6], "hour"], "ways": [{"from": 0, "way": "table", "gain": [0.05, 0.15], "setup": [4, 12]}, {"from": 40, "way": "search", "gain": [0.15, 0.35], "setup": [20, 60]}], "upkeep": [2, 8], "needs": ["tickets", "papers"], "by": "staff", "model": {"asked": ["staff", [0.3, 1.0]], "seconds": [10, 30]}, "first": {"say": "Requests to IT come in from everywhere and some get forgotten"}},
+    {"id": "twice", "name": "Typing the same thing twice", "hurts": "The same order, address or hour is typed into two or three systems.", "does": "What is entered once goes to the other systems by a fixed rule, and it says when the two don't agree.", "loses": ["staff", [0.5, 2], "hour"], "ways": [{"from": 0, "way": "rule", "gain": [0.3, 0.6], "setup": [30, 90]}], "upkeep": [3, 10], "needs": ["customers", "money"], "first": {"app": "flows"}},
+    {"id": "finding", "name": "Looking for the right paper", "hurts": "People ask around for the right contract, manual or price.", "does": "Ask in plain words and get the page itself, with only what you may read.", "loses": ["staff", [1, 4], "hour"], "ways": [{"from": 0, "way": "search", "gain": [0.15, 0.35], "setup": [10, 40]}], "upkeep": [2, 6], "needs": ["papers"], "model": {"asked": ["staff", [4, 15]], "seconds": [5, 25]}, "first": {"app": "documents"}},
+    {"id": "bills", "name": "Bills from suppliers", "hurts": "Someone types in each bill and compares it with the order by eye.", "does": "The bill is read here, held against the order and the delivery, and only what doesn't match goes to a person.", "loses": ["staff", [1, 4], [0.1, 0.3], "hour"], "ways": [{"from": 0, "way": "model", "gain": [0.3, 0.6], "setup": [25, 80]}], "upkeep": [3, 10], "needs": ["money", "papers"], "model": {"asked": ["staff", [1, 4]], "seconds": [20, 60]}, "first": {"say": "Bills from suppliers are typed in by hand"}}
+  ]
+}

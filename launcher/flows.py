@@ -16,7 +16,7 @@ import urllib.request
 from apps import business
 from infra.decoys import STOP
 
-from .agents import APP, BASE, USUAL
+from .agents import APP, BASE, USUAL, detail
 from .bases import ENGINE
 from .connections import APPS
 from .model_queue import models as inference
@@ -256,7 +256,8 @@ class Flows:
                     self.run = None if self.run is run else self.run
                     self.gone = None
             if not gone:  # Of what was removed, not even the name stays.
-                self.desk.tower.over(kept, "stopped" if self.why else "failed" if run["end"] == "failed" else "done")
+                run["proof"] = "stopped" if self.why else "failed" if run["end"] == "failed" else self.desk.tower.proof({"id": run["id"]})
+                self.desk.tower.over(kept, run["proof"])
 
     def search(self):
         """How documents are searched: the way that did best on the person's own questions, if it was tested."""
@@ -313,7 +314,7 @@ class Flows:
             details = [["", given["shown"]]] if given["shown"] else []
         else:
             values = given.get("values") if asked["tool"] in ("add_row", "change_row") else given
-            details = [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in (values if isinstance(values, dict) else {}).items()] or [["Sends", "Nothing"]]
+            details = [detail(asked, k, v) for k, v in (values if isinstance(values, dict) else {}).items()] or [["Sends", "Nothing"]]
             waiting["kind"] = "change" if asked["tool"] in ("add_row", "change_row") else waiting["kind"]
             if tool:
                 card = {"name": tool, "arguments": given, "server": server, "app": APP, "from": wanted}

@@ -6,7 +6,7 @@
 
 An AI model can be talked into things. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each call: which app is asking, which tool, whether private data may leave this computer. Machine-checked proofs cover those rules. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
 
-The example company is a manufacturer: machines, orders, stock, invoices and private documents.
+It is for any company: say what yours does, and **Where AI pays** works out what to begin with, in 113 industries. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
 
 ## Start
 
@@ -20,6 +20,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 
 | | |
 |---|---|
+| **Where AI pays** | From what your company does and its size: which ideas pay, which few connections they share, in which order, and how long a trial needs. Your own numbers replace the guesses. Uses no AI model |
 | **Reports** | What cost the most time, money or failed answers, with the evidence under it |
 | **Ask** | Type or say "how much is overdue?" and the records answer, or the closest place in your documents. Uses no AI model |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
@@ -36,6 +37,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Connections** | Which app may use which API, MCP server or model. Factory machines (OPC UA) and Grafana are read-only |
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
 | **Health** | What works, what doesn't, and which records need someone |
+| **USB stick** | Splits the records between this computer and a stick. Pull it out and everything closes; plug it in and everything opens where you left it. Whoever has only one of the two has noise, and [a proof](kernel/proofs/Split.antt) says why |
 | **Data** | SQL on the records, a log that shows tampering, and encrypted backups that are opened before they count |
 | **Compute** | How many GPUs a model needs, with vLLM, Slurm, Kubernetes and Terraform files, and a timer for every token |
 

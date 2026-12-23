@@ -215,7 +215,7 @@ class SnapshotGate:
             if process.poll() is None:
                 try:
                     os.killpg(process.pid, 9)
-                except ProcessLookupError:
+                except (ProcessLookupError, PermissionError):  # It has just ended by itself. macOS says it the second way.
                     pass
             process.wait()
             process.stdout.close()

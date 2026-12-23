@@ -22,13 +22,14 @@ import threading
 import time
 
 from apps import ask, business, decisions, search
+from apps.ask import QUESTION
 from apps.figures import FIGURES
 from apps.records import named_in
 from infra.decoys import Decoys, STOP
 from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
-from . import catalog, controls, gateway, native, placement, pointing, voice
+from . import catalog, controls, front, gateway, native, placement, pointing, voice
 from .documents import Documents
 from .agents import Agents
 from .flows import Flows
@@ -45,6 +46,7 @@ from .policy import HOST
 from .health import Health
 from .listening import Listening
 from .spend import Spend, estimate
+from .industry import Industry
 from .making import Making
 from .supply import Supply
 from .toolbox import Toolbox
@@ -100,10 +102,11 @@ def plain(content):
     return content if isinstance(content, str) else "\n".join(p.get("text", "") for p in content or () if isinstance(p, dict))
 
 
-def end(child):
+def end(child, how=signal.SIGTERM):
+    """Stop a program and whatever it started. If it has just ended by itself, macOS says "not permitted" and Linux says "no such process"."""
     try:
-        os.killpg(child.pid, signal.SIGTERM)
-    except ProcessLookupError:
+        os.killpg(child.pid, how)
+    except (ProcessLookupError, PermissionError):
         pass
 
 
@@ -113,17 +116,18 @@ def named(home):
 
 
 class Desk:
-    def __init__(self, home, policy, models, admit):
+    def __init__(self, home, policy, models, admit, base=None):
+        """`base` is the folder that this company goes by, if its open files are somewhere else. See stick.py."""
         self.home, self.policy, self.models, self.admit = home / NAME, policy, models, admit
         self.file = self.home / "company.sqlite"
-        self.name = named(home)
+        self.name = named(base or home)
         self.lock, self.busy = threading.Lock(), False
         self.rules = threading.RLock()  # Held while the assistant's permissions are read and written.
         self.chat, self.cards, self.child, self.stopped = [], {}, None, None
         self.security = Decoys(self.profile, self.home)
         self.security.lay()
         self.links = Connections(self.home, self.name, policy, self.interrupt)
-        self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools")
+        self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools", (base or home) / NAME / "company.sqlite")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
         self.pulls = placement.Pulls()
         self.kit = Carrier()
@@ -140,6 +144,7 @@ class Desk:
         self.scale = Scale(self.home, self.bases.exports, self.toolbox.terminal)
         self.supply = Supply(self.file, self.home, self.bases)
         self.making = Making(self.file, self.supply)
+        self.industry = Industry(self)
         self.agents = Agents(self)
         self.flows = Flows(self)
         self.dropped, self.salt = {}, secrets.token_bytes(16)  # Which window a dropped line came from. Only fingerprints are kept.
@@ -233,6 +238,10 @@ class Desk:
                 return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
             if found["documents"] and not found["documents"][0]["missing"] and (meant["kind"] == "ask" or found["question"]):
                 return {"kind": "answer", "say": found["documents"][0]["quote"], "text": found["text"]}
+        if meant["kind"] == "open" and QUESTION.match(str(body.get("text")).strip()) and (found := self.asked({"text": body["text"]}))["records"]:
+            return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
+        if not body.get("into"):
+            meant = front.needs(self, str(body.get("text")).strip(), meant)
         if meant["kind"] == "do":
             name = meant["name"]
             try:
@@ -305,9 +314,9 @@ class Desk:
         with self.policy.port() as port:
             return port.call("release_data", 1, int(bool(remote)), 1) != 1
 
-    def write_routes(self, path, allow, *approved, veil=False):
+    def write_routes(self, path, allow, *approved, veil=False, only=None):
         self.profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-        route = {"argv": [sys.executable, str(PROJECT / "apps/server.py"), str(self.file), *["--veil"] * veil, *approved], "env": {}, "allow": allow, "changes": sorted(WRITES),
+        route = {"argv": [sys.executable, str(PROJECT / "apps/server.py"), str(self.file), *["--veil"] * veil, *([f"--only={','.join(sorted(only))}"] if only is not None else []), *approved], "env": {}, "allow": allow, "changes": sorted(WRITES),
                  "cell": ours(write=database(self.file))}
         fresh = path.with_suffix(f".{secrets.token_hex(4)}")
         fresh.write_text(json.dumps({"business": route}, indent=2) + "\n")
@@ -344,7 +353,7 @@ class Desk:
                 try:
                     child.wait(5)
                 except subprocess.TimeoutExpired:
-                    os.killpg(child.pid, signal.SIGKILL)
+                    end(child, signal.SIGKILL)
 
     def permissions(self):
         """Each tool with the kernel's own answer for it."""
@@ -500,8 +509,8 @@ class Desk:
         """What the page says that a window shows. It is used for one question and not kept."""
         if given is None:
             return None
-        if isinstance(given, dict) and given.get("window") == "shield":
-            raise ValueError("Security stays off the assistant’s screen.")
+        if isinstance(given, dict) and given.get("window") in ("shield", "stick"):
+            raise ValueError(f"{'Security' if given['window'] == 'shield' else 'The USB stick'} stays off the assistant’s screen.")
         if not isinstance(given, dict) or not all(isinstance(given.get(k), str) for k in ("window", "name", "text", "picked")) or len(given["text"]) > 12_000 or len(given["picked"]) > 4000:
             raise ValueError("What the window shows can't be read.")
         return {**given, "window": given["window"][:40], "private": bool(given.get("private")), "name": re.sub(r"[^\w &-]", "", given["name"])[:40]}
@@ -664,7 +673,8 @@ class Desk:
             message.pop("asked", None)
             # It may say that it did something. Whether it did is known here, and not from its words.
             message["claims"] = not message.get("failed") and claims(message["text"]) and not any(s["name"] in WRITES and s["state"] == "done" for s in trace.calls.values())
-            self.tower.over(kept, "stopped" if self.stopped else "done")
+            message["proof"] = self.tower.proof({"id": talking, "claims": message["claims"]})
+            self.tower.over(kept, "stopped" if self.stopped else message["proof"])
             try:
                 row = trace.finish(message, bool(self.stopped))
                 if held:
@@ -954,7 +964,7 @@ class Desk:
             {
                 "when": when, "app": apps.get(app), "server": server,
                 "label": labels.get(tool, tool) if server == "business" else LOOKS.get(tool, tool) if server == "documents" else f"{self.named(server)}: {tool}",
-                "outcome": "blocked" if not admitted else "done" if phase == 3 else "failed",
+                "outcome": "blocked" if not admitted else "done" if phase == 3 else "unsure" if phase == 6 else "failed",
             }
             for when, server, tool, admitted, phase, app in rows
         ]
@@ -996,7 +1006,7 @@ class Desk:
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
+            "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -1010,11 +1020,11 @@ class Desk:
             
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
-            "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
+            "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked,
             "/api/desk/section": self.documents.section,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/kit": self.kit.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/kit": self.kit.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/industry": lambda body: self.industry.do(body) if body else self.industry.view(), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/recall": self.supply.recall, "/api/desk/promise": self.making.plan, "/api/desk/time": self.making.time, "/api/desk/signals": self.supply.listen, "/api/desk/figure": self.figure, "/api/desk/example": lambda body: self.making.example() if body.get("making") else self.supply.example(body), "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},

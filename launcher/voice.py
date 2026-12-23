@@ -373,7 +373,7 @@ def business(s, state, original):
         n, used = count(words)
         product = " ".join(words[used:])
     else:
-        m = re.fullmatch(r"(?:set |update )?(?:stock (?:of |for )?(.+?)|(.+?) stock) (?:to|is|at) (.+)", s)
+        m = re.fullmatch(r"(?:set |update |change |correct )?(?:the )?(?:stock (?:of |for )?(.+?)|(.+?) stock) (?:to|is|at) (.+)", s)
         if m:
             product, n = m[1] or m[2], number(m[3])
     if m:
@@ -414,6 +414,9 @@ def business(s, state, original):
 
 APPS = {a: a for a in "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale boards tune flows machine".split()} | {"solve": "builder", "best setup": "tune", "workflows": "flows", "workflow": "flows", "machining": "machine", "milling": "machine", "security": "shield", "databases": "bases", "answer traces": "traces"}
 APPS.update({name: name for name in ("planning", "quality")} | {"the plan": "planning", "schedule": "planning", "measurements": "quality", "faults": "quality"})
+APPS.update({name: name for name in ("reports", "tools", "traces", "work", "pcb")} | {"report": "reports", "circuit boards": "pcb", "what ai did": "work", "agent": "agents"})
+APPS.update({"where ai pays": "industry", "ai plan": "industry", "industry": "industry", "industries": "industry", "ideas for ai": "industry"})
+APPS.update({"usb stick": "stick", "stick": "stick", "spare": "stick", "usb": "stick"})
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",
@@ -723,8 +726,9 @@ def buying(s, state):
 
 def navigate(s, state, app):
     target = re.sub(r"^(?:open|show(?: me)?|find|go to|bring up|pull up|list)(?: the)? ", "", s)
-    if target in APPS:
-        return show(APPS[target])
+    place = re.sub(r" (?:window|app|page|screen)$", "", target)
+    if place in APPS:
+        return show(APPS[place])
     m = re.fullmatch(r"(late|open|unpaid|overdue|paid|shipped|low) (orders|invoices|stock|work orders)", target)
     if m:
         return show(APPS[m[2]], m[1])

@@ -175,7 +175,7 @@ class Trials:
                     os.killpg(child.pid, signal.SIGKILL)
                 else:
                     child.kill()
-            except ProcessLookupError:
+            except (ProcessLookupError, PermissionError):  # It has just ended by itself. macOS says it the second way.
                 pass
 
     def wait(self):

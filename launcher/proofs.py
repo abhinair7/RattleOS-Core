@@ -49,9 +49,15 @@ MEANS = {
     "fail_closed": "An encryption program that hasn't been proven isn't used",
     "equal_addresses": "In the model of copying, the addresses touched never depend on the data",
     "trace_size": "In the model of copying, each item takes one read and one write",
+    "two_open": "The parts together give back the file as it was, bit by bit",
+    "stick_says_nothing": "Whatever is on the stick, every possible file fits it",
+    "one_way_each": "Each file fits what is on the stick in exactly one way, so none is likelier than another",
+    "spare_says_nothing": "Whatever is on the spare, every possible file fits it",
+    "waits_for_a_word": "A call that got no answer waits for someone who knows, whatever else happens",
+    "at_most_once": "Whatever is tried, answered or lost, in any order, a call leaves this computer once at most",
     "bounded": "What is spent and what is set aside never go over the budget together",
 }
-AREAS = {"Gate": "Tools and consent", "Mmu": "Memory", "Refinement": "Budget", "Shield": "Encryption"}
+AREAS = {"Gate": "Tools and consent", "Mmu": "Memory", "Refinement": "Budget", "Shield": "Encryption", "Split": "Records on a stick", "Once": "Calls without an answer"}
 
 
 def theorems():

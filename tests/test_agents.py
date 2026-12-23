@@ -235,11 +235,21 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertIn("confirmed no row", run["issue"])
         self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
 
+    def test_a_yes_counts_only_for_the_row_that_was_shown(self):
+        change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 9}})]
+        run = self.go([change, "It wasn't done."], tables={self.base: {"Stock": ["edit"]}})
+        self.assertEqual(run["waiting"]["details"], [["Count", "9 (now 2)"]])
+        self.desk.bases.do({"do": "edit", "id": self.base, "row": 1, "table": "Stock", "values": {"Count": 5}})  # Someone counted again.
+        self.decide(run, True)
+        self.assertIn("changed after it was shown", run["steps"][0]["said"])
+        self.assertEqual(self.rows(), [[1, "SKF-7014", 5]])
+        self.assertFalse(run.get("changed"))
+
     def test_a_change_waits_for_a_person_and_a_no_is_a_no(self):
         change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 1}})]
         tables = {self.base: {"Stock": ["edit"]}}
         run = self.go([change, "Not changed."], tables=tables)
-        self.assertEqual((run["waiting"]["label"], run["waiting"]["details"]), ("Change row 1 in Stock", [["Count", "1"]]))
+        self.assertEqual((run["waiting"]["label"], run["waiting"]["details"]), ("Change row 1 in Stock", [["Count", "1 (now 2)"]]))
         self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
         self.decide(run, False)
         self.assertEqual((self.rows(), run["steps"][0]["state"]), ([[1, "SKF-7014", 2]], "refused"))
@@ -395,6 +405,14 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertEqual(len(said["gaps"]), 2, said["gaps"])
         for text, case in (("Operators ask where a procedure is in the handbook", "search"), ("Find why the mill keeps stopping", "machine"), ("Review supplier contracts for liability clauses", "contract"), ("staff forget their vpn password", "helpdesk"), ("zzz", "search")):
             self.assertEqual(agents.suggest(text)["cases"][0]["id"], case, text)
+
+    def test_an_agent_is_a_choice_and_the_simpler_way_is_named(self):
+        for text, way in (("Tell me which invoices are overdue", "A workflow"), ("Certificates expire and nobody notices", "A table and a workflow")):
+            said = self.agents.do({"do": "suggest", "text": text})["simpler"]
+            self.assertEqual((said["name"], said["text"]), (way, text))
+            self.assertGreater(said["of"], 50)
+        # Nothing is said where the Builder doesn't know the problem.
+        self.assertIsNone(self.agents.do({"do": "suggest", "text": "Which torque does the handbook give for the spindle?"})["simpler"])
 
     def test_what_there_is(self):
         view = self.agents.view()

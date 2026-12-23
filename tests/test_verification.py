@@ -148,6 +148,7 @@ class VerificationTests(TestCase):
 
 class ReceiptTests(TestCase):
     def test_changes_invalidate_receipt(self):
+        import hashlib
         import shutil
 
         with TemporaryDirectory() as tmp:
@@ -157,6 +158,10 @@ class ReceiptTests(TestCase):
             for name in names + [receipt]:
                 (root / name).parent.mkdir(exist_ok=True, parents=True)
                 shutil.copyfile(reports.PROJECT / name, root / name)
+            # The report is for the sources of that day. Here it is made to fit the ones of today, so that only the changes below count.
+            report = json.loads((root / receipt).read_text())
+            report["hashes"] = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
+            (root / receipt).write_text(json.dumps(report))
             with patch.object(reports, "PROJECT", root):
                 self.assertIn("51008272505", reports.linux_receipt())
                 extra = root / "kernel/unreviewed.rt"
