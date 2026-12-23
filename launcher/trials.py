@@ -73,7 +73,7 @@ class Trials:
         self.lock = threading.Lock()
         self.cancel = threading.Event()
         self.worker = self.child = None
-        self.progress = dict(done=0, total=0)
+        self.progress, self.began = dict(done=0, total=0), None
         self.report = self.ident = self.error = None
         self.cost = 0  # What a wrong answer costs, as a person said.
 
@@ -84,6 +84,11 @@ class Trials:
             if self.worker is None:
                 self.ident = self.report = None
         return self.view()
+
+    def going(self):
+        """What it is at, or None if it isn't running."""
+        with self.lock:
+            return {"began": self.began, "now": f"{self.progress['done']} of {self.progress['total']} answers"} if self.worker is not None else None
 
     def view(self):
         with self.lock:
@@ -136,6 +141,7 @@ class Trials:
                 raise ValueError("The rules changed while it was starting. Start it again.")
             self.report = self.ident = self.error = None
             self.progress = dict(done=0, total=len(models)*repeats*len(suite["cases"]))
+            self.began = time.time()
             self.worker = threading.Thread(target=self._run, args=(suite, list(models), repeats, consent, veil), daemon=True)
             try:
                 self.worker.start()

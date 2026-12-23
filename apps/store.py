@@ -79,7 +79,7 @@ def note(db, who, operation, arguments, result):
     """Add an entry, inside the transaction that makes the change."""
     last = db.execute("SELECT hash FROM changes ORDER BY id DESC LIMIT 1").fetchone()
     entry = (datetime.now().astimezone().isoformat(timespec="milliseconds"), who, operation, json.dumps(arguments, sort_keys=True), result)
-    db.execute("INSERT INTO changes(at, who, operation, arguments, result, hash) VALUES(?,?,?,?,?,?)", (*entry, link(last[0] if last else "", *entry)))
+    return db.execute("INSERT INTO changes(at, who, operation, arguments, result, hash) VALUES(?,?,?,?,?,?)", (*entry, link(last[0] if last else "", *entry))).lastrowid
 
 
 def verify(path):

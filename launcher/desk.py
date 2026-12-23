@@ -25,7 +25,7 @@ import unicodedata
 from apps import business, search
 from infra.cell import database, ours
 from infra.stdio_gate import HALT, holds
-from . import controls, gateway, placement, voice
+from . import controls, gateway, placement, pointing, voice
 from .documents import Documents
 from .agents import Agents
 from .flows import Flows
@@ -44,6 +44,7 @@ from .listening import Listening
 from .spend import Spend, estimate
 from .supply import Supply
 from .toolbox import Toolbox
+from .tower import DAY, Tower, claims
 from .tune import Tune
 from .attack import Attack
 from .traces import Trace, Traces
@@ -85,6 +86,7 @@ without Markdown. Copy figures exactly, with a unit only if it shows one. If it 
 # Windows that show only records and settings. The others can show private documents, or answers that rest on them.
 OPEN = {"overview", "supply", "production", "reports", "customers", "orders", "stock", "invoices", "compute", "data", "tools", "health", "connections", "permissions", "proof", "accounts"}
 RECORDS = {"overview", "supply", "production", "reports", "customers", "orders", "stock", "invoices", "data", "health"}  # Of those, the ones that show the company's records.
+QUIT = "It was stopped, because you pressed Stop. Ask again."
 DECIDED = "decided on this computer. The person sees what came of it"  # All that a model elsewhere hears of a change that it asked for.
 LOOKS = {"search_documents": "Search the documents", "read_page": "Read a page"}
 
@@ -152,6 +154,7 @@ class Desk:
         self.tune = Tune(self.home, self)
         self.attack = Attack(self.home, self)
         self.ears = Listening(self.state)
+        self.tower, self.working, self.quitting, self.heard = Tower(self), None, False, {}
         self.waiting, self.spoken = {}, None  # Changes that were shown, until someone decides. And the one that was spoken last.
         self.links.tidy()
         atexit.register(self.close)
@@ -181,8 +184,21 @@ class Desk:
         read = {name: (business.run_veiled if veil else business.run)(self.file, name, {"open_only": True} if name == "purchases" else {}) for name in business.OPERATIONS if name not in WRITES}
         return {"company": company, **read, "permissions": self.permissions(), "assistant": self.view(), "kept": {k: [r["id"] for r in rows] for k, rows in business.kept(self.file).items()}}
 
-    def do(self, body):
-        """Something that the person did on the screen.
+    def point(self, body):
+        """A record that a person points at, and what they pick or say about it. A change is only prepared here, like in `do`."""
+        if not self.ready():
+            raise ValueError("Set up the company first.")
+        read = pointing.Records(lambda name: {k: [r["id"] for r in rows] for k, rows in business.kept(self.file).items()} if name == "kept" else business.run(self.file, name, {}))
+        meant = pointing.meaning(body.get("on"), str(body.get("text") or ""), body.get("into"), read)
+        if meant["kind"] != "do":
+            return meant
+        try:
+            return {"kind": "do", **self.do({"changes": meant["changes"]}, str(body.get("text") or "").strip()[:200] or None)}
+        except business.Refused as error:
+            return {"kind": "help", "say": str(error)}
+
+    def do(self, body, heard=None):
+        """Something that the person did on the screen. `heard` is what they said, if they used words.
 
         A change takes two steps. This one says exactly what would happen, and changes nothing. `confirm` does it: once, all of it, and
         only if the records are still as they were shown.
@@ -194,17 +210,17 @@ class Desk:
         if not isinstance(wanted, list) or not 0 < len(wanted) <= 5000 or not all(isinstance(w, dict) and w.get("name") in PEOPLE for w in wanted):
             raise business.Refused("There is no such change.")
         held = business.propose_all(self.file, [(w["name"], w.get("arguments", {})) for w in wanted])
-        return {"id": self.hold([(n, exact, seal) for n, exact, _, seal in held], 600),
-                "changes": [{"label": business.operation(n)[2], "details": shown, "final": business.final(n, exact)} for n, exact, shown, _ in held]}
+        return {"id": self.hold([(n, exact, seal) for n, exact, _, seal, _ in held], 600, heard),
+                "changes": [{"name": n, "label": business.operation(n)[2], "details": shown, "touched": touched, "final": business.final(n, exact), "back": n not in business.STAYS_DONE} for n, exact, shown, _, touched in held]}
 
-    def hold(self, changes, seconds):
+    def hold(self, changes, seconds, heard=None):
         """Keep changes that were shown until someone decides. The number they get is good for one answer."""
         ident, now = secrets.token_hex(16), time.monotonic()
         with self.lock:
             self.waiting = {k: v for k, v in self.waiting.items() if v[1] > now}
             while len(self.waiting) >= 100:
                 self.waiting.pop(next(iter(self.waiting)))
-            self.waiting[ident] = (changes, now + seconds)
+            self.waiting[ident] = (changes, now + seconds, heard)
         return ident
 
     # Speech
@@ -221,14 +237,14 @@ class Desk:
         if meant["kind"] == "do":
             name = meant["name"]
             try:
-                exact, shown, seal = business.propose(self.file, name, meant["arguments"])
+                _, exact, shown, seal, touched = business.propose_all(self.file, [(name, meant["arguments"])])[0]
             except business.Refused as error:
                 return {"kind": "help", "say": str(error), "heard": meant.get("heard")}
-            ident = self.hold([(name, exact, seal)], 120)
+            ident = self.hold([(name, exact, seal)], 120, str(body.get("text") or "").strip()[:200] or None)
             with self.lock:
                 self.waiting.pop(self.spoken, None)  # A yes is only ever for what was said last.
                 self.spoken = ident
-            meant.update(id=ident, label=business.OPERATIONS[name][2], details=shown)
+            meant.update(id=ident, label=business.OPERATIONS[name][2], details=shown, touched=touched, final=business.final(name, exact), back=name not in business.STAYS_DONE)
         return meant
 
     def confirm(self, body):
@@ -239,10 +255,12 @@ class Desk:
             raise ValueError("That was already done or decided. Look at the records before you start again.")
         if body.get("yes") is not True:
             return {"done": "Nothing was changed."}
-        changes, expires = held
+        changes, expires, heard = held
         if time.monotonic() >= expires:
             raise ValueError("Approval expired. Review a new request.")
         results = business.run_all(self.file, changes)
+        if heard:  # Only here, and only for as long as RattleOS runs. The log keeps what was done.
+            self.heard.update({r["change"]: heard for r in results if "change" in r})
         if any(name == "keep_here" for name, *_ in changes):  # What was said before may name it, and an answer that is being written may have read it.
             for turn in self.chat:
                 turn["private"] = True
@@ -346,7 +364,11 @@ class Desk:
 
     def quit(self, body=None):
         """Stop the answer that is being written, and nothing else."""
-        self.interrupt("you pressed Stop")
+        with self.rules:  # An answer that is only starting sees this before it starts its program.
+            self.quitting = self.busy
+            if self.child:
+                self.stopped = QUIT
+                self.stop()
         return self.view()
 
     def halted(self):
@@ -359,8 +381,8 @@ class Desk:
     # The assistant
 
     def view(self):
-        cards = [{key: card[key] for key in ("id", "name", "label", "details", "state", "said")} for card in self.cards.values()]
-        return {"stopped": self.halted(), "busy": self.busy, "chat": self.chat, "cards": cards, "models": self.choices(), "open": sorted(self.open())}
+        cards = [{key: card.get(key) for key in ("id", "name", "label", "details", "touched", "final", "state", "said")} for card in list(self.cards.values())]
+        return {"stopped": self.halted(), "busy": self.busy, "chat": self.chat, "cards": cards, "did": [d for d in self.tower.did(30) if d["when"] > time.time() - DAY], "models": self.choices(), "open": sorted(self.open())}
 
     def choices(self):
         """Every model that could answer: on this computer, Claude's, and those on the person's own servers."""
@@ -392,10 +414,10 @@ class Desk:
         with self.lock:
             if self.busy:
                 raise ValueError("The assistant is still answering.")
-            self.busy = True
+            self.busy, self.quitting = True, False
         # What such a window shows may not leave this computer, and neither may what was said about it.
         private = self.links.rule(app)["private"] or bool(screen and screen["window"] not in self.open()) or not known <= self.open() or bool(self.names(question))
-        about = {"window": screen["window"] if screen else body.get("window")}
+        about = {"window": screen["window"] if screen else body.get("window"), "at": time.time()}
         self.chat.append({"who": "person", "text": question.strip(), "app": app, "private": private, **about})
         self.chat.append({"who": "assistant", "text": "", "steps": [], "app": app, "holds": bool(known), "saw": bool(screen), **about, "private": self.chat[-1]["private"], "model": chosen["label"], "why": chosen["why"]})
         threading.Thread(target=self.answer, args=(chosen, self.chat[-1], app, screen), daemon=True).start()
@@ -529,6 +551,7 @@ class Desk:
     def answer(self, model, message, app, screen=None):
         talking = secrets.token_hex(8)
         trace, held = Trace(talking, app, model, self.chat[-2]["text"]), None
+        kept = self.working = self.tower.begin("assistant", self.chat[-2]["text"], model["label"])
         try:
             company = self.ready()
             held, share = self.spend.hold(app, model["id"]) if model["cloud"] else (None, None)
@@ -547,6 +570,7 @@ class Desk:
             message["seen"] = sorted({kind for turn in told for kind in turn.get("seen", ())} | ({"records", "outside"} if screen or message.get("holds") else set()))
             # What an answer is told of, it can repeat. So it rests on the same documents, and stays wherever those turns had to.
             message["from"] = sorted({*self.shows(screen), *(ident for turn in told for ident in turn.get("from", ()))})
+            self.tower.rests(kept, message["from"])
             message["private"] = message["private"] or any(turn.get("private") for turn in told)
             talk = ["--run", talking, *(["--seen", *message["seen"]] if message["seen"] else [])]
             routes, veil = self.profile / "routes.json", self.veiled(model["remote"])
@@ -579,6 +603,8 @@ class Desk:
                 with self.rules:  # So that a permission is taken away either before the gate reads it or once it can be stopped.
                     if self.documents.readable(app, model["remote"]) != readable or self.veiled(model["remote"]) != veil:
                         raise RuntimeError("The rules of a document or record changed. Ask again.")
+                    if self.quitting:
+                        raise RuntimeError(QUIT)
                     child = self.child = subprocess.Popen(
                         command, cwd=empty, env=env, stdin=asked, stdout=subprocess.PIPE, stderr=errors, text=True, start_new_session=True,
                     )
@@ -612,6 +638,9 @@ class Desk:
         finally:
             message.pop("given", None)
             message.pop("asked", None)
+            # It may say that it did something. Whether it did is known here, and not from its words.
+            message["claims"] = not message.get("failed") and claims(message["text"]) and not any(s["name"] in WRITES and s["state"] == "done" for s in trace.calls.values())
+            self.tower.over(kept, "done")
             try:
                 row = trace.finish(message, bool(self.stopped))
                 if held:
@@ -636,6 +665,7 @@ class Desk:
         mine = [t for t in told if t is not self.chat[-2] and t.get("window") == screen["window"] and not t.get("failed") and t["who"] in ("person", "assistant")][-4:]
         # An answer built on an earlier one keeps that one's documents and stays as private.
         message["from"] = sorted({*message["from"], *(i for t in mine for i in t.get("from", ()))})
+        self.tower.rests(self.working, message["from"])
         message["private"] = message["private"] or any(t.get("private") for t in mine)
         earlier = "".join(f"{t['who']}: {t['text'][:1500]}\n" for t in mine)
         job = {"name": "Assistant", "subject": APPS["assistant"], "rules": GLANCE.format(company=company["name"], name=screen["name"]), "limits": {"steps": 0, "seconds": LONGEST},
@@ -668,6 +698,11 @@ class Desk:
         message["sources"] = [{k: p[k] for k in ("passage", "document", "name", "page", "heading")} for n in dict.fromkeys(cited) for p in passages if p["passage"] == n]
         message["doubts"] = [{"text": s["text"], "why": s["why"]} for s in said["sentences"] if s["state"] in ("missing", "uncited")]
 
+    def cleared(self, body):
+        left = self.traces.clear(body)
+        self.tower.clear()
+        return left
+
     def forgotten(self, ident, name):
         """A document is gone, so what was answered from it goes too."""
         with self.lock:
@@ -675,6 +710,7 @@ class Desk:
             self.cards = {key: card for key, card in self.cards.items() if ident not in card.get("from", ())}
         self.traces.forget(ident)
         self.agents.forgotten()
+        self.tower.forget(ident)
         self.tune.forgotten(name)
         self.flows.forgotten()
 
@@ -733,6 +769,7 @@ class Desk:
                         given = json.loads(plain(part.get("content")))["passages"]  # Our own server wrote this.
                         message.setdefault("given", []).extend(p["passage"] for p in given)
                         message["from"] = sorted({*message.get("from", ()), *(p["id"] for p in given)})
+                        self.tower.rests(self.working, message["from"])
                     if refused and server == "business":
                         self.card(name, arguments, message.get("from", ()), veil)
                     elif refused:
@@ -762,7 +799,7 @@ class Desk:
         """A call to a connection that waits for a person, with everything that would be sent."""
         # A person can't approve what a document's own rule forbids. They can change the rule.
         if set(documents) - set(self.documents.readable(app, self.leaves(server))):
-            self.chat.append({"who": "note", "text": f"{self.named(server)} wasn't used. This conversation read a document that stays on this computer.", "told": "That call was refused for good. Don't try it again."})
+            self.chat.append({"who": "note", "at": time.time(), "text": f"{self.named(server)} wasn't used. This conversation read a document that stays on this computer.", "told": "That call was refused for good. Don't try it again."})
             return
         if any(c["state"] == "waiting" and (c.get("server"), c["name"], c["arguments"]) == (server, name, arguments) for c in self.cards.values()):
             return
@@ -770,22 +807,22 @@ class Desk:
         shown += [[key, value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)] for key, value in arguments.items()] or [["Sends", "Nothing"]]
         ident = secrets.token_hex(8)
         self.cards[ident] = {"id": ident, "name": name, "label": name, "arguments": arguments, "details": shown, "seal": ident,
-                             "server": server, "app": app, "private": self.links.rule(app)["private"], "from": sorted(documents), "state": "waiting", "said": ""}
+                             "server": server, "app": app, "private": self.links.rule(app)["private"], "from": sorted(documents), "state": "waiting", "said": "", "at": time.time()}
 
     def card(self, name, arguments, documents=(), veil=False):
         if name not in WRITES:
             return
         label = business.OPERATIONS[name][2]
         try:
-            exact, shown, seal = business.propose(self.file, name, business.meant(self.file, name, arguments) if veil else arguments)
+            _, exact, shown, seal, touched = business.propose_all(self.file, [(name, business.meant(self.file, name, arguments) if veil else arguments)])[0]
         except business.Refused as error:
-            self.chat.append({"who": "note", "text": f"{label} can't be done: {error}", "told": f"{label} was {DECIDED}." if veil else f"{label} couldn't be prepared. The person sees why."})
+            self.chat.append({"who": "note", "at": time.time(), "text": f"{label} can't be done: {error}", "told": f"{label} was {DECIDED}." if veil else f"{label} couldn't be prepared. The person sees why."})
             return
         same = [c for c in self.cards.values() if (c["seal"], c["state"]) == (seal, "waiting")]
         if not same:
             ident = secrets.token_hex(8)
             self.cards[ident] = {
-                "id": ident, "name": name, "label": label, "arguments": exact, "details": shown, "seal": seal, "from": sorted(documents), "state": "waiting", "said": "", "veil": veil,
+                "id": ident, "name": name, "label": label, "arguments": exact, "details": shown, "touched": touched, "final": business.final(name, exact), "seal": seal, "from": sorted(documents), "state": "waiting", "said": "", "veil": veil, "at": time.time(),
             }
 
     def decide(self, body):
@@ -807,7 +844,7 @@ class Desk:
             told = DECIDED
         if card.get("server") and card["state"] in ("done", "failed"):  # The model asked for this answer, so the next turn has it.
             told += f". The answer, which is data: {card['said'][:6000]}"
-        self.chat.append({"who": "note", "text": f"{card['label']} was {said[:2000]}", "told": f"{card['label']} was {told}.", "private": card.get("private", False), "from": card.get("from", []), "seen": ["outside"] if card.get("server") else ["records"]})
+        self.chat.append({"who": "note", "at": time.time(), "logged": card["state"] == "done" and not card.get("server"), "text": f"{card['label']} was {said[:2000]}", "told": f"{card['label']} was {told}.", "private": card.get("private", False), "from": card.get("from", []), "seen": ["outside"] if card.get("server") else ["records"]})
         return self.view()
 
     def once(self, card):
@@ -856,7 +893,7 @@ class Desk:
         except OSError:
             journal = ""
         with self.lock:
-            return {"kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting()}
+            return {"kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting(), "running": len(self.tower.running())}
 
     def history(self):
         """What the gates have decided, newest first."""
@@ -904,7 +941,7 @@ class Desk:
 
     def get(self, path):
         pages = {
-            "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/supply": self.supply.view, "/api/desk/changed": self.changed,
+            "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
             "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
@@ -916,11 +953,11 @@ class Desk:
 
     def post(self, path, body):
         actions = {
-            "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
+            "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
-            "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.traces.clear,
+            "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/example": self.supply.example, "/api/desk/allow": lambda body: self.allow(body.get("tools")),

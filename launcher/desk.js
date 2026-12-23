@@ -11,6 +11,7 @@ const APPS = {
   orders: { name: 'Orders', size: [1160, 720], icon: 'M3 7.500l9-4.500 9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9', make: w => orders(w) },
   stock: { name: 'Stock', size: [1160, 740], icon: 'M4 10l8-6 8 6v10H4zM8 20v-7h8v7M8 16.500h8', make: w => stock(w) },
   invoices: { name: 'Invoices', size: [1160, 740], icon: 'M6 3h9l4 4v14l-3-1.700L13 21l-3-1.700L7 21l-1-.6zM9 9h6M9 13h7M9 16.500h4', make: w => invoices(w) },
+  work: { name: 'AI at work', art: 'plan', size: [1240, 760], icon: 'M4 4h5v16H4zM10 4h5v16h-5zM16 4h4v16h-4z', make: w => atWork(w) },
   assistant: { name: 'Assistant', size: [660, 680], icon: 'M12 3l1.900 5.600L19.500 10.500l-5.600 1.900L12 18l-1.900-5.600L4.500 10.500l5.600-1.900zM19 16v4M17 18h4', make: assistant },
   permissions: { name: 'Permissions', size: [1180, 780], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: permissions },
   shield: { name: 'Security', art: 'access', size: [980, 760], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM12 9v4M12 16h.01', make: w => shield(w) },
@@ -47,13 +48,15 @@ addEventListener('contextmenu', e => {
   const t = e.target, on = s => t.closest(s), w = [...open.values()].find(w => w.el.contains(t)); if (!S?.company || on('input,textarea,pre,.sheet,#film,#hello') || String(getSelection())) return;
   const id = on('[data-app]')?.dataset.app; if (id) return offer(e, open.has(id) ? windowMenu(open.get(id)) : [['Open', () => launch(id)]]);
   if (w && on('.win>header')) return offer(e, windowMenu(w));
-  const row = on('tbody tr'); if (row) { const press = b => [b.getAttribute('aria-label') || b.title && !b.classList.contains('see') && b.title || b.textContent, () => b.click(), b.disabled], text = [...row.cells].filter(c => !c.classList.contains('acts')).map(c => c.innerText.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\t');
-    return offer(e, [...[...row.querySelectorAll('button:not(.see)')].map(press), '-', ...givings(row), '-', ...[...row.querySelectorAll('button.see')].map(b => [`${b.title}: ${b.textContent}`, () => b.click()]), '-', text && ['Copy this row', () => copy(text)], ['Save this table as CSV', () => { const table = row.closest('table'), cells = r => [...r.cells].filter((c, i) => !table.tBodies[0].rows[0].cells[i].matches('.acts,.pic')).map(c => c.innerText.trim().replace(/\s+/g, ' ')); save('table.csv', comma([...table.rows].map(cells))); }]]); }
+  const about = aim(t), row = on('tbody tr'); if (about && !row) { e.preventDefault(); return pointAt(about, e.clientX && { x: e.clientX, y: e.clientY }); } if (row) { const press = b => [b.getAttribute('aria-label') || b.title && !b.classList.contains('see') && b.title || b.textContent, () => b.click(), b.disabled], text = [...row.cells].filter(c => !c.classList.contains('acts')).map(c => c.innerText.trim().replace(/\s+/g, ' ')).filter(Boolean).join('\t');
+    const rest = [...givings(row), '-', ...[...row.querySelectorAll('button.see')].map(b => [`${b.title}: ${b.textContent}`, () => b.click()]), '-', text && ['Copy this row', () => copy(text)], ['Save this table as CSV', () => { const table = row.closest('table'), cells = r => [...r.cells].filter((c, i) => !table.tBodies[0].rows[0].cells[i].matches('.acts,.pic')).map(c => c.innerText.trim().replace(/\s+/g, ' ')); save('table.csv', comma([...table.rows].map(cells))); }]];
+    if (about?.el === row) { e.preventDefault(); return pointAt(about, e.clientX && { x: e.clientX, y: e.clientY }, '', rest.filter(r => r && r !== '-')); }
+    return offer(e, [...[...row.querySelectorAll('button:not(.see)')].map(press), '-', ...rest]); }
   if (on('#wall,#icons,#jobs') || t.id === 'windows' || t.id === 'world') return offer(e, [['Show all windows', () => spread(true), !open.size, 'Ctrl+Alt+Tab'], ['Close all windows', () => [...open.keys()].forEach(shut), !open.size], '-', [look.theme === 'dark' ? 'Light' : 'Dark', () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' })], ...[['hall', 'Assembly hall'], ['servers', 'Data hall'], ['plain', 'No picture']].filter(([v]) => v !== look.wallpaper).map(([v, n]) => [`Wallpaper: ${n}`, () => setLook({ wallpaper: v })])]);
 });
 
-let changes, warned, judged, agentWaits = 0, flowWaits = 0; async function follow() {
-  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; flowWaits = news.flow; if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
+let changes, warned, judged, agentWaits = 0, flowWaits = 0, atOnce = 0; async function follow() {
+  if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); agentWaits = news.agent; flowWaits = news.flow; if (atOnce !== news.running) { atOnce = news.running; tray(); } if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch { }
   setTimeout(follow, 2000);
 }
 
@@ -79,7 +82,7 @@ const TOOLS = Object.fromEntries([
 const DESKTOP = ['builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
 const GROUPS = [
   ['Company', ['overview', 'supply', 'production', 'customers', 'orders', 'stock', 'invoices']],
-  ['Look and ask', ['reports', 'documents', 'assistant', TOOLS.query]],
+  ['Look and ask', ['assistant', 'work', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
@@ -88,7 +91,7 @@ const GROUPS = [
 ];
 const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));
 function dock() { $('dock').replaceChildren(...[...open.values()].filter(w => w.room === room).map(w => { const front = w.el.classList.contains('front') && !w.el.classList.contains('away'); return h('button', { 'data-app': w.id, title: APPS[w.id].name, 'aria-pressed': String(front), class: front ? 'front' : '', onclick: () => front ? away(w.id) : launch(w.id) }, tile(APPS[w.id]), h('span', {}, APPS[w.id].name)); })); rooms(); if (S.company) localStorage.setItem('windows', JSON.stringify([...open.keys()])); }
-function tray() { const mine = S.assistant?.cards.filter(c => c.state === 'waiting').length || 0, n = mine + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} to approve` : 'No approvals waiting')); $('tray').onclick = () => launch(mine ? 'assistant' : flowWaits ? 'flows' : n ? 'agents' : 'permissions'); }
+function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 function menu() {
   const box = $('menu'), on = box.hidden; box.hidden = !on; $('start').setAttribute('aria-expanded', on); if (!on) return;
   const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? APPS[x].name : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));
@@ -116,7 +119,7 @@ function film() {
 }
 $('start').onclick = () => { panelShut(); menu(); }; const manual = window.rattleManualOnly === true, cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 $('quick').onclick = () => { if (!$('panel').hidden) return panelShut(); if (!$('menu').hidden) menu(); $('panel').hidden = false; $('quick').setAttribute('aria-expanded', 'true'); panel(); api('/api/desk/controls').then(s => { system = s; quick(); if (!$('panel').hidden) panel(); }).catch(() => {}); }; $('spread').append(icon('M3 6h8v6H3zM13 6h8v6h-8zM8 15h8v5H8z')); $('spread').onclick = () => spread(!$('windows').classList.contains('spread'));
-addEventListener('pointerdown', e => { if (!$('panel').hidden && !e.target.closest('#panel,#quick')) panelShut(); if (!$('menu').hidden && !e.target.closest('#menu,#start')) menu(); }); const KEYS = [['Search, ask or start anything', `${cmd}K`], ['Ask about this window', `${cmd}J`], ['Search in this window', '/'], ['Move between rows, open one', '↑ ↓ Enter'], ['Everything a row can do', 'Right click'], ['Half of the screen', 'Ctrl+Alt+← →'], ['Maximize, minimize', 'Ctrl+Alt+↑ ↓'], ['All windows', 'Ctrl+Alt+Tab'], ['Desktop 1, 2 or 3', 'Ctrl+Alt+1 2 3'], ['Speak', 'Hold the microphone'], ['Run a query, save it', `${cmd}Enter, ${cmd}S`]];
+addEventListener('pointerdown', e => { if (!$('panel').hidden && !e.target.closest('#panel,#quick')) panelShut(); if (!$('menu').hidden && !e.target.closest('#menu,#start')) menu(); }); const KEYS = [['Search, ask or start anything', `${cmd}K`], ['Ask about this window', `${cmd}J`], ['Search in this window', '/'], ['Move between rows, open one', '↑ ↓ Enter'], ['Say what should happen to a record', 'Point at it and type'], ['Everything a record can do', 'Right click'], ['Take the last change back', `${cmd}Z`], ['Half of the screen', 'Ctrl+Alt+← →'], ['Maximize, minimize', 'Ctrl+Alt+↑ ↓'], ['All windows', 'Ctrl+Alt+Tab'], ['Desktop 1, 2 or 3', 'Ctrl+Alt+1 2 3'], ['Speak', 'Hold the microphone'], ['Run a query, save it', `${cmd}Enter, ${cmd}S`]];
 addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
   if (e.ctrlKey || e.metaKey || e.altKey || !S.company || e.target.closest('input,textarea,select,[contenteditable]') || document.querySelector('.sheet')) return; const w = last();
   if (e.key === '/' && w) { const box = w.el.querySelector('input[type=search]'); if (box) { e.preventDefault(); box.focus(); box.select(); } }

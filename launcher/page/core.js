@@ -28,27 +28,31 @@ async function api(path, body) {
   const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
 }
 let toastTimer;
-function toast(text, bad) { $('toast').textContent = text; $('toast').className = bad ? 'bad' : ''; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, bad ? 8000 : 3500); }
+// `back` holds the changes that can be taken back, so that this can offer it.
+function toast(text, bad, back = []) { $('toast').replaceChildren(text, back.length ? h('button', { class: 'plain', type: 'button', title: `${cmd}Z`, onclick: () => { $('toast').hidden = true; undoable = []; takeBack(back); } }, 'Undo') : ''); $('toast').className = bad ? 'bad' : ''; $('toast').hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, back.length ? 12000 : bad ? 8000 : 3500); }
+// What goes wrong is told to the person, in the words that came with it.
+const oops = go => async (...a) => { try { return await go(...a); } catch (e) { toast(e.message, true); } };
 const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: S.company.currency }).format(v / 100);
 const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.slice(0, 4) == new Date().getFullYear() ? undefined : 'numeric' });
 const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
-async function refresh() { S = await api('/api/desk'); if (S.company) { if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); } return S; }
+async function refresh() { S = await api('/api/desk'); if (S.company) { known(); if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); } return S; }
 // Do one thing to the records, say what happened and show it everywhere.
-async function act(name, args) { try { const r = await call(name, args); if (!r) return false; await refresh(); toast(r.done); return true; } catch (e) { toast(e.message, true); return false; } }
+async function act(name, args) { try { const r = await call(name, args); if (!r) return false; await refresh(); toast(r.done, false, ways([r])); return true; } catch (e) { toast(e.message, true); return false; } }
 // Every change takes two steps. The first says exactly what would happen. The second does all of it, once, and is refused if the records
-// changed in between. What can't be taken back is shown before the second. The answer is null if the person went back.
+// changed in between. Whatever can be taken back is simply done, and says so. A paper that stays as it is comes with a look at it first.
+// The answer is null if the person went back.
 async function commit(wanted, title) {
   const meant = await api('/api/desk/do', { changes: wanted.map(([name, args]) => ({ name, arguments: args })) });
   const yes = !meant.changes.some(m => m.final) || await agree(meant.changes, title || meant.changes[0].label);
   const said = await api('/api/desk/confirm', { id: meant.id, yes });
-  return yes ? said.all : null;
+  if (yes) undoable = ways(said.all); return yes ? said.all : null;
 }
 const call = async (name, args) => (await commit([[name, args]]))?.[0] ?? null;
 // What would happen, line by line, with dates as people write them.
 const facts = pairs => h('dl', {}, pairs.flatMap(([k, v], i) => [h('dt', {}, i && pairs[i - 1][0] === k ? '' : k), h('dd', {}, v.replace(/\b\d{4}-\d\d-\d\d\b/g, day))]));
 const agree = (meant, title) => new Promise(tell => {
   const box = h('dialog', { class: 'agree', 'aria-label': title, onclose: () => { box.remove(); tell(box.returnValue === 'yes'); } }, h('form', { method: 'dialog' },
-    h('h3', {}, title), meant.map(m => facts(m.details)), h('p', { class: 'dim' }, [...new Set(meant.map(m => m.final).filter(Boolean))].join(' ')),
+    h('h3', {}, title), meant.map(m => m.touched?.length ? effect(m.touched) : facts(m.details)), h('p', { class: 'dim' }, [...new Set(meant.map(m => m.final).filter(Boolean))].join(' ')),
     h('div', { class: 'ends' }, h('button', { class: 'do', value: 'no', formNoValidate: true }, 'Go back'), h('button', { class: 'do main', value: 'yes', autofocus: true }, title))));
   document.body.append(box); box.showModal();
 });

@@ -1,0 +1,112 @@
+"""AI work in one place: what runs, what waits, what is done, and what was cut off. No model runs here."""
+
+import json
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from apps import business
+from launcher import desk, gateway
+from launcher.policy import Policy
+from launcher.tower import Tower, claims
+
+
+class TowerTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        base = Path(folder.name).resolve()
+        patcher = patch.object(gateway, "PROFILES", base / "profiles")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.desk = desk.Desk(base, Policy(True), lambda: [{"id": "here", "label": "Here", "cloud": False}], lambda model, consent: None)
+        self.desk.start({"name": "Orion", "sample": True})
+        self.tower = self.desk.tower
+
+    def ship(self, heard=None):
+        order = self.ready()
+        meant = self.desk.do({"name": "ship_order", "arguments": {"order": order}}, heard)
+        self.desk.confirm({"id": meant["id"], "yes": True})
+        return order
+
+    def ready(self):
+        """An order that can be shipped now."""
+        return next(n for n in business.run(self.desk.file, "summary", {})["needs"] if n["kind"] == "ship")["orders"][0]
+
+    def test_work_that_was_cut_off_is_never_shown_as_done(self):
+        ended, stopped = self.tower.begin("agents", "Compare two offers", "Here"), self.tower.begin("flows", "Remind late payers")
+        self.tower.over(ended, "done")
+        self.tower.over(stopped, "stopped")
+        self.tower.begin("agents", "Read the letters", "Here", ["d1"])
+        self.assertEqual([(d["what"], d["state"]) for d in self.tower.done()], [("Remind late payers", "stopped"), ("Compare two offers", "done")])
+        # RattleOS starts again, and the letters were never finished.
+        later = Tower(self.desk)
+        self.assertEqual({d["what"]: d["state"] for d in later.done()}, {"Read the letters": "cut", "Remind late payers": "stopped", "Compare two offers": "done"})
+        self.assertIsNone(next(d for d in later.done() if d["state"] == "cut")["seconds"])
+        later.forget("d1")
+        self.assertNotIn("Read the letters", [d["what"] for d in later.done()])
+        self.assertNotIn(b"Read the letters", self.tower.file.read_bytes())
+
+    def test_a_question_is_kept_only_until_its_trace_is(self):
+        ident = self.tower.begin("assistant", "Who owes us money?", "Here")
+        self.tower.rests(ident, ["d2"])
+        self.assertEqual([(d["what"], d["state"]) for d in Tower(self.desk).done()], [("Who owes us money?", "cut")])
+        Tower(self.desk).clear()
+        self.assertEqual(Tower(self.desk).done(), [])
+        ident = self.tower.begin("assistant", "Who is late?", "Here")
+        self.tower.over(ident, "done")
+        self.assertNotIn(b"Who is late?", self.tower.file.read_bytes())
+
+    def test_only_so_much_is_kept_and_a_broken_file_stops_no_work(self):
+        with patch("launcher.tower.KEEP", 3):
+            for n in range(8):
+                self.tower.over(self.tower.begin("agents", f"Task {n}"), "done")
+        self.assertLessEqual(len(self.tower.done()), 4)
+        self.tower.file.write_bytes(b"this is no database" * 100)
+        self.assertIsNone(self.tower.begin("agents", "Task"))
+        self.tower.over(None, "done")
+        self.assertEqual(self.tower.done(), [])
+
+    def test_a_change_shows_its_words_its_fields_and_the_way_back(self):
+        order = self.ship("ship it")
+        new = self.tower.did()[0]
+        self.assertEqual((new["who"], new["operation"], new["heard"], new["back"]), ("person", "ship_order", "ship it", True))
+        self.assertIn(("To ship", "Shipped"), [(t["before"], t["after"]) for t in new["touched"]])
+        self.assertEqual(self.desk.view()["did"][0]["id"], new["id"])
+        self.assertEqual(self.tower.done(), [])  # A person did it, so it is no AI work.
+        self.assertEqual(next(o for o in business.run(self.desk.file, "orders", {}) if o["id"] == order)["status"], "shipped")
+
+    def test_what_waits_and_what_runs(self):
+        self.assertEqual((self.tower.running(), self.tower.waiting()), ([], []))
+        self.desk.chat += [{"who": "person", "text": "Ship what is ready", "at": time.time(), "model": "Here"}, {"who": "assistant", "text": "", "steps": [{"label": "Read orders", "state": "done"}]}]
+        self.desk.busy = True
+        self.assertEqual([(r["who"], r["what"], r["now"]) for r in self.tower.running()], [("Assistant", "Ship what is ready", "Read orders")])
+        order = self.ready()
+        refused = [json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "1", "name": "mcp__business__ship_order", "input": {"order": order}}]}}),
+                   json.dumps({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "1", "is_error": True, "content": desk.DENIED}]}}), json.dumps({"type": "result", "result": "I have shipped it."})]
+        self.desk.follow(iter(refused), {"text": "", "steps": []})
+        card = self.tower.waiting()[0]
+        self.assertEqual((card["who"], card["deed"]), ("Assistant", "change"))
+        self.assertIn("Shipped", [t["after"] for t in card["touched"]])
+
+    def test_stop_ends_one_thing_only(self):
+        with patch.object(self.desk.flows, "stop") as flows, patch.object(self.desk.agents, "stop") as agents:
+            self.tower.do({"stop": "flows"})
+        flows.assert_called_once()
+        agents.assert_not_called()
+        self.assertFalse(self.desk.halted())
+        for wrong in ("everything", None, []):
+            with self.assertRaises((ValueError, TypeError)):
+                self.tower.do({"stop": wrong})
+
+    def test_an_answer_that_says_it_did_something(self):
+        for said in ("I have shipped order 48.", "I’ve added Acme as a customer.", "Done! I updated the price.", "Order 4 was successfully shipped.", "I've now sent the invoice."):
+            self.assertTrue(claims(said), said)
+        for said in ("Order 48 is ready to ship. It waits for your yes.", "Orbit owes $4,000.", "I added up the three invoices.", "I found nothing late.", "You shipped it on Monday.", "", None):
+            self.assertFalse(claims(said), said)
+
+
+if __name__ == "__main__":
+    unittest.main()

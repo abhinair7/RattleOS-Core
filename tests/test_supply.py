@@ -193,14 +193,14 @@ class Buying(Base):
         held = business.propose_all(self.path, wanted)
         self.do("set_offer", supplier="norrholm", material="titanium", price="20", days=3)
         with self.assertRaisesRegex(business.Refused, "changed after this was shown"):
-            business.run_all(self.path, [(n, exact, seal) for n, exact, _, seal in held])
+            business.run_all(self.path, [(n, exact, seal) for n, exact, _, seal, _ in held])
         self.assertEqual(self.do("purchases"), [])
-        self.assertEqual([x["id"] for x in business.run_all(self.path, [(n, exact, seal) for n, exact, _, seal in business.propose_all(self.path, wanted)])], [1, 2])
+        self.assertEqual([x["id"] for x in business.run_all(self.path, [(n, exact, seal) for n, exact, _, seal, _ in business.propose_all(self.path, wanted)])], [1, 2])
         # The second of two deliveries is shown with what the first will have changed.
         arrive = [("receive", {"purchase": 1, "material": 1, "good": 5}), ("receive", {"purchase": 1, "material": 1, "good": 15})]
         held = business.propose_all(self.path, arrive)
-        self.assertEqual([dict(shown)["Promised for"].split(", ")[1] for _, _, shown, _ in held], ["20 m still to come", "15 m still to come"])
-        business.run_all(self.path, [(n, exact, seal) for n, exact, _, seal in held])
+        self.assertEqual([dict(shown)["Promised for"].split(", ")[1] for _, _, shown, *_ in held], ["20 m still to come", "15 m still to come"])
+        business.run_all(self.path, [(n, exact, seal) for n, exact, _, seal, _ in held])
         self.assertEqual(self.do("purchases")[1]["status"], "received")
 
     def test_what_is_shown_is_read_in_the_same_moment_as_its_seal(self):

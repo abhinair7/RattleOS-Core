@@ -21,6 +21,7 @@ from .bases import ENGINE, ask as engine
 from .connections import APPS
 from .placement import OLLAMA
 from .policy import HOST
+from .tower import claims
 
 APP = "agents"
 SITE = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
@@ -238,6 +239,7 @@ class Agents:
                 **({"embed": {"place": "ollama", "address": self.ollama, "model": embed}} if embed else {})}
 
     def work(self, job, run, body, chosen, wanted):
+        kept = self.desk.tower.begin("agents", run["ask"], run["model"], wanted)
         try:
             if wanted:
                 job["knowledge"] = self.index(wanted, body, run)
@@ -277,6 +279,7 @@ class Agents:
                     if step["state"] in ("running", "waiting"):
                         step["state"] = "failed"
                 run.update(busy=False, waiting=None, took=time.time() - run["began"])
+            self.desk.tower.over(kept, "stopped" if self.why else "failed" if run.get("failed") else "done")
 
     def see(self, event, run, job, wanted):
         """One event of the engine."""
@@ -289,7 +292,7 @@ class Agents:
             server, _, tool = asked["tool"].partition("__")
             values = asked["input"].get("values") if asked["tool"] in ("add_row", "change_row") else asked["input"]
             details = [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in (values if isinstance(values, dict) else {}).items()]
-            run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row")}
+            run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row"), "at": time.time()}
             if tool:
                 run["card"] = {"name": tool, "arguments": asked["input"], "server": server, "app": APP, "from": wanted}
         elif "done" in event:
@@ -301,6 +304,7 @@ class Agents:
         elif "note" in event or "say" in event:
             run["steps"].append({"id": "", "label": event.get("note") or event["say"], "state": "note"})
         elif "answer" in event:
+            run["claims"] = not run.get("changed") and claims(event["answer"])
             run.update({k: event[k] for k in ("answer", "read", "wrote", "stopped", "unseen", "aside", "saved")}, sources=[{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event["sources"]])
             with self.lock:
                 self.turns = (job["history"] + [{"role": "user", "text": job["ask"]}, {"role": "assistant", "text": event["answer"]}])[-12:]
@@ -322,6 +326,8 @@ class Agents:
                 said = {"failed": failed, "said": text}
             except Exception as error:
                 said = {"failed": True, "said": str(error)[-300:]}
+        if yes and not said.get("failed"):
+            run["changed"] = run.get("changed", 0) + 1
         try:
             child.stdin.write(json.dumps({"id": body["id"], "yes": yes, **said}) + "\n")
             child.stdin.flush()

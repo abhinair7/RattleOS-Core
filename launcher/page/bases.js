@@ -8,7 +8,6 @@ const EXPORTS = [
 ];
 const askBase = (what, body = {}) => api('/api/desk/bases', { do: what, ...body });
 const textFile = go => { const pick = h('input', { type: 'file', accept: '.csv,.tsv,text/csv', onchange: async () => { if (pick.files[0]) try { await go(await pick.files[0].text(), pick.files[0].name.replace(/\.\w+$/, '')); } catch (e) { toast(e.message, true); } } }); pick.click(); };
-const oops = go => async (...a) => { try { return await go(...a); } catch (e) { toast(e.message, true); } };
 
 function bases(w) {
   let purpose = 'keep', data, at = JSON.parse(localStorage.getItem('base') || 'null'), tab = 'rows', making = false;

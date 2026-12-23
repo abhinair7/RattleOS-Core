@@ -189,9 +189,10 @@ class Attack:
                 self.server.shutdown()
                 self.server.server_close()
             self.server = self.child = None
-            run.update(busy=False, took=time.time() - run["at"], said="")
+            run.update(took=time.time() - run["at"], said="")
             if run["families"] and not run["failed"]:
-                self.keep(run)
+                self.keep({**run, "busy": False})
+            run["busy"] = False  # Last, so that whoever sees that it ended also finds the result.
             for folder in (first, own, ours):
                 shutil.rmtree(folder, ignore_errors=True)
 

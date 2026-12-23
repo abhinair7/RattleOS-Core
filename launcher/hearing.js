@@ -24,7 +24,7 @@ const typing = e => e && (e.matches('textarea') || e.matches('input') && /^(text
 async function listen(options = {}) {
   if (hear.on || hear.starting) return; speechSynthesis?.cancel(); clearTimeout(hear.bye); hear.starting = true; hear.release = false;
   const into = !options.answer && typing(document.activeElement) ? document.activeElement : null, turn = { into, sent: [], heard: false, quiet: 0, floor: .01, began: performance.now(), answer: options.answer };
-  if (!options.answer) { hear.options = null; if (hear.pending) await no(true); }
+  if (!options.answer) { hear.options = null; hear.about = into ? null : meantHere(); if (hear.pending) await no(true); }
   if (!options.answer) show('Listening…', [], true); hint.textContent = into ? 'Your words are typed where the cursor is' : hear.held ? 'Let go of the key when you’re done. Esc cancels' : 'Stops by itself after a pause. Esc cancels';
   try {
     turn.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -60,10 +60,13 @@ async function finish() {
 
 /* From words to an action. Typed commands (>) take the same way, without the microphone. */
 async function understand(text, voice) {
+  if (!hear.pending && /^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text.trim())) { leave(); const last = undoable; undoable = []; return last.length ? takeBack(last) : toast('There is nothing to take back.'); }
   const named = text.toLowerCase().replace(/[.,!?]/g, '').replace(/^(please )?(open|show|start|go to|launch)( me)?( the)? /, '').trim(), t = !hear.pending && Object.values(TOOLS).find(t => t.name.toLowerCase() === named); if (t) { leave(); return t.go(); }
   const w = last(), cards = S.assistant?.cards.filter(c => c.state === 'waiting') || [], card = !hear.pending && w?.id === 'assistant' && cards.length === 1 ? cards[0] : null, before = hear.before, options = hear.options; hear.before = hear.options = null;
   const context = { app: w?.id, waiting: !!(hear.pending || card), options }, ask = (words, into) => api('/api/desk/say', { text: words, context, into }); if (!hear.pending) show(text);
   try {
+    // What was pointed at while they spoke comes first, so that a few words are enough.
+    const on = !hear.pending && !before && hear.about; hear.about = null; if (on) { const p = await api('/api/desk/point', { on: { kind: on.kind, id: on.id }, text }).catch(() => ({})); if (p.kind === 'do') return await propose({ ...p, label: p.changes[0].label, details: p.changes.flatMap(c => c.details), touched: p.changes.flatMap(c => c.touched) }, voice); }
     let a = before?.into ? await ask(text, before.into) : null; if (a?.kind !== 'do') a = await ask(before ? `${before.heard.replace(/[.?!]\s*$/, '')} ${text}` : text); if (before && a.kind !== 'do') { const alone = await ask(text); if (alone.kind !== 'solve') a = alone; }
     // A clear new request replaces the open question, and the change it asked about isn't made. Anything unclear leaves it open.
     if (hear.pending && !['yes', 'no', 'halt'].includes(a.kind)) { if (a.kind === 'stop') return no(); if (['help', 'more', 'choose', 'solve'].includes(a.kind) && voice) { hint.textContent = 'Say yes or no, or click.'; return; } await no(true); }
@@ -96,10 +99,10 @@ const perform2 = (then, voice) => { hear.options = null; return then.kind === 'd
 async function understand2(then, voice) { try { await propose(await api('/api/desk/say', { text: '1', context: { options: [{ label: '1', then }] } }), voice); } catch (e) { show(e.message); fade(8000); } }
 async function propose(a, voice) {
   if (!a.id) return said(a.say, voice, 7000); hear.pending = a; clearTimeout(hear.bye);
-  show(`${a.label}?`, [h('dl', {}, a.details.flatMap(([k, v], i) => [h('dt', {}, i && a.details[i - 1][0] === k ? '' : k), h('dd', {}, v)])), h('div', { class: 'ends' }, button('No', () => no(), ''), button('Yes, do it', () => yes(), 'main'))]); hint.textContent = 'Nothing changes until you say yes. This expires in two minutes';
+  show(`${a.label}?`, [a.touched?.length ? effect(a.touched) : facts(a.details), h('div', { class: 'ends' }, button('No', () => no(), ''), button('Yes, do it', () => yes(), 'main'))]); hint.textContent = 'Nothing changes until you say yes. This expires in two minutes';
   if (voice) { await speak(`${a.label}. ${a.details.map(([k, v]) => `${k}, ${v}`).join('. ')}. Yes or no?`); if (hear.pending === a && !stage.hidden) listen({ answer: true }); } else more.querySelector('.main').focus();
 }
-async function yes(voice) { const a = hear.pending; if (!a) return; hear.pending = null; drop(); speechSynthesis?.cancel(); try { const r = await api('/api/desk/confirm', { id: a.id, yes: true }); await refresh(); await said(r.done, voice); } catch (e) { show(e.message); fade(8000); } }
+async function yes(voice) { const a = hear.pending; if (!a) return; hear.pending = null; drop(); speechSynthesis?.cancel(); try { const r = await api('/api/desk/confirm', { id: a.id, yes: true }); undoable = ways(r.all); await refresh(); if (undoable.length) toast(r.done, false, undoable); await said(r.done, voice); } catch (e) { show(e.message); fade(8000); } }
 async function no(quiet) { const a = hear.pending; hear.pending = null; drop(); speechSynthesis?.cancel(); if (a) await api('/api/desk/confirm', { id: a.id, yes: false }).catch(() => {}); if (!quiet) said('Nothing was changed.'); }
 // Read the assistant's answer out once it is there.
 function aloud() { const count = S.assistant.chat.length; let tries = 0; const look = () => { const c = S.assistant.chat, t = c[c.length - 1]; if (c.length > count - 1 && t?.who === 'assistant' && t.text && !S.assistant.busy) return void speak(t.text); if (++tries < 600) setTimeout(look, 700); }; setTimeout(look, 700); }

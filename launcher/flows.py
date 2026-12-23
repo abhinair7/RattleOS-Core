@@ -192,6 +192,7 @@ class Flows:
         # Whatever a step reads can reach the model of a later one.
         routes, veil = self.desk.profile / f"flow-{run['id']}.json", self.desk.veiled(remote)
         self.veil = veil
+        kept = self.desk.tower.begin("flows", run["name"], run["model"], wanted)
         try:
             if wanted:
                 read = {"steps": []}
@@ -237,10 +238,13 @@ class Flows:
                         step["state"] = "failed"
                 run.pop("card", None)
                 run.update(busy=False, waiting=None, note=None, took=time.time() - run["began"])
-                if self.gone is run:
+                gone = self.gone is run
+                if gone:
                     self.empty(run)
                     self.run = None if self.run is run else self.run
                     self.gone = None
+            if not gone:  # Of what was removed, not even the name stays.
+                self.desk.tower.over(kept, "stopped" if self.why else "failed" if run["end"] == "failed" else "done")
 
     def search(self):
         """How documents are searched: the way that did best on the person's own questions, if it was tested."""
@@ -280,15 +284,16 @@ class Flows:
         """Show a person exactly what would happen. A change that the records would refuse anyway is refused without asking."""
         server, _, tool = asked["tool"].partition("__")
         step, given, card = asked["id"].partition(".")[0], asked["input"], None
-        waiting = {"id": asked["id"], "step": step, "label": asked["label"], "kind": "send" if tool else asked["tool"]}
+        waiting = {"id": asked["id"], "at": time.time(), "step": step, "label": asked["label"], "kind": "send" if tool else asked["tool"]}
         if server == COMPANY and tool:
             op = business.OPERATIONS[tool]
             if op[1]:
                 try:
-                    exact, shown, seal = business.propose(self.desk.file, tool, business.meant(self.desk.file, tool, given) if self.veil else given)
+                    _, exact, shown, seal, touched = business.propose_all(self.desk.file, [(tool, business.meant(self.desk.file, tool, given) if self.veil else given)])[0]
                 except (ValueError, TypeError, KeyError) as error:
                     return self.tell({"id": asked["id"], "yes": True, "failed": True, "said": NOT_TOLD if self.veil else str(error)})
                 card, details = {"name": tool, "arguments": exact, "seal": seal}, [[str(k), str(v)] for k, v in shown]
+                waiting.update(touched=touched, final=business.final(tool, exact))
             else:
                 card, details = {"name": tool, "arguments": given, "seal": ""}, [[k, str(v)] for k, v in given.items()]
             waiting.update(label=op[2], kind="change" if op[1] else "send")

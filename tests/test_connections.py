@@ -275,7 +275,7 @@ class ConnectionsTest(unittest.TestCase):
         self.assertEqual((bad["state"], "refused the key" in bad["said"]), ("failed", True), bad["said"])
         gone = self.item(self.add(name="Gone", target="http://127.0.0.1:9/mcp"))
         self.assertIn("didn't answer", gone["said"])
-        broken = self.item(self.add(kind="program", name="Broken", target="python3 -c \"import sys; sys.exit('no licence')\"", variable="API_KEY"))
+        broken = self.item(self.add(kind="program", name="Broken", target="python3 -c \"import sys; sys.exit('no licence')\"", variable="API_KEY", checked=True))
         self.assertIn("no licence", broken["said"])
 
     def test_an_api_calls_only_its_operations(self):

@@ -12,7 +12,7 @@ import random
 import re
 import sqlite3
 
-from . import store, supply
+from . import before, store, supply
 from .records import MONEY, Refused, cents, day, field, find, moment, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
 KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')), record INTEGER NOT NULL, PRIMARY KEY(kind, record));\n"
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT)  # Only ever add to the end. A step that shipped never changes.
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -52,6 +52,7 @@ def connect(path):
 VEIL = """
 CREATE TEMP VIEW kept AS SELECT * FROM main.kept WHERE 0;
 CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
+CREATE TEMP VIEW ways_back AS SELECT * FROM main.ways_back WHERE 0;
 CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='customer');
 CREATE TEMP VIEW orders AS SELECT * FROM main.orders WHERE customer NOT IN (SELECT record FROM main.kept WHERE kind='customer');
 CREATE TEMP VIEW lines AS SELECT * FROM main.lines WHERE sale IN (SELECT id FROM temp.orders);
@@ -87,6 +88,26 @@ def whose(db, customer, supplier):
     if (customer is None) == (supplier is None):
         raise Refused("Pick one customer or one supplier.")
     return ("supplier", find(db, "suppliers", supplier, "Supplier")) if customer is None else ("customer", find(db, "customers", customer, "Customer"))
+
+
+def written(db):
+    """How an amount in cents is written for a person."""
+    currency = company(db)["currency"]
+    return lambda cents: f"{cents / 100:,.2f} {currency}"
+
+
+def take_back(db, change):
+    seen, why = before.way(db, whole(change, "The change", 1))
+    if why:
+        raise Refused(why)
+    did = db.execute("SELECT result FROM changes WHERE id=?", (change,)).fetchone()[0]
+    try:
+        before.put_back(db, seen)
+    except before.HELD:
+        raise Refused("Something that came later hangs on it, so that can’t be taken back.") from None
+    db.execute("DELETE FROM ways_back WHERE change=?", (change,))
+    # Taking back what was taken back does it again.
+    return {"done": f"Done again: {did.partition(': ')[2]}" if did.startswith("Taken back: ") else f"Taken back: {did.removeprefix('Done again: ') if did.startswith('Done again: ') else did}"}
 
 
 # Reading
@@ -564,11 +585,17 @@ PERSONAL = {
         keep_here, True, "Change who may read this", "Keep a customer or a supplier, with everything that hangs on it, away from models on other computers.",
         {"stays": field("boolean", "Whether it stays here"), "customer": field("string", "Name or number"), "supplier": field("string", "Name or number")}, ["stays"],
     ),
+    "take_back": (
+        take_back, True, "Take a change back", "Put every record back as it was before one change, if nothing else altered it since.",
+        {"change": field("integer", "Its number in the change log")}, ["change"],
+    ),
 }
+# Papers that others may have in their hands by now, and what a model elsewhere may have read. The other changes can be taken back.
+STAYS_DONE = {"create_invoice", "create_purchase", "keep_here"}
 
 
 def final(name, exact):
-    """What a person is told before something that can't be taken back, or None."""
+    """What a person is told before something that is meant to stay as it is, or None."""
     if name == "keep_here" and exact["stays"] is False:
         return "What a model elsewhere has read once can't be taken back."
     return FINAL.get(name)
@@ -591,10 +618,17 @@ def step(db, name, arguments, approved, who):
     if approved is not None and seal(name, arguments, details(db, name, arguments)[1]) != approved:
         raise Refused("The records changed after this was shown, so nothing was done. Ask again.")
     work, changes = operation(name, who)[:2]
+    if not changes:
+        return work(db, **arguments)
+    before.watch(db)
     result = work(db, **arguments)
-    if changes:
-        store.note(db, who, name, arguments, result["done"] if isinstance(result, dict) and "done" in result else "")
-    return result
+    seen = before.touched(db)
+    entry = store.note(db, who, name, arguments, result["done"])
+    if name not in STAYS_DONE:
+        before.keep(db, entry, seen)
+    if who != "person":  # A model learns what it was told before, and no more.
+        return result
+    return {**result, "touched": before.told(db, seen, written(db)), **({} if name in STAYS_DONE else {"change": entry})}
 
 
 def run(path, name, arguments, approved=None, who="person"):
@@ -656,16 +690,10 @@ LINES = {
 }
 
 
-# What nothing here can take back, and what to know before it is done. The desktop shows these before it does them.
+# Papers that keep their number and their words once they are written. The desktop says so before it writes one. The rest has a way back.
 FINAL = {
-    "create_purchase": "Nobody is told yet. You send it to the supplier yourself afterwards.",
-    "cancel_purchase": "A closed purchase order can’t be opened again.",
-    "receive": "What arrived can’t be taken back afterwards.",
-    "report_output": "Parts that were reported can’t be taken back afterwards.",
-    "ship_order": "A shipped order can’t be taken back.",
-    "cancel_order": "A cancelled order can’t be opened again.",
-    "create_invoice": "An invoice can’t be changed afterwards. It isn’t sent to anyone.",
-    "mark_paid": "A paid invoice can’t be opened again. No money moves.",
+    "create_purchase": "It can’t be changed afterwards. Nobody is told yet: you send it to the supplier yourself.",
+    "create_invoice": "It can’t be changed afterwards. It isn’t sent to anyone.",
 }
 
 
@@ -742,6 +770,11 @@ def details(db, name, arguments):
         show(kind.capitalize(), row["name"])
         hangs = "orders and invoices" if kind == "customer" else "prices, purchase orders and deliveries"
         show("From now on", f"No model on another computer sees it, or its {hangs}" if arguments["stays"] is True else f"A model on another computer may read it and its {hangs}, once you agree to that model")
+    elif name == "take_back":
+        did = db.execute("SELECT result FROM changes WHERE id=?", (whole(arguments["change"], "The change", 1),)).fetchone()
+        if not did:
+            raise Refused("There is no such change.")
+        show("Take back", did[0])
     elif name in ("stop_machine", "restart_machine"):
         row = find(db, "machines", arguments["machine"], "Machine")
         exact["machine"] = row["id"]
@@ -786,11 +819,11 @@ def details(db, name, arguments):
 
 def propose(path, name, arguments):
     """The exact change, what to show for it, and the seal that `run` checks when it is approved."""
-    return propose_all(path, [(name, arguments)])[0][1:]
+    return propose_all(path, [(name, arguments)])[0][1:4]
 
 
 def propose_all(path, changes):
-    """Try several changes in their order and take them back again. Returns (name, exact arguments, what to show, seal) for each.
+    """Try several changes in their order and take them back again. Returns (name, exact arguments, what to show, seal, what it touches) for each.
 
     What is shown is what is sealed, read in the transaction that tried it. Nobody is asked to approve what would then be refused.
     """
@@ -800,13 +833,14 @@ def propose_all(path, changes):
     with closing(connect(path)) as db:
         if not company(db):
             raise Refused("Set up the company first.")
+        before.watch(db)
         db.execute("BEGIN IMMEDIATE")
         try:
             for name, arguments in changes:
                 exact = details(db, name, arguments)[0]
                 shown = details(db, name, exact)[1]
-                out.append((name, exact, shown, seal(name, exact, shown)))
                 operation(name)[0](db, **exact)
+                out.append((name, exact, shown, seal(name, exact, shown), before.told(db, before.touched(db), written(db))))
         finally:
             db.execute("ROLLBACK")
     return out

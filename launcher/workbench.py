@@ -121,8 +121,8 @@ class Workbench:
     def changes(self):
         """The newest entries of the change log."""
         with closing(self.open_records()) as db:
-            return [dict(zip(("id", "at", "who", "operation", "arguments", "result", "hash"), row))
-                    for row in db.execute("SELECT id, at, who, operation, arguments, result, hash FROM changes ORDER BY id DESC LIMIT 200")]
+            return [{**dict(zip(("id", "at", "who", "operation", "arguments", "result", "hash"), row)), "back": bool(row[7])}
+                    for row in db.execute("SELECT id, at, who, operation, arguments, result, hash, EXISTS(SELECT 1 FROM ways_back WHERE change=changes.id) FROM changes ORDER BY id DESC LIMIT 200")]
 
     def keep(self, others=lambda: None):
         """Make a copy every hour in which something changed, for as long as RattleOS runs. `others` copies the databases that people made."""
