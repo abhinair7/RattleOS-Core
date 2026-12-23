@@ -9,6 +9,7 @@ import difflib
 import json
 import os
 from pathlib import Path
+import posixpath
 import re
 import shlex
 import shutil
@@ -79,12 +80,11 @@ QUIET = {"PORT", "HOST", "DEBUG", "LOG_LEVEL", "NODE_ENV", "TZ", "LANG", "LC_ALL
 # What a variable that holds a key can't be called, since loaders, shells and languages obey these.
 OBEYED = re.compile(r"(?i)LD_|DYLD_|PYTHON|PERL|RUBY|LUA|PHP|NODE_|BASH|ZDOTDIR|ENV$|PS\d$|PROMPT|SHELL|JAVA|JDK|_JAVA|DOTNET|GIT_|GCONV|CLASSPATH|EDITOR$|VISUAL$|PAGER$|IFS$")
 # What a shell may be told here: plain commands, one after another. Any other sign can redirect, assign, define or start something out of sight.
-SHELLS, PLAINLY, TOLD = {"sh", "bash", "zsh", "dash", "ksh"}, {"cd", "echo", "pwd", "true"}, re.compile(r"[\w\s./:@%+,=;&|'\"-]*")
+SHELLS, PLAINLY, TOLD = {"sh", "bash", "zsh", "dash", "ksh"}, {"cd", "echo", "pwd", "true"}, re.compile(r"(?:[\w\s./:@%+,=;&'\"-]|\|\|)*")
 # Options that stand before the script and only tune how it runs. With any other, what runs isn't known here.
 TUNES = {"node": re.compile(r"--(?:max-old-space-size|max-semi-space-size|stack-size)=\d+|--(?:no-warnings|no-deprecation|trace-warnings|trace-deprecation|enable-source-maps|experimental-strip-types|expose-gc|use-system-ca)|--env-file(?:-if-exists)?=.+"),
          "perl": re.compile(r"-[wWtT]+"), "ruby": re.compile(r"-w"), "php": None, "lua": re.compile(r"-W")}
 SIMPLE, TAKES, MODULE = re.compile(r"-[bBdEiIOPqsSuvx]+"), re.compile(r"-[bBdEiIOPqsSuvx]*[XW](.*)"), re.compile(r"-[bBdEiIOPqsSuvx]*m(.*)")  # Python's own options: alone, with a value, and the module to run.
-RUNS_CODE = {"timeit", "pdb", "bdb", "code", "codeop", "runpy", "cProfile", "profile", "trace", "asyncio", "idlelib"}  # Modules of Python that run what they are handed.
 UNCLEAR = (None, None, None)  # It starts something that can't be followed here.
 
 
@@ -92,6 +92,11 @@ def PROGRAM(word):
     """What a program is called, without its folder, its ending and its version."""
     name = Path(word).name.lower().removesuffix(".cmd").removesuffix(".exe")
     return "pip" if re.fullmatch(r"pip[\d.]+", name) else {"yarnpkg": "yarn"}.get(name, name)
+
+
+def handed(script):
+    """Whether what stands where a script should isn't a file of its own: an address, another command, or what comes in from outside."""
+    return bool(re.match(r"\w+:(?!\\)|\|", script) or re.match(r"(?:/{1,2}|(?:\.\./)+)(?:dev|proc)/", posixpath.normpath(script)))
 
 
 def named_in(words):
@@ -138,7 +143,7 @@ def fetched(words):
     """
     try:
         words, moved = inner(words)
-        found = [UNCLEAR] if not words or not re.fullmatch(r"[\w.+-]+", PROGRAM(words[0])) else follow(words, PROGRAM(words[0]), moved)
+        found = [UNCLEAR] if not words or not re.fullmatch(r"[\w\s./:@\\+-]+", words[0]) else follow(words, PROGRAM(words[0]), moved)
     except ValueError:
         return [UNCLEAR]
     return found or ([UNCLEAR] if moved else [])
@@ -146,7 +151,7 @@ def fetched(words):
 
 def follow(words, program, moved):
     """The same for one command whose first word is the program."""
-    if program in PLAINLY:
+    if words[0] in PLAINLY:
         return []
     if program in SHELLS:
         at, command, fine = 1, False, True
@@ -161,7 +166,7 @@ def follow(words, program, moved):
         if at >= len(words):  # It obeys whatever another program hands it.
             return [UNCLEAR]
         if not command:
-            return [] if fine and not named_in(words) else [UNCLEAR]
+            return [] if fine and not handed(words[at]) and not named_in(words) else [UNCLEAR]
         parts = [p for p in re.split(r"[;&|\n]+", words[at]) if p.strip()]
         found = [f for part in parts for f in fetched(shlex.split(part))]
         if not fine or not TOLD.fullmatch(words[at]):
@@ -184,22 +189,22 @@ def follow(words, program, moved):
                 words = [found[1], *words[at + 1:]] if found[1] else words[at + 1:]
                 name = words[0].partition(".")[0] if words else ""  # A package can also be started by one of its parts, such as pip.__main__.
                 program = PROGRAM(name)
-                if not re.fullmatch(r"\w+(\.\w+)*", words[0] if words else "") or name in RUNS_CODE:
+                if not re.fullmatch(r"\w+(\.\w+)*", words[0] if words else ""):
                     return [UNCLEAR]
-                if program not in RUNNERS:
-                    return [UNCLEAR] if named_in(words) else []
+                if program not in RUNNERS:  # Python has many modules that fetch or run others, so a person looks.
+                    return [UNCLEAR]
                 break
             else:  # A program that is written out in the command itself, or an option that nobody here knows.
                 return [UNCLEAR]
         if program not in RUNNERS:  # Without a script it obeys whatever it is handed.
-            return [UNCLEAR] if at >= len(words) or named_in(words) else []
+            return [UNCLEAR] if at >= len(words) or handed(words[at]) or named_in(words) else []
     elif found := re.fullmatch(r"(node|perl|ruby|php|lua)(?:js)?[\d.]*", program):
         at, fine = 1, TUNES[found[1]]
         while at < len(words) and fine and fine.fullmatch(words[at]):
             at += 1
         if words[1:] in (["--version"], ["-v"], ["--help"]):
             return []
-        if at >= len(words) or words[at].startswith("-") or words[at] == "inspect" or re.match(r"\w+:(?!\\)|\|", words[at]):
+        if at >= len(words) or words[at].startswith("-") or words[at] == "inspect" or handed(words[at]):
             return [UNCLEAR]
         return [UNCLEAR] if named_in(words) else []
     if program in ("docker", "podman"):
