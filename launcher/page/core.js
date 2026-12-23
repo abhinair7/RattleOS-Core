@@ -19,7 +19,8 @@ const icon = path => { const s = document.createElementNS(SVG, 'svg'), p = docum
 const tile = app => h('img', { class: 'thing', src: `/art/icons/${app.art || Object.keys(APPS).find(id => APPS[id] === app)}.jpg`, alt: '', draggable: false });
 // A photograph that shows the kind of machine or part, found by its name.
 const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe', /lathe|turn/i], ['machines', 'laser', /laser|cutter/i], ['machines', 'clean', /clean/i], ['machines', 'oven', /oven|autoclave|cur(e|ing)|furnace/i], ['machines', 'printer', /print|additive/i], ['machines', 'tester', /test|vacuum|chamber/i],
-  ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
+  ['materials', 'screws', /screw|bolt|\bnuts?\b|fasten|rivet|washer/i], ['materials', 'magnetwire', /magnet wire|copper|winding/i], ['materials', 'wire', /wire|cable/i], ['materials', 'solar', /solar/i], ['materials', 'glass', /glass|lens|optic/i], ['materials', 'sensor', /sensor|cmos/i], ['materials', 'processor', /process|chip|fpga|controller|memory/i], ['materials', 'plug', /connector|plug|pin\b/i], ['materials', 'cell', /cell|batter/i],
+  ['materials', 'fiber', /fib(er|re)|prepreg|cloth|fabric/i], ['materials', 'film', /film|foil|tape/i], ['materials', 'amplifier', /amplifier|module/i], ['materials', 'spring', /spring/i], ['materials', 'bearing', /bearing/i], ['materials', 'plate', /plate|sheet|slab/i], ['materials', 'bar', /\bbars?\b|\brods?\b|billet|tube|titanium|steel|alumin/i], ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
 const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.jpg` : null; };
 async function api(path, body) {
   const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Error('RattleOS isn\'t running any more. Start it again, then reload this page.'); });
@@ -33,7 +34,24 @@ const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'nu
 const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
 async function refresh() { S = await api('/api/desk'); if (S.company) { if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); } return S; }
 // Do one thing to the records, say what happened and show it everywhere.
-async function act(name, args) { try { const r = await api('/api/desk/do', { name, arguments: args }); await refresh(); toast(r.done); return true; } catch (e) { toast(e.message, true); return false; } }
+async function act(name, args) { try { const r = await call(name, args); if (!r) return false; await refresh(); toast(r.done); return true; } catch (e) { toast(e.message, true); return false; } }
+// Every change takes two steps. The first says exactly what would happen. The second does all of it, once, and is refused if the records
+// changed in between. What can't be taken back is shown before the second. The answer is null if the person went back.
+async function commit(wanted, title) {
+  const meant = await api('/api/desk/do', { changes: wanted.map(([name, args]) => ({ name, arguments: args })) });
+  const yes = !meant.changes.some(m => m.final) || await agree(meant.changes, title || meant.changes[0].label);
+  const said = await api('/api/desk/confirm', { id: meant.id, yes });
+  return yes ? said.all : null;
+}
+const call = async (name, args) => (await commit([[name, args]]))?.[0] ?? null;
+// What would happen, line by line, with dates as people write them.
+const facts = pairs => h('dl', {}, pairs.flatMap(([k, v], i) => [h('dt', {}, i && pairs[i - 1][0] === k ? '' : k), h('dd', {}, v.replace(/\b\d{4}-\d\d-\d\d\b/g, day))]));
+const agree = (meant, title) => new Promise(tell => {
+  const box = h('dialog', { class: 'agree', 'aria-label': title, onclose: () => { box.remove(); tell(box.returnValue === 'yes'); } }, h('form', { method: 'dialog' },
+    h('h3', {}, title), meant.map(m => facts(m.details)), h('p', { class: 'dim' }, [...new Set(meant.map(m => m.final).filter(Boolean))].join(' ')),
+    h('div', { class: 'ends' }, h('button', { class: 'do', value: 'no', formNoValidate: true }, 'Go back'), h('button', { class: 'do main', value: 'yes', autofocus: true }, title))));
+  document.body.append(box); box.showModal();
+});
 // A name that opens the app it belongs to, at that record.
 const see = (app, text, find = text) => h('button', { class: 'see', type: 'button', title: `Open in ${APPS[app].name}`, onclick: e => { e.stopPropagation(); launch(app, { find }); } }, text);
 const button = (text, go, kind = 'small') => h('button', { class: 'do ' + kind, type: 'button', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await go(); } finally { b.disabled = false; } } }, text);

@@ -24,7 +24,8 @@ LATE = "The listening program took too long. Please try again."
 
 def names(state, most=120):
     """The company's own words, which a speech model wouldn't guess."""
-    found = [m["name"] for m in state.get("machines", [])] + [p["name"] for p in state.get("products", [])] + [c["name"] for c in state.get("customers", [])]
+    found = [m["name"] for m in state.get("machines", [])] + [p["name"] for p in state.get("products", [])] + [c["name"] for c in state.get("customers", [])] + \
+        [r["name"] for kind in ("materials", "suppliers") for r in state.get(kind, [])]
     return list(dict.fromkeys(n for n in found if n))[:most]
 
 
@@ -129,7 +130,7 @@ class Turn:
     def __init__(self, locale, state):
         self.lock = threading.Lock()
         self.began = time.monotonic()
-        self.state = {k: state.get(k, []) for k in ("machines", "products", "customers", "orders", "work_orders")}
+        self.state = {k: state.get(k, []) for k in ("machines", "products", "customers", "orders", "work_orders", "materials", "suppliers", "purchases")}
         self.words, self.size, self.text, self.error = names(state), 0, "", None
         self.english = locale.startswith("en")
         self.final, self.segments = False, []

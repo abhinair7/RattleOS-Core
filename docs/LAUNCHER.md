@@ -32,7 +32,7 @@ A setup needs this folder. If it moves, `start.sh` says so and stops.
 
 The launcher opens a desktop at `/` with apps for production, customers, orders, stock and invoices, an assistant and its permissions. It starts with one field that finds apps and records, answers questions and takes a problem to solve. The setup page is one of its windows, at `/setup`.
 
-- `apps/business.py` holds every operation. The page calls them for the person at the screen. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
+- `apps/business.py` holds every operation. The page calls them for the person at the screen, in two steps: the first says exactly what would happen, and the second does all of it, once, or nothing if the records changed in between. What can't be taken back is shown before the second step. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
 - Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
 - The assistant may read at first. A change that the gate refuses becomes a card. The card names the exact records, prices and total. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy. If the records behind the card have changed, nothing happens. Taking a permission away stops an assistant that is still working.
 - With a model in Ollama, the records stay on this computer. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
@@ -43,9 +43,18 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 
 ### What needs you
 
-Overview shows one thing at a time: the one that is worth the most money right now. `needs()` in `apps/business.py` lists what customers owe past its date, machines that stand still, orders that can ship, orders that can't and why, late work orders and low stock, and sorts them by the money that hangs on them. No model is involved. “Everything on one screen” brings back the dense board.
+Overview shows one thing at a time: the one that is worth the most money right now. `needs()` in `apps/business.py` lists what customers owe past its date, machines that stand still, orders that can ship, orders that can't and why, late work orders, late deliveries, materials nobody ordered and low stock, and sorts them by the money that hangs on them. No model is involved. “Everything on one screen” brings back the dense board.
 
 Who gets the stock follows the usual rule of material planning, called pegging. The oldest open order takes what is on the shelf first, and after that the planned work orders, soonest first. What is left is missing, and planned nowhere. `pegged()` does this for Overview, Orders and Stock.
+
+Supply chain shows what is late from suppliers and which orders hang on it, what to order today and from whom, and whether that plan would have held. The records are in `apps/supply.py` (suppliers, materials, what a product is made of, prices, purchase orders, deliveries, use), the sums in `engine/src/supply.rs`, and no model is involved.
+
+- **When it comes.** A promised date is moved by how late this supplier was before. A supplier with few deliveries is judged partly by all the others, and the mix is the one that would have guessed past deliveries best.
+- **What to order.** Five ways to forecast compete on weeks they haven't seen, and the plain mean stays unless another is better beyond chance. The order level comes from drawing thousands of possible weeks and delays, not from a bell curve. The textbook level is shown beside it. An order is due on the first day on which it would help and one placed a week later would come too late, with each delivery on the way counted from the day it comes.
+- **Whether it holds.** The levels that people use now and the planned ones are both replayed on the last part of the past, day by day. Every four weeks the plan is made anew from what was known on that day: the use, deliveries, prices and orders until then. How late an order comes is drawn from the deliveries of the 30 weeks until four weeks after it was promised, or from all until then if those are fewer than ten. The window says how much less often a material would have run out, with its range, or that there is no clear difference.
+- **Suppliers.** One counts as better or worse only when chance can't explain it, with all suppliers compared at once (Fisher's exact test, Holm's correction). What one order promised for one day counts as one delivery, however many lines it has.
+
+Past purchase orders come in as a CSV file, with the headings most programs use, and dates and numbers in any common form. A file whose dates or numbers can be read two ways is refused, and so is one with a single wrong row. The same file can come again later: rows that are there already stay as they are, whatever their order, and what arrived since goes into stock. A past delivery that RattleOS never knew about doesn't change the stock count. Writing an order down doesn't send it: the letter to the supplier opens in the person's own mail program.
 
 ### From a problem to what to build
 

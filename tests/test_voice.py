@@ -338,6 +338,27 @@ EXTRA = [
     ("open " + app, show(app)) for app in
     "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup".split()
 ] + [
+    # Buying
+    ("order twenty titanium bars from Calder Titanium", change("create_purchase", supplier="Calder Titanium", lines=[dict(material="Titanium bar, 40 mm", quantity=20)])),
+    ("buy another 100 m of titanium bar from calder", change("create_purchase", supplier="Calder Titanium", lines=[dict(material="Titanium bar, 40 mm", quantity=100)])),
+    ("order screws from Calder Titanium", "more"),
+    ("order twenty titanium bars from Kestrel Drones", "more"),
+    ("100 titanium bars arrived on purchase order 174", change("receive", material="Titanium bar, 40 mm", good=100, purchase=174)),
+    ("we received 48 titanium bars and 2 damaged", change("receive", material="Titanium bar, 40 mm", good=48, bad=2, purchase=174)),
+    ("cancel purchase order 163", change("cancel_purchase", purchase=163)),
+    ("cancel purchase order", "more"),
+    ("we have 45 image sensors left", change("count_material", material="Image sensor", stock=45)),
+    ("we have a few image sensors left", "more"),
+    ("set the reorder level of image sensor to thirty", change("set_level", material="Image sensor", reorder_at=30)),
+    ("warn me when reaction wheels drop to six", change("set_reorder", product="Reaction wheel", reorder_at=6)),
+    ("Marrow Electronics sells image sensors for 980.50 in 56 days", change("set_offer", supplier="Marrow Electronics", material="Image sensor", price=980.5, days=56)),
+    ("Marrow Electronics sells image sensors for 980.50", "more"),
+    ("a star tracker takes two image sensors", change("set_recipe", product="Star tracker", material="Image sensor", quantity=2)),
+    ("add a supplier called Norrholm Alloys", change("add_supplier", name="Norrholm Alloys")),
+    ("add a material called Steel plate at 40 dollars", change("add_material", name="Steel plate", cost=40)),
+    ("set the service level to 97 percent", change("set_planning", service=97)),
+    ("be sure in 98 of 100 rounds", change("set_planning", service=98)),
+    ("the image sensor needs a new filter", "solve"),
     ("go to AI setup", show("setup")),
     ("open late orders", show("orders", "late")),
     ("list unpaid invoices", show("invoices", "unpaid")),

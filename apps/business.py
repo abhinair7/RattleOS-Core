@@ -5,17 +5,15 @@ the same ones to the assistant, where the Rattle gate decides about each call. M
 """
 
 from contextlib import closing
-import csv
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
 import hashlib
-import io
 import json
 import random
 import re
 import sqlite3
 
-from . import store
+from . import store, supply
+from .records import MONEY, Refused, cents, day, field, find, moment, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
 SCHEMA = """
@@ -41,85 +39,11 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     machine INTEGER NOT NULL REFERENCES machines, quantity INTEGER NOT NULL CHECK(quantity>0), good INTEGER NOT NULL DEFAULT 0,
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
-MIGRATIONS = (SCHEMA, store.LOG)  # Only ever add to the end. A step that shipped never changes.
-MOST = 10**9  # The largest price in whole units and the largest quantity.
-
-
-class Refused(ValueError):
-    """Something the person or the assistant can put right. The text says how."""
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
     return store.open_file(path, MIGRATIONS)
-
-
-def rows(db, sql, *values):
-    return [dict(row) for row in db.execute(sql, values)]
-
-
-def text(value, what, most=120, needed=True):
-    value = "" if value is None else value
-    if not isinstance(value, str):
-        raise Refused(f"{what} has to be text.")
-    value = " ".join(value.split())
-    if needed and not value:
-        raise Refused(f"{what} is missing.")
-    if len(value) > most:
-        raise Refused(f"{what} is longer than {most} characters.")
-    return value
-
-
-def whole(value, what, least=0):
-    if isinstance(value, float) and value.is_integer():
-        value = int(value)
-    if isinstance(value, str) and re.fullmatch(r"-?\d{1,12}", value.strip()):
-        value = int(value)
-    if type(value) is not int or not least <= value <= MOST:
-        raise Refused(f"{what} has to be a whole number, {least} or more.")
-    return value
-
-
-def cents(value, what):
-    try:
-        amount = Decimal(str(value).strip().replace(",", ""))
-    except InvalidOperation:
-        raise Refused(f"{what} has to be an amount, such as 12.50.") from None
-    if isinstance(value, bool) or not amount.is_finite() or not 0 <= amount <= MOST or amount != round(amount, 2):
-        raise Refused(f"{what} has to be an amount from 0 up, with at most two decimals.")
-    return int(amount * 100)
-
-
-def stems(words):
-    """The words of a name as people write them in the plural or in another order: "star trackers" is a star tracker."""
-    return [re.sub(r"(?<=[a-z]{3})(ies|(?<!s)s)$", "", w) for w in re.findall(r"[^\s,/()-]+", words.lower())]
-
-
-def find(db, table, wanted, what):
-    """A record from its number, its exact name, or a part of the name that only one has."""
-    if type(wanted) is int:
-        return numbered(db, table, wanted, what)
-    also = " OR sku=:w" if table == "products" else ""
-    found = rows(db, f"SELECT * FROM {table} WHERE name=:w{also} LIMIT 1".replace(":w", "?"), *[wanted] * (2 if also else 1))
-    if not found and str(wanted).isdigit():
-        found = rows(db, f"SELECT * FROM {table} WHERE id=?", int(str(wanted)[:15]))
-    if not found:
-        part = text(wanted, what)
-        found = rows(db, f"SELECT * FROM {table} WHERE instr(lower(name), lower(?)) ORDER BY name LIMIT 6", part)
-        parts = stems(part)
-        if not found and parts:
-            found = rows(db, f"SELECT * FROM {table} WHERE {' AND '.join(['instr(lower(name), ?)'] * len(parts))} ORDER BY name LIMIT 6", *parts)
-        if len(found) > 1:
-            raise Refused(f"More than one {what.lower()} matches: {', '.join(row['name'] for row in found)}.")
-    if not found:
-        raise Refused(f"There is no {what.lower()} called {wanted}.")
-    return found[0]
-
-
-def numbered(db, table, ident, what):
-    found = rows(db, f"SELECT * FROM {table} WHERE id=?", whole(ident, f"{what} number", 1))
-    if not found:
-        raise Refused(f"There is no {what.lower()} {ident}.")
-    return found[0]
 
 
 # Reading
@@ -280,11 +204,14 @@ def needs(db, plan=None):
     ready = [o for o in plan if not o["waits"]]
     if ready:
         add("ship", ready, since=ready[0]["day"])
+    # Work that lacks a material that nobody ordered, or that waits for a delivery that is overdue.
+    for one in supply.starved(db):
+        add(one["kind"], waiting(lambda c, held=one["jobs"]: c["work_order"] in held), **{k: v for k, v in one.items() if k != "kind"})
     made = {job["product"] for job in jobs}
     for product in products(db, low_only=True):
         if product["name"] not in made:
             add("low", [], product=product["name"], since="")
-    return sorted(out, key=lambda n: (-n["money"], ["stopped", "late", "missing", "owed", "ship", "low"].index(n["kind"]), n["since"]))
+    return sorted(out, key=lambda n: (-n["money"], ["stopped", "delivery", "part", "late", "missing", "owed", "ship", "low"].index(n["kind"]), n["since"]))
 
 
 def summary(db):
@@ -380,6 +307,8 @@ def create_order(db, customer, lines):
             "INSERT INTO lines(sale,product,quantity,price) VALUES(?,?,?,?)", (ident, product["id"], quantity, product["price"])
         )
         total += quantity * product["price"]
+        if total > MONEY:
+            raise Refused("The order is too large. Check the quantities.")
     return {"done": f"Created order {ident} for {who['name']}.", "id": ident, "total": total}
 
 
@@ -448,10 +377,6 @@ def add_machine(db, name, kind=""):
     return {"done": f"Added {name}.", "id": ident}
 
 
-def moment():
-    return datetime.now().isoformat(timespec="minutes")
-
-
 def stop_machine(db, machine, reason):
     row, reason = find(db, "machines", machine, "Machine"), text(reason, "The reason", 200)
     if row["stopped"]:
@@ -477,15 +402,6 @@ def create_work_order(db, product, quantity, machine, due):
     return {"done": f"Created work order {ident}: {many} × {row['name']} on {place['name']}.", "id": ident}
 
 
-def day(value):
-    try:
-        if len(value) != 10:
-            raise ValueError
-        return date.fromisoformat(value).isoformat()
-    except (TypeError, ValueError):
-        raise Refused("The date has to look like 2027-03-31.") from None
-
-
 def report_output(db, work_order, good, scrap=0):
     job = numbered(db, "jobs", work_order, "Work order")
     good, scrap = whole(good, "Good parts"), whole(scrap, "Scrap")
@@ -499,11 +415,7 @@ def report_output(db, work_order, good, scrap=0):
     db.execute("UPDATE jobs SET good=good+?, scrap=scrap+?, finished=? WHERE id=?", (good, scrap, moment() if ready else None, job["id"]))
     db.execute("UPDATE products SET stock=stock+? WHERE id=?", (good, job["product"]))
     left = "It is finished." if ready else f"{job['quantity'] - job['good'] - good} to go."
-    return {"done": f"Added {good} to stock for work order {job['id']}. {left}"}
-
-
-def field(kind, about, **more):
-    return dict(type=kind, description=about, **more)
+    return {"done": f"Added {good} to stock for work order {job['id']}. {left}{supply.use(db, job['product'], good + scrap)}"}
 
 
 SEARCH = field("string", "Part of a name. Leave out for all of them.")
@@ -599,6 +511,7 @@ OPERATIONS = {
         mark_paid, True, "Mark an invoice as paid", "Record that an invoice was paid. No money moves.",
         {"invoice": field("integer", "Invoice number")}, ["invoice"],
     ),
+    **supply.OPERATIONS,
 }
 
 
@@ -610,24 +523,35 @@ def accepts(name, arguments):
         raise Refused(f"This needs {', '.join(needed) or 'nothing'} and accepts {', '.join(fields) or 'nothing'}.")
 
 
+def step(db, name, arguments, approved, who):
+    if approved is not None and seal(name, arguments, details(db, name, arguments)[1]) != approved:
+        raise Refused("The records changed after this was shown, so nothing was done. Ask again.")
+    result = OPERATIONS[name][0](db, **arguments)
+    if OPERATIONS[name][1]:
+        store.note(db, who, name, arguments, result["done"] if isinstance(result, dict) and "done" in result else "")
+    return result
+
+
 def run(path, name, arguments, approved=None, who="person"):
     """Do one operation, entirely or not at all. `approved` is the seal of what a person saw and agreed to."""
-    accepts(name, arguments)
+    return run_all(path, [(name, arguments, approved)], who)[0]
+
+
+def run_all(path, changes, who="person"):
+    """Do several, in their order: all of them, or nothing. Each is (name, arguments, seal)."""
+    for name, arguments, _ in changes:
+        accepts(name, arguments)
     with closing(connect(path)) as db:
         if not company(db):
             raise Refused("Set up the company first.")
         db.execute("BEGIN IMMEDIATE")
         try:
-            if approved is not None and seal(name, arguments, details(db, name, arguments)[1]) != approved:
-                raise Refused("The records changed after this was shown, so nothing was done. Ask again.")
-            result = OPERATIONS[name][0](db, **arguments)
-            if OPERATIONS[name][1]:
-                store.note(db, who, name, arguments, result["done"] if isinstance(result, dict) and "done" in result else "")
+            results = [step(db, *change, who) for change in changes]
         except BaseException:
             db.execute("ROLLBACK")
             raise
         db.execute("COMMIT")
-        return result
+        return results
 
 
 # The line that shows each thing that is asked for. A workflow puts the source of a value beside it, and only a name may decide where.
@@ -644,6 +568,20 @@ LINES = {
     "create_work_order": {"product": "Product", "quantity": "Product", "machine": "Machine", "due": "Due"},
     "report_output": {"work_order": "Work order", "good": "Good parts to add", "scrap": "Scrap to add"},
     "ship_order": {"order": "Order"}, "cancel_order": {"order": "Order"}, "create_invoice": {"order": "Order", "due_in_days": "Due in days"}, "mark_paid": {"invoice": "Invoice"},
+    **supply.LINES,
+}
+
+
+# What nothing here can take back, and what to know before it is done. The desktop shows these before it does them.
+FINAL = {
+    "create_purchase": "Nobody is told yet. You send it to the supplier yourself afterwards.",
+    "cancel_purchase": "A closed purchase order can’t be opened again.",
+    "receive": "What arrived can’t be taken back afterwards.",
+    "report_output": "Parts that were reported can’t be taken back afterwards.",
+    "ship_order": "A shipped order can’t be taken back.",
+    "cancel_order": "A cancelled order can’t be opened again.",
+    "create_invoice": "An invoice can’t be changed afterwards. It isn’t sent to anyone.",
+    "mark_paid": "A paid invoice can’t be opened again. No money moves.",
 }
 
 
@@ -665,7 +603,9 @@ def details(db, name, arguments):
     def amount(value):
         return f"{value / 100:,.2f} {currency}"
 
-    if name == "add_customer":
+    if name in supply.OPERATIONS:
+        exact = supply.details(db, name, arguments, show, amount)
+    elif name == "add_customer":
         for key, label in (("name", "Name"), ("contact", "Person"), ("email", "Email"), ("phone", "Phone")):
             if arguments.get(key):
                 show(label, text(arguments[key], label))
@@ -732,6 +672,8 @@ def details(db, name, arguments):
         show("Made so far", f"{job['good']} of {job['quantity']}")
         show("Good parts to add", exact["good"])
         show("Scrap to add", exact["scrap"])
+        for part in supply.takes(db, job["product"], exact["good"] + exact["scrap"]):
+            show("Takes", f"{part['need']:,} {part['unit']} of {part['name']}, of {part['stock']:,} in stock")
     elif name in ("ship_order", "cancel_order", "create_invoice", "mark_paid"):
         bill = numbered(db, "invoices", arguments["invoice"], "Invoice") if name == "mark_paid" else None
         sale = numbered(db, "orders", bill["sale"] if bill else arguments["order"], "Order")
@@ -754,45 +696,50 @@ def details(db, name, arguments):
 
 def propose(path, name, arguments):
     """The exact change, what to show for it, and the seal that `run` checks when it is approved."""
-    accepts(name, arguments)
+    return propose_all(path, [(name, arguments)])[0][1:]
+
+
+def propose_all(path, changes):
+    """Try several changes in their order and take them back again. Returns (name, exact arguments, what to show, seal) for each.
+
+    What is shown is what is sealed, read in the transaction that tried it. Nobody is asked to approve what would then be refused.
+    """
+    for name, arguments in changes:
+        accepts(name, arguments)
+    out = []
     with closing(connect(path)) as db:
-        exact, shown = details(db, name, arguments)
-        db.execute("BEGIN IMMEDIATE")  # Rehearsed, so that nobody is asked to approve what would then be refused.
+        if not company(db):
+            raise Refused("Set up the company first.")
+        db.execute("BEGIN IMMEDIATE")
         try:
-            OPERATIONS[name][0](db, **exact)
+            for name, arguments in changes:
+                exact = details(db, name, arguments)[0]
+                shown = details(db, name, exact)[1]
+                out.append((name, exact, shown, seal(name, exact, shown)))
+                OPERATIONS[name][0](db, **exact)
         finally:
             db.execute("ROLLBACK")
-        return exact, shown, seal(name, exact, details(db, name, exact)[1])
+    return out
 
 
 def load(path, kind, content):
     """Add customers or products from a CSV file, all of them or none."""
+    if kind in supply.FILES:
+        return supply.load(path, kind, content, connect)
     names = {
         "customers": {"name": "name company customer", "contact": "contact person", "email": "email", "phone": "phone telephone"},
         "products": {
             "name": "name product item", "price": "price", "sku": "sku code", "stock": "stock quantity qty", "reorder_at": "reorder reorder_at",
         },
     }
-    if kind not in names or not isinstance(content, str):
-        raise Refused("Choose customers or products.")
-    table = csv.reader(io.StringIO(content.lstrip("\ufeff")))
-    head = [re.sub(r"[^a-z]+", "_", cell.lower()).strip("_") for cell in next(table, [])]
-    places = {}
-    for key, words in names[kind].items():
-        fits = [i for i, cell in enumerate(head) if cell in words.split() or cell.split("_")[0] in words.split()]
-        if fits:
-            places[key] = fits[0]
-    missing = [key for key in OPERATIONS["add_customer" if kind == "customers" else "add_product"][5] if key not in places]
-    if missing:
-        raise Refused(f"The first row needs a column called {' and one called '.join(missing)}.")
+    if kind not in names:
+        raise Refused("Choose what the file holds.")
+    found = sheet(content, names[kind], OPERATIONS["add_customer" if kind == "customers" else "add_product"][5])
     add, count = (add_customer if kind == "customers" else add_product), 0
     with closing(connect(path)) as db:
         db.execute("BEGIN IMMEDIATE")
         try:
-            for number, cells in enumerate(table, 2):
-                if not any(cell.strip() for cell in cells):
-                    continue
-                values = {key: cells[i].strip() for key, i in places.items() if i < len(cells) and cells[i].strip()}
+            for number, values in found:
                 try:
                     add(db, **values)
                 except (Refused, TypeError) as error:
@@ -892,4 +839,5 @@ def invent(db):
         db.execute("INSERT INTO jobs(product,machine,quantity,good,scrap,due) VALUES(?,?,?,?,?,?)", (product, machine, quantity, good, scrap, due))
     began = (now - timedelta(minutes=38)).isoformat(timespec="minutes")
     db.execute("UPDATE machines SET stopped='Spindle too hot', since=? WHERE id=2", (began,))
+    supply.invent(db, today)
     db.execute("INSERT INTO stops(machine,reason,began) VALUES(2,'Spindle too hot',?)", (began,))

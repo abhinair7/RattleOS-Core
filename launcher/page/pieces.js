@@ -19,12 +19,11 @@ async function copy(text) { try { await navigator.clipboard.writeText(text); toa
 function save(name, text) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 function sheet(w, title, fields, go, text, extra) {
   const error = h('p', { class: 'error', role: 'alert', hidden: true }), inputs = {};
-  const form = h('form', { onsubmit: async e => { e.preventDefault(); const b = form.querySelector('.main'); b.disabled = true; error.hidden = true; try { const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]).filter(([, v]) => v)); const done = await go(values, extra); box.remove(); await refresh(); if (done?.done) toast(done.done); } catch (x) { error.textContent = x.message; error.hidden = false; b.disabled = false; } } },
+  const form = h('form', { onsubmit: async e => { e.preventDefault(); const b = form.querySelector('.main'); b.disabled = true; error.hidden = true; try { const values = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]).filter(([, v]) => v)); const done = await go(values, extra); if (done === null) { b.disabled = false; return; } box.remove(); await refresh(); if (done?.done) toast(done.done); } catch (x) { error.textContent = x.message; error.hidden = false; b.disabled = false; } } },
     h('h3', {}, title), fields.map(([key, label, props = {}]) => h('label', {}, label, inputs[key] = props.choices ? h('select', {}, props.choices.map(c => h('option', { value: c }, c))) : h('input', { ...props, autocomplete: 'off' }))), extra?.show, error,
     h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: () => box.remove() }, extra?.keep || 'Cancel'), h('button', { class: 'do main' }, text)));
   const box = h('div', { class: 'sheet', onkeydown: e => e.key === 'Escape' && box.remove() }, form); w.el.append(box); form.querySelector('input,select')?.focus();
 }
-const call = (name, args) => api('/api/desk/do', { name, arguments: args });
 const VALUES = { Customer: r => r.name ?? r.customer, Email: r => r.email, Orders: r => r.orders, Owes: r => r.owes, Order: r => r.id, Invoice: r => r.id, Date: r => r.day, Due: r => r.due, Status: r => r.status, Total: r => r.total, Product: r => r.name, Price: r => r.price, 'In stock': r => r.stock, 'Reorder at': r => r.reorder };
 const comma = rows => rows.map(r => r.map(v => v == null ? '' : typeof v === 'string' && (/[",\n]/.test(v) || /^[=+\-@]/.test(v)) ? `"${(/^[=+\-@]/.test(v) ? "'" : '') + v.replaceAll('"', '""')}"` : v).join(',')).join('\n') + '\n';
 // A list with a search box. `columns` is [heading, cell, class].
@@ -38,9 +37,9 @@ function list(w, rows, search, columns, nothing, tools = [], filters) {
   }
   return { show: [h('div', { class: 'tools' }, box, pick, tools), body], update, go: k => { if (k.find) { if (pick) pick.selectedIndex = 0; box.value = k.find; update(); } else if (pick && filters[k]) { pick.value = k; box.value = ''; update(); } } };
 }
-function load(kind, columns) {
+function load(kind, columns, text = 'Import') {
   const pick = h('input', { type: 'file', accept: '.csv,text/csv', onchange: async () => { try { const r = await api('/api/desk/load', { kind, text: await pick.files[0].text() }); await refresh(); toast(r.done); } catch (e) { toast(e.message, true); } pick.value = ''; } });
-  return h('button', { class: 'do', type: 'button', title: `A CSV file whose first row names its columns: ${columns}`, onclick: () => pick.click() }, 'Import');
+  return h('button', { class: 'do', type: 'button', title: `A CSV file whose first row names its columns: ${columns}`, onclick: () => pick.click() }, text);
 }
 function orderForm(w, customer) {
   const names = h('datalist', { id: 'goods' }, S.products.map(p => h('option', { value: p.name }, `${money(p.price)}, ${p.stock} in stock`))), rows = h('div', { style: 'display:grid;gap:8px' });

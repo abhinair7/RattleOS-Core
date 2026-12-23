@@ -98,8 +98,8 @@ def choose(pairs, question="Which one?"):
 PUNCT = re.compile(r"[\W_]+")
 SOUNDS = str.maketrans("ckqzvdtpb", "kkksfttbb", "aeiouyhw")
 DOUBLE = re.compile(r"([a-z])\1+")
-TABLES = {"machine": "production", "product": "stock", "customer": "customers"}
-ALIASES = {"machine": "kind", "product": "sku", "customer": "contact"}
+TABLES = {"machine": "production", "product": "stock", "customer": "customers", "material": "supply"}
+ALIASES = {"machine": "kind", "product": "sku", "customer": "contact", "material": "code", "supplier": "contact"}
 
 
 def compact(s):
@@ -162,7 +162,7 @@ def matches(state, field, phrase):
             score = 100
         elif key[-1].isdigit():
             score = 0  # Neither Mill 20 nor Mill 21 is Mill 2.
-        elif len(key) >= 3 and (k.startswith(key) or key in name.casefold().split()):
+        elif len(key) >= 3 and (any(k.startswith(x) for x in keys if len(x) >= 3) or key in name.casefold().split()):
             score = 84
         elif sounds and abs(len(k) - len(key)) <= 3 and k[:1].translate(SOUNDS) == initial:
             code = sound(k)
@@ -173,7 +173,7 @@ def matches(state, field, phrase):
         else:
             score = 0
         other = row.get(alias)
-        if other and (compact(other) == key or field == "customer" and key in other.casefold().split()):
+        if other and (compact(other) == key or field in ("customer", "supplier") and key in other.casefold().split()):
             score = max(score, 94 if field == "product" else 82)
         if score:
             scores.append((score, name))
@@ -223,6 +223,7 @@ def numbered(state, operation, field, words, **args):
     if not words:
         ids = [r["id"] for r in rows if
                (field == "order" and r["status"] == "open") or
+               (field == "purchase" and r["status"] == "open") or
                (field == "invoice" and not r["paid"]) or
                (field == "work_order" and not r["finished"])]
         if 2 <= len(ids) <= 6:
@@ -325,6 +326,9 @@ def business(s, state, original):
         return machine(state, *m.groups())
     if s in ("restart", "resume"):
         return machine(state, s, "")
+    bought = supplies(s, state, original)
+    if bought:
+        return bought
     if s in ("new invoice", "create invoice", "create an invoice"):
         return numbered(state, "create_invoice", "order", "")
     m = re.fullmatch(r"(ship|dispatch|cancel)(?: (?:the )?order)?(?: (.+))?", s)
@@ -354,8 +358,8 @@ def business(s, state, original):
         re.fullmatch(r"warn (?:me )?when (?:the )?(.+?) (?:drops?|falls?|gets?|goes) (?:down )?to (.+)", s)
     if m:
         level = number(m[2])
-        return named(state, "product", m[1], lambda p: more(change("set_reorder", product=p), "reorder_at", "At which level?") if level is None
-                     else change("set_reorder", product=p, reorder_at=level))
+        ask = lambda a: more(a, "reorder_at", "At which level?") if level is None else dict(a, arguments=dict(a["arguments"], reorder_at=level))  # noqa: E731
+        return thing(state, m[1], lambda p: ask(change("set_reorder", product=p)), lambda t: ask(change("set_level", material=t)))
     m = re.fullmatch(r"(?:set|change|update) (?:the )?(phone(?: number)?|contact(?: person)?) (?:of |for )(.+?) to (.+)", s)
     if m:
         # As it was said, since a phone number and a name lose something when they are cleaned.
@@ -375,9 +379,9 @@ def business(s, state, original):
     if m:
         if n is None:
             product = re.sub(r"^(?:only |just )?(?:some|any|a few|few|several|many|plenty of|a lot of|lots of|enough|no more|the) ", "", product)
-            return named(state, "product", product, lambda p: more(
-                change("set_stock", product=p), "stock", "What is the new count?"))
-        return named(state, "product", product, lambda p: change("set_stock", product=p, stock=n))
+            return thing(state, product, lambda p: more(change("set_stock", product=p), "stock", "What is the new count?"),
+                         lambda t: more(change("count_material", material=t), "stock", "What is the new count?"))
+        return thing(state, product, lambda p: change("set_stock", product=p, stock=n), lambda t: change("count_material", material=t, stock=n))
     m = re.fullmatch(r"(?:set|update) stock(?: (?:for |of )?(.+?))?(?: to)?", s)
     if m:
         return named(state, "product", m[1] or "", lambda p: more(
@@ -387,30 +391,30 @@ def business(s, state, original):
     if m:
         return (job if m[1] == "work order" else order)(state, m[2] or "")
 
-    m = re.fullmatch(r"(?:new|add|create) (?:a )?(customer|product|machine)(?: called| named)?(?: (.+))?", s)
+    m = re.fullmatch(r"(?:new|add|create) (?:a )?(customer|product|machine|supplier|material)(?: called| named)?(?: (.+))?", s)
     if m:
         op = "add_" + m[1]
         if not m[2]:
             return more(change(op), "name", "What is the name?")
-        name, _, price = m[2].partition(" at ") if m[1] == "product" else (m[2], "", "")
+        key = {"product": "price", "material": "cost"}.get(m[1])
+        name, _, asked = m[2].partition(" at ") if key else (m[2], "", "")
         if len(name) > (60 if m[1] == "machine" else 120):
             return more(change(op), "name", "What is the short name?")
         # Keep the speaker's capitalization for new records.
         raw = re.search(r"\b" + m[1] + r"\s+(?:(?:called|named)\s+)?(.+?)(?:\s+at\s+|[.?!,]*$)", original, re.I)
         if raw and clean(raw[1]) == name:
             name = raw[1]
-        if m[1] != "product":
+        if not key:
             return change(op, name=name)
-        price = re.sub(r" dollars?$", "", price.lstrip("$"))
-        amount = float(price) if re.fullmatch(r"\d{1,9}\.\d{1,2}", price) else number(price)
+        amount = price(asked)
         if amount is None:
-            return more(change(op, name=name), "price", "What is the price?")
-        return change(op, name=name, price=amount)
+            return more(change(op, name=name), key, "What is the price?")
+        return change(op, name=name, **{key: amount})
 
 
 APPS = {a: a for a in "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale boards tune flows machine".split()} | {"solve": "builder", "best setup": "tune", "workflows": "flows", "workflow": "flows", "machining": "machine", "milling": "machine", "security": "shield", "databases": "bases", "answer traces": "traces"}
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
-             "work orders": "production", "dashboard": "overview", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
+             "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",
             "battery": "battery", "wifi": "wifi", "sound": "sound", "bluetooth": "bluetooth", "volume": "sound"}
 
@@ -453,6 +457,92 @@ def desktop(s):
         m = re.fullmatch(rf"(?:(?:set|use|switch to) )?(?:the )?(?:(?:{words})(?: to)? )?(.+?)(?: (?:{words}))?", s)
         if m and m[1] in choices:
             return reply("look", "Changing the " + key + ".", key=key, value=choices[m[1]])
+
+
+def thing(state, phrase, product, material):
+    """A phrase that may name a product or a material. A product goes first, since that is what the company sells."""
+    if not matches(state, "product", phrase) and matches(state, "material", phrase):
+        return named(state, "material", phrase, material)
+    return named(state, "product", phrase, product)
+
+
+def supplies(s, state, original):
+    """Buying in spoken words. Each of these is shown and waits for a yes, like every other change."""
+    m = re.fullmatch(r"(?:cancel|close) (?:the )?purchase(?: order)?(?: (.+))?", s)
+    if m:
+        return numbered(state, "cancel_purchase", "purchase", m[1] or "")
+    m = re.fullmatch(r"(?:order|buy|purchase|reorder) (?:another |more )?(.+?) from (.+)", s)
+    if m:
+        words = m[1].split()
+        n, used = count(words)
+        what = re.sub(r"^(?:more |meters? of |metres? of |m of |kilos? of |kg of |pieces? of |of )", "", " ".join(words[used:]))
+        if n:
+            return named(state, "supplier", m[2], lambda f: named(state, "material", what, lambda t: change("create_purchase", supplier=f, lines=[dict(material=t, quantity=n)])))
+        return named(state, "supplier", m[2], lambda f: more(change("create_purchase", supplier=f), "lines", "What materials and quantities?"))
+    m = re.fullmatch(r"(?:(?:we )?(?:got|received|receive) )?(.+?)(?: (?:arrived|came in|have arrived|has arrived|were delivered|was delivered))?(?: (?:on|for|from) purchase(?: order)? (.+?))?", s)
+    if m and m[0] != m[1]:
+        words, bad = m[1].split(), None
+        n, used = count(words)
+        rest = " ".join(words[used:])
+        spoiled = re.fullmatch(r"(.+?) (?:and |with )?(\S+(?: \S+)?) (?:bad|rejected|broken|damaged)", rest)
+        if spoiled and number(spoiled[2]) is not None:
+            rest, bad = spoiled[1], number(spoiled[2])
+        rest = re.sub(r"^(?:meters? of |metres? of |m of |pieces? of |of )", "", rest)
+        if n and matches(state, "material", rest):
+            def came(t):
+                args = dict(material=t, good=n, **({"bad": bad} if bad else {}))
+                if m[2]:
+                    return numbered(state, "receive", "purchase", m[2], **args)
+                waits = [p["id"] for p in state.get("purchases", ()) if p["status"] == "open" and any(
+                    line["material"] == t and line["good"] < line["quantity"] for line in p["lines"])]
+                if len(waits) == 1:
+                    return change("receive", purchase=waits[0], **args)
+                if 2 <= len(waits) <= 6:
+                    return choose([(f"Purchase order {i}", change("receive", purchase=i, **args)) for i in sorted(waits)], "Which purchase order?")
+                return more(change("receive", **args), "purchase", "Which purchase order?")
+            return named(state, "material", rest, came)
+    m = re.fullmatch(r"(.+?) (?:sells|supplies|offers) (?:us )?(.+?) (?:for|at) (.+?)(?: (?:dollars?|euros?|pounds?))?(?: each| a piece)?(?: (?:in|within) (.+?) days?)?", s)
+    if m:
+        amount, days = price(m[3]), number(m[4]) if m[4] else None
+        def terms(firm, t):
+            if amount is None:
+                return more(change("set_offer", supplier=firm, material=t), "price", "What is the price?")
+            if days is None:
+                return more(change("set_offer", supplier=firm, material=t, price=amount), "days", "How many days does it take?")
+            return change("set_offer", supplier=firm, material=t, price=amount, days=days)
+        return named(state, "supplier", m[1], lambda f: named(state, "material", m[2], lambda t: terms(f, t)))
+    m = re.fullmatch(r"(?:a |an |one |every |each |the )?(.+?) (?:takes|needs|uses|is made of) (.+)", s)
+    if m:
+        words = m[2].split()
+        n, used = count(words)
+        what = re.sub(r"^(?:meters? of |metres? of |m of |pieces? of |of )", "", " ".join(words[used:]))
+        if n is not None and used and matches(state, "product", m[1]) and matches(state, "material", what):
+            return named(state, "product", m[1], lambda p: named(state, "material", what, lambda t: change("set_recipe", product=p, material=t, quantity=n)))
+    m = re.fullmatch(r"(?:set|change) (?:the )?service level to (.+?)(?: percent|%)?|be sure in (.+?) (?:of|out of) (?:100|a hundred|one hundred)(?: rounds)?", s)
+    if m:
+        n = number(m[1] or m[2])
+        return repeat() if n is None else change("set_planning", service=n)
+
+
+def price(words):
+    words = re.sub(r" dollars?$", "", words.lstrip("$"))
+    return float(words) if re.fullmatch(r"\d{1,9}\.\d{1,2}", words) else number(words)
+
+
+def buying(s, state):
+    """What the supply plan answers without a model: what to order, what is on its way, and when one thing comes."""
+    s = re.sub(r"^(?:open|show(?: me)?|go to|bring up|list)(?: the)? ", "", s)
+    if re.fullmatch(r"what (?:do|should|must) (?:we|i) (?:need to |have to )?(?:order|buy|reorder)(?: today| now| next)?|what (?:needs|has) to be ordered(?: today)?", s):
+        return show("supply", "order")
+    if re.fullmatch(r"(?:what is |what['’]?s )?(?:coming(?: in)?|on (?:the|its) way|arriving|(?:late |open )?deliveries|(?:open )?purchase orders)", s):
+        return show("supply", "coming")
+    if re.fullmatch(r"(?:our |all )?(?:suppliers|vendors)|(?:which|who) (?:suppliers? |vendors? )?(?:is|are) (?:usually |always |often )?late", s):
+        return show("supply", "suppliers")
+    if re.fullmatch(r"(?:our |all )?(?:raw )?materials", s):
+        return show("supply", "materials")
+    m = re.fullmatch(r"(?:where (?:is|are)|when (?:does|do|will|is|are)) (?:the |our |my )?(.+?)(?: (?:arrive|come|coming|arriving|get here|here|due))?", s)
+    names = matches(state, "material", m[1]) if m else []
+    return show("supply", names[0]) if len(names) == 1 else None
 
 
 def navigate(s, state, app):
@@ -524,6 +614,9 @@ def interpret(text, state, context):
         if len(picks) == 1 and picks[0]["kind"] not in ("yes", "no"):
             return picks[0]
         return reply("choose", "Which one?", question="Which one?", options=options)
+    known = buying(s, state)
+    if known:
+        return known
     if re.match(r"^(?:who|what|which|when|where|why|how many|how much|do we|is|are|did|has|have we|ask)\b", s) or (
             raw.endswith("?") and s.startswith(("we have ", "there are ", "invoice "))):
         return reply("ask", "Asking the assistant.", text=text)

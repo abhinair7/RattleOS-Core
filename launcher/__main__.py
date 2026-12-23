@@ -9,6 +9,8 @@ import sqlite3
 from infra.core import decode
 
 import argparse
+import base64
+import hashlib
 import json
 import os
 import re
@@ -719,6 +721,11 @@ def admit_assistant(model, consent):
     POLICY.check(plan, CLOUD if model["cloud"] else local_models(), CONTEXT_GB)
 
 
+def known(page):
+    """The scripts that a page itself holds, by fingerprint. Anything else that ends up in the page doesn't run."""
+    return "".join(f" 'sha256-{base64.b64encode(hashlib.sha256(x).digest()).decode()}'" for x in re.findall(rb"<script>(.*?)</script>", page, re.S))
+
+
 class Handler(BaseHTTPRequestHandler):
     job, lock = None, threading.Lock()
     desk = None
@@ -749,7 +756,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
             "Content-Security-Policy",
-            "default-src 'self'; img-src 'self' data:; media-src 'self' blob:; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
+            f"default-src 'self'; img-src 'self' data:; media-src 'self' blob:; script-src 'self'{known(data) if kind == 'text/html' else ''}; style-src 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'self'",
         )
         self.end_headers()
         self.wfile.write(data)

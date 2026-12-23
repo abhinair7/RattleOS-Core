@@ -1,5 +1,7 @@
 """Exercise setup with the same private executable as the other integration tests."""
 
+import base64
+import hashlib
 import itertools
 import json
 import os
@@ -190,6 +192,16 @@ class SetupTests(TestCase):
             ui, "check_claude"
         ), self.assertRaisesRegex(ValueError, "changed"):
             ui.open_terminal("erp")
+
+    def test_only_the_scripts_of_a_page_itself_run(self):
+        for name in ("desk.html", "index.html", "preview.html"):
+            page = (Path(ui.HERE) / name).read_text()
+            with self.subTest(name):
+                # A script in an attribute has no fingerprint, so the browser would refuse it.
+                self.assertNotRegex(page, r"<[^>]*\son[a-z]+=")
+                self.assertEqual(ui.known(page.encode()).count("sha256-"), page.count("<script>"))
+        self.assertEqual(ui.known(b"<script>go()</script>"), " 'sha256-" + base64.b64encode(hashlib.sha256(b"go()").digest()).decode() + "'")
+        self.assertNotIn("script-src 'self' 'unsafe-inline'", Path(ui.__file__).read_text())
 
     def test_start_needs_a_working_login(self):
         job = ui.Job(ui.checked(self.body))

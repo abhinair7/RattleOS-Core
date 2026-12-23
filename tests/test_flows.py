@@ -1,5 +1,6 @@
 """Workflows: checked before they start, exact in their sums, asked before a change, and never done twice when they go on."""
 
+from datetime import date, timedelta
 import json
 import subprocess
 import sys
@@ -138,12 +139,19 @@ class Flow(test_agents.Stage, test_documents.Case):
         self.assertEqual(put("business__create_work_order", [["Product", "3 × Radar"]], fields={"product": own, "quantity": mail})["lines"], {"Product": mail})
 
     def test_every_change_to_the_records_says_which_line_shows_what(self):
+        soon = (date.today() + timedelta(days=9)).isoformat()
         given = {"add_customer": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_product": {"name": "N", "price": 1, "sku": "S", "stock": 1, "reorder_at": 1}, "set_stock": {"product": 1, "stock": 1},
                  "set_reorder": {"product": 1, "reorder_at": 1}, "update_customer": {"customer": 1, "contact": "C", "email": "a@b.co", "phone": "1"}, "create_order": {"customer": 1, "lines": [{"product": 1, "quantity": 1}]},
-                 "add_machine": {"name": "N", "kind": "K"}, "stop_machine": {"machine": 1, "reason": "R"}, "restart_machine": {"machine": 1}, "create_work_order": {"product": 1, "quantity": 1, "machine": 1, "due": "2027-01-04"},
-                 "report_output": {"work_order": 1, "good": 1, "scrap": 1}, "ship_order": {"order": 1}, "cancel_order": {"order": 1}, "create_invoice": {"order": 1, "due_in_days": 1}, "mark_paid": {"invoice": 1}}
+                 "add_machine": {"name": "N", "kind": "K"}, "stop_machine": {"machine": 1, "reason": "R"}, "restart_machine": {"machine": 1}, "create_work_order": {"product": 1, "quantity": 1, "machine": 1, "due": soon},
+                 "report_output": {"work_order": 1, "good": 1, "scrap": 1}, "ship_order": {"order": 1}, "cancel_order": {"order": 1}, "create_invoice": {"order": 1, "due_in_days": 1}, "mark_paid": {"invoice": 1},
+                 "add_supplier": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_material": {"name": "N", "code": "C", "unit": "kg", "cost": 1, "stock": 1, "reorder_at": 1}, "count_material": {"material": 1, "stock": 1},
+                 "set_level": {"material": 1, "reorder_at": 1}, "set_offer": {"supplier": 1, "material": 1, "price": 1, "days": 1, "least": 1, "pack": 1}, "set_recipe": {"product": 1, "material": 1, "quantity": 1},
+                 "create_purchase": {"supplier": 1, "lines": [{"material": 1, "quantity": 1}], "due": soon, "reference": "R"}, "receive": {"purchase": 1, "material": 1, "good": 1, "bad": 1, "line": 1}, "cancel_purchase": {"purchase": 1},
+                 "set_planning": {"service": 95, "holding": 20, "placing": 60, "slip": 1}}
         self.assertEqual(set(given), {n for n, o in business.OPERATIONS.items() if o[1]})
         with business.closing(business.connect(self.desk.file)) as db:
+            first = db.execute("SELECT purchase, material, id FROM purchase_lines ORDER BY id").fetchone()
+            given["receive"].update(zip(("purchase", "material", "line"), first))
             for name, asked in given.items():
                 self.assertEqual((set(business.LINES[name]), set(asked)), (set(business.OPERATIONS[name][4]),) * 2, name)
                 self.assertLessEqual(set(business.LINES[name].values()), {k for k, _ in business.details(db, name, asked)[1]}, name)

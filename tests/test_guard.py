@@ -58,7 +58,8 @@ class GuardTest(unittest.TestCase):
     def test_damage_is_found_and_the_repair_says_what_it_loses(self):
         file = self.desk.file
         store.backup(file)
-        self.desk.do({"name": "add_customer", "arguments": {"name": "After the copy"}})
+        meant = self.desk.do({"name": "add_customer", "arguments": {"name": "After the copy"}})
+        self.desk.confirm({"id": meant["id"], "yes": True})
         look = lambda: next(s for s in self.desk.care.do({"do": "check"})["stores"] if s["id"] == "company")
         self.assertIsNone(look()["trouble"])
         with closing(sqlite3.connect(file)) as db, db:

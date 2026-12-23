@@ -67,6 +67,15 @@ pub fn mcnemar(a: usize, b: usize) -> f64 {
     (2.0 * tail).min(1.0)
 }
 
+/// Fisher's exact test of two shares, `a` of `a + b` against `c` of `c + d`, in both directions.
+pub fn fisher(a: usize, b: usize, c: usize, d: usize) -> f64 {
+    let ln = |n: usize| ln_gamma(n as f64 + 1.0);
+    let (r1, r2, k, n) = (a + b, c + d, a + c, a + b + c + d);
+    let chance = |x: usize| (ln(r1) + ln(r2) + ln(k) + ln(n - k) - ln(n) - ln(x) - ln(r1 - x) - ln(k - x) - ln(r2 + x - k)).exp();
+    let seen = chance(a) * (1.0 + 1e-7);
+    (k.saturating_sub(r2)..=k.min(r1)).map(chance).filter(|p| *p <= seen).sum::<f64>().min(1.0)
+}
+
 /// An exact test of whole-number differences between two methods on the same questions. If neither were better, each total could as
 /// well have had the other sign (Fisher's sign flips), so every way of giving signs is counted. Totals of one question each, scored
 /// 0 or 1, give McNemar's exact test. Questions about the same document go into one total, since they are right or wrong together.
@@ -238,6 +247,8 @@ mod tests {
             near(wilson(k, n).0, low);
             near(wilson(k, n).1, high);
         }
+        // By exact fractions, over all tables with the same totals.
+        for (t, p) in [((3, 1, 1, 3), 0.485_714_285_714_285_7), ((8, 2, 1, 5), 0.034_965_034_965_034_97), ((36, 4, 20, 21), 7.943_612_039_669_712e-5), ((0, 5, 0, 7), 1.0)] { near(fisher(t.0, t.1, t.2, t.3), p) }
         for (a, b, p) in [(3, 14, 0.012_725_830_078_125), (5, 5, 1.0), (0, 40, 1.818_989_403_545_856_5e-12), (210, 160, 0.010_755_092_334_491_208)] { near(mcnemar(a, b), p) }
     }
 

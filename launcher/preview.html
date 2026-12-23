@@ -233,7 +233,7 @@ footer{display:block!important}
 <footer class="flex split"><span>Read-only · Latest 32 calls across sessions · Arguments and results stay private</span><span id="stamp"></span></footer>
 </main>
 <dialog id="inspector" class="panel" style="width:min(720px,94%);color:var(--ink);padding:0">
-<div class="pad"><div class="flex split"><h2>Rattle contract</h2><button class="btn" onclick="this.closest('dialog').close()">Close</button></div>
+<div class="pad"><div class="flex split"><h2>Rattle contract</h2><button class="btn" id="shutcontract">Close</button></div>
 <code id="record"></code>
 <p>Rattle admits a request only when the caller is in ring 3, owns the capability, has an active right and approval, and submits a valid length.</p>
 <pre style="white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:14px;border-radius:10px;margin:0;font:var(--small)/var(--body-line) ui-monospace,monospace"><code id="contract">#[total]
@@ -247,6 +247,7 @@ pub fn sys_mcp_call(ring: u64, subject: u64, owner: u64, right: u64, active: u64
 <small>kernel/sys_gate.rt · AnTT checks the numeric admission decision. The journal omits individual inputs, so a denial cannot identify which condition failed.</small>
 </div></dialog>
 <script>
+document.getElementById('shutcontract').onclick = e => e.target.closest('dialog').close();
 'use strict';
 const $=id=>document.getElementById(id);
 function write(id,value){if($(id).textContent!==String(value))$(id).textContent=value}
