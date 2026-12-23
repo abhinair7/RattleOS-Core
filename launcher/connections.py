@@ -60,11 +60,6 @@ RUNNERS = {"npx": None, "bunx": None, "pnpx": None, "uvx": None, "npm": {"exec",
 # What each of them does without fetching anything, said right after its name. Any other word needs a person who looks.
 HERE = {"npm": {"run", "run-script", "start", "stop", "restart", "test", "list", "ls", "version", "help", "why"}, "pnpm": {"run", "start", "stop", "restart", "test", "list", "ls", "why"}, "yarn": {"run", "start", "stop", "restart", "test", "list", "why"},
         "pip": {"list", "show", "check", "freeze", "uninstall"}, "uv pip": {"list", "show", "check", "freeze", "tree", "uninstall"}, "uv tool": {"list", "dir", "uninstall"}, "pipx": {"list", "uninstall"}, "bun": {"run"}}
-# Programs that can fetch others in ways that aren't followed here, and those that start what they are given.
-OTHERS = {"go", "cargo", "gem", "bundle", "brew", "conda", "mamba", "micromamba", "pixi", "nix", "nix-shell", "nix-env", "poetry", "pdm", "hatch", "rye", "dotnet", "dnx", "jbang", "composer", "corepack", "mise", "asdf", "curl", "wget", "easy_install",
-          "apt", "apt-get", "dnf", "yum", "apk", "pacman", "snap", "flatpak", "winget", "choco", "scoop", "docker-compose", "podman-compose",
-          "sudo", "doas", "su", "time", "nice", "ionice", "timeout", "gtimeout", "xargs", "stdbuf", "setsid", "caffeinate", "arch", "watch", "chroot", "ssh", "eval", "source", ".", "osascript", "powershell", "pwsh", "cmd", "fish", "busybox",
-          "awk", "gawk", "mawk", "rscript", "julia", "tclsh", "expect", "make", "gmake", "just", "java", "groovy", "scala", "elixir", "erl", "swift", "runghc", "irb", "pry", "ipython", "ts-node", "tsx", "env", "script", "parallel", "find"}
 INSTEAD, BESIDE = ("--package", "--from", "--spec"), ("--with",)  # The next word is a package: in place of the one that is run, or as well.
 LISTS = ("--requirement", "--requirements", "--with-requirements", "--pip-args", "-r")  # A file or text that names packages, which isn't read here.
 TAKING = ("--python", "--index", "--index-url", "--extra-index-url", "--default-index", "--find-links", "--registry", "--userconfig", "--config-file", "--cache", "--cache-dir", "--directory", "--prefix", "--project")  # The next word is a setting.
@@ -73,26 +68,24 @@ BEFORE = {**dict.fromkeys(("npm", "pnpm"), ("--registry", "--userconfig", "--cac
 PLAIN = {"--yes", "-y", "--quiet", "-q", "--silent", "-s", "--offline"}
 # Options of `uv run` without a word after them, and those with one that says nothing about a package.
 ALWAYS, WITH = {"--", "-q", "--quiet", "-v", "--verbose", "-s", "--script", "-m", "--module", "--no-project", "--isolated", "--offline", "--refresh", "--active", "--no-sync", "--locked", "--frozen", "--no-dev", "--all-extras"}, ("--extra", "--group", "--env-file")
-KEYWORDS = re.compile(r"(?:^|[\s;&|(])(?:if|then|else|elif|do|for|while|until|case|function|select|trap|alias|set|coproc|!|\{|\()(?=[\s(]|$)|\(\s*\)|<<")  # A shell that does more than one command after another.
 # The options that leave a package what its name says. With any other, it may come from somewhere else, so the name alone vouches for nothing.
 HARMLESS = {"-y", "--yes", "-q", "--quiet", "--silent", "--offline", "--isolated", "--refresh", "--python", "-p", "-w", "--", "-c", *INSTEAD, *BESIDE}
 ALONE = re.compile(r"-[itdP]+|--(rm|init|interactive|tty|detach|read-only|privileged|publish-all|no-healthcheck|oom-kill-disable|sig-proxy)")  # Options of docker without a word after them.
 PAIRED = re.compile(r"-[evpuwlmhac]|--(env|env-file|volume|mount|name|network|net|publish|entrypoint|user|workdir|platform|pull|label|memory|cpus|add-host|hostname|gpus|restart|cap-drop|cap-add|security-opt|tmpfs|pids-limit|shm-size|device|dns|ulimit|log-driver|log-opt|ip|cidfile|ipc|pid|userns|stop-timeout)")  # And those with one.
 NODE = {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "deno"}
-SETTING = re.compile(r"(?i)(npm_|uv_|pip_|bun_|yarn_|pnpm_|deno_|node_|corepack_|xdg_config|home=|path=)")  # A variable that can say where packages come from.
+SETTING = re.compile(r"(?i)(npm_|uv_|pip_|bun_|yarn_|pnpm_|deno_|node_|corepack_|xdg_config|home=)")  # A variable that can say where packages come from.
 # The only variables that may stand before a command without a person who looks. Any other could bring code or options along.
 QUIET = {"PORT", "HOST", "DEBUG", "LOG_LEVEL", "NODE_ENV", "TZ", "LANG", "LC_ALL", "CI", "NO_COLOR", "FORCE_COLOR", "PYTHONUNBUFFERED", "PYTHONDONTWRITEBYTECODE", "PYTHONUTF8"}
 # What a variable that holds a key can't be called, since loaders, shells and languages obey these.
 OBEYED = re.compile(r"(?i)LD_|DYLD_|PYTHON|PERL|RUBY|LUA|PHP|NODE_|BASH|ZDOTDIR|ENV$|PS\d$|PROMPT|SHELL|JAVA|JDK|_JAVA|DOTNET|GIT_|GCONV|CLASSPATH|EDITOR$|VISUAL$|PAGER$|IFS$")
-# Words that a shell itself obeys. Only the first few leave everything after them as it was.
-PLAINLY = {"cd", "echo", "pwd", "true"}
-BUILTINS = {*"[ : alias autoload bg bind bindkey break builtin caller command compgen complete compopt continue declare dirs disown emulate enable eval exec exit export false fc fg float functions getopts hash history integer jobs kill let limit local logout mapfile nocorrect noglob popd print printf pushd read readarray readonly rehash return sched set setopt shift shopt source suspend test times trap ttyctl type typeset ulimit umask unalias unfunction unhash unset unsetopt vared wait whence where which zcompile zle zmodload zstyle".split()} - PLAINLY
+# What a shell may be told here: plain commands, one after another. Any other sign can redirect, assign, define or start something out of sight.
+SHELLS, PLAINLY, TOLD = {"sh", "bash", "zsh", "dash", "ksh"}, {"cd", "echo", "pwd", "true"}, re.compile(r"[\w\s./:@%+,=;&|'\"-]*")
 # Options that stand before the script and only tune how it runs. With any other, what runs isn't known here.
 TUNES = {"node": re.compile(r"--(?:max-old-space-size|max-semi-space-size|stack-size)=\d+|--(?:no-warnings|no-deprecation|trace-warnings|trace-deprecation|enable-source-maps|experimental-strip-types|expose-gc|use-system-ca)|--env-file(?:-if-exists)?=.+"),
          "perl": re.compile(r"-[wWtT]+"), "ruby": re.compile(r"-w"), "php": None, "lua": re.compile(r"-W")}
 SIMPLE, TAKES, MODULE = re.compile(r"-[bBdEiIOPqsSuvx]+"), re.compile(r"-[bBdEiIOPqsSuvx]*[XW](.*)"), re.compile(r"-[bBdEiIOPqsSuvx]*m(.*)")  # Python's own options: alone, with a value, and the module to run.
 RUNS_CODE = {"timeit", "pdb", "bdb", "code", "codeop", "runpy", "cProfile", "profile", "trace", "asyncio", "idlelib"}  # Modules of Python that run what they are handed.
-UNCLEAR = (None, None, None)  # It names a program that fetches packages, in a way that can't be followed here.
+UNCLEAR = (None, None, None)  # It starts something that can't be followed here.
 
 
 def PROGRAM(word):
@@ -101,9 +94,9 @@ def PROGRAM(word):
     return "pip" if re.fullmatch(r"pip[\d.]+", name) else {"yarnpkg": "yarn"}.get(name, name)
 
 
-def named_in(words, more=()):
+def named_in(words):
     """Whether a program that fetches packages is named anywhere in a command, also inside a text that a shell would run."""
-    return any(PROGRAM(part) in {*RUNNERS, "docker", "podman", *more} for word in words for part in re.split(r"[\s;&|()<>`$'\"{}=,\[\]]+", word) if part)
+    return any(PROGRAM(part) in {*RUNNERS, "docker", "podman"} for word in words for part in re.split(r"[\s;&|()<>`$'\"{}=,\[\]]+", word) if part)
 
 
 def inner(words):
@@ -126,9 +119,9 @@ def inner(words):
                 option = words.pop(0)
                 if option in ("-S", "--split-string") and words:
                     words[:1] = shlex.split(words[0])
-                elif option in ("-u", "--unset", "-C", "--chdir", "-P") and words:
+                elif option in ("-u", "--unset", "-C", "--chdir") and words:
                     words.pop(0)
-                    moved |= option in ("-C", "--chdir", "-P")
+                    moved |= option in ("-C", "--chdir")
                 elif option not in ("-i", "-", "--ignore-environment", "--") and not option.startswith("--unset="):
                     return None, moved
         else:
@@ -139,40 +132,42 @@ def inner(words):
 def fetched(words):
     """Every package that a command would download and run, as (name, exact version or None, where it comes from or None).
 
-    Empty only for a command whose every word up to the program's own is known here: then it starts something that is already on this
-    computer. What that program does later by itself can't be seen from its name. Anything else gives UNCLEAR, and a person has to look.
+    Empty only for the few programs that are known here, told to start something that is already on this computer. What that does later by
+    itself can't be seen from its name. Anything else gives UNCLEAR, and a person has to look. So this names what it can follow, never
+    what is dangerous: such a list is never complete.
     """
     try:
-        rest, moved = inner(words)
+        words, moved = inner(words)
+        found = [UNCLEAR] if not words or not re.fullmatch(r"[\w.+-]+", PROGRAM(words[0])) else follow(words, PROGRAM(words[0]), moved)
     except ValueError:
-        rest, moved = None, False
-    if rest is None:
         return [UNCLEAR]
-    words, program = rest, PROGRAM(rest[0]) if rest else ""
-    if not words or re.search(r"[$`*?~{]", program) or program in BUILTINS:  # What runs is worked out only when it runs, or changes what runs after it.
-        return [UNCLEAR]
-    if moved and program not in RUNNERS:  # Another place to look for programs or for their settings.
-        return [UNCLEAR]
-    if program in ("sh", "bash", "zsh", "dash", "ksh"):
-        at, command = 1, False
+    return found or ([UNCLEAR] if moved else [])
+
+
+def follow(words, program, moved):
+    """The same for one command whose first word is the program."""
+    if program in PLAINLY:
+        return []
+    if program in SHELLS:
+        at, command, fine = 1, False, True
         while at < len(words) and words[at][:1] in "-+" and words[at] not in ("-", "--"):
             letters = "" if words[at].startswith("--") else words[at][1:]
             command |= "c" in letters
-            at += 2 if letters.endswith(("o", "O")) or words[at] in ("--rcfile", "--init-file") else 1
+            named = letters.endswith("o")  # The next word is a setting.
+            fine &= bool(words[at] in ("--norc", "--noprofile") or re.fullmatch(r"-[ceflux]*o?", words[at])) and (not named or words[at + 1:at + 2] in (["pipefail"], ["errexit"], ["nounset"]))
+            at += 1 + (named or letters.endswith("O") or words[at] in ("--rcfile", "--init-file"))
         if at < len(words) and words[at] in ("-", "--"):
             at += 1
         if at >= len(words):  # It obeys whatever another program hands it.
             return [UNCLEAR]
-        if command:
-            parts = [p for p in re.split(r"[;&|\n]+", words[at]) if p.strip()]
-            try:
-                found = [f for part in parts for f in fetched(shlex.split(part))]
-            except ValueError:
-                found = [UNCLEAR]
-            if re.search(r"[$<>]\(|`", words[at]) or KEYWORDS.search(words[at]) or named_in(words[1:at] + words[at + 1:], OTHERS):  # A command inside a command, or handed to one.
-                found.append(UNCLEAR)
-            # A step before it, such as going to another folder, may count for all that follow.
-            return [(n, v, None) for n, v, _ in found] if moved or len(parts) > 1 else found
+        if not command:
+            return [] if fine and not named_in(words) else [UNCLEAR]
+        parts = [p for p in re.split(r"[;&|\n]+", words[at]) if p.strip()]
+        found = [f for part in parts for f in fetched(shlex.split(part))]
+        if not fine or not TOLD.fullmatch(words[at]):
+            found.append(UNCLEAR)
+        # A step before it, such as going to another folder, may count for all that follow.
+        return [(n, v, None) for n, v, _ in found] if moved or len(parts) > 1 else found
     if re.fullmatch(r"(python|pypy)[\d.]*w?|py", program):
         at = 1
         while at < len(words) and words[at].startswith("-"):
@@ -191,23 +186,26 @@ def fetched(words):
                 program = PROGRAM(name)
                 if not re.fullmatch(r"\w+(\.\w+)*", words[0] if words else "") or name in RUNS_CODE:
                     return [UNCLEAR]
+                if program not in RUNNERS:
+                    return [UNCLEAR] if named_in(words) else []
                 break
             else:  # A program that is written out in the command itself, or an option that nobody here knows.
                 return [UNCLEAR]
-        if at >= len(words) and program not in RUNNERS and re.fullmatch(r"(python|pypy)[\d.]*w?|py", program):  # It obeys whatever it is handed.
-            return [UNCLEAR]
+        if program not in RUNNERS:  # Without a script it obeys whatever it is handed.
+            return [UNCLEAR] if at >= len(words) or named_in(words) else []
     elif found := re.fullmatch(r"(node|perl|ruby|php|lua)(?:js)?[\d.]*", program):
         at, fine = 1, TUNES[found[1]]
         while at < len(words) and fine and fine.fullmatch(words[at]):
             at += 1
         if words[1:] in (["--version"], ["-v"], ["--help"]):
             return []
-        if at >= len(words) or words[at].startswith("-") or words[at] == "inspect":
+        if at >= len(words) or words[at].startswith("-") or words[at] == "inspect" or re.match(r"\w+:(?!\\)|\|", words[at]):
             return [UNCLEAR]
+        return [UNCLEAR] if named_in(words) else []
     if program in ("docker", "podman"):
-        if "run" not in words:
-            return [UNCLEAR] if {"compose", "exec", "pull", "create", "start"} & set(words) else []
-        rest = words[words.index("run") + 1:]
+        if words[1:2] != ["run"]:
+            return [] if words[1:] in (["version"], ["--version"], ["info"], ["ps"], ["images"]) else [UNCLEAR]
+        rest = words[2:]
         while rest and rest[0].startswith("-"):
             alone = ALONE.fullmatch(rest[0]) or rest[0].startswith("--") and "=" in rest[0]
             if not alone and not PAIRED.fullmatch(rest[0]):
@@ -216,7 +214,7 @@ def fetched(words):
         image, _, print_ = (rest[0] if rest else "?").partition("@")
         return [(image, print_ if re.fullmatch(r"sha256:[0-9a-f]{64}", print_) else None, "docker")]
     if program not in RUNNERS:
-        return [UNCLEAR] if program in OTHERS or named_in(words) else []
+        return [UNCLEAR]
     rest, named, files, more_runs = words[1:], [], [], []
     more = program == "pip"  # Whether every word is a package, not only the first.
     own = False  # Whether the first word is a command or a file of one's own.
@@ -243,9 +241,11 @@ def fetched(words):
                 return [] if at == 0 and then in HERE[f"uv {rest[at]}"] else [UNCLEAR]
         own, more = program == "uv" and rest[at] == "run", more or rest[at] in ("install", "i", "add", "pip")
         rest = [w for i, w in enumerate(rest) if i != at and not (program == "uv" and rest[at] in ("tool", "pip") and w in ("run", "install"))]
+    module = False
     while rest:
         word = rest.pop(0)
         option, given, value = word.partition("=")
+        module |= word in ("-m", "--module")
         full = word if option in TAKING else next((o for o in LISTS + INSTEAD + BESIDE if len(option) > 3 and o.startswith(option)), option)  # Some of these programs take the beginning of an option for all of it.
         moved |= word.startswith("-") and full not in HARMLESS and option not in HARMLESS
         if own and word.startswith("-") and program == "uv" and option not in {*ALWAYS, *WITH, *TAKING, *LISTS, *BESIDE, "-p", "-w", "-i", "-f", "-c"}:
@@ -260,7 +260,8 @@ def fetched(words):
             rest = rest[1:]
         elif not word.startswith("-"):
             if own:  # A command that this one starts can fetch something itself, and an address is a program from elsewhere.
-                more_runs = [(word, None, None)] if "://" in word else fetched([word, *rest])
+                python = ["python3", "-m"] if module else ["python3"] if re.search(r"(?i)\.pyw?$", word) else []
+                more_runs = [(word, None, None)] if "://" in word else fetched([*python, word, *rest])
             else:
                 named.append(word)
             if not more:
@@ -281,7 +282,7 @@ def vouched(words, checked):
     for name, version, source in fetched(words):
         if name is None:
             if not checked:
-                raise ValueError("RattleOS can't follow what this command would download. Write the program that fetches it first, with one full version, or look at what it does and tick the box.")
+                raise ValueError("RattleOS can't follow everything that this command starts. Look at what it does, then tick the box. If it fetches a package, write that program first, with one full version.")
             continue
         known = KNOWN.get(name)
         near = [k for k in difflib.get_close_matches(name.lower(), KNOWN, 3, .8) if k != name]
