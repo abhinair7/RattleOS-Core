@@ -6,7 +6,7 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 
 ## What protects what
 
-- The desktop listens only on this computer, and needs a private link that changes at each start.
+- The desktop listens only on this computer. A request without a key is refused before its contents are read. Opening RattleOS gives the browser a key of its own, which lasts until it goes 90 days unused or you sign it out in Security. RattleOS keeps only a fingerprint of it.
 - Keys are in the operating system's key store, never in a file.
 - Your records can be split between this computer and a USB stick, so that whoever has only one of them has noise. A checked proof covers the rule, for good random numbers. [What it rests on](docs/THREAT_MODEL.md#records-on-two-places).
 - A call that changes something and gets no answer is never sent again by itself, so nothing is paid twice. The records say if it happened, or a person who looked. A checked proof covers the rule.

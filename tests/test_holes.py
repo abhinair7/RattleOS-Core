@@ -405,7 +405,7 @@ class Holes(unittest.TestCase):
     def test_18_keys_and_permissions_run_out(self):
         ask = self.web()
         for token in ("", "x", ui.TOKEN[:-1], ui.TOKEN + "a"):
-            self.assertEqual(ask("GET", "/api/desk", X_Token=token)[0], 403)
+            self.assertEqual(ask("GET", "/api/desk", X_Token=token)[0], 401)
         self.assertEqual(ask("GET", "/api/desk", Host="evil.example")[0], 403)
         # The kernel's grant ends with the key, also in the middle of a conversation.
         routes = self.desk.profile / "routes.json"

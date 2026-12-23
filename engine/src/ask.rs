@@ -1217,11 +1217,16 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
                 if let Some(text) = pieces(s, q, &say_.num(m, n), m, known) { return done(text, Some(n), &rows) }
                 return done(format!("{}{} in {}.", say_.num(m, n), label(m), noun(s, q, Some(rows.len()), known)), Some(n), &rows);
             }
+            // Who owes the most stands first, and the sum is said.
+            let debts = rows.len() > 1 && q.flags.iter().any(|f| f.0 == "owes" && f.1);
+            let mut rows = rows;
+            if debts { rows.sort_by(|a, b| b.num("owes").total_cmp(&a.num("owes"))) }
             // The same fault again and again is said once, with how often.
             let mut names: Vec<String> = vec![];
             for t in rows.iter().map(|r| title(r)) { if s.id != "faults" || !names.contains(&t) { names.push(t) } }
             if s.id == "faults" { for t in &mut names { let n = rows.iter().filter(|r| title(r) == *t).count(); if n > 1 { t.push_str(&format!(", {n} times")) } } }
-            let head = noun(s, q, Some(rows.len()), known);
+            let mut head = noun(s, q, Some(rows.len()), known);
+            if debts { head.push_str(&format!(", {} in all", say_.num("owes", total(&rows, "owes")))) }
             // Five names out of ninety say little. How many and how much says more, and the list stands beneath.
             if rows.len() > 8 && !money.is_empty() { return done(format!("{}.{money}", capital(&head)), Some(rows.len() as f64), &rows) }
             done(format!("{}: {}.", capital(&head), few(&names)), Some(rows.len() as f64), &rows)

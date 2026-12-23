@@ -169,7 +169,7 @@ function beside(w) {
     const turns = S.assistant.chat.filter(t => (t.window || t.app) === w.id).slice(-8), waiting = S.assistant.cards.filter(c => c.state === 'waiting').length, low = said.scrollHeight - said.scrollTop - said.clientHeight < 60;
     said.replaceChildren(...(turns.length ? turns.map(t => h('div', { class: `said ${t.who} ${t.failed ? 'error' : ''}` }, t.steps?.length ? h('div', { class: 'steps' }, t.steps.map(s => h('span', {}, s.label))) : '', t.text || mark('warn', 'Working…'), t.model && t.text ? h('small', { class: 'under dim' }, `${t.model}${t.saw ? ', which saw this window' : ''}`) : '')) : [h('p', { class: 'dim' }, show.checked ? 'It sees what this window shows. Select something first to ask about just that.' : 'It doesn’t see this window until you tick the box below.')]), waiting ? h('button', { class: 'plain', onclick: () => launch('assistant') }, `${waiting} to approve`) : ''); if (low) said.scrollTop = said.scrollHeight;
   }
-  show.addEventListener('change', paint); w.side = paint; seers.add(paint); box.append(rule, said, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); send(); } }, ask, h('button', { class: 'do main', disabled: manual }, 'Ask'), sends)); w.el.append(box); w.el.classList.add('sided'); paint(); tried(() => links()); watch(); ask.focus({ preventScroll: true });
+  show.addEventListener('change', paint); w.side = paint; seers.add(paint); box.append(rule, said, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); send(); } }, ask, h('button', { class: 'do main' }, 'Ask'), sends)); w.el.append(box); w.el.classList.add('sided'); paint(); tried(() => links()); watch(); ask.focus({ preventScroll: true });
 }
 
 // What a server says about its tool, without its instructions to a model. The whole text is in the title.
@@ -178,38 +178,3 @@ const brief = text => { const plain = String(text || '').split(/\s#+\s|\s- |\n/)
 /* One switch for all AI */
 async function halt(on) { await tried(async () => { S.assistant = await api('/api/desk/halt', { on }); await refresh(); toast(on ? 'All AI is stopped. Nothing it asks for gets through.' : 'AI can work again.'); }); }
 APPS.connections = { name: 'Connections', size: [1120, 720], icon: '', make: connections };
-
-// The native shell keeps grants read-only and makes no requests to tool servers.
-function connectionReport() {
-  const body = h('div', { class: 'body', 'aria-live': 'polite' });
-  let pending = false;
-  async function read() {
-    if (pending) return;
-    pending = true;
-    try {
-      const data = await api('/api/desk/connections');
-      const rows = Object.entries(data.apps).map(([app, rule]) => {
-        const cells = data.connections.map(c => {
-          const answer = c.says[app];
-          return h('td', {}, mark(answer === 1 ? 'ok' : 'warn',
-            answer === 1 ? 'Allowed' : answer === 'private' ? 'Private' : 'Denied'));
-        });
-        return h('tr', {}, h('td', { class: 'who' }, nameOf(app)),
-          h('td', {}, rule.private ? 'Local only' : 'Policy applies'),
-          h('td', {}, PLACE[rule.place || ''] || 'Unassigned'), ...cells);
-      });
-      body.replaceChildren(h('h1', {}, 'Connections'),
-        h('p', { class: 'intro' }, 'Rattle checks app ownership and data release separately. Each tool still needs its own permission. Models are off in this window.'),
-        ...(data.error ? [h('p', { class: 'error' }, data.error)] : []),
-        h('table', { class: 'matrix' },
-          h('thead', {}, h('tr', {}, ['App', 'Data', 'Configured placement', ...data.connections.map(c => c.name)].map(label => h('th', {scope:'col'}, label)))),
-          h('tbody', {}, rows)),
-        h('p', {class:'dim'}, data.connections.length ? 'Read-only policy snapshot' : 'No company connections configured.'),
-        button('Refresh decisions', read));
-    } catch (e) {
-      body.replaceChildren(h('p', {class:'error'}, e.message), button('Retry', read));
-    } finally { pending = false; }
-  }
-  return {show: body, update: read};
-}
-if (manual) APPS.connections.make = connectionReport;

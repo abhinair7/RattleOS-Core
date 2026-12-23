@@ -21,9 +21,9 @@ async function give(to, d) {
     launch('bases', { id: made.id, table: made.tables?.[0]?.name || APPS[d.from].name }); toast('It is a table of your own now. The original didn’t change.');
   } catch (e) { toast(e.message, true); }
 }
-const givings = row => { const from = [...open.values()].find(w => w.el.contains(row))?.id, table = row.closest('table'); return manual || !from ? [] : Object.entries(TAKERS).map(([to, [name]]) => [name, () => { const d = lifted(table, [row], from); if (d) give(to, d); }]); };
+const givings = row => { const from = [...open.values()].find(w => w.el.contains(row))?.id, table = row.closest('table'); return !from ? [] : Object.entries(TAKERS).map(([to, [name]]) => [name, () => { const d = lifted(table, [row], from); if (d) give(to, d); }]); };
 addEventListener('pointerdown', e => {
-  if (e.button || manual || e.pointerType === 'touch') return; const at = e.target.closest('tbody tr, thead tr'), w = at && [...open.values()].find(w => w.el.contains(at)); if (!w || e.target.closest('button,input,select,a,label,textarea,summary')) return;
+  if (e.button || e.pointerType === 'touch') return; const at = e.target.closest('tbody tr, thead tr'), w = at && [...open.values()].find(w => w.el.contains(at)); if (!w || e.target.closest('button,input,select,a,label,textarea,summary')) return;
   const table = at.closest('table'), rows = at.parentNode.tagName === 'THEAD' ? [...table.tBodies].flatMap(b => [...b.rows]) : [at], x = e.clientX, y = e.clientY; let chip, shelf, d, over;
   const move = m => {
     if (!chip) {

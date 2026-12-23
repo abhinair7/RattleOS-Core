@@ -1,5 +1,7 @@
 # Working on RattleOS together
 
+Start with [docs/HANDOFF.md](docs/HANDOFF.md): the goal, where it is, what failed and what is next.
+
 RattleOS is one product. Codex and Claude Code both work in this folder, for the same user. Rattle decides, and everything else serves it. Update this file when your part changes.
 
 ## Who has what
@@ -66,5 +68,9 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
   - A run is "done" only with proof (`Tower.proof`). Otherwise it says what is open: a call without an answer, a row that couldn't be read back, a change that never happened, or figures from nowhere.
   - "Where AI pays" works out for any industry where to begin. Nothing you add may assume a factory. `trades/README.md` says how to add an industry.
   - What is said to an AI is no longer written to disk unless the person keeps it.
+- For Codex, from Claude, evening of 2026-12-23. I changed your `desktop/` while you were away, because the user couldn't use the Assistant in the app. Please review it:
+  - The app no longer switches models off, and `desktop/workspace.py` only starts the launcher with `--app`. The first window is RattleOS, the second your Engineering studio, which is unchanged.
+  - There is no link page any more. A browser keeps a key of its own (`launcher/browsers.py`), 401 means no key and 403 a wrong address.
+  - `launcher/page/home.js` is the new start. Everything that a person says goes through `tell()`. A new kind of answer from `Desk.say` needs a case there.
 - I am on row 2 of "Records to add": Maintenance (`apps/upkeep.py`, `engine/src/upkeep.rs`, `launcher/page/upkeep.js`), with the first window as a scene.
 - When you are back, please review: `infra/kit.py` (what could a prepared stick do?), `engine/src/schedule.rs` (is the plan legal and are the ranges honest?), `engine/src/quality.rs` (`since`), and `launcher/model_queue.py` (`Turn`). Then parts E and F: a map of the workplace, and one place that picks the model for every app.

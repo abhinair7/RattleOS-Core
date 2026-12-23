@@ -20,6 +20,7 @@ from infra import cell, install
 from infra.stdio_gate import CHECKER, LIMIT, check_antt
 from .bases import ENGINE
 from .connections import APPS
+from . import gateway
 from .policy import HOST, PROJECT
 
 ESCAPE = """
@@ -245,7 +246,7 @@ class Shield:
                 with socket.create_server(("127.0.0.1", 0)) as server, socket.create_server(("127.0.0.1", 0)) as panel:
                     panel.setblocking(False)
                     job = {"home": str(Path.home()), "records": str(self.desk.file), "rules": str(self.desk.profile / "routes.json"), "port": server.getsockname()[1], "panel": panel.getsockname()[1], "other": other.pid}
-                    held = {"net": False, "hide": [str(self.desk.home.parent)]}
+                    held = {"net": False, "hide": gateway.hidden(self.desk.home)}
                     done = subprocess.run(cell.wrap(held, [sys.executable, "-c", ESCAPE, json.dumps(job)], own), cwd=own, env={"PATH": os.defpath, "HOME": own, "TMPDIR": own}, capture_output=True, text=True, timeout=40)
                     said = json.loads(done.stdout)
                     # The stand-in panel says for itself whether anything arrived.

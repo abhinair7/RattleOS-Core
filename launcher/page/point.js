@@ -45,7 +45,7 @@ function sayer(kind, id, { after = () => {}, all = true } = {}) {
     if (!r) return; held = r.kind === 'do' ? r : null; list.hidden = r.kind === 'do' || !!into;
     if (r.kind === 'offer') { list.replaceChildren(...r.ways.map(way => h('button', { type: 'button', onclick: () => pick(way) }, way))); out.replaceChildren(); return; }
     if (r.kind === 'more') { into = r.into; list.hidden = true; box.value = ''; box.placeholder = r.question; box.setAttribute('aria-label', r.question); out.replaceChildren(h('p', { class: 'asked' }, r.question)); return box.focus(); }
-    if (r.kind === 'ask') return out.replaceChildren(h('p', { class: 'dim' }, 'That is a question.'), manual ? '' : button('Ask the assistant', () => { after(); launch('assistant', r.text); }, 'main'));
+    if (r.kind === 'ask') return out.replaceChildren(h('p', { class: 'dim' }, 'That is a question.'), button('Ask the assistant', () => { after(); launch('assistant', r.text); }, 'main'));
     if (r.kind !== 'do') return out.replaceChildren(h('p', { class: 'dim' }, r.say));
     const last = [...new Set(r.changes.map(c => c.final).filter(Boolean))]; out.replaceChildren(effects(r.changes) || '', last.length ? h('p', { class: 'dim' }, last.join(' ')) : '', button('Yes, do it', () => yes(r), 'main'));
   }
@@ -63,7 +63,7 @@ function sayer(kind, id, { after = () => {}, all = true } = {}) {
 let pointing = null;
 const leaveIt = back => { const p = pointing; pointing = null; if (!p) return; p.box.remove(); removeEventListener('pointerdown', p.out, true); p.el?.classList.remove('pointed'); if (back) p.el?.focus?.({ preventScroll: true }); };
 function pointAt({ kind, id, el }, at, text, extra = []) {
-  leaveIt(); const r = recordOf(kind, id); if (!r || manual && !r) return; const [name, line, src] = FACE[kind](r), say = sayer(kind, id, { after: () => leaveIt(true) });
+  leaveIt(); const r = recordOf(kind, id); if (!r) return; const [name, line, src] = FACE[kind](r), say = sayer(kind, id, { after: () => leaveIt(true) });
   const rest = h('div', { class: 'offers rest', hidden: true }, extra.filter(Boolean).map(([t, go]) => h('button', { type: 'button', onclick: () => { leaveIt(); go(); } }, t))), more = extra.length > 0 && h('button', { type: 'button', class: 'plain', onclick: () => { rest.hidden = !rest.hidden; more.textContent = rest.hidden ? 'More' : 'Less'; put(); } }, 'More');
   const box = h('div', { id: 'at', role: 'dialog', 'aria-label': name, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leaveIt(true); } } }, h('header', {}, h('img', { src, alt: '', draggable: false }), h('div', {}, h('b', {}, name), h('small', {}, line)), h('button', { type: 'button', class: 'plain', onclick: () => { leaveIt(); launch(HOME[kind], ['order', 'invoice'].includes(kind) ? { find: `#${id}` } : kind === 'material' ? { material: r.name } : kind === 'job' ? { find: r.machine } : { find: r.name || String(id) }); } }, 'Open')), say.root, more, rest);
   const out = e => { if (!box.contains(e.target)) leaveIt(); }; pointing = { box, out, el, kind, id }; el?.classList.add('pointed'); $('world').append(box); addEventListener('pointerdown', out, true);

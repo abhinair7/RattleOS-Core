@@ -5,6 +5,7 @@ from .activity import activity
 from .advice import GUIDE
 from . import gateway, placement
 from .bases import ENGINE
+from .browsers import Browsers, alive, gone, here, there
 from .stick import Stick
 from .connections import vouched
 from .desk import NAME as COMPANY, Desk, named
@@ -19,6 +20,7 @@ import json
 import os
 import re
 import secrets
+import select
 import shlex
 import shutil
 import signal
@@ -34,7 +36,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-TOKEN, HANDED = secrets.token_urlsafe(24), {}
+TOKEN, HANDED, BORN = secrets.token_urlsafe(24), {}, secrets.token_hex(6)
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
     **{f"/{name}.js": (HERE / f"{name}.js", "text/javascript") for name in ("desk", "links", "hearing", "ears")},
@@ -716,7 +718,7 @@ def open_page(link):
     page = Path(tempfile.mkdtemp(prefix="rattleos-")) / "open.html"
     page.touch(mode=0o600)
     page.write_text(f"<!DOCTYPE html><title>RattleOS</title><script>location.replace({json.dumps(link)})</script>")
-    webbrowser.open(page.as_uri())
+    return webbrowser.open(page.as_uri())
 
 
 def assistant_models():
@@ -766,6 +768,8 @@ class Handler(BaseHTTPRequestHandler):
     desk = None
     stick = None
     preview = None
+    browsers = None
+    link, shown = "", 0.0
 
     protocol_version = "HTTP/1.1"
     timeout = 75  # An idle connection closes after this many seconds.
@@ -779,7 +783,7 @@ class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body, kind="application/json"):
         data = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
-        if self.command == "POST" and status in (403, 405, 413):
+        if self.command == "POST" and status in (401, 403, 405, 413):
             self.send_header("Connection", "close")  # The body wasn't read, so the connection can't be used again.
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
@@ -837,25 +841,57 @@ class Handler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True  # The browser has enough of it.
 
-    def is_ours(self, needs_token):
-        """Other websites and users of this computer can reach this port too.
+    def barred(self, needs_key):
+        """Why this caller stays out, if it does: 403 for another address, 401 for no key.
 
-        They can't know the token. The setup page doesn't hold it, and gets it from the link that we open.
+        Other websites and users of this computer can reach this port too. They can't know a key. This start's own is in the link that we
+        open, and a browser that was opened with one keeps a lasting key of its own.
         """
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"localhost:{port}", f"127.0.0.1:{port}"):
-            return False
+            return 403
         given = self.headers.get("X-Token", "")
-        if not needs_token or secrets.compare_digest(given.encode(), TOKEN.encode()):
-            return True
+        if not needs_key or secrets.compare_digest(given.encode(), TOKEN.encode()) or self.browsers and self.browsers.knows(given):
+            return 0
         if self.desk:
             self.desk.knocked(f"{given} {self.headers.get('Authorization', '')}"[:1000])
-        return False
+        return 401
+
+    def let_in(self):
+        """A browser without a key asked for one click instead of a link. It is told nothing. The signed-in page opens in the browser of
+        the person at this computer, the same way as when RattleOS starts. Another website can't ask for it."""
+        if self.headers.get("Origin") != f"http://{self.headers.get('Host')}" or not self.link:
+            return self.reply(403, {"error": "Not allowed."})
+        with self.lock:
+            soon, Handler.shown = time.monotonic() - Handler.shown < 3, time.monotonic()
+        return self.reply(200, {"opened": soon or open_page(self.link)})
+
+    def browser(self, body=None):
+        """Which browsers are signed in. A person can sign one out, or all others."""
+        key = self.headers.get("X-Token", "")
+        if not self.browsers:
+            return self.reply(404, {})
+        if body is None:
+            return self.reply(200, {"browsers": self.browsers.view(key)})
+        if body.get("do") == "let":  # Only this start's own link gives a key.
+            if not secrets.compare_digest(key.encode(), TOKEN.encode()):
+                raise ValueError("Open RattleOS again to sign a browser in.")
+            return self.reply(200, {"key": self.browsers.let(self.headers.get("User-Agent", ""), body.get("had"))})
+        if body.get("do") != "out" or not isinstance(body.get("which"), str):
+            raise ValueError("Unknown request")
+        return self.reply(200, {"browsers": self.browsers.out(key, body["which"])})
 
     def do_GET(self):
         path = self.path.split("?")[0]
-        if not self.is_ours(path.startswith("/api/")):
-            return self.reply(403, {"error": "Not allowed."})
+        if barred := self.barred(path.startswith("/api/")):
+            return self.reply(barred, {"error": "Not allowed."})
+        if path == "/" and self.headers.get("Host", "").startswith("localhost"):  # Browsers keep keys by address, so there is one address.
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{self.server.server_address[1]}/")
+            self.send_header("Content-Length", "0")
+            return self.end_headers()
+        if path == "/api/browser":
+            return self.browser()
         if path == "/":
             view = "preview.html" if self.preview is not None else "desk.html"
             return self.reply(200, (HERE / view).read_bytes(), "text/html")
@@ -881,6 +917,8 @@ class Handler(BaseHTTPRequestHandler):
                 if path.startswith("/api/desk/stick") and self.stick:
                     return self.reply(200, self.stick.get(path))
                 said = self.desk.get(path)
+                if path == "/api/desk/changed":
+                    said["born"] = BORN  # A page from before a restart sees that it needs the new scripts.
                 if path == "/api/desk" and self.stick and self.stick.state == "open":
                     said["carried"] = {"said": self.stick.said}
                 return self.reply(200, said)
@@ -902,8 +940,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.preview is not None:
             return self.reply(405, {"error": "Read-only preview"})
-        if not self.is_ours(True):
-            return self.reply(403, {"error": "Not allowed."})
+        if self.path == "/api/page" and not self.barred(False):
+            return self.let_in()
+        if barred := self.barred(True):
+            return self.reply(barred, {"error": "Not allowed."})
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if self.path == "/api/desk/documents":  # The file itself. Its name is in a header, since an address may be kept in logs.
@@ -916,6 +956,8 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < size <= 4_000_000:
                 return self.reply(413, {"error": "Invalid request size"})
             body = decode(self.rfile.read(size), 4_000_000, fractions=self.path in FRACTIONS)
+            if self.path == "/api/browser":
+                return self.browser(body)
             if self.path.startswith("/api/desk/"):
                 if self.path == "/api/desk/stick" and self.stick:
                     return self.reply(200, self.stick.do(body))
@@ -979,7 +1021,7 @@ def anew(given, port):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="RattleOS launcher")
-    parser.add_argument("--port", type=int, default=4180)
+    parser.add_argument("--port", type=int, help="4180, or another one if that is taken")
     parser.add_argument(
         "--home",
         type=Path,
@@ -987,6 +1029,7 @@ if __name__ == "__main__":
         help="where setups are kept",
     )
     parser.add_argument("--no-open", action="store_true", help="don't open the browser")
+    parser.add_argument("--app", action="store_true", help="run for a window that reads the link here and ends this by closing its input")
     parser.add_argument(
         "--host-projection",
         action="store_true",
@@ -1019,7 +1062,25 @@ if __name__ == "__main__":
             parser.error("Invalid setup name")
         Handler.preview = snapshot(ROOT / options.preview_cloud, POLICY)
     handed()
-    server = ThreadingHTTPServer(("127.0.0.1", options.port), Handler)
+    # One RattleOS for one folder. A second start opens the one that runs, and an app window goes on with it if that one ends.
+    if Handler.preview is None and not HANDED and (found := there(ROOT)):
+        options.port, TOKEN, other = found
+        link = f"http://127.0.0.1:{options.port}/#{TOKEN}"
+        if not options.app:
+            print("RattleOS is already open." if not options.no_open and open_page(link) else f"RattleOS is at {link}", flush=True)
+            sys.exit(0)
+        print(link, flush=True)
+        while alive(other):
+            if select.select([sys.stdin], [], [], 1)[0]:
+                sys.exit(0)
+    try:
+        server = ThreadingHTTPServer(("127.0.0.1", options.port or 4180), Handler)
+    except OSError:
+        if options.port and not options.app:
+            sys.exit(f"Another program uses port {options.port}. Close it, or start RattleOS without --port.")
+        TOKEN, server = secrets.token_urlsafe(24), ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    if Handler.preview is None:
+        Handler.browsers = Browsers(ROOT)
 
     def furnish(home):
         """Start the desktop on these files."""
@@ -1046,11 +1107,16 @@ if __name__ == "__main__":
         furnish(ROOT)
     if Handler.preview is None:
         threading.Thread(target=stick.watch, daemon=True).start()
-    address = f"http://127.0.0.1:{server.server_port}"
-    link = f"{address}/#{TOKEN}"
-    print(f"RattleOS is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
-    if not options.no_open:
-        open_page(link)
+    link = Handler.link = f"http://127.0.0.1:{server.server_port}/#{TOKEN}"
+    if Handler.preview is None:
+        here(ROOT, server.server_port, TOKEN)
+    if options.app:
+        print(link, flush=True)
+        threading.Thread(target=lambda: (sys.stdin.buffer.read(1), server.shutdown()), daemon=True).start()
+    else:
+        print(f"RattleOS is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
+        if not options.no_open:
+            open_page(link)
     # So that being asked to quit also ends an assistant that is still working.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
@@ -1058,4 +1124,5 @@ if __name__ == "__main__":
     except KeyboardInterrupt:
         pass
     finally:
+        gone(ROOT, TOKEN)
         stick.finish()

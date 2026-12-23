@@ -131,19 +131,21 @@ fn chart(g: &Value) -> Value {
 
 struct Run { step: i64, bad: f64, pieces: f64, marks: Vec<(String, String)> }
 
-/// Which machine, shift or batch has more faults than the others that did the same steps.
-fn causes(runs: &[Run]) -> Vec<Value> {
-    let mut levels: BTreeSet<(String, String)> = BTreeSet::new();
+type Mark = (String, String);
+struct Found { mark: Mark, more: f64, p: f64, bad: f64, pieces: f64, other: (f64, f64), runs: usize }
+
+/// How each machine, shift and batch did against the others in the same steps. With `apart`, only runs that are alike in that mark too are compared.
+fn against(runs: &[Run], apart: Option<&Mark>) -> Vec<Found> {
+    let mut levels: BTreeSet<Mark> = BTreeSet::new();
     for r in runs { levels.extend(r.marks.iter().cloned()) }
-    let mut steps: BTreeMap<i64, Vec<usize>> = BTreeMap::new();
-    for (n, r) in runs.iter().enumerate() { steps.entry(r.step).or_default().push(n) }
+    let mut steps: BTreeMap<(i64, bool), Vec<usize>> = BTreeMap::new();
+    for (n, r) in runs.iter().enumerate() { steps.entry((r.step, apart.is_some_and(|a| r.marks.contains(a)))).or_default().push(n) }
     // Faults that a run would have if all runs of its step were alike.
     let mut over = vec![0.0; runs.len()];
     for of in steps.values() {
         let share = sum(of.iter().map(|&n| runs[n].bad)) / sum(of.iter().map(|&n| runs[n].pieces)).max(1.0);
         for &n in of { over[n] = runs[n].bad - share * runs[n].pieces }
     }
-    struct Found { mark: (String, String), more: f64, p: f64, bad: f64, pieces: f64, other: (f64, f64), runs: usize }
     let mut found: Vec<Found> = vec![];
     for mark in levels {
         let has: Vec<bool> = runs.iter().map(|r| r.marks.contains(&mark)).collect();
@@ -166,7 +168,22 @@ fn causes(runs: &[Run]) -> Vec<Value> {
         let (bad, pieces) = of(&with);
         found.push(Found { mark, more: seen, p: as_far as f64 / (MIXES + 1) as f64, bad, pieces, other: of(&without), runs: with.len() });
     }
-    let sure = holm(&found.iter().map(|f| f.p).collect::<Vec<_>>());
+    found
+}
+
+/// Which machine, shift or batch has more faults than the others that did the same steps. A shift that only worked more often on the bad
+/// machine isn't a cause, so what is found after the first one has to show beside it as well.
+fn causes(runs: &[Run]) -> Vec<Value> {
+    let found = against(runs, None);
+    let mut sure = holm(&found.iter().map(|f| f.p).collect::<Vec<_>>());
+    if sure.iter().filter(|p| **p < LEVEL).count() > 1 {
+        let top = (0..found.len()).min_by(|a, b| sure[*a].total_cmp(&sure[*b]).then(found[*b].more.total_cmp(&found[*a].more))).unwrap_or(0);
+        let beside = against(runs, Some(&found[top].mark));
+        let still = holm(&beside.iter().map(|f| f.p).collect::<Vec<_>>());
+        for n in (0..found.len()).filter(|n| *n != top) {
+            sure[n] = sure[n].max(beside.iter().position(|b| b.mark == found[n].mark).map_or(1.0, |at| still[at]));
+        }
+    }
     let mut out: Vec<(f64, Value)> = found.into_iter().zip(sure).map(|(f, p)| (p, json!({ "what": f.mark.0, "which": f.mark.1, "bad": f.bad, "pieces": f.pieces, "runs": f.runs, "other_bad": f.other.0, "other_pieces": f.other.1, "more": f.more, "p": p, "sure": p < LEVEL && f.more > 0.0 }))).collect();
     out.sort_by(|a, b| a.0.total_cmp(&b.0));
     out.into_iter().map(|o| o.1).collect()
@@ -280,6 +297,26 @@ mod tests {
         assert!(found[0]["sure"] == true && found[0]["which"] == "Mill 2", "{found:?}");
         let wrong = (0..60).filter(|_| causes(&runs(&mut luck, 0.0)).iter().any(|c| c["sure"] == true)).count();
         assert!(wrong <= 7, "{wrong} of 60"); // 1 of 20 is the promise, which is 3 here, give or take.
+    }
+
+    #[test]
+    fn a_shift_that_only_worked_more_on_the_bad_machine_is_no_cause() {
+        let mut luck = Luck(5);
+        let mut made = |late_adds: f64| -> Vec<Run> {
+            (0..240).map(|n| {
+                let late = luck.next() < 0.5;
+                let bad_mill = luck.next() < if late { 0.8 } else { 0.2 };
+                let share = 0.02 + if bad_mill { 0.2 } else { 0.0 } + if late { late_adds } else { 0.0 };
+                let bad = (0..6).filter(|_| luck.next() < share).count() as f64;
+                Run { step: n % 2, bad, pieces: 6.0, marks: vec![("machine".into(), if bad_mill { "Mill 2" } else { "Mill 1" }.into()), ("shift".into(), if late { "Late" } else { "Early" }.into())] }
+            }).collect()
+        };
+        let sure = |runs: &[Run]| causes(runs).iter().filter(|c| c["sure"] == true).map(|c| c["which"].as_str().unwrap().to_string()).collect::<Vec<_>>();
+        let wrong = (0..30).filter(|_| sure(&made(0.0)).contains(&"Late".to_string())).count();
+        assert!(wrong <= 4, "{wrong} of 30");
+        // When both do harm, both are named.
+        let both = (0..10).filter(|_| { let s = sure(&made(0.25)); s.contains(&"Late".to_string()) && s.contains(&"Mill 2".to_string()) }).count();
+        assert!(both >= 8, "{both} of 10");
     }
 
     #[test]

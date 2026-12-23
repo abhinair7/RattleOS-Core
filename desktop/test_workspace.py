@@ -1,4 +1,4 @@
-"""Require the full business launcher checkout and test the window in a disposable home."""
+"""The Mac window's own server, in a disposable home: the same desktop as in a browser, with everything in it."""
 
 import json
 from pathlib import Path
@@ -37,15 +37,15 @@ def check():
                     conn.close()
 
             assert b"desk.js" in request("/", 200)
-            request("/api/desk", 403, token="")
+            request("/api/desk", 401, token="")
             assert json.loads(request("/api/desk", 200))["company"] is None
             request("/api/desk/start", 200, {"name": "Test records", "sample": True})
             assert (Path(tmp) / "RattleOS/company/company.sqlite").is_file()
             state = json.loads(request("/api/desk", 200))
-            assert (
-                state["company"]["name"] == "Test records"
-                and state["assistant"]["models"] == []
-            )
+            assert state["company"]["name"] == "Test records"
+            # The records answer without any model, also in the window.
+            told = json.loads(request("/api/desk/ask", 200, {"text": "Who owes us money?"}))["chat"][-1]
+            assert told["found"]["records"], told
             problem = {
                 "do": "say",
                 "text": "Every shift, report machines that stopped on the factory floor"
@@ -54,23 +54,22 @@ def check():
             assert json.loads(solved)["plan"]["app"] == "production"
             assert json.loads(solved)["talk"]["issues"] == ["stops"]
             request("/api/desk/builder", 400, {"do": "build"})
-            request("/api/desk/builder", 403, problem, token="")
+            request("/api/desk/builder", 401, problem, token="")
             request("/api/desk/report", 200, {"report": "ai", "days": 7})
             request("/api/desk/supply", 200)
             assert json.loads(request("/api/desk/planned", 200))["jobs"]
             assert json.loads(request("/api/desk/quality", 200))["measures"]
             request("/api/desk/time", 200, {"days": 28})
-            request("/api/desk/planned", 403, token="")
+            request("/api/desk/planned", 401, token="")
             request("/api/desk/catalog", 200)
-            request("/api/desk/catalog", 403, token="")
-            request("/api/desk/document", 403, {})
+            request("/api/desk/catalog", 401, token="")
             assert json.loads(request("/api/desk/documents", 200))["rows"] == []
             query = {"text": "pump pressure"}
             assert json.loads(request("/api/desk/document-answer", 200, query))["sources"] == []
-            request("/api/desk/document-answer", 403, query, token="")
+            request("/api/desk/document-answer", 401, query, token="")
             upload = "/api/desk/documents"
             headers = {"X-Name": "Manual.txt", "Content-Type": "application/octet-stream"}
-            request(upload, 403, b"Pump pressure is 18 bar.", token="", headers=headers)
+            request(upload, 401, b"Pump pressure is 18 bar.", token="", headers=headers)
             current = json.loads(request(upload, 200, b"Pump pressure is 20 bar.", headers=headers))["added"]
             headers["X-Replaces"] = str(current)
             revised = json.loads(request(upload, 200, b"Pump pressure is 30 bar.", headers=headers))["added"]
@@ -81,7 +80,7 @@ def check():
             request("/api/desk/remove-document", 200, {"id": revised})
             assert not json.loads(request("/api/desk/find", 200, query))
             assert solved == request("/api/desk/builder", 200, problem)
-            request("/api/desk/controls", 403, {"what": "invalid"}, token="")
+            request("/api/desk/controls", 401, {"what": "invalid"}, token="")
             request("/api/desk/controls", 400, {"what": "invalid"})
             request("/api/desk/accounts", 200)
             for (
@@ -95,8 +94,7 @@ def check():
             request("/api/desk/backups", 200, {"make": True})
             links = json.loads(request("/api/desk/connections", 200))
             assert "production" in links["apps"]
-            request("/api/desk/connect", 403, {})
-            request("/api/desk/say", 403, {"text": "Open stock"}, token="")
+            request("/api/desk/say", 401, {"text": "Open stock"}, token="")
             go = json.loads(request("/api/desk/say", 200, {"text": "Open stock"}))
             assert go["kind"] == "open" and go["app"] == "stock"
             addition = {"text": "add a customer named Valley Tools"}
@@ -122,25 +120,15 @@ def check():
             assert count() == before + 1
             request("/setup", 200)
             request("/api/scan", 200)
-            for endpoint in (
-                "desk/ask",
-                "desk/nodes",
-                "desk/emit",
-                "desk/pulls",
-                "desk/capacity",
-                "desk/plan",
-                "desk/signin",
-                "desk/allow",
-                "desk/decide",
-                "setup",
-            ):
-                request("/api/" + endpoint, 403, {})
+            # Nothing is closed because it is the Mac window. A model that isn't there is said, and not refused.
+            missing = json.loads(request("/api/desk/ask", 400, {"text": "Write a poem about the sea.", "model": "nobody", "anyway": True}))
+            assert "Not allowed" not in missing["error"]
         finally:
             child.stdin.close()
             child.wait(timeout=5)
         assert child.returncode == 0
         print(
-            "Company setup, readback, access checks, disabled models and shutdown passed"
+            "Company setup, readback, access checks, answers without a model and shutdown passed"
         )
 
 

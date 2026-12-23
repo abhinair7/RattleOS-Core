@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -52,6 +52,11 @@ fn sealed(key: &[u8], parts: &[&[u8]]) -> Hash {
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Folders that nobody else can open, whatever the computer's usual setting is.
+fn private(dir: impl AsRef<Path>) -> std::io::Result<()> {
+    fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)
 }
 
 fn trouble(path: &Path) -> impl Fn(std::io::Error) -> String {
@@ -137,7 +142,7 @@ impl Place {
     fn new(dir: &Path, holds: [u8; 2], set: &str, epoch: u32) -> Result<Place, String> {
         let path = log(dir, set, epoch);
         let folder = path.parent().unwrap();
-        fs::create_dir_all(folder).map_err(trouble(folder))?;
+        private(folder).map_err(trouble(folder))?;
         let _ = fs::set_permissions(dir, fs::Permissions::from_mode(0o700)); // A stick without permissions still works.
         let file = OpenOptions::new().read(true).append(true).create(true).mode(0o600).open(&path).map_err(trouble(&path))?;
         let end = file.metadata().map_err(trouble(&path))?.len();
@@ -216,7 +221,7 @@ fn asked(given: &Value) -> Result<(BTreeMap<String, PathBuf>, Vec<String>, Vec<S
 
 fn locked(place: &Path) -> Result<Option<File>, String> {
     let path = place.join("in-use");
-    let file = OpenOptions::new().write(true).create(true).truncate(false).open(&path).map_err(trouble(&path))?;
+    let file = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(&path).map_err(trouble(&path))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(fs::TryLockError::WouldBlock) => Err("Another RattleOS on this computer has the records open.".into()),
@@ -256,7 +261,7 @@ impl Vault {
             if places.iter().any(|q| q.holds == holds || q.dir == dir) {
                 return Err("Each place has to be another one.".into());
             }
-            fs::create_dir_all(dir).map_err(trouble(dir))?;
+            private(dir).map_err(trouble(dir))?;
             places.push(Place::new(dir, holds, &set, 1)?);
         }
         let lock = locked(&places[0].dir)?;
@@ -514,7 +519,7 @@ impl Vault {
         for (name, known) in &read.files {
             let (top, rest) = inside(&self.take, name).ok_or("These parts name a file that can't be right.")?;
             let path = top.join(rest);
-            fs::create_dir_all(path.parent().unwrap()).map_err(trouble(&path))?;
+            private(path.parent().unwrap()).map_err(trouble(&path))?;
             let mut out = OpenOptions::new().write(true).create(true).truncate(true).mode(known.mode).open(&path).map_err(trouble(&path))?;
             let mut size = 0;
             for id in &known.blocks {
@@ -540,7 +545,7 @@ impl Vault {
         if self.places.iter().any(|p| p.dir == dir) {
             return Err("Each place has to be another one.".into());
         }
-        fs::create_dir_all(dir).map_err(trouble(dir))?;
+        private(dir).map_err(trouble(dir))?;
         let mut place = Place::new(dir, holds, &self.set, self.epoch)?;
         let (own, _) = heads(&place.path)?;
         let (first, _) = heads(&self.places[0].path)?;

@@ -90,13 +90,18 @@ def main():
             targets.append("models")
         if not (ROOT / CHECKER).is_file() and has_rust():
             targets += ["refs", "models"]
+        # What was built and tested here from exactly these sources isn't built again at every start.
+        made, now = ROOT / ".build/made", sources_digest()
+        if targets and made.is_file() and made.read_text() == now and all((ROOT / INSTALLED[n]).is_file() for n in ("policy-host", "engine")):
+            targets = [t for t in targets if t not in ("host", "engine", "metal")]
         if targets and not has_rust():
             sys.exit(
                 f"There is no prebuilt RattleOS for this computer ({PLATFORM}) and these sources, "
                 "and building it needs Rust. Install Rust from https://rustup.rs, then run this again."
             )
         if targets:
-            subprocess.run(["make", *targets], check=True)
+            subprocess.run(["make", *targets], check=True, stdout=sys.stderr)  # An app window reads the link from the usual output.
+            made.write_text(now)
     os.execv(
         sys.executable, [sys.executable, "-m", "launcher", "--host-projection", *args]
     )

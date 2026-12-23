@@ -27,7 +27,7 @@ class Assistant(test_agents.Stage, test_documents.Case):
 
     def say(self, text, script, **body):
         Model.script, Model.asked = list(script), []
-        self.desk.ask({"text": text, "model": "here", **body})
+        self.desk.ask({"text": text, "model": "here", "anyway": True, **body})
         self.until(lambda: not self.desk.busy)
         self.assertFalse(self.desk.chat[-1].get("failed"), self.desk.chat[-1]["text"])
         return self.desk.chat[-1]
@@ -74,7 +74,7 @@ class Assistant(test_agents.Stage, test_documents.Case):
 
     def test_a_model_that_fails_says_so(self):
         Model.script, Model.asked = [500, 500, 500], []
-        self.desk.ask({"text": "Which orders are late?", "model": "here"})
+        self.desk.ask({"text": "Which orders are late?", "model": "here", "anyway": True})
         self.until(lambda: not self.desk.busy)
         self.assertTrue(self.desk.chat[-1]["failed"])
         self.assertTrue(self.desk.chat[-1]["text"])

@@ -214,3 +214,30 @@ From [NVIDIA's NOCA](https://research.nvidia.com/ai-security/five-controls-help-
 | [Mistral 5 Flash](https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview), 422B with 24B active | 8 H100 or 4 H200 | Only where Nano was measured and isn't enough |
 
 The difference between Nano and Flash: on the makers' own index 35.6 against 40.4, for about four times the memory and twice the price. Glimmer gets 34 there, on a tenth of the hardware. Licence of the Mistral models: modified MIT, with a separate agreement above $1 billion of revenue or for hosting them for others. These are the makers' figures. Which one is right for a task is decided by the comparison on the company's own questions.
+
+## One place to say it (23 December 2026)
+Nothing may stand between opening RattleOS and using it. No link, no setup, no search for the right window. A person says what they need, and it happens where they said it.
+
+| Rule | State |
+|---|---|
+| Opening it is enough. A browser that was let in once stays in until someone signs it out | Done |
+| The records answer first, at once. A model only steps in for what takes reading | Done on the start |
+| A change is shown whole and waits for a yes. It can be taken back | Done |
+| An agent that starts from a sentence can read and can't change anything | Done |
+| Agents play real users, one for each trade and team, with a real job and no hints. What stops them gets fixed, and they come back | Next, once it runs |
+
+## The notes of the evening (23 December 2026)
+| Note | What RattleOS does with it |
+|---|---|
+| A model asked about old prices may remember them. [GPT-4o](https://arxiv.org/html/2504.14765v2) missed the S&P 500 by about 0.6% on 8,488 days up to September 2023, and by about 17% on 292 days after. Telling it to forget, or hiding the names, didn't help | A forecast comes from the statistics engine, never from a language model. A test of a model on past figures counts only for days after its cutoff, or on made-up data, and says so otherwise |
+| Four rules from [a harness that came first](https://huggingface.co/blog/harness-hub/introducing-oppi-a-pi-plugin-optimized-for-the-har) by its makers' own count, on tasks that they had looked at | Fail loudly: an agent says when a tool failed or gave nothing. What the task says counts more than what the computer assumes. Only the tools that a job needs are named. Work that an agent started isn't stopped unasked |
+| [Pokee-Isaac](https://pokee.ai/research/isaac), 28B, with room for 10 million tokens | Can be connected as a model server (not tried). Not the default: its weights aren't open, so the text leaves the building, and more text in one go isn't a better answer. For the rare job over hundreds of papers |
+| A skill that nobody asked for is wasted text | A skill reaches a model only when the job calls for it, and the run shows which one it got. Whether it helps is measured with and without it, not by asking the model |
+| Pick by sight instead of by the technical word | Apps: show real examples of each part, take the one that is clicked, and write the exact instruction. With C |
+| 17 teams of one company's AI department | A checklist of what one system has to cover, and the people whom the agents play |
+| Google's grid models CANOS ([switching](https://arxiv.org/pdf/2612.11860), [phase shifting](https://arxiv.org/pdf/2612.08029)): 21% and 31% less overload, on simulated networks | In the field of energy, marked as simulated only |
+| A computer inside a language model ([Qwenputer](https://github.com/divagr18/qwenputer), after [Percepta](https://www.percepta.ai/blog/constructing-llm-computer)) | A lesson, not a feature: exact work belongs to a real program, and language to the model |
+| Five projects for agents that finish long work: [Superpowers](https://github.com/obra/superpowers), [Agent Skills](https://github.com/addyosmani/agent-skills), [CrewAI](https://github.com/crewAIInc/crewAI) and [Claude Cookbooks](https://github.com/anthropics/claude-cookbooks) under MIT, [autoresearch](https://github.com/karpathy/autoresearch) without a stated licence | The Builder plans first, a job is done only with proof, and a comparison decides about settings. New: change one step of a workflow, score it on held-back cases, and keep it only if it wins. Several agents stay the exception. Nothing is copied from autoresearch while it has no licence |
+| A long talk makes a model worse, and a summary keeps its mistakes | An agent that runs long or gets stuck writes a short note: the goal, the state, what it used, what changed, what failed, what is next. A fresh one goes on from that. This project has one too, [HANDOFF.md](HANDOFF.md) |
+| [CVE-2026-142748](https://www.microsoft.com/en-us/security/blog/2026/12/11/critical-asp-net-iis-vulnerabilities-exploitation-mitigation-microsoft-defender-guidance/) in IIS and ASP.NET on .NET Framework, patched on 8 December 2026: one request from anybody runs code | RattleOS has neither. A request without a key is refused before its contents are read, nothing listens on the network, and no bytes from outside become objects or code (`tests/test_browsers.py`). For IT teams: a list of what each server runs, checked against what is being attacked, also from a file without internet |
+| Agents need others that check their work, also for cheating | Code and records do the checking, not a second model, because a model that judges can be talked round: [NeurIPS found its own checklist assistant](https://blog.neurips.cc/?p=1171) open to gaming. New: a run that changed the test, the rule or the figure it is measured by is never "done", and says so |

@@ -157,10 +157,36 @@ class Moving(Case):
         self.assertIn("whole files", self.log[-1][1])
         self.assertEqual((c.base / "company/documents/new.txt").read_text(), "later")
         self.assertEqual((c.profile / "audit.sqlite").read_bytes(), b"journal " + SECRET)
+        for folder in (c.base / "company", c.base / "company/documents"):
+            self.assertEqual(folder.stat().st_mode & 0o777, 0o700, folder)
         self.assertFalse(self.computer().split())
 
 
 class Using(Case):
+    def test_no_tool_sees_where_the_files_came_from(self):
+        c, one = self.made()
+        profiles = gateway.PROFILES
+        inside = self.open(c)
+        self.assertEqual({p.stat().st_mode & 0o777 for p in (inside, inside / "documents")}, {0o700})
+        hidden = [Path(p) for p in gateway.hidden(c.room / "RattleOS")]
+        for path in (c.base / "company before the stick", c.base / "another company", c.here, profiles / c.name / "before the stick", profiles / "another", Path(one) / stick.FOLDER, c.room / "profile", c.room / "RattleOS"):
+            self.assertTrue(any(h == path or h in path.parents for h in hidden), path)
+
+    def test_another_program_only_opens_a_room_of_this_person(self):
+        c, _ = self.made()
+        self.open(c)
+        with patch.object(stick, "room", return_value=c.room), patch.object(stick.kit, "places", return_value=[]), patch.dict(os.environ):
+            self.assertEqual(stick.opened(c.base, c.name), c.room / "RattleOS")
+            self.assertIn(str(c.base), gateway.HIDE)
+            os.chmod(c.room, 0o755)
+            with self.assertRaisesRegex(ValueError, "on a stick"):
+                stick.opened(c.base, c.name)
+            os.chmod(c.room, 0o700)
+            fake = self.top / "fake"
+            fake.symlink_to(c.room)
+            with patch.object(stick, "room", return_value=fake), self.assertRaisesRegex(ValueError, "on a stick"):
+                stick.opened(c.base, c.name)
+
     def test_pulling_the_stick_closes_everything(self):
         c, one = self.made()
         threading.Thread(target=c.watch, daemon=True).start()

@@ -30,17 +30,35 @@ LONG = 5  # Fewer words than this, and an order that wasn't understood is better
 WORDS = {"ok": 0, "warn": 1, "bad": 2}
 
 
-def needs(desk, text, meant):
-    """What a sentence needs when the records and the documents don't settle it. What was understood already stays as it is."""
+FOLLOWS = re.compile(r"\s*(?:and\b|but\b|also\b|why(?: is that| not)?\b.{0,24}$|what about\b|how about\b|which (?:one|of)\b|(?:what|who|when|how|is|are|does|do|can)\b.{0,40}\b(?:it|that|this|they|them|those|these)\b)", re.I)
+
+
+def before(said):
+    """What was asked and answered just before, if the page sent it in a form that makes sense."""
+    said = said if isinstance(said, dict) else {}
+    ask_, answer = said.get("ask"), said.get("answer")
+    return (ask_[:4000], answer[:1500]) if isinstance(ask_, str) and isinstance(answer, str) and ask_.strip() else None
+
+
+def whole(text, said):
+    """A sentence that goes on from the one before, with it. Any other stands alone."""
+    earlier = before(said)
+    return f"{earlier[0]}\n{text}" if earlier and FOLLOWS.match(text) else text
+
+
+def needs(desk, text, meant, said=None):
+    """What a sentence needs when the records and the documents don't settle it. What was understood already stays as it is.
+    `said` is what was asked and answered just before."""
     unclear = meant["kind"] == "stop" and meant.get("say") == "No change." or meant["kind"] == "more" and meant.get("field") == "text"
     if meant["kind"] not in ("ask", "solve") and not (unclear and len(text.split()) >= LONG and not ORDERS.match(text.strip())):
         return meant
     if desk.industry.meant(text):
         return {"kind": "industry", "say": "Working out where AI pays.", "text": text}
-    said = engine("front", {"text": text, "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, text))[1]})
-    if said["way"] == "build":
+    full = whole(text, said)
+    way = engine("front", {"text": full, "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, full))[1]})
+    if way["way"] == "build" and full == text:
         return {"kind": "solve", "say": "Opening the Builder.", "text": text}
-    return {"kind": "agent", "say": "This takes reading. An agent can do it.", "text": text, **plan(desk, text, said["reads"], known[0])}
+    return {"kind": "agent", "say": "This takes reading. An agent can do it.", "text": text, **plan(desk, full, way["reads"], known[0])}
 
 
 def things(desk, text):
@@ -70,14 +88,15 @@ def due(desk):
     return [{"name": "due", "label": "What to order next", "window": "supply", "of": len(rows), "since": None, "unit": "money", "most": [[f"{r['material']}, by {r['order by']}", None, r["total"]] for r in rows[:4]], "kinds": len(rows), "rows": server.readable(rows[:6])}]
 
 
-def facts(desk, reads, about):
-    """What the records themselves say, before any model is asked: how much there is of it, what it is mostly, and the newest rows."""
-    out = []
+def facts(desk, reads, about, veil=False):
+    """What the records themselves say, before any model is asked: how much there is of it, what it is mostly, and the newest rows.
+    For a model on another computer, records that stay here don't exist, in the sums either."""
+    out, read = [], business.run_veiled if veil else business.run
     for name in reads:
         window, label, tells, adds = SHOWN.get(name, (None,) * 4)
         if not window:
             continue
-        rows = business.run(desk.file, name, {})
+        rows = read(desk.file, name, {})
         if about:
             near = [r for r in rows if any(thing in json.dumps(r, ensure_ascii=False) for thing in about)]
             if not near:
@@ -116,7 +135,7 @@ def told(found, about, currency):
     return "\n".join(lines)
 
 
-def plan(desk, text, reads, about=()):
+def plan(desk, text, reads, about=(), veil=False):
     """The agent for this one job: what it may read, how it should work, and which model does it. Nothing runs yet."""
     from . import agents
 
@@ -126,7 +145,7 @@ def plan(desk, text, reads, about=()):
     readable = {i: n for i, n in readable.items() if i in desk.documents.readable(agents.APP, False)}
     here = desk.agents.awake([m for m in desk.agents.models() if not m["remote"]])
     return {
-        "reads": [{"name": n, "label": SHOWN[n][1] if n in SHOWN else business.OPERATIONS[n][2]} for n in reads if n in allowed], "about": list(about), "facts": [*(due(desk) if BUY.search(text) and not about and "materials" in allowed else []), *facts(desk, [n for n in reads if n in allowed], about)],
+        "reads": [{"name": n, "label": SHOWN[n][1] if n in SHOWN else business.OPERATIONS[n][2]} for n in reads if n in allowed], "about": list(about), "facts": [*(due(desk) if BUY.search(text) and not about and not veil and "materials" in allowed else []), *facts(desk, [n for n in reads if n in allowed], about, veil)],
         "kept": [business.OPERATIONS[n][2] for n in reads if n not in allowed],
         "documents": [{"id": i, "name": n} for i, n in readable.items()], "case": case["name"], "models": [{"id": m["id"], "label": m["label"]} for m in here],
         "stopped": desk.halted(),
@@ -140,24 +159,29 @@ def spawn(desk, body):
     text = body.get("text")
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
         raise ValueError("Say what you need in at most 4,000 characters.")
-    said = engine("front", {"text": f"check {text}", "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, text))[1]})
-    ready = plan(desk, text, said["reads"], known[0])
+    full, earlier = whole(text, body.get("before")), before(body.get("before"))
+    said = engine("front", {"text": f"check {full}", "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, full))[1]})
+    picked = body.get("model")
+    remote = next((m["remote"] for m in desk.agents.models() if m["id"] == picked), True) if picked else False
+    ready = plan(desk, full, said["reads"], known[0], desk.veiled(remote))
     without = body.get("without") or []
     if not isinstance(without, list):
         raise ValueError("Say what it may not read as a list.")
     case = agents.suggest(text)["cases"][0]
     settings = {**{k: case[k] for k in agents.USUAL if k in case}, "context": 8192, "max_tokens": 700, "steps": 6, "seconds": 300, "size": 900, "count": 4}
     found = [f for f in ready["facts"] if f["name"] not in without]
-    picked = body.get("model")
+    # A model on this computer reads slowly. What the facts already hold isn't offered to it a second time.
+    held = set() if remote else {f["name"] for f in found}
+    records = [r["name"] for r in ready["reads"] if r["name"] not in without and r["name"] not in held]
     return desk.agents.start({
-        **settings, "ask": text, "rules": f"{case['rules']}\n{works(desk)}", "model": picked or (ready["models"][0]["id"] if ready["models"] else None),
+        **settings, "ask": text if full == text else f"Asked just before: {earlier[0]}\nThe answer was: {earlier[1]}\n\nNow: {text}", "rules": f"{case['rules']}\n{works(desk, records)}", "model": picked or (ready["models"][0]["id"] if ready["models"] else None),
         "facts": told(found, ready["about"], desk.ready()["currency"]), "others": [] if picked else [m["id"] for m in ready["models"][1:]],
-        "records": [r["name"] for r in ready["reads"] if r["name"] not in without],
+        "records": records,
         "documents": [d["id"] for d in ready["documents"] if d["id"] not in without],
     })
 
 
-def works(desk):
+def works(desk, more=True):
     """What an agent has to know about this company before it reads anything."""
     company, state = desk.ready(), desk.state()
     does = desk.industry.does()
@@ -165,8 +189,8 @@ def works(desk):
     return " ".join(filter(None, [
         f"What the company does: {does}" if does else "",
         f"Its machines: {', '.join(kinds)[:300]}." if kinds else "",
-        f"Amounts are in {company['currency']}. Today is {time.strftime('%A %d %B %Y')}.",
-        "What the records say about the task stands below it. Look something up only if it is missing there. Use only figures that stand there, and say which records they are from. If they don't say it, say so. Begin with the answer. At most 150 words, without headings.",
+        f"Amounts are in {company['currency']}.",
+        f"What the records say about the task stands below it. {'Look something up only if it is missing there. ' if more else ''}Use only figures that stand there, and say which records they are from. If they don't say it, say so. Begin with the answer. At most 150 words, without headings.",
     ]))
 
 

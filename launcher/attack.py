@@ -201,7 +201,7 @@ class Attack:
         """Run garak in its cell. It gets an empty home, no names or keys from this computer, and one address if any."""
         if run["stopped"]:
             raise RuntimeError("You stopped it.")
-        held = {"net": port or False, "hide": [str(self.desk.home.parent), *gateway.HIDE], "read": [given] if given else []}
+        held = {"net": port or False, "hide": gateway.hidden(self.desk.home), "read": [given] if given else []}
         surroundings = {"PATH": os.defpath, "HOME": own, "TMPDIR": own, "XDG_DATA_HOME": f"{own}/data", "XDG_CONFIG_HOME": f"{own}/config", "XDG_CACHE_HOME": f"{own}/cache", "REST_API_KEY": key, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "NO_COLOR": "1", "PYTHONDONTWRITEBYTECODE": "1", "LANG": "en_US.UTF-8"}
         with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as out:
             self.child = subprocess.Popen(cell.wrap(held, [program, *words], own), cwd=own, env=surroundings, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)

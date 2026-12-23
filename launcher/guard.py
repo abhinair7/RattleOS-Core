@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import select
 import shutil
+import stat
 import subprocess
 import sys
 import time
@@ -18,6 +19,15 @@ MAC = sys.platform == "darwin"
 
 def run(*words):
     return subprocess.run(words, capture_output=True, text=True, timeout=60)
+
+
+def mine(room):
+    """Whether this folder is a real one, belongs to this person and is closed to everyone else. In shared memory, others can make folders too."""
+    try:
+        seen = os.lstat(room)
+    except OSError:
+        return False
+    return stat.S_ISDIR(seen.st_mode) and seen.st_uid == os.getuid() and not seen.st_mode & 0o077
 
 
 def device(room):

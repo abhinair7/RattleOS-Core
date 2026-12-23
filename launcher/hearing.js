@@ -53,13 +53,14 @@ function drop() { const turn = hear.on; hear.held = false; if (!turn) return; he
 async function finish() {
   const turn = hear.on; hear.held = false; if (!turn) { hear.release = hear.starting; return; } hear.on = false; close(turn); hint.textContent = '';
   try { await turn.ready; const r = await send(turn, true); if (turn.gone) return; const text = r?.text; if (!text) { if (turn.answer && hear.pending) { hint.textContent = 'I heard nothing. Click Yes or No, or speak again.'; return; } show('I didn’t hear anything. Try again a little closer.'); return fade(4000); }
-    if (turn.into) { if (!turn.into.isConnected) return leave(); const i = turn.into, a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a, gap = a && !/\s$/.test(i.value.slice(0, a)) ? ' ' : ''; if (i.selectionStart == null) i.value += gap + text; else i.setRangeText(gap + text, a, b, 'end'); i.dispatchEvent(new Event('input', { bubbles: true })); return leave(); }
+    if (turn.into?.id === 'need') { leave(); return tell(`${need.value} ${text}`.trim(), true); } if (turn.into) { if (!turn.into.isConnected) return leave(); const i = turn.into, a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a, gap = a && !/\s$/.test(i.value.slice(0, a)) ? ' ' : ''; if (i.selectionStart == null) i.value += gap + text; else i.setRangeText(gap + text, a, b, 'end'); i.dispatchEvent(new Event('input', { bubbles: true })); return leave(); }
     await understand(text, true);
   } catch (e) { trouble(e.message); }
 }
 
 /* From words to an action. Typed commands (>) take the same way, without the microphone. */
 async function understand(text, voice) {
+  if (!hear.pending && !hear.before && document.body.classList.contains('bare')) { leave(); return tell(text, voice); } // On the start, everything happens there.
   if (!hear.pending && /^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text.trim())) { leave(); const last = undoable; undoable = []; return last.length ? takeBack(last) : toast('There is nothing to take back.'); }
   const named = text.toLowerCase().replace(/[.,!?]/g, '').replace(/^(please )?(open|show|start|go to|launch)( me)?( the)? /, '').trim(), t = !hear.pending && Object.values(TOOLS).find(t => t.name.toLowerCase() === named); if (t) { leave(); return t.go(); }
   const w = last(), cards = S.assistant?.cards.filter(c => c.state === 'waiting') || [], card = !hear.pending && w?.id === 'assistant' && cards.length === 1 ? cards[0] : null, before = hear.before, options = hear.options; hear.before = hear.options = null;
@@ -96,7 +97,7 @@ async function perform(a, text, voice, card) {
   if (a.kind === 'control') return go(() => control({ what: a.what, value: a.value }));
   if (a.kind === 'window') { if (a.what === 'desktop') return go(() => enter(a.value)); if (a.what === 'all') return go(() => spread(true)); if (!w) return said('No window is open.', voice);
     return go(() => a.what === 'close' ? shut(w.id) : a.what === 'minimize' ? away(w.id) : a.what === 'maximize' ? w.el.classList.contains('full') || fill(w.el) : fill(w.el, a.what)); }
-  if (a.kind === 'ask') { if (manual) return said('Asking a model is off in this app. Open RattleOS in a browser to ask.', voice, 6000); return go(() => { launch('assistant', a.text || text); if (voice) aloud(); }); }
+  if (a.kind === 'ask') { return go(() => { launch('assistant', a.text || text); if (voice) aloud(); }); }
   if (a.kind === 'answer') { launch('answer', a.text); return said(a.say, voice, 9000); }
   if (a.kind === 'industry') return go(() => launch('industry', { text: a.text || text }));
   if (a.kind === 'solve') return go(() => solveFor(a.text || text));
@@ -122,7 +123,7 @@ function aloud() { const count = S.assistant.chat.length; let tries = 0; const l
 const localCommand = text => understand(text, false);
 
 /* Keys. Space works while nothing is being typed or pressed with it. */
-let press; const idle = () => { const e = document.activeElement; return !e || !e.matches('input,select,textarea,button,a,iframe,summary,[contenteditable]') && !e.closest('.sheet'); };
+let press; const idle = () => { const e = document.activeElement; return !e || e.id === 'need' && !e.value || !e.matches('input,select,textarea,button,a,iframe,summary,[contenteditable]') && !e.closest('.sheet'); };
 addEventListener('keydown', e => {
   if (mic.hidden) return; if (e.code === 'Escape' && !stage.hidden) { e.stopImmediatePropagation(); return leave(); }
   const chord = e.code === 'Space' && e.ctrlKey && e.shiftKey, bare = e.code === 'Space' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && idle(); if (!chord && !bare) return; e.preventDefault(); if (e.repeat || press) return;

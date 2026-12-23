@@ -65,15 +65,27 @@ def room(base, name):
     return Path(base) / "open" if guard.MAC else Path("/dev/shm") / f"rattleos-{os.getuid()}-{name}"
 
 
+def unseen(base, profiles, sticks):
+    """While the files are open in memory, the folders they came from stay closed to every tool: this computer's own, with the parts and what
+    was there before, all its profiles, and the sticks. A tool still reads its own program there, because that is named to it."""
+    return [str(p) for p in (base, profiles, *sticks)]
+
+
+def private(folder):
+    """Close a folder, and every folder in it, to everyone else."""
+    for one in (folder, *(p for p in Path(folder).rglob("*") if p.is_dir() and not p.is_symlink())):
+        os.chmod(one, 0o700)
+
+
 def opened(base, name):
     """The folder with this company's files, for another program than the desktop. On a stick, they are only there while the desktop has them open."""
     base = Path(base).expanduser().resolve()
     if part(base / "parts") is None:
         return base
     files = room(base, name)
-    if not (files / "RattleOS" / COMPANY / "company.sqlite").is_file():
+    if not guard.mine(files) or not (files / "RattleOS" / COMPANY / "company.sqlite").is_file():
         raise ValueError("Your records are on a stick. Plug it in with RattleOS running, and try again.")
-    gateway.PROFILES = files / "profile"
+    gateway.PROFILES, gateway.HIDE = files / "profile", unseen(base, gateway.PROFILES, [Path(s["path"]) / FOLDER for s in kit.places()])
     tempfile.tempdir = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(files / "tmp")
     return files / "RattleOS"
 
@@ -204,7 +216,7 @@ class Stick:
             tools.mkdir(mode=0o700, parents=True, exist_ok=True)
             self.aside()
             (gate / "tools").symlink_to(tools)  # Programs, which can be had again. They would only fill the memory.
-            gateway.PROFILES, gateway.HIDE = self.room / "profile", [str(self.here), str(self.pair[1]), *map(str, self.olds())]
+            gateway.PROFILES, gateway.HIDE = self.room / "profile", unseen(self.base, self.profile.parent, [self.pair[1]])
             tempfile.tempdir = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(self.room / "tmp")
             self.disk, self.last, self.count = os.stat(self.pair[1]).st_dev, time.time(), said["save"]
             if said.get("cut"):
@@ -429,11 +441,14 @@ class Stick:
                 raise ValueError(f"There is a folder {home} already.")
             shutil.rmtree(fresh, ignore_errors=True)
             shutil.copytree(self.room / "RattleOS" / COMPANY, fresh)
+            private(fresh)
             if (self.room / "RattleOS" / LOOKS).is_file():
                 shutil.copy2(self.room / "RattleOS" / LOOKS, self.base / LOOKS)
             for held in (self.room / "profile" / self.name).iterdir():
                 if not held.is_symlink():
                     (shutil.copytree if held.is_dir() else shutil.copy2)(held, self.profile / held.name)
+                    if held.is_dir():
+                        private(self.profile / held.name)
             os.sync()
             os.rename(fresh, home)
             self.compare(self.take(), self.take(False))

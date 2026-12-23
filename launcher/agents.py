@@ -283,6 +283,8 @@ class Agents:
         facts, others = body.get("facts") or "", body.get("others") or []
         if not isinstance(facts, str) or len(facts) > 20_000 or not isinstance(others, list):
             raise ValueError("Give it a task of at most 20,000 characters.")
+        if facts and chosen["remote"] and (names := self.desk.names(facts)):
+            raise ValueError(f"What the records say about this names {names[0]}, which stays on this computer. Use a model here.")
         holds = bool(self.desk.carried(body, chosen["remote"], text, rules)) or bool(facts)
         job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}\n\nWhat the records say:\n{facts}" if facts else text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
                "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": self.model(chosen, body)}

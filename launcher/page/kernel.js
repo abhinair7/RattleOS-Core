@@ -92,6 +92,9 @@ function shield(w) {
     h('p', { class: 'dim next' }, 'A key that is changed before it is used, or sent over a program’s own network connection, isn’t noticed.')
   ];
   const set = body => oops(async () => { local = await api('/api/desk/decoys', body); draw(); });
+  // Who gets in without being asked again. The window of the Mac app has no key of its own, so it isn't in the list.
+  let doors = []; const signOut = which => oops(async () => { ({ browsers: doors } = await api('/api/browser', { do: 'out', which })); draw(); });
+  const entries = () => [h('p', { class: 'why' }, 'A browser in which you opened RattleOS stays signed in, so that nobody needs a link. It is forgotten after 90 days without use. Sign out what isn’t yours.'), ...doors.map(b => h('div', { class: 'todo' }, h('div', {}, b.name, h('small', {}, b.this ? 'This one' : `Last used ${new Date(b.seen * 1000).toLocaleDateString(undefined, { dateStyle: 'medium' })}`)), !b.this && button('Sign out', signOut(b.id), ''))), doors.some(b => !b.this) && h('p', { class: 'acts next' }, button('Sign out all others', signOut('others'), ''))];
   const lure = (where, then, slot, more) => h('div', { class: 'todo tall' }, h('div', {}, where, h('small', {}, then)), more, button('Change the key', set({ slot }), ''));
   const test = attacks(w, () => draw());
   const again = kind => button(d.drill ? 'Try again' : 'Try to break in', drill, kind);
@@ -122,9 +125,9 @@ function shield(w) {
     s.chapters([open.length > 0 && ['open', 'For you to close', many(open.length, 'thing'), 'bad', () => open.map(([a, b, go]) => h('div', { class: 'todo tall' }, h('div', {}, a, h('small', {}, b)), go && button('Open', go)))],
       t && ['tries', 'What was tried', through ? `${through} of ${t.length} got through` : `${t.length} of ${t.length} stopped`, through ? 'bad' : '', tries], real_('real', 'A real break-in, tried here', d.cases[0]), real_('turned', 'A turned assistant, tried here', d.cases[1]),
       local && ['decoys', 'Decoys', local.incidents.length ? 'One was used' : 'Nobody used one', local.incidents.length ? 'bad' : '', securityItems],
-      ['model', 'Attack your AI model', test.note(), test.bad() ? 'bad' : '', () => test.box], ['skill', 'Read a skill before you use it', read ? read.agreed ? 'You agreed to it' : SAID[read.verdict][1] : '', read?.verdict === 'stop' && !read.agreed ? 'bad' : '', skill], ['itself', 'RattleOS itself', d.journal.broken || d.flaws?.open.length ? 'Look at this' : 'Its log is whole', d.journal.broken || d.flaws?.open.length ? 'bad' : '', itself], ['cells', 'What each connection can reach', d.cage ? `${d.cells.filter(c => c.held && !c.loose).length} of ${d.cells.length} fully held` : 'Not held', d.cage ? '' : 'bad', cells], ['limits', 'What it can’t stop', '', '', limits]]);
+      ['model', 'Attack your AI model', test.note(), test.bad() ? 'bad' : '', () => test.box], ['skill', 'Read a skill before you use it', read ? read.agreed ? 'You agreed to it' : SAID[read.verdict][1] : '', read?.verdict === 'stop' && !read.agreed ? 'bad' : '', skill], ['itself', 'RattleOS itself', d.journal.broken || d.flaws?.open.length ? 'Look at this' : 'Its log is whole', d.journal.broken || d.flaws?.open.length ? 'bad' : '', itself], doors.length > 0 && ['doors', 'Who is signed in', many(doors.length, 'browser'), '', entries], ['cells', 'What each connection can reach', d.cage ? `${d.cells.filter(c => c.held && !c.loose).length} of ${d.cells.length} fully held` : 'Not held', d.cage ? '' : 'bad', cells], ['limits', 'What it can’t stop', '', '', limits]]);
   }
-  async function update() { try { const first = !d; d = await api('/api/desk/shield'); local = await api('/api/desk/decoys'); if (!busy) draw(); test.look(); if (first) s.ready.then(() => bolts()); } catch (e) { s.say('Security can’t be read.', e.message); } }
+  async function update() { try { const first = !d; d = await api('/api/desk/shield'); local = await api('/api/desk/decoys'); doors = (await api('/api/browser')).browsers; if (!busy) draw(); test.look(); if (first) s.ready.then(() => bolts()); } catch (e) { s.say('Security can’t be read.', e.message); } }
   return { show: s.root, update, go: k => k.at && d && s.open(k.at) };
 }
 

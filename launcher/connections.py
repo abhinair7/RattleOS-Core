@@ -643,7 +643,7 @@ class Connections:
 
     def cell(self, c):
         """What this connection's program can reach on this computer. Its own system enforces that, whatever the program does."""
-        hide = [str(self.home.parent), str(gateway.PROFILES), *gateway.HIDE]
+        hide = gateway.hidden(self.home)
         if c["kind"] == "program":  # A person's own. Nobody here knows what it needs, so only what it can never need is closed.
             return {"loose": True, "net": True, "hide": hide}
         if c["kind"] == "ready":

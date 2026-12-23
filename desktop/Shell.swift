@@ -211,7 +211,7 @@ struct Desktop: View {
               Button {
                 open(id: "company")
               } label: {
-                Label("Company apps", systemImage: "building.2.fill")
+                Label("RattleOS desktop", systemImage: "building.2.fill")
               }.buttonStyle(.borderedProminent).controlSize(.large)
               Divider()
             }
@@ -476,12 +476,12 @@ extension Tool: Codable {}
   @StateObject private var monitor = Monitor()
   private let timer = Timer.publish(every: 4, on: .main, in: .common).autoconnect()
   var body: some Scene {
-    Window("RattleOS", id: "studio") {
+    Window("RattleOS", id: "company") {
+      CompanyWindow()
+    }.defaultSize(width: 1440, height: 900)
+    Window("Engineering studio", id: "studio") {
       Studio().preferredColorScheme(.dark)
     }.defaultSize(width: 1250, height: 850)
-    Window("Factory desktop", id: "company") {
-      CompanyWindow().preferredColorScheme(.dark)
-    }.defaultSize(width: 1200, height: 800)
     Window("System", id: "workspace") {
       Desktop(model: monitor).preferredColorScheme(.dark).task { await monitor.refresh() }
         .onReceive(timer) { _ in Task { await monitor.refresh() } }

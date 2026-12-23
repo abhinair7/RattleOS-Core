@@ -1,9 +1,17 @@
 // The RattleOS desktop: windows, and the business apps in them. Records reach the page only as text, never as HTML.
 'use strict';
-// The key works only while this RattleOS runs, and only this address can read it. Kept so that a tab opened again still works.
-if (location.hash.length > 1) { localStorage.setItem('token', location.hash.slice(1)); history.replaceState(null, '', location.pathname); }
-const token = localStorage.getItem('token') || ''; sessionStorage.setItem('token', token); // AI setup and the monitor read it there.
-const  $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// The link that RattleOS opens by itself signs this browser in for good. From then on this page works after every restart, and nobody needs a
+// link. The Mac app gets a new one each time and keeps none.
+let token = localStorage.getItem('token') || '';
+const signed = (async () => {
+  const given = location.hash.slice(1); if (given) {
+    history.replaceState(null, '', location.pathname); const r = !window.rattleApp && await fetch('/api/browser', { method: 'POST', headers: { 'X-Token': given }, body: JSON.stringify({ do: 'let', had: token }) }).catch(() => null);
+    if (r?.ok) token = (await r.json()).key; else if (!token || window.rattleApp) token = given;
+    if (!window.rattleApp) localStorage.setItem('token', token);
+  }
+  sessionStorage.setItem('token', token); // AI setup and the monitor read it there.
+})();
+const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let S = {}, layer = 10, room = 1;
 
 function h(tag, props, ...inside) {
@@ -23,8 +31,8 @@ const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe
   ['materials', 'fiber', /fib(er|re)|prepreg|cloth|fabric/i], ['materials', 'film', /film|foil|tape/i], ['materials', 'amplifier', /amplifier|module/i], ['materials', 'spring', /spring/i], ['materials', 'bearing', /bearing/i], ['materials', 'plate', /plate|sheet|slab/i], ['materials', 'bar', /\bbars?\b|\brods?\b|billet|tube|titanium|steel|alumin/i], ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
 const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.${folder === 'machines' ? 'jpg' : 'webp'}` : null; };
 async function api(path, body) {
-  const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Error('RattleOS isn\'t running any more. Start it again, then reload this page.'); });
-  if (r.status === 403) { locked(); throw Error('This page needs the link that RattleOS printed when it started.'); }
+  await signed; const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Object.assign(Error('RattleOS is closed. Open it again and this page goes on by itself.'), { closed: true }); });
+  if (r.status === 401) { locked(); throw Error('This browser isn’t signed in to RattleOS yet.'); }
   const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
 }
 let toastTimer;
@@ -71,7 +79,7 @@ function launch(id, go) {
     const el = h('section', { class: 'win', 'aria-label': app.name, tabIndex: -1 }), stage = $('windows').getBoundingClientRect(), n = open.size % 5;
     const width = Math.min(app.size[0], stage.width - 24), height = Math.min(app.size[1], stage.height - 24);
     Object.assign(el.style, { width: width + 'px', height: height + 'px', left: Math.max(12, Math.min((stage.width - width) / 2 + n * 24, stage.width - width - 12)) + 'px', top: Math.max(12, Math.min((stage.height - height) / 3 + n * 24, stage.height - height - 12)) + 'px' });
-    const head = h('header', {}, h('h2', {}, app.bare ? '' : app.name), !['assistant', 'setup'].includes(id) && h('button', { class: 'ai', title: `Ask about what this window shows (${cmd}J)`, onclick: () => manual ? launch('connections') : beside(w) }, manual ? 'Connections' : 'Ask AI'), !['proof', 'setup'].includes(id) && h('button', { class: 'ai rat', title: 'What the Rattle kernel allows and decided here', onclick: () => rattle(w) }, 'Rattle'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
+    const head = h('header', {}, h('h2', {}, app.bare ? '' : app.name), !['assistant', 'setup'].includes(id) && h('button', { class: 'ai', title: `Ask about what this window shows (${cmd}J)`, onclick: () => beside(w) }, 'Ask AI'), !['proof', 'setup'].includes(id) && h('button', { class: 'ai rat', title: 'What the Rattle kernel allows and decided here', onclick: () => rattle(w) }, 'Rattle'), h('button', { title: 'Minimize', 'aria-label': 'Minimize', onclick: () => away(id) }, icon(LINES.min)), h('button', { class: 'size', title: 'Maximize', 'aria-label': 'Maximize', onclick: () => fill(el) }, icon(LINES.max)), h('button', { title: 'Close', 'aria-label': 'Close', onclick: () => shut(id) }, icon(LINES.close)));
     el.append(head, h('div', { class: 'grip' })); const ends = []; w = { el, id, room, update: () => {}, set closed(f) { ends.push(f); }, get closed() { return () => ends.splice(0).forEach(f => f()); } }; open.set(id, w);
     const parts = app.make(w); el.insertBefore(h('div', { class: 'parts' }, parts.show), el.lastChild); w.update = parts.update || w.update; w.go = parts.go;
     drag(head, el, false); drag(el.lastChild, el, true); head.ondblclick = e => e.target.closest('button') || fill(el);

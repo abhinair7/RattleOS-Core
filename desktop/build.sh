@@ -1,7 +1,10 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-app="$PWD/dist/RattleOS.app"
+done="$PWD/dist/RattleOS.app"
+# Built beside the old one and swapped in whole, so that an app that is open now isn't disturbed.
+app="$PWD/dist/.RattleOS.app.$$"
+trap 'rm -rf "$app"' EXIT
 mkdir -p "$app/Contents/MacOS"
 if command -v rustc >/dev/null; then
   compiler=rustc
@@ -21,6 +24,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>So that you can speak to RattleOS. This Mac turns your words into text, and no sound leaves it.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>So that you can speak to RattleOS. This Mac turns your words into text, and no sound leaves it.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"
+rm -rf "$done"
+mv "$app" "$done"

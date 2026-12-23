@@ -16,7 +16,12 @@ from infra.stdio_gate import CHECKER, VERSION
 from .policy import PROJECT
 
 PROFILES = PROJECT / ".local"
-HIDE = []  # Folders that no tool may see, beside the records themselves.
+HIDE = []  # More folders that no tool may see, set while the company is on a stick.
+
+
+def hidden(home):
+    """What no tool sees, whatever else it may read: the company's folder with all that lies beside it, every profile, and the parts of a stick."""
+    return [str(home.parent), str(PROFILES), *HIDE]
 GATE = PROJECT / "mcp_gate.py"
 # What each built-in server may do until the user says otherwise.
 # These only read, or only write notes of their own. Anything else starts switched off.
