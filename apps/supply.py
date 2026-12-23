@@ -6,6 +6,7 @@ the same gate as `business.py`. Placing a purchase order here writes it down. It
 
 from contextlib import closing, contextmanager
 from datetime import date, timedelta
+import math
 import random
 import re
 import sqlite3
@@ -122,6 +123,17 @@ def everything(db):
     return {"today": date.today().isoformat(), "service": plan["service"] / 100, "holding": plan["holding"] / 100, "placing": plan["placing"], "slip": plan["slip"] / 10000,
             "suppliers": rows(db, "SELECT id FROM suppliers ORDER BY name"), "materials": rows(db, "SELECT id, stock, reorder, cost FROM materials ORDER BY name"), "offers": rows(db, "SELECT supplier, material, price, days, least, pack FROM offers"),
             "uses": rows(db, "SELECT material, day, sum(quantity) quantity FROM uses GROUP BY material, day"), "lines": list(lines.values()), "jobs": list(jobs.values())}
+
+
+def signals(db):
+    """Counts in the company's own records that may say earlier than the past use what will be needed: [day, how many, their sum]."""
+    asked = {
+        "orders": "SELECT o.day, count(DISTINCT o.id), sum(l.quantity) FROM orders o JOIN lines l ON l.sale=o.id GROUP BY o.day",
+        # An invoice counts on the day after it was due, since nobody knew it sooner.
+        "overdue": "SELECT date(due, '+1 day'), count(*), count(*) FROM invoices WHERE (paid IS NULL OR paid>due) AND due<date('now', 'localtime') GROUP BY due",
+        "stops": "SELECT substr(began, 1, 10), count(*), count(*) FROM stops GROUP BY 1",
+    }
+    return {name: [list(row) for row in db.execute(sql).fetchall()] for name, sql in asked.items()}
 
 
 # Changing
@@ -621,6 +633,21 @@ def understood(db, v):
 # The made-up company
 
 
+def pace(week):
+    """How busy the made-up company is, so many weeks ago. Below zero is still to come."""
+    return math.exp(.24 * math.sin(week / 5.9 + 1.7) + .14 * math.sin(week / 2.7 + 3.5))
+
+
+def quotes(today):
+    """Two years of made-up requests for a quote. They come five weeks before the use that they lead to, with luck of their own."""
+    pick, out = random.Random(23), ["Day,Requests"]
+    for back in range(727, -1, -1):
+        day = today - timedelta(days=back)
+        if day.weekday() < 5:
+            out.append(f"{day.isoformat()},{max(0, round(pick.gauss(6, 1.6) * pace(back / 7 - 5)))}")
+    return "\n".join(out)
+
+
 def invent(db, today):
     """Two years of buying for the made-up maker of satellite parts. No name here belongs to a real company."""
     pick = random.Random(11)
@@ -655,7 +682,7 @@ def invent(db, today):
                 stock += one[1]
                 due.remove(one)
             if back % 7 == 3:
-                need = max(0, round(pick.gauss(week, week * .32) + .5)) if week >= 5 else sum(pick.random() < week / 8 for _ in range(8))
+                need = max(0, round(pick.gauss(week, week * .32) * pace(back / 7) + .5)) if week >= 5 else sum(pick.random() < week / 8 for _ in range(8))
                 need = min(need, stock)
                 stock -= need
                 if need:

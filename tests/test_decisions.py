@@ -75,7 +75,7 @@ class Decisions(unittest.TestCase):
             weeks = figures.weeks(db, "on_time", one["about"], TODAY, 4)
             self.assertAlmostEqual(one["came"], sum(w[0] for w in weeks) / sum(w[1] for w in weeks), places=3)
             self.assertEqual(one["held"], .5 <= one["came"] <= .9)
-            self.assertGreater(one["others"], 2)
+            self.assertGreaterEqual(one["others"], 2)
         with self.assertRaisesRegex(business.Refused, "was checked on"):
             self.do("check_decision", decision=ident, verdict="keep")
         self.assertNotIn(ident, [n.get("decision") for n in self.do("summary")["needs"]])

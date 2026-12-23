@@ -28,7 +28,8 @@ fn draft(path: &Path) -> PathBuf {
 
 /// Open the database of this file where it lives now.
 pub fn follow(path: &Path) -> Result<Base, String> {
-    let here = || Db::file(path, false).map_err(|_| "That database isn't there any more.".to_string()).and_then(Base::at);
+    let open = || Db::file(path, false).map_err(|_| "That database isn't there any more.".to_string()).and_then(Base::at);
+    let here = || open().or_else(|_| open()); // Another program may put a new file in its place while this one is read.
     let mut base = here()?;
     let mut again = true;
     for _ in 0..8 {
@@ -44,14 +45,17 @@ pub fn follow(path: &Path) -> Result<Base, String> {
             if base.held["draft"].is_string() {
                 // The file says that the database lives there, so the yes was given. Only the last step is missing.
                 let held = without(&base.held, &["draft"]);
-                base.db.whole(|| base.keep(&held))?;
-                base.held = held;
+                match base.whole(|| base.keep(&held)) {
+                    Ok(()) => base.held = held,
+                    // Another program may have done it at the same moment.
+                    Err(why) => { base = Base::at(Db::server(&to)?)?; if base.held["draft"].is_string() { return Err(why) } }
+                }
             }
         } else if moved["file"].is_string() {
             // It moved back into a file. If that is ours, it gets its place now.
             let ours = Db::file(&draft(path), false).and_then(Base::at).is_ok_and(|b| b.held["token"] == moved["file"]);
             if ours {
-                settle(&draft(path), path)?;
+                if let Err(why) = settle(&draft(path), path) { if draft(path).exists() { return Err(why) } } // Gone: another program did it at the same moment.
             } else if !again {
                 return Err("This database moved back to a file on another computer.".into());
             }
@@ -301,7 +305,26 @@ fn speed(path: &Path) -> Result<f64, String> {
     Ok(f64::from(n) / took)
 }
 
+// The file itself can be replaced during the move. Keep a stable lock beside it
+// across transactions, including the final rename. The OS releases it on exit.
+fn moving_lock(path: &Path) -> Result<std::fs::File, String> {
+    let lock = std::fs::File::options().create(true).truncate(false).read(true).write(true)
+        .open(path.with_extension("moving")).map_err(|e| e.to_string())?;
+    lock.try_lock().map_err(|e| match e {
+        std::fs::TryLockError::WouldBlock => "Another copy or move is in progress. Try again when it finishes.".to_string(),
+        std::fs::TryLockError::Error(e) => e.to_string(),
+    })?;
+    Ok(lock)
+}
+
 pub fn run(path: &Path, what: &str, given: &Value) -> Option<Result<Value, String>> {
+    let _lock = match what {
+        "attach" | "copy" | "move" | "copy back" | "move back" | "forget" | "refill" => match moving_lock(path) {
+            Ok(lock) => Some(lock),
+            Err(why) => return Some(Err(why)),
+        },
+        _ => None,
+    };
     Some(match what {
         "where" => home(path),
         "last" => Base::open(path).and_then(|b| tail(&b)).map(|last| json!({"last": last})),
@@ -353,7 +376,7 @@ fn settled(path: &Path, given: &Value) -> Result<Value, String> {
         return Err("This database lives on a server already.".into());
     }
     let mut place = Place::read(&given["server"])?;
-    from.db.whole(|| {
+    from.whole(|| {
         let to = Base::at(Db::server(&place)?).map_err(|_| "The copy isn't on the server any more. Copy it again.")?;
         if !to.held["draft"].is_string() || to.held["draft"] != json!(mark(path)) {
             return Err("What is there on the server isn't the copy of this database. Copy it again.".into());
@@ -396,7 +419,7 @@ fn bring(path: &Path) -> Result<Value, String> {
 /// The yes to that. The server is closed first, so that nobody can go on writing there.
 fn brought(path: &Path, _: &Value) -> Result<Value, String> {
     let (from, to) = (there(path)?, draft(path));
-    from.db.whole(|| {
+    from.whole(|| {
         let mut held = Base::at(Db::file(&to, false).map_err(|_| "Copy it to this computer first.")?)?;
         if tail(&from)? != tail(&held)? {
             drop(held);
@@ -460,12 +483,12 @@ fn refill(path: &Path, given: &Value) -> Result<Value, String> {
     // Everyone who uses the old place is led to the new one.
     let mut closed = now.held.clone();
     closed["moved"] = json!({"server": place.show()});
-    now.db.whole(|| now.keep(&closed))?;
+    now.whole(|| now.keep(&closed))?;
     drop(now);
     let file = Base::at(Db::file(path, false)?)?;
     let mut held = file.held.clone();
     held["moved"] = json!({"server": place.show()});
-    file.db.whole(|| file.keep(&held))?;
+    file.whole(|| file.keep(&held))?;
     drop(file);
     home(path)
 }
@@ -480,6 +503,54 @@ mod tests {
             b.change(&json!({"do": "add", "at": "2026-12-23T00:00:01", "table": "Items", "values": {"Name": format!("Bolt {i}"), "Weight": 0.1 * f64::from(i)}})).unwrap();
         }
         b
+    }
+
+    #[test]
+    fn another_move_cannot_replace_a_pending_copy() {
+        let folder = std::env::temp_dir().join(format!("rattleos-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let path = folder.join("a.sqlite");
+        let lock = moving_lock(&path).unwrap();
+        for action in ["attach", "copy", "move", "copy back", "move back", "forget", "refill"] {
+            assert!(run(&path, action, &json!({})).unwrap().unwrap_err().contains("in progress"));
+        }
+        assert!(moving_lock(&folder.join("b.sqlite")).is_ok());
+        drop(lock);
+        assert!(moving_lock(&path).is_ok());
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn programs_that_open_it_together_all_find_what_moved_back() {
+        let folder = std::env::temp_dir().join(format!("rattleos-together-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for round in 0..20 {
+            let path = folder.join(format!("{round}.sqlite"));
+            for (name, key, value) in [(format!("{round}.sqlite"), "moved", json!({"file": "here"})), (format!("{round}.back.sqlite"), "token", json!("here"))] {
+                let one = made(&folder, &name);
+                let mut held = one.held.clone();
+                held[key] = value;
+                one.whole(|| one.keep(&held)).unwrap();
+            }
+            let at_once: Vec<_> = (0..6).map(|_| { let path = path.clone(); std::thread::spawn(move || follow(&path).map(|b| b.held["moved"].is_null())) }).collect();
+            for one in at_once { assert_eq!(one.join().unwrap(), Ok(true)); }
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[test]
+    fn delayed_switch_cannot_reopen_a_closed_database() {
+        let folder = std::env::temp_dir().join(format!("rattleos-switch-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let first = made(&folder, "a.sqlite");
+        let open = || Base::at(Db::file(&folder.join("a.sqlite"), false).unwrap()).unwrap();
+        let delayed = open();
+        let mut closed = first.held.clone();
+        closed["moved"] = json!({"file": "destination"});
+        first.whole(|| first.keep(&closed)).unwrap();
+        assert!(delayed.whole(|| delayed.keep(&delayed.held)).is_err());
+        assert_eq!(open().held, closed);
+        std::fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]

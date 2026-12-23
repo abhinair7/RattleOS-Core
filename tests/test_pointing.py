@@ -75,7 +75,7 @@ class PointingTests(unittest.TestCase):
         self.assertEqual(self.say("product", part["id"], "lots", self.say("product", part["id"], "count it")["into"])["kind"], "help")
 
     def test_every_way_that_is_offered_can_be_done(self):
-        answers = {"reason": "Belt torn", "good": "1", "product": "", "quantity": "", "stock": "5", "reorder_at": "6", "email": "a@example.com", "phone": "555", "lines": ""}
+        answers = {"reason": "Belt torn", "good": "1", "product": "", "quantity": "", "stock": "4321", "reorder_at": "6", "email": "a@example.com", "phone": "555", "lines": ""}
         names = {k: business.run(self.file, k, {}) for k in ("products", "machines")}
         with closing(business.connect(self.file)) as db:
             sells = {r[0]: r[1] for r in db.execute("SELECT supplier, m.name || '|' || (least * pack) FROM offers JOIN materials m ON m.id=material")}

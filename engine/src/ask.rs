@@ -139,7 +139,7 @@ const FILLER: &str = "being current suppose get got detail information info data
     record system company business overall each one ones number other than who are";
 /// What people say before and after a question. The longer ones come first.
 const LEADS: &str = "can you tell me|could you tell me|can you show me|could you show me|can you give me|could you give me|can you provide me with|could you provide me with|can you provide|could you provide|provide me with|provide|can you check if|could you check if|can you check|could you check|check if|check whether|check|can you list|could you list|can you find|could you find|can you explain|could you explain|explain|look up|look for|looking for|i be looking for|be it the case that|can you|could you|tell me|i want to know|i need to know|need to know|i need|need|do you know if|do you know|i would like to know|i wonder|i be wondering|wondering|let me know|remind me|any idea|a list of|list of|hey|hi|hello|ok|so|and";
-const TAILS: &str = "can you list them|could you list them|can you tell me why|could you tell me why|can you tell me about it|can you tell me|could you tell me|can you give me that|is what i need to know|is what i want to know|got it|any idea|anyway|do you know|please list|can you list|please|thanks|thank you|in total";
+const TAILS: &str = "need detail|need the detail|need more detail|need info|need more info|can you list them|could you list them|can you tell me why|could you tell me why|can you tell me about it|can you tell me|could you tell me|can you give me that|is what i need to know|is what i want to know|got it|any idea|anyway|do you know|please list|can you list|please|thanks|thank you|in total";
 const DOING: &str = "ship send cancel delete remove pay buy add create make write restart start set change update edit move mark close reopen approve reject receive deliver reserve print export import rename";
 const SOFT: &str = "entire whole exact our its their your my his her the a an yet already been still currently now please just ever actually really right also most_ moment present currently exactly so_ then here well";
 const WEEK: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
@@ -530,6 +530,9 @@ struct Query {
     period: Option<(Span, Option<&'static str>)>,
     over: Option<(bool, f64, &'static str)>,
     having: Option<(bool, f64, Option<&'static str>)>,
+    /// Whether the number in `over` counts too, as in "at least".
+    edge: bool,
+    currency: String,
     measure: Option<&'static str>,
     date: Option<&'static str>,
     text: Vec<&'static str>,
@@ -669,17 +672,20 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
             ("less than", false), ("less expensive than", false), ("worth less than", false), ("few than", false), ("fewer than", false), ("under", false), ("below", false), ("at most", false), ("up to", false), ("small than", false), ("smaller than", false), ("cheaper than", false), ("cheap than", false)];
         if let Some((p, over)) = more.iter().find(|m| starts(rest, &phrase(m.0))) {
             let from = phrase(p).len();
+            // "At least three" takes in three. Everything here is counted in whole pieces, cents, days or minutes, so half of one decides it.
+            let edge = match *p { "at least" => -0.5, "at most" | "up to" => 0.5, _ => 0.0 };
+            q.edge = edge != 0.0;
             if let Some((n, used)) = number(&rest[from.min(rest.len())..]) {
                 let end = i + from + used;
                 let unit = w.get(end).map_or("", |w| w.stem.as_str());
                 let (column, scale) = match unit { "day" => (["late", "age", "days"].into_iter().find(|c| has(s, c)), 1.0), "week" => (["late", "age", "days"].into_iter().find(|c| has(s, c)), 7.0), "minut" | "minute" => (Some("minutes").filter(|c| has(s, c)), 1.0), "hour" => (Some("minutes").filter(|c| has(s, c)), 60.0), _ => (None, 1.0) };
                 if matches!(unit, "day" | "week" | "minut" | "minute" | "hour") {
                     let Some(c) = column else { return Err(vec![end]) };
-                    q.over = Some((*over, n * scale, c));
+                    q.over = Some((*over, n * scale + edge, c));
                     i = end + 1;
-                } else if any(&w[end.min(w.len())..], &lex.topic).is_some() { q.having = Some((*over, n, None)); i = end }
-                else if let Some((k, long)) = lex.kin.iter().find_map(|k| any(&w[end.min(w.len())..], &k.1).map(|n| (k.0, n))) { q.having = Some((*over, n, Some(k))); q.verb = true; i = end + long }
-                else { q.over = Some((*over, if rest[from].money || MONEY.contains(&s.sum) { n * 100.0 } else { n }, "")); i = end + usize::from(matches!(unit, "piece" | "unit" | "dollar" | "usd" | "euro" | "eur")) }
+                } else if !rest[from].money && (0..=2).take_while(|k| w.get(end + k).is_some_and(|x| number(&w[end + k..]).is_none() && !matches!(x.raw.as_str(), "and" | "or" | "in" | "for" | "from" | "to"))).any(|k| any(&w[end + k..], &lex.topic).is_some()) { q.having = Some((*over, n + edge, None)); i = end }
+                else if let Some((k, long)) = lex.kin.iter().filter(|_| !rest[from].money).find_map(|k| any(&w[end.min(w.len())..], &k.1).map(|n| (k.0, n))) { q.having = Some((*over, n + edge, Some(k))); q.verb = true; i = end + long }
+                else { q.over = Some((*over, if rest[from].money || MONEY.contains(&s.sum) { n * 100.0 } else { n } + edge, "")); i = end + usize::from(matches!(unit, "piece" | "unit" | "dollar" | "usd" | "euro" | "eur")) }
                 continue;
             }
         }
@@ -788,6 +794,8 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
         // "Which machines are stopped" asks how they are now, not about each stop there was.
         "stops" if q.asked == Some("machines") && q.period.is_none() && q.best.is_none() && q.want.is_none() && w.iter().any(|x| matches!(x.raw.as_str(), "is" | "are")) => return Err(vec![]),
         "stops" if q.want.is_none() && q.best.is_none() && !q.group && q.asked.is_none() && w.iter().any(|x| x.raw == "downtime") => q.want = Some(Want::Sum),
+        // How long, or how often, machines stood still asks for the time or the stops, not for the machines.
+        "stops" if q.asked == Some("machines") && q.best.is_none() && !q.group && !w.iter().any(|x| matches!(x.raw.as_str(), "which" | "what")) && (starts(w, &phrase("how long")) || starts(w, &phrase("how many time")) || starts(w, &phrase("how often"))) => { q.asked = None; if q.want.is_none() { q.want = Some(Want::Sum) } }
         "made" if q.what && q.want.is_none() && w.iter().any(|x| x.raw == "output") => q.want = Some(Want::Sum),
         "recipes" if matches!(q.want, None | Some(Want::Count)) && q.asked.is_none() && q.best.is_none() && named("products") && !named("materials") => { (q.asked, q.want, q.pieces, weak) = (Some("materials"), None, false, None) }
         "offers" if !named("suppliers") && w.iter().any(|x| matches!(x.stem.as_str(), "product" | "item" | "good" | "line")) => return Err(vec![]),
@@ -807,7 +815,7 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
     if q.asked.is_some_and(|a| q.names.iter().any(|n| n.0 == a && n.1.len() == 1)) { return Err(vec![]) }
     let bare = mine && s.kin.is_empty() && q.names.len() == 1 && q.asked.is_none();
     // "How many products are in stock" counts the products of which something is there.
-    if q.own && s.unit == "stock" && q.measure == Some("stock") && q.names.is_empty() && (q.want == Some(Want::Count) && !q.pieces || q.want.is_none() && q.best.is_none()) { q.measure = None; q.flags.push(("there", true)) }
+    if q.own && s.unit == "stock" && q.measure == Some("stock") && q.names.is_empty() && q.over.is_none() && (q.want == Some(Want::Count) && !q.pieces || q.want.is_none() && q.best.is_none()) { q.measure = None; q.flags.push(("there", true)) }
     if !(bare || q.own || q.verb || mine && (q.want.is_some() || q.measure.is_some() || !q.flags.is_empty() || !q.text.is_empty() || q.when)) { return Err(vec![]) }
     if q.pieces && (s.unit.is_empty() || q.measure.is_some_and(|m| MONEY.contains(&m) && s.unit != "stock")) || s.id == "machines" && q.want == Some(Want::Count) && mine { return Err(vec![]) }
     q.measure = q.measure.or(weak);
@@ -907,10 +915,12 @@ fn noun(s: &Spec, q: &Query, n: Option<usize>, known: &Known) -> String {
     }
     if !q.like.is_empty() { after.push(format!(" {} “{}”", if s.id == "stops" { "because of" } else { "about" }, q.like.join(" "))) }
     if let Some((over, x, c)) = &q.over {
-        let say = Say { currency: "USD", today: 0, units: HashMap::new() };
+        let say = Say { currency: &q.currency, today: 0, units: HashMap::new() };
+        let (word, x) = match (q.edge, *over) { (true, true) => ("of at least", x.ceil()), (true, false) => ("of at most", x.floor()), (false, true) => ("over", *x), (false, false) => ("under", *x) };
+        let word = if matches!(*c, "late" | "age") { word.trim_start_matches("of ") } else { word };
         let what = match *c { "late" => " overdue", "age" => " old", "days" | "minutes" => "", c if MONEY.contains(&c) => "", c => c };
         let gap = if what.is_empty() || what.starts_with(' ') { "" } else { " " };
-        after.push(format!(" {} {}{gap}{what}", if *over { "over" } else { "under" }, say.num(c, *x)));
+        if *c == "stock" { after.push(format!(" with {} {} in stock", word.trim_start_matches("of "), say.num(c, x))) } else { after.push(format!(" {word} {}{gap}{what}", say.num(c, x))) }
     }
     if let Some((t, _)) = &q.period {
         let verb = match column { Some("due") => " due", Some("paid") => " paid", Some("shipped") => " shipped", Some("finished") => " finished", Some("last") => " received", Some("day") if s.id == "deliveries" => " ordered", _ => "" };
@@ -1218,8 +1228,21 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let mut asked = question.to_lowercase();
     for (words, n) in [("week", 7), ("month", 30), ("quarter", 90), ("year", 365)] { for lead in ["in the last", "over the last", "during the last", "within the last", "in the past", "over the past", "during the past", "the past", "past"] { asked = asked.replace(&format!("{lead} {words}"), &format!("in the last {n} days")) } }
     // Words around a question, or another way to say the same. Whole words only.
-    asked = format!(" {} ", asked.split_whitespace().collect::<Vec<_>>().join(" "));
+    asked = format!(" {} ", asked.split_whitespace().map(|x| x.trim_end_matches(['?', '!', '.', ';', ':'])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "));
     for (from, to) in [(" ytd", " this year"), (" mtd", " this month"), (" unsold ", " never sold "), (" in terms of ", " by "), (" based on ", " by "), (" grand total ", " total "), (" placed any ", " any "), (" every single ", " every "), (" shut down ", " stopped "), (" related to ", " of "), (" associated with ", " of "), (" belongs to ", " of "), (" belong to ", " of "), (" from cheapest to most expensive", " "), (" sorted by price", " "), (" getting here ", " arriving "), (" get here ", " arrive "), (" be here ", " arrive ")] { asked = asked.replace(from, to) }
+    // What we placed is a purchase, and what was brought in arrived. What is being made isn't made yet.
+    for (from, to) in [(" orders we placed ", " purchase orders placed "), (" order we placed ", " purchase order placed "), (" orders did we place ", " purchase orders placed "), (" orders have we placed ", " purchase orders placed "), (" was brought in ", " arrived "), (" were brought in ", " arrived "), (" got brought in ", " arrived "),
+        (" being manufactured ", " being made "), (" being assembled ", " being made "), (" customer revenue ", " revenue by customer "), (" customer sales ", " sales by customer "), (" product sales ", " sales by product "), (" customer payment amount ", " total payments "), (" payment amount ", " total payments "), (" amount of payments ", " total payments "), (" customer payments ", " payments "),
+        (" received more than ", " has more than "), (" received at least ", " has at least "), (" a breakdown of ", " "), (" the breakdown of ", " "), (" breakdown by ", " by "), (" breakdown of ", " "), (" wanna know ", " tell me "), (" wanna ", " want to "), (" gimme ", " give me ")] { asked = asked.replace(from, to) }
+    if [" revenue by ", " sales by "].iter().any(|a| asked.contains(a)) { asked = asked.replace(" breakdown ", " ") }
+    if asked.contains(" worth ") { asked = asked.replace(" how much is ", " what is ").replace(" how much are ", " what is ") }
+    if !asked.contains(" most ") { for (from, to) in [(" what have we spent ", " how much have we spent "), (" what did we spend ", " how much did we spend "), (" what do we spend ", " how much do we spend ")] { asked = asked.replace(from, to) } }
+    // "Typically" asks for an average only beside a number.
+    if ![" how ", " average ", " amount ", " value ", " total ", " number "].iter().any(|a| asked.contains(a)) { asked = asked.replace(" typically ", " usually ") }
+    // "Two or more" is at least two.
+    for (after, before) in [(" or more ", "at least"), (" or fewer ", "at most"), (" or less ", "at most")] { if let Some(at) = asked.find(after) { if let Some(word) = asked[..at].rfind(' ') { if number(&split(&asked[word..at])).is_some() { asked = format!("{} {before}{} {}", &asked[..word], &asked[word..at], &asked[at + after.len()..]) } } } }
+    // "Parts that were rejected" are rejected parts.
+    for that in [" that ", " which "] { for be in ["were", "was", "are", "is", "have been", "has been"] { if asked.find(&format!("{that}{be} ")).is_some_and(|at| at > 0 && !asked[..at].trim_end().ends_with(',')) { asked = asked.replace(&format!("{that}{be} "), &format!(" {be} ")) } } }
     for m in MONTHS { asked = asked.replace(&format!("{m} of 20"), &format!("{m} 20")) }
     if [" arrive", " come", " due", " deliver"].iter().any(|a| asked.contains(a)) { asked = asked.replace(" when will ", " when does ") }
     if let Some(at) = asked.find(" onwards").or_else(|| asked.find(" onward")) { if let Some(from) = asked[..at].rfind(" from ") { asked = format!("{} since {}{}", &asked[..from], &asked[from + 6..at], asked[at..].trim_start_matches(" onwards").trim_start_matches(" onward")) } }
@@ -1266,7 +1289,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     for turn in 0..2 {
         for (s, lex) in SPECS.iter().zip(lexicons) {
             match read(s, &w, lex, &names, common, &reasons, today, given_now) {
-                Ok(q) => if let Some(a) = answer(s, &q, &known, &say_) { found.push((q.cost, a, s)) },
+                Ok(mut q) => if let Some(a) = { q.currency = say_.currency.into(); answer(s, &q, &known, &say_) } { found.push((q.cost, a, s)) },
                 Err(m) => if missed.as_ref().is_none_or(|x| x.is_empty() || !m.is_empty() && m.len() < x.len()) { missed = Some(m) },
             }
         }

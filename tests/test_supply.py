@@ -4,17 +4,20 @@ import contextlib
 from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
+import random
 import sqlite3
 import tempfile
 import threading
+import types
 import unittest
 from unittest.mock import patch
 
 from apps import business, records, supply
 from launcher import voice
-from launcher.bases import ENGINE
-from launcher.desk import Desk
+from launcher.bases import ENGINE, Bases
+from launcher.desk import HOST, Desk
 from launcher.supply import Supply
+from tests.test_agents import on_a_server
 
 ago = lambda n: (date.today() - timedelta(days=n)).isoformat()  # noqa: E731
 
@@ -391,6 +394,77 @@ class Planned(Base):
         self.assertTrue(all(strict[m["id"]] >= m["plan"]["point"] for m in said["materials"]))
         with self.assertRaisesRegex(ValueError, "only while it has no suppliers"):
             desk.example()
+
+    def signals(self):
+        """The supply chain of the example company, with databases beside it."""
+        home = self.path.parent / "home"
+        home.mkdir()
+        bases = Bases(home, HOST)
+        self.addCleanup(bases.stop)
+        return Supply(self.path, home, bases), bases
+
+    def table(self, bases, rows, name="Counts", head="Day,Count"):
+        return bases.create({"name": name, "table": "Counted", "csv": "\n".join([head, *rows])})["id"]
+
+    def test_a_signal_changes_the_plan_only_while_it_helps(self):
+        desk, _ = self.signals()
+        before = desk.view()
+        # The company's own counts are tried without anyone asking. The example has too few weeks of them.
+        self.assertEqual([(s["id"], s["kept"], s["tested"]) for s in before["signals"]], [("orders", False, 0), ("overdue", False, 0), ("stops", False, 0)])
+        ident = desk.listen({"do": "example"})["id"]
+        after = desk.view()
+        said = next(s for s in after["signals"] if s["id"] == ident)
+        self.assertTrue(said["kept"] and 0 < said["low"] < said["gain"] < said["high"])
+        for old, new in zip(before["materials"], after["materials"]):
+            self.assertEqual(new["signal"]["id"], ident)
+            self.assertAlmostEqual(new["week"], old["week"] * new["signal"]["lift"], places=6)
+        desk.listen({"do": "leave out", "id": ident})
+        self.assertEqual(desk.view()["materials"], before["materials"])
+        desk.listen({"do": "try", "id": ident})
+        self.assertEqual(desk.view()["materials"], after["materials"])
+        desk.listen({"do": "remove", "id": ident})
+        self.assertEqual(desk.view(), before)
+        with self.assertRaisesRegex(ValueError, "no such signal"):
+            desk.listen({"do": "leave out", "id": ident})
+
+    def test_what_has_nothing_to_do_with_use_is_not_let_in(self):
+        desk, bases = self.signals()
+        dice = random.Random(3)
+        base = self.table(bases, [f"{ago(back)},{dice.randint(0, 40)}" for back in range(0, 728, 2)])
+        for name, number, adds in (("Visitors", "Count", True), ("Entries", None, True), ("Oil price", "Count", False)):
+            desk.listen({"do": "add", "name": name, "base": base, "table": "Counted", "day": "Day", "number": number, "adds": adds})
+        said = desk.view()
+        self.assertEqual([(s["name"], s["kept"]) for s in said["signals"][3:]], [("Visitors", False), ("Entries", False), ("Oil price", False)])
+        self.assertTrue(all(s["tested"] > 50 for s in said["signals"][3:]))
+        self.assertFalse(any("signal" in m for m in said["materials"]))
+
+    def test_a_signal_that_cannot_be_read_never_stops_the_plan(self):
+        desk, bases = self.signals()
+        old = self.table(bases, [f"{ago(back)},3" for back in range(40, 700)])
+        add = {"do": "add", "name": "Letters", "base": old, "table": "Counted", "day": "Day", "number": "Count"}
+        for wrong, words in (({"day": "Count"}, "no date column Count"), ({"number": "Day"}, "no number column Day"), ({"table": "Other"}, "Other"), ({"base": "../company"}, "isn't there"),
+                             ({"adds": False, "number": None}, "needs a column"), ({"material": 999}, "no such material"), ({"material": "1"}, "no such material"), ({"name": "\n"}, "needs a name"), ({"day": None}, "Choose a table")):
+            with self.assertRaisesRegex(ValueError, words):
+                desk.listen({**add, **wrong})
+        desk.listen(add)
+        self.assertEqual(desk.view()["signals"][-1]["trouble"], f"It has no entry since {ago(40)}.")
+        bases.do({"do": "delete", "id": old})
+        said = desk.view()
+        self.assertIn("isn't there any more", said["signals"][-1]["trouble"])
+        self.assertEqual(len(said["materials"]), 16)
+
+    def test_a_signal_can_live_on_a_server(self):
+        desk, bases = self.signals()
+        ident = desk.listen({"do": "example"})["id"]
+        here = desk.view()
+        self.desk = types.SimpleNamespace(bases=bases)
+        double = on_a_server(self, bases.view()["bases"][0]["id"])
+        self.assertEqual(desk.view(), here)
+        desk.key = None
+        self.assertEqual(desk.view()["materials"], here["materials"])
+        double.close()
+        desk.key = None
+        self.assertTrue(next(s for s in desk.view()["signals"] if s["id"] == ident)["trouble"])
 
     def test_an_example_from_before_gets_its_suppliers(self):
         with closing(business.connect(self.path)) as db:

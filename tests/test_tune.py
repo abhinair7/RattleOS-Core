@@ -136,6 +136,16 @@ class TuneTest(Bench, test_documents.Case):
                 self.tune.keep([bad])
         self.assertEqual(len(self.tune.questions()), 12)
 
+    def test_background_test_waits_for_agent_and_can_be_cancelled(self):
+        self.tune.keep(self.questions(12))
+        with self.agents.model_slot:
+            run = self.tune.do({"do": "start", "models": ["small"], "seconds": 120})["run"]
+            self.until(lambda: run["stage"] == "queued")
+            self.tune.stop()
+            self.until(lambda: not run["busy"])
+            self.assertIsNone(self.tune.child)
+            self.assertTrue(run["failed"])
+
     def test_stopping_all_ai_ends_it(self):
         self.tune.keep(self.questions(12))
         self.hold = threading.Event()

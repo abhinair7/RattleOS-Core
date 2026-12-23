@@ -139,6 +139,23 @@ class Ask(unittest.TestCase):
             self.assertTrue(said["answers"], f"{question} {said['missed']}")
             self.assertTrue(any(abs((a["value"] if a["value"] is not None else a["of"]) - right) < .01 or holds([f"{right:.2f}" if isinstance(right, float) else str(right)], a) for a in said["answers"]), f"{question}: {right} {[a['text'] for a in said['answers']]}")
 
+    def test_a_limit_takes_in_exactly_what_it_says(self):
+        db = self.company()
+        names = [row[0] for row in db.execute("SELECT name FROM customers")]
+        for state, where in (("", "1"), ("unpaid ", "i.paid IS NULL")):
+            for n in range(1, 6):
+                for words, beyond in ((f"more than {n}", n), (f"at least {n}", n - 1), (f"{n} or more", n - 1)):
+                    right = {row[0] for row in db.execute(f"SELECT c.name FROM invoices i JOIN orders o ON o.id=i.sale JOIN customers c ON c.id=o.customer WHERE {where} GROUP BY c.id HAVING count(*)>?", (beyond,))}
+                    question = f"customers with {words} {state}invoices"
+                    said = ask.ask(db, question)["answers"][0]
+                    self.assertTrue({name for name in names if name in said["text"]} == right or said["value"] == len(right) > 8, f"{question}: {sorted(right)} {said['text']}")
+        cents = [row[0] for row in db.execute("SELECT total FROM invoices")]
+        for amount in sorted(cents)[::7]:
+            for words, right in (("over", sum(c > amount for c in cents)), ("of at least", sum(c >= amount for c in cents)), ("under", sum(c < amount for c in cents)), ("of at most", sum(c <= amount for c in cents))):
+                question = f"how many invoices {words} ${amount / 100:.2f}"
+                said = ask.ask(db, question)["answers"][0]
+                self.assertEqual(said["of"], right, f"{question}: {said['text']}")
+
     def test_one_field_of_each_record(self):
         db = self.company()
         for table, field, question in (("customers", "email", "email of {}"), ("customers", "contact", "who is the contact at {}"), ("suppliers", "phone", "phone number of {}"), ("products", "stock", "how many {} do we have in stock"), ("materials", "reorder", "reorder level of {}")):

@@ -301,7 +301,7 @@ impl Base {
     }
 
     /// A change to the rows. Between opening and now, someone else may have moved the database or changed its tables.
-    fn whole<T>(&self, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    pub(crate) fn whole<T>(&self, work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
         self.db.whole(|| {
             if Base::kept(&self.db)? != self.held {
                 return Err("The database was changed or moved a moment ago. Nothing was saved. Try again.".into());

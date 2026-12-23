@@ -49,6 +49,8 @@ Who gets the stock follows the usual rule of material planning, called pegging. 
 
 Supply chain shows what is late from suppliers and which orders hang on it, what to order today and from whom, and whether that plan would have held. The records are in `apps/supply.py` (suppliers, materials, what a product is made of, prices, purchase orders, deliveries, use), the sums in `engine/src/supply.rs`, and no model is involved.
 
+"Early signals" in Supply chain are counts that may move before use does: orders, overdue invoices, machine stops, and any table of yours with a date in it, such as quote requests. Each is tried on past weeks that it hadn't seen, and only a signal whose forecasts came closer than chance explains (weeks close together count as one piece of evidence, and Holm's correction goes over all that were tried) changes the plan. It is left out again when that ends. A signal that can't be read never stops the plan. The sums are in `engine/src/signals.rs`.
+
 To trace a bad delivery, open its material in Supply chain and choose "Who got it?", or type its batch number in the search box. Your records don't say which piece went where, so an order counts as "surely" only if it must have some, however people took things off the shelf, and as clear only if it can't have any. The bounds are in `engine/src/recall.rs` and are exact on small cases, checked against every possible order of taking. They rely on your stock counts being right, and on records that are complete since the day that the window names. Note the batch when a delivery arrives, or bring it in with your purchase orders.
 
 Type or say a question in the search field, such as "how much is overdue?" or "which 3 customers bring in the most revenue", and the answer stands there while you type. No AI model is asked, and it takes about a hundredth of a second. Enter opens the records behind it. `./rattleos ask how much is overdue` gives the same in a terminal, and exits 1 if nothing answers.
@@ -88,6 +90,12 @@ The Builder takes a problem in plain words, says what is worth building and what
 - A workflow that it builds uses no AI, reads the whole table, and runs when you click it.
 
 It isn't part of the Rattle kernel or its proofs. The kernel decides before anything is built from your data, and again on every step that runs.
+
+### When an agent's work counts as done
+
+Pick the check before you run it: the answer quotes a document you picked, word for word, or the database confirms a change. A program does the check, never the model. A change counts only when the database has made it, not when the model says so.
+
+An agent and a test in Best setup never use the model at the same time. The second one waits, and you can stop it while it does. Pages that an answer used can be kept at hand for an hour, or until you quit. Only the document and page number are kept, never its text.
 
 ### What an agent's model reads
 

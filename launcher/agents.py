@@ -96,6 +96,8 @@ class Agents:
         self.turns, self.same, self.indexes = [], None, {}
         self.room = None  # Copies of pages for searching. They go when RattleOS ends or a rule of a document changes.
         self.kinds = {}
+        self.pins = {}
+        self.model_slot = threading.Lock()
 
     # What there is to choose from
 
@@ -119,17 +121,61 @@ class Agents:
         return [m for m in self.desk.choices() if m["place"] != "cloud" and m["id"] not in unfit]
 
     def view(self):
-        # No lock is held here: the lists have locks of their own.
+        best = self.desk.tune.setting()
+        if best and best.get("documents") != self.desk.tune.mark(self.desk.documents.readable(APP, False)):
+            best = None
         return {
-            "embedders": self.embedders(), "best": self.desk.tune.setting(), "cases": [shown(c) for c in CASES], "run": self.run, "stopped": self.desk.halted(), "follows": bool(self.turns),
+            "pins": self.bookmarks(),
+            "embedders": self.embedders(), "best": best, "cases": [shown(c) for c in CASES], "run": self.run, "stopped": self.desk.halted(), "follows": bool(self.turns),
             "models": [{k: m[k] for k in ("id", "label", "place", "remote")} for m in self.models()],
             "documents": [{"id": d["id"], "name": d["name"], "stays": bool(d["stays"]), "apps": d["apps"], "may": APP in d["apps"]} for d in self.desk.documents.view()["rows"]],
             "bases": [{"id": b["id"], "name": b["name"], "tables": [{"name": t["name"], "rows": t["rows"]} for t in b["tables"]]} for b in self.desk.bases.view()["bases"]],
             "connections": [c["name"] for c in self.desk.links.view()["connections"] if c["says"][APP] == 1],
         }
 
+    def bookmarks(self, body=None):
+        """Keep only references to cited pages until this session ends or one hour passes."""
+        allowed = set(self.desk.documents.readable(APP, False))
+        now = time.time()
+        with self.lock:
+            self.pins = {k: v for k, v in self.pins.items() if v["expires"] > now and v["document"] in allowed}
+            if body and body["do"] == "pin":
+                run = self.run
+                if not run or run["busy"] or run.get("failed") or run["id"] != body.get("run"):
+                    raise ValueError("Choose a source from the latest finished answer.")
+                source = next((s for s in run["sources"] if s["number"] == body.get("number")), None)
+                if not source or source["document"] not in allowed:
+                    raise ValueError("That source is unavailable.")
+                key = f'{source["document"]}-{source["page"]}'
+                if key not in self.pins and len(self.pins) >= 20:
+                    raise ValueError("Remove a saved page first. You can keep 20 at a time.")
+                self.pins[key] = dict(id=key, saved=now, expires=now + 3600,
+                                      **{k: source[k] for k in ("document", "name", "page")})
+            elif body:
+                self.pins.pop(body.get("id"), None)
+            return list(self.pins.values())
+
+    @staticmethod
+    def inspect(check, run):
+        if run.get("failed") or run.get("stopped") or not run.get("answer"):
+            return "The run did not finish."
+        if check == "write" and not run.get("confirmed_rows"):
+            return "The database confirmed no row changes. Check the steps above."
+        if any(step["state"] in ("failed", "refused") for step in run["steps"]):
+            return "A step failed or was refused. Review the steps above."
+        if check == "quote":
+            answer = " ".join(run["answer"].split())
+            for s in run["sources"]:
+                for quote, number in re.findall(r'["“]([^"”]{12,500})["”] *\[([0-9]+)\]', answer):
+                    if str(s["number"]) == number and quote in " ".join(s["text"].split()):
+                        return ""
+            return "No matching quotation with a numbered source. Check the cited passage."
+        return ""
+
     def do(self, body):
         what = body.get("do")
+        if what in ("pin", "unpin"):
+            return {"pins": self.bookmarks(body)}
         if what == "suggest":
             return suggest(body.get("text"))
         if what == "start":
@@ -171,6 +217,15 @@ class Agents:
         readable = set(self.desk.documents.readable(APP, chosen["remote"]))
         if not isinstance(wanted, list) or not set(wanted) <= readable:
             raise ValueError("A document that you picked may not be read by agents with this model. Pick again.")
+        check = body.get("check", "")
+        if check not in ("", "quote", "write"):
+            raise ValueError("Choose an available check.")
+        if check == "quote":
+            if not wanted:
+                raise ValueError("Choose a document to quote first.")
+            job["rules"] += '\nInclude an exact quotation of 12 to 500 characters in double quotes and cite its passage as [1] or the corresponding number.'
+        if check == "write" and not any({"edit", "add"} & set(a) for b in job["bases"] for a in b["allow"].values()):
+            raise ValueError("Choose a table that allows changes first.")
         # A follow-up is told what was said before only if nothing else about the agent changed.
         same = hashlib.sha256(json.dumps([{k: v for k, v in job.items() if k != "ask"}, sorted(wanted), body.get("connections") is True], sort_keys=True).encode()).hexdigest()
         with self.lock:
@@ -181,7 +236,7 @@ class Agents:
                 self.turns = []
             self.same, self.why = same, None
             job["history"], job["holds"] = list(self.turns), holds
-            run = self.run = {"id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
+            run = self.run = {"check": check, "id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
         threading.Thread(target=self.work, args=(job, run, body, chosen, sorted(wanted)), daemon=True).start()
         return {"run": run}
 
@@ -242,7 +297,14 @@ class Agents:
 
     def work(self, job, run, body, chosen, wanted):
         kept = self.desk.tower.begin("agents", run["ask"], run["model"], wanted)
+        acquired = False
+        check = run["check"]
         try:
+            while not acquired:
+                if self.why:
+                    raise RuntimeError(self.why)
+                acquired = self.model_slot.acquire(timeout=.15)
+                run["queued"] = not acquired
             if wanted:
                 job["knowledge"] = self.index(wanted, body, run)
             if body.get("connections") is True:
@@ -274,6 +336,8 @@ class Agents:
         except Exception as error:  # Whatever went wrong, the page has to say so.
             run.update(answer=self.why or str(error)[-400:], failed=True)
         finally:
+            if acquired:
+                self.model_slot.release()
             with self.lock:
                 child, self.child = self.child, None
                 if child:
@@ -285,7 +349,9 @@ class Agents:
                 for step in run["steps"]:
                     if step["state"] in ("running", "waiting"):
                         step["state"] = "failed"
-                run.update(busy=False, waiting=None, took=time.time() - run["began"])
+                if check:
+                    run["issue"] = self.inspect(check, run)
+                run.update(busy=False, queued=False, waiting=None, took=time.time() - run["began"])
             self.desk.tower.over(kept, "stopped" if self.why else "failed" if run.get("failed") else "done")
 
     def see(self, event, run, job, wanted):
@@ -300,12 +366,18 @@ class Agents:
             values = asked["input"].get("values") if asked["tool"] in ("add_row", "change_row") else asked["input"]
             details = [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in (values if isinstance(values, dict) else {}).items()]
             run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row"), "at": time.time()}
+            if run["waiting"]["changes"]:
+                step["write"] = True
             if tool:
                 run["card"] = {"name": tool, "arguments": asked["input"], "server": server, "app": APP, "from": wanted}
         elif "done" in event:
             done = event["done"]
             step = next(s for s in reversed(run["steps"]) if s["id"] == done["id"])
             step.update(state=done.get("state") or ("done" if done.get("ok") else "failed"), said=done["said"])
+            # Approval permits a write. Only the engine can confirm that it succeeded.
+            if step.pop("write", False) and step["state"] == "done":
+                run["confirmed_rows"] = run.get("confirmed_rows", 0) + 1
+                run["changed"] = run.get("changed", 0) + 1
         elif "room" in event:
             run["room"] = event["room"]
         elif "note" in event or "say" in event:
@@ -340,7 +412,7 @@ class Agents:
                 said = {"failed": failed, "said": text}
             except Exception as error:
                 said = {"failed": True, "said": str(error)[-300:]}
-        if yes and not said.get("failed"):
+        if yes and card and not said.get("failed"):
             run["changed"] = run.get("changed", 0) + 1
         try:
             child.stdin.write(json.dumps({"id": body["id"], "yes": yes, **said}) + "\n")
@@ -363,6 +435,7 @@ class Agents:
     def forget(self):
         """Rules or documents changed, so nothing that was read before is kept."""
         with self.lock:
+            self.pins.clear()
             self.turns, self.same, self.indexes = [], None, {}
             if self.room:
                 shutil.rmtree(self.room, ignore_errors=True)

@@ -118,6 +118,37 @@ class AgentsTest(Stage, test_documents.Case):
     def move(self):
         return on_a_server(self, self.base)
 
+    def test_citation_check_and_session_bookmark(self):
+        with self.assertRaisesRegex(ValueError, "document"):
+            self.go([], check="quote")
+        run = self.go(['"The spindle of mill 2 takes bearing SKF-7014." [1]'], documents=[self.doc], check="quote", search=False)
+        self.assertEqual(run["issue"], "")
+        pin = {"do": "pin", "run": run["id"], "number": 1}
+        saved = self.agents.do(pin)["pins"][0]
+        self.assertEqual(saved["document"], self.doc)
+        self.assertNotIn("text", saved)
+        with patch("launcher.agents.time.time", return_value=saved["expires"]):
+            self.assertFalse(self.agents.bookmarks())
+        self.agents.do(pin)
+        self.assertFalse(self.agents.do({"do": "unpin", "id": saved["id"]})["pins"])
+        self.agents.do(pin)
+        run = self.go(['"Made up bearing number." [1]'], documents=[self.doc], check="quote", search=False)
+        self.assertIn("No matching", run["issue"])
+        with self.assertRaises(ValueError):
+            self.agents.do(pin)
+        self.docs.govern({"id": self.doc, "apps": [], "stays": True})
+        self.assertFalse(self.agents.bookmarks())
+
+    def test_queued_agent_can_be_stopped_before_inference(self):
+        with self.agents.model_slot:
+            run = self.go([], wait=False)
+            self.until(lambda: run.get("queued"))
+            self.agents.stop()
+            self.until(lambda: not run["busy"])
+            self.assertTrue(run["failed"])
+            self.assertIsNone(self.agents.child)
+        self.assertEqual(self.go(["Ready."])["answer"], "Ready.")
+
     def test_it_searches_and_names_its_source(self):
         run = self.go([[("search_documents", {"question": "bearing of mill 2"})], "It takes SKF-7014 [1]."], documents=[self.doc])
         self.assertEqual((run["answer"], run["sources"][0]["name"], run["sources"][0]["page"]), ("It takes SKF-7014 [1].", "mill.txt", 1))
@@ -143,6 +174,16 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
         self.assertFalse(run["waiting"])
 
+    def test_approved_write_that_fails_does_not_confirm_the_answer(self):
+        change = [("change_row", {"table": "Stock", "id": 999, "values": {"Count": 1}})]
+        run = self.go([change, "I made the change."], check="write", tables={self.base: {"Stock": ["edit"]}})
+        self.decide(run, True)
+        self.assertEqual(run["steps"][0]["state"], "failed")
+        self.assertFalse(run.get("changed"))
+        self.assertTrue(run["claims"])
+        self.assertIn("confirmed no row", run["issue"])
+        self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
+
     def test_a_change_waits_for_a_person_and_a_no_is_a_no(self):
         change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 1}})]
         tables = {self.base: {"Stock": ["edit"]}}
@@ -151,9 +192,10 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertEqual(self.rows(), [[1, "SKF-7014", 2]])
         self.decide(run, False)
         self.assertEqual((self.rows(), run["steps"][0]["state"]), ([[1, "SKF-7014", 2]], "refused"))
-        run = self.go([change, "Changed."], tables=tables)
+        run = self.go([change, "Changed."], check="write", tables=tables)
         self.decide(run, True)
-        self.assertEqual((self.rows(), run["answer"]), ([[1, "SKF-7014", 1]], "Changed."))
+        self.assertEqual(run["issue"], "")
+        self.assertEqual((self.rows(), run["answer"], run["changed"]), ([[1, "SKF-7014", 1]], "Changed.", 1))
         with self.assertRaisesRegex(ValueError, "already"):
             self.agents.do({"do": "decide", "run": run["id"], "id": "step-1", "approve": True})
         self.desk.bases.do({"do": "undo", "id": self.base})
@@ -165,7 +207,7 @@ class AgentsTest(Stage, test_documents.Case):
         run = self.go([[("find_rows", {"table": "Stock"})], change, "Changed."], tables={self.base: {"Stock": ["find", "edit"]}})
         self.assertEqual((run["waiting"]["label"], self.rows()), ("Change row 1 in Stock", [[1, "SKF-7014", 2]]))
         self.decide(run, True)
-        self.assertEqual((self.rows(), run["answer"]), ([[1, "SKF-7014", 1]], "Changed."))
+        self.assertEqual((self.rows(), run["answer"], run["changed"]), ([[1, "SKF-7014", 1]], "Changed.", 1))
         held = json.dumps([run, Model.asked], default=str)
         self.assertNotIn(double.password, held)
         written = b"".join(f.read_bytes() for f in self.desk.home.rglob("*") if f.is_file())

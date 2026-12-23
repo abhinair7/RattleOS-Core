@@ -222,8 +222,6 @@ class Tune:
         with self.lock:
             if self.run and self.run["busy"]:
                 raise ValueError("It is already testing.")
-            if self.desk.agents.run and self.desk.agents.run["busy"]:
-                raise ValueError("An agent is working, which would slow the test and spoil its times. Wait for it or stop it.")
             self.why = None
             self.job = job
             run = self.run = {"id": secrets.token_hex(8), "at": datetime.now().isoformat(timespec="minutes"), "busy": True, "models": [m["label"] for m in chosen], "ids": [m["id"] for m in chosen], "embed": embed, "tells": tells, "documents": self.mark(wanted),
@@ -233,7 +231,18 @@ class Tune:
 
     def work(self, job, run, wanted, remote):
         room = tempfile.mkdtemp(prefix="rattleos-tune-")
+        acquired = False
+        agents = self.desk.agents
         try:
+            run["stage"] = "queued"
+            while not acquired:
+                if self.why:
+                    raise RuntimeError(self.why)
+                if agents.run and agents.run["busy"]:
+                    time.sleep(.15)
+                else:
+                    acquired = agents.model_slot.acquire(timeout=.15)
+            run.update(stage="read", began=time.time())
             job["room"] = room
             with self.lock:
                 if self.why or self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, remote)):
@@ -249,6 +258,8 @@ class Tune:
         except Exception as error:  # Whatever went wrong, the page has to say so.
             run["failed"] = self.why or str(error)[-400:]
         finally:
+            if acquired:
+                agents.model_slot.release()
             shutil.rmtree(room, ignore_errors=True)
             with self.lock:
                 if self.child:

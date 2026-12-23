@@ -189,6 +189,19 @@ class Both:
             two.do({"do": "add", "id": ident, "table": "Incoming parts", "values": {"Part": "lost"}})
         self.assertRegex(two.view()["bases"][0]["error"], "another computer")
 
+    def test_old_pointer_follows_restore_before_writing(self):
+        self.move()
+        two = self.computer("two")
+        held = two.do({"do": "sign in", "server": self.server, "password": self.password})["held"]
+        ident = two.do({"do": "attach", "server": {**self.server, "schema": held[0]["schema"]}})["id"]
+        self.do("add", values={"Part": "original"})
+        made = self.do("backups", make=True)["made"]
+        self.do("add", values={"Part": "undone"})
+        self.do("backups", restore=made)
+        # The second computer still points at the old schema.
+        two.do({"do": "add", "id": ident, "table": "Incoming parts", "values": {"Part": "after"}})
+        self.assertEqual([r[1] for r in self.rows()], ["original", "after"])
+
     def test_backups_and_restoring_work_there_too(self):
         self.do("add", values=FULL)
         self.move()

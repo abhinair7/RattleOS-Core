@@ -182,7 +182,9 @@ pub fn judge(signals: &[(Vec<f64>, Vec<usize>)], targets: &[Target]) -> Vec<Said
         chances.push(p);
         out.push(said);
     }
-    for (said, p) in out.iter_mut().zip(holm(&chances)) { said.kept = p < LEVEL && said.gain > 0.0; }
+    // One that couldn't be tried yet can't be let in, so it takes no part.
+    let tried: Vec<usize> = (0..out.len()).filter(|&i| out[i].tested > 0).collect();
+    for (&i, p) in tried.iter().zip(holm(&tried.iter().map(|&i| chances[i]).collect::<Vec<_>>())) { out[i].kept = p < LEVEL && out[i].gain > 0.0; }
     out
 }
 

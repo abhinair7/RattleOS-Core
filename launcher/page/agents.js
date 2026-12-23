@@ -20,25 +20,42 @@ function agents(w) {
 
   function use(c, text, others = [c]) {
     const uses = k => c.uses.includes(k), embed = data.embedders[0] || null;
-    set = { ...c, case: c, others, ask: text, model: data.models[0]?.id, consent: false, documents: uses('documents') ? data.documents.filter(d => d.may).map(d => d.id) : [], tables: {}, hosts: '', connections: false, embed };
+    set = { ...c, case: c, others, ask: text, check: '', model: (data.models.find(m => !m.remote) || data.models[0])?.id, consent: false, documents: uses('documents') ? data.documents.filter(d => d.may).map(d => d.id) : [], tables: {}, hosts: '', connections: false, embed };
     if (!embed) set.way = 'words';
     // The setup that did best on the person's own questions. How it searches holds for every agent that reads documents. The rest was tested only for answering from them.
-    const best = data.best, there = best && data.models.some(m => m.id === best.model) && (!best.embed || data.embedders.includes(best.embed));
+    const best = data.best, there = best && data.models.some(m => m.id === best.model && !m.remote) && (!best.embed || data.embedders.includes(best.embed));
     if (there && uses('documents')) { Object.assign(set, { size: best.size, way: best.way, count: best.count, rerank: best.rerank, embed: best.embed, model: best.model }); if (c.id === 'search') Object.assign(set, { temperature: best.temperature, search: false, max_tokens: 400, rules: best.rules, ...(best.context && { context: best.context }) }); set.tested = c.id === 'search' ? `Your best setup: ${best.right} of ${best.of} right when tested on your questions.` : 'Searches documents the way that did best on your questions.'; }
     shown = set; paint();
   }
 
   // Which documents, tables, sites and connections it gets. Nothing is ticked that a person didn't allow.
+  const pin = (action, body) => oops(async () => {
+    data.pins = (await askAgents(action, body)).pins; paint();
+  });
   function reach() {
     const model = data.models.find(m => m.id === set.model), usable = d => !(d.stays && model?.remote);
     const doc = d => h('label', { class: 'tick', title: usable(d) ? '' : 'This document stays on this computer' }, h('input', { type: 'checkbox', checked: set.documents.includes(d.id) && usable(d), disabled: !usable(d), onchange: oops(async e => {
       const on = e.target.checked; if (on && !d.may) { await api('/api/desk/document', { id: d.id, apps: [...d.apps, 'agents'], stays: d.stays }); d.may = true; d.apps.push('agents'); } set.documents = on ? [...set.documents, d.id] : set.documents.filter(x => x !== d.id); paintWork(); }) }), d.name);
     const table = (b, t) => { const now = set.tables[b.id]?.[t.name] || [], pick = h('select', { 'aria-label': `What it may do with ${t.name}`, onchange: () => { (set.tables[b.id] ||= {})[t.name] = pick.value ? pick.value.split(',') : []; paintWork(); } }, [['', 'Not at all'], ['find', 'Read'], ['find,add', 'Read and add'], ['find,add,edit', 'Read, add and change']].map(([v, n]) => h('option', { value: v }, n))); pick.value = now.join(','); return h('div', {}, h('span', {}, t.name, h('small', { class: 'dim' }, ` ${b.name}`)), pick); };
     return [
+      data.pins?.length > 0 && h('section', {}, h('h2', {}, 'Saved sources'),
+        h('p', { class: 'dim' }, 'Select the whole document for this task. Saved pages expire within an hour or when you quit.'),
+        data.pins.map(p => {
+          const d = data.documents.find(x => x.id === p.document);
+          const useDoc = oops(async () => {
+            await look();
+            if (!data.pins.some(x => x.id === p.id && x.saved === p.saved)) { paint(); throw Error('This page is no longer saved.'); }
+            if (!set.documents.includes(p.document)) set.documents.push(p.document);
+            paint();
+          });
+          return h('div', {}, h('p', {}, p.name + ', page ' + p.page, h('small', { class: 'dim' }, `, until ${new Date(p.expires * 1000).toLocaleTimeString(undefined, { timeStyle: 'short' })}`)),
+            h('button', { class: 'plain', disabled: !d?.may || !usable(d) || set.documents.includes(p.document), onclick: useDoc }, set.documents.includes(p.document) ? 'Selected' : 'Select document'),
+            h('button', { class: 'plain', onclick: pin('unpin', { id: p.id }) }, 'Remove'));
+        })),
       h('section', {}, h('h2', {}, 'Documents'), data.documents.length ? h('div', { class: 'may' }, data.documents.map(doc)) : h('button', { class: 'plain', onclick: () => launch('documents') }, 'Add documents')),
       h('section', {}, h('h2', {}, 'Tables'), data.bases.length ? h('div', { class: 'may' }, data.bases.flatMap(b => b.tables.map(t => table(b, t)))) : h('button', { class: 'plain', onclick: () => launch('bases', { at: 'new' }) }, 'Make a database')),
-      h('section', {}, h('h2', {}, 'Web sites it may read'), h('input', { value: set.hosts, placeholder: 'example.com, another.org', 'aria-label': 'Web sites it may read', style: 'width:100%', oninput: e => { set.hosts = e.target.value; } })),
-      h('section', {}, h('h2', {}, 'Connections'), data.connections.length ? h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set.connections, onchange: e => { set.connections = e.target.checked; } }), data.connections.join(', ')) : h('button', { class: 'plain', onclick: () => launch('connections', { at: L?.connections.length ? 'apps' : 'add' }) }, 'Let agents use a connection')),
+      h('section', {}, h('h2', {}, 'Web sites it may read'), h('input', { value: set.hosts, placeholder: 'example.com, another.org', 'aria-label': 'Web sites it may read', style: 'width:100%', oninput: e => { set.hosts = e.target.value; }, onchange: () => paintWork() })),
+      h('section', {}, h('h2', {}, 'Connections'), data.connections.length ? h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set.connections, onchange: e => { set.connections = e.target.checked; paintWork(); } }), data.connections.join(', ')) : h('button', { class: 'plain', onclick: () => launch('connections', { at: L?.connections.length ? 'apps' : 'add' }) }, 'Let agents use a connection')),
     ];
   }
   // Every setting, one click behind.
@@ -57,7 +74,7 @@ function agents(w) {
       h('div', { class: 'may', style: 'margin-top:10px' }, flag('search', 'Let it search again with other words'), flag('rerank', 'Have the model sort what was found')));
   }
   function form() {
-    const model = data.models.find(m => m.id === set.model), pick = h('select', { 'aria-label': 'Model', onchange: () => { set.model = pick.value; paint(); } }, data.models.map(m => h('option', { value: m.id }, m.place === 'here' ? `${m.label}, on this computer` : m.label))); pick.value = set.model || '';
+    const model = data.models.find(m => m.id === set.model), pick = h('select', { 'aria-label': 'Model', onchange: () => { set.model = pick.value; set.consent = false; set.tested = null; paint(); } }, data.models.map(m => h('option', { value: m.id }, m.place === 'here' ? `${m.label}, on this computer` : m.label))); pick.value = set.model || '';
     return h('div', {}, h('button', { class: 'plain', onclick: oops(async () => { await look(); start(); }) }, 'New agent'), h('h1', {}, set.name),
       set.others.length > 1 && h('p', { class: 'dim' }, 'Or: ', set.others.filter(o => o.id !== set.id).map((o, i) => [i ? ', ' : '', h('button', { class: 'plain', onclick: () => use(o, set.ask, set.others) }, o.name)])),
       gaps.map(g => h('div', { class: 'note bad' }, g)),
@@ -82,13 +99,26 @@ function agents(w) {
     const decide = yes => oops(async () => { ({ run } = await askAgents('decide', { run: run.id, id: run.waiting.id, approve: yes })); paintWork(); watch(); })();
     const deed = s => s.state === 'note' ? h('li', { class: 'dim' }, s.label) : h('li', {}, h('span', {}, s.label), mark(...DEED[s.state]), s.said && h('details', {}, h('summary', {}, 'What came back'), h('pre', {}, s.said)));
     const next = h('input', { 'aria-label': 'Follow-up', placeholder: 'Ask a follow-up', style: 'flex:1', maxLength: 20000 });
+    const checks = [['', 'You say so'], ['quote', 'It quotes a document you picked, word for word'], ['write', 'The database confirms a change']];
+    const check = h('select', { disabled: !!run?.busy, onchange: e => { set.check = e.target.value; } },
+      checks.map(([v, label]) => h('option', { value: v }, label)));
+    check.value = run?.busy ? run.check : set.check;
+    const docs = data.documents.filter(d => d.may && set.documents.includes(d.id));
+    const tables = data.bases.flatMap(b => b.tables.filter(t => set.tables[b.id]?.[t.name]?.length).map(t => b.name + ' / ' + t.name + ' (' + set.tables[b.id][t.name].join(', ') + ')'));
+    const scope = [...docs.map(d => d.name), ...tables, set.hosts.trim(), ...(set.connections ? data.connections : [])].filter(Boolean);
     work.replaceChildren(...[
-      h('section', {}, h('h2', {}, 'Task'), task, h('div', { class: 'ends', style: 'justify-content:start;margin-top:8px' }, run?.busy ? button('Stop', oops(async () => { ({ run } = await askAgents('stop')); watch(); }), '') : h('button', { class: 'do main', disabled: manual || !data.models.length || data.stopped, onclick: () => go() }, run ? 'Run again' : 'Run'), data.stopped ? h('span', { class: 'dim' }, 'All AI is stopped.') : idle && !run?.busy && h('span', { class: 'dim' }, 'It can only use what you write here. Pick what else it may read on the left.'))),
-      run && h('section', {}, h('h2', {}, run.busy ? `${run.model} is working` : 'What it did'), run.steps.length ? h('ul', { class: 'deeds' }, run.steps.map(deed)) : h('p', { class: 'dim' }, run.busy ? 'It is reading the task…' : 'It used no tools.'), run.busy && run.room && h('p', { class: 'dim' }, `What it reads at once is ${Math.min(100, Math.round(run.room.share * 100))}% full.${run.room.aside ? ` ${many(run.room.aside, 'old result')} set aside. It can read ${run.room.aside === 1 ? 'it' : 'them'} again.` : ''}`)),
+      h('section', {}, h('h2', {}, 'Task'), task,
+        !run?.busy && scope.length > 0 && h('p', { class: 'dim' }, `It may use ${list3(scope)}.`),
+        h('label', {}, 'It works when', h('div', {}, check)),
+        h('div', { class: 'ends', style: 'justify-content:start;margin-top:8px' }, run?.busy ? button('Stop', oops(async () => { ({ run } = await askAgents('stop')); watch(); }), '') : h('button', { class: 'do main', disabled: manual || !data.models.length || data.stopped, onclick: () => go() }, run ? 'Run again' : 'Run'), data.stopped ? h('span', { class: 'dim' }, 'All AI is stopped.') : idle && !run?.busy && h('span', { class: 'dim' }, 'It can only use what you write here. Pick what else it may read on the left.'))),
+      run && h('section', {}, h('h2', {}, run.queued ? 'Waiting for the model test to finish' : run.busy ? `${run.model} is working` : 'What it did'), run.steps.length ? h('ul', { class: 'deeds' }, run.steps.map(deed)) : h('p', { class: 'dim' }, run.busy ? 'It is reading the task…' : 'It used no tools.'), run.busy && run.room && h('p', { class: 'dim' }, `What it reads at once is ${Math.min(100, Math.round(run.room.share * 100))}% full.${run.room.aside ? ` ${many(run.room.aside, 'old result')} set aside. It can read ${run.room.aside === 1 ? 'it' : 'them'} again.` : ''}`)),
       run?.waiting && h('div', { class: 'asks' }, h('b', {}, run.waiting.label), asked(run.waiting.touched, run.waiting.details), run.waiting.final && h('p', { class: 'dim' }, run.waiting.final), h('div', { class: 'ends', style: 'justify-content:start' }, button(run.waiting.changes ? 'Make this change' : 'Allow this once', () => decide(true), 'main'), button('Decline', () => decide(false), ''))),
+      run?.check && !run.busy && h('section', {}, h('h2', {}, run.issue ? 'The check failed' : 'The check passed'),
+        run.issue ? h('p', { class: 'warn' }, run.issue) : h('p', {}, `${checks.find(([v]) => v === run.check)?.[1]}.`)),
       run?.answer && h('section', {}, h('h2', {}, run.failed ? 'It didn’t finish' : 'Answer'), h('div', { class: 'verdict' + (run.failed ? ' error' : '') }, run.answer), run.claims && h('p', { class: 'warn', style: 'margin-top:12px' }, 'It says that it changed something. This run changed nothing in your records.'),
         run.unseen?.length > 0 && h('p', { class: 'warn', style: 'margin-top:12px' }, `${run.unseen.join(', ')} ${run.unseen.length === 1 ? 'stands' : 'stand'} in nothing that it read. It may have worked ${run.unseen.length === 1 ? 'that' : 'those'} out, or made ${run.unseen.length === 1 ? 'it' : 'them'} up, so check before you use ${run.unseen.length === 1 ? 'it' : 'them'}.`),
-        run.sources.length > 0 && h('div', { class: 'may', style: 'margin-top:12px' }, run.sources.map(s => h('details', {}, h('summary', {}, `[${s.number}] ${s.name}, page ${s.page}`), h('p', { class: 'dim', style: 'white-space:pre-wrap;margin-top:4px' }, s.text)))),
+        run.sources.length > 0 && h('div', { class: 'may', style: 'margin-top:12px' }, run.sources.map(s => h('details', {}, h('summary', {}, `[${s.number}] ${s.name}, page ${s.page}`), h('p', { class: 'dim', style: 'white-space:pre-wrap;margin-top:4px' }, s.text),
+          !run.busy && !run.failed && h('button', { class: 'plain', onclick: pin('pin', { run: run.id, number: s.number }) }, 'Save source for one hour')))),
         !run.failed && h('p', { class: 'dim', style: 'margin-top:12px' }, `${run.model}, ${Math.round(run.took || 0)} seconds, ${((run.read || 0) + (run.wrote || 0)).toLocaleString()} tokens.${run.saved > 99 ? ` Setting aside ${many(run.aside, 'old result')} kept about ${run.saved.toLocaleString()} more from being read.` : ''}${run.stopped ? ` ${ENDED[run.stopped] || ''}` : ''}`)),
       run && !run.busy && !run.failed && h('form', { style: 'display:flex;gap:8px', onsubmit: e => { e.preventDefault(); if (next.value.trim()) go(true, next.value); } }, next, h('button', { class: 'do' }, 'Ask')),
     ].filter(Boolean));
@@ -99,5 +129,5 @@ function agents(w) {
   function take(d) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); gaps = []; use(data.cases[0], `\n\nData, ${d.name}:\n${tabbed(d)}`); set.from = [d.source]; const t = stage.querySelector('textarea[aria-label="Its task"]'); t?.focus(); t?.setSelectionRange(0, 0); if (t) t.scrollTop = 0; }
   oops(async () => { await look(); if (dropped) { take(dropped); dropped = null; } else if (tasked) await given(tasked); else if (run && (run.busy || run.waiting)) { use(data.cases[0], run.ask); watch(); } else start(); })();
   // Documents, tables or models may have changed in another window.
-  return { show: [stage], update: () => { if (data && !run?.busy) oops(async () => { const was = JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]); await look(); if (set && was !== JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped]) && !stage.contains(document.activeElement)) paint(); })(); }, go: g => { if (g.task) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); if (data) given(g.task); else tasked = g.task; return; } if (g.take) { if (data) take(g.take); else dropped = g.take; } else if (g.at === 'new' && !run?.busy && data) start(); } };
+  return { show: [stage], update: () => { if (data && !run?.busy) oops(async () => { const was = JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped, data.pins]); await look(); if (set && was !== JSON.stringify([data.documents, data.bases, data.models, data.connections, data.stopped, data.pins]) && !stage.contains(document.activeElement)) paint(); })(); }, go: g => { if (g.task) { if (run?.busy) return toast('An agent is still working. Stop it first.', true); if (data) given(g.task); else tasked = g.task; return; } if (g.take) { if (data) take(g.take); else dropped = g.take; } else if (g.at === 'new' && !run?.busy && data) start(); } };
 }
