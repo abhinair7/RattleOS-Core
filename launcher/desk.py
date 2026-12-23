@@ -311,6 +311,7 @@ class Desk:
             self.tune.stop(f"It was stopped, because {why}. Start it again.")
             self.tune.forget()
             self.attack.stop()
+            self.trials.stop()
             self.flows.stop(f"It was stopped, because {why}. Start it again.")
             self.flows.forget()
             child = self.child

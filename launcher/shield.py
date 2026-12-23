@@ -8,9 +8,11 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 from infra import cell, install
@@ -115,40 +117,46 @@ class Shield:
     def __init__(self, desk):
         self.desk, self.last = desk, None
         self.agreements = desk.home / "skills.json"
+        self.lock = threading.Lock()  # Held while an agreement is added to the others.
 
     # Skills
 
-    def agreed(self, text):
-        """Whether a person read this very text and agreed to it."""
+    def agreements_held(self):
+        """What a person agreed to: whole sets of files, by the fingerprint of all that was read, and each text in them."""
         try:
-            return hashlib.sha256(text.encode()).hexdigest() in json.loads(self.agreements.read_text())
-        except (OSError, ValueError):
-            return False
+            held = json.loads(self.agreements.read_text())
+            return {"files": set(held["files"]), "texts": set(held["texts"])}
+        except (OSError, ValueError, KeyError, TypeError):  # Also the first form of this file, which didn't say what else was read beside a text.
+            return {"files": set(), "texts": set()}
+
+    def agreed(self, text):
+        """Whether a person read this very text and agreed to it. It says nothing about files that lay beside it."""
+        return hashlib.sha256(text.encode()).hexdigest() in self.agreements_held()["texts"]
 
     def skill(self, body):
         """Read the files of a skill or plugin, and say what they would do. Nothing in them runs. With `agree`, remember that a person did."""
         files = body.get("files")
         if not isinstance(files, list) or not files or not all(isinstance(f, dict) and isinstance(f.get("name"), str) for f in files):
             raise ValueError("Pick the files of a skill.")
+        if not all(isinstance(f.get("text"), str) or isinstance(f.get("link"), str) or re.fullmatch(r"[0-9a-f]{64}", str(f.get("sha"))) for f in files):
+            raise ValueError("A file that can't be read as text needs its fingerprint, so that a change to it shows.")
         if not ENGINE.is_file():
             raise ValueError("This needs the engine that reads them. Run make engine, then try again.")
         done = subprocess.run([str(ENGINE), "skill"], input=json.dumps({"files": files}), capture_output=True, text=True, timeout=60)
         said = json.loads(done.stdout or "{}")
         if "verdict" not in said:
             raise ValueError(said.get("error") or "That can't be read.")
-        texts = [f["text"] for f in files if isinstance(f.get("text"), str)]
         if body.get("agree") is not None:
             if body["agree"] != said["print"]:
                 raise ValueError("Those files changed since they were read. Read them again.")
-            try:
-                held = set(json.loads(self.agreements.read_text()))
-            except (OSError, ValueError):
-                held = set()
-            held |= {hashlib.sha256(t.encode()).hexdigest() for t in texts}
-            draft = self.agreements.with_suffix(".part")
-            draft.write_text(json.dumps(sorted(held)))
-            os.replace(draft, self.agreements)
-        return {**said, "agreed": bool(texts) and all(map(self.agreed, texts))}
+            with self.lock:
+                held = self.agreements_held()
+                held["files"].add(said["print"])
+                held["texts"] |= {hashlib.sha256(f["text"].encode()).hexdigest() for f in files if isinstance(f.get("text"), str)}
+                draft = self.agreements.with_suffix(".part")
+                draft.write_text(json.dumps({k: sorted(v) for k, v in held.items()}))
+                os.replace(draft, self.agreements)
+        return {**said, "agreed": said["print"] in self.agreements_held()["files"]}
 
     def cells(self):
         """What each connection can reach, in the words of its cell."""

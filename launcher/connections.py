@@ -35,8 +35,8 @@ PLACES = ("here", "cloud", "server", "mix")
 RULE = {"place": None, "model": None, "fallback": None, "private": False, "consent": False}
 DAYS = (30, 90, 180, 365)  # How long a key may stay in use. The gate and the kernel hold to it.
 # The packages that RattleOS was tested with, each in one version and with a hash for every file.
-KNOWN = {"@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory", "@modelcontextprotocol/server-sequential-thinking",
-         "mcp-server-git", "mcp-server-fetch", "mcp-grafana", "asyncua", "mcp"}
+KNOWN = {**dict.fromkeys(("@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory", "@modelcontextprotocol/server-sequential-thinking"), "npm"),
+         **dict.fromkeys(("mcp-server-git", "mcp-server-fetch", "mcp-grafana", "asyncua", "mcp"), "PyPI")}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 VERSIONS = 40  # Earlier settings that are kept, so that any change to them can be taken back.
 KEEP = 600  # Seconds in which a removal can be undone. Then its key goes too.
@@ -59,75 +59,163 @@ RUNNERS = {"npx": None, "bunx": None, "pnpx": None, "uvx": None, "npm": {"exec",
            "bun": {"x", "create", "add", "install"}, "pipx": {"run", "install"}, "pip": {"install"}, "pip3": {"install"}, "uv": {"tool", "run", "add", "pip"}, "deno": {"run"}}
 INSTEAD, BESIDE = ("--package", "--from", "--spec"), ("--with",)  # The next word is a package: in place of the one that is run, or as well.
 LISTS = ("--requirement", "--requirements", "--with-requirements", "--pip-args", "-r")  # A file or text that names packages, which isn't read here.
-TAKING = ("--python", "--index", "--index-url", "--default-index", "--registry", "--cache", "--cache-dir", "--directory", "--prefix", "--project")  # The next word is a setting.
-ALONE = ("-i", "-t", "-it", "-d", "--rm", "--init", "--interactive", "--tty", "--detach", "--read-only", "--privileged")  # Options of docker without a word after them.
+TAKING = ("--python", "--index", "--index-url", "--extra-index-url", "--default-index", "--find-links", "--registry", "--userconfig", "--config-file", "--cache", "--cache-dir", "--directory", "--prefix", "--project")  # The next word is a setting.
+# The options that leave a package what its name says. With any other, it may come from somewhere else, so the name alone vouches for nothing.
+HARMLESS = {"-y", "--yes", "-q", "--quiet", "--silent", "--offline", "--isolated", "--refresh", "--python", "-p", "-w", "--", "-c", *INSTEAD, *BESIDE}
+ALONE = re.compile(r"-[itdP]+|--(rm|init|interactive|tty|detach|read-only|privileged|publish-all|no-healthcheck|oom-kill-disable|sig-proxy)")  # Options of docker without a word after them.
+PAIRED = re.compile(r"-[evpuwlmhac]|--(env|env-file|volume|mount|name|network|net|publish|entrypoint|user|workdir|platform|pull|label|memory|cpus|add-host|hostname|gpus|restart|cap-drop|cap-add|security-opt|tmpfs|pids-limit|shm-size|device|dns|ulimit|log-driver|log-opt|ip|cidfile|ipc|pid|userns|stop-timeout)")  # And those with one.
 NODE = {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "deno"}
+SETTING = re.compile(r"(?i)(npm_|uv_|pip_|bun_|yarn_|pnpm_|deno_|node_|corepack_|xdg_config|home=|path=)")  # A variable that can say where packages come from.
+PROGRAM = lambda word: Path(word).name.removesuffix(".cmd").removesuffix(".exe").lower()  # noqa: E731
+UNCLEAR = (None, None, None)  # It names a program that fetches packages, in a way that can't be followed here.
+
+
+def named_in(words):
+    """Whether a program that fetches packages is named anywhere in a command, also inside a text that a shell would run."""
+    return any(PROGRAM(part) in {*RUNNERS, "docker", "podman"} for word in words for part in re.split(r"[\s;&|()<>`$'\"{}=,\[\]]+", word) if part)
+
+
+def inner(words):
+    """The command without what only prepares it, and whether that may change where packages come from. None if it can't be followed."""
+    words, moved = list(words), False
+    while words:
+        first = PROGRAM(words[0])
+        if re.match(r"[A-Za-z_]\w*=", words[0]):
+            if named_in(words[:1]):  # The name of the program itself may come from it later.
+                return None, moved
+            moved |= bool(SETTING.match(words.pop(0)))
+        elif first in ("command", "nohup", "exec"):
+            words.pop(0)
+            if words and words[0].startswith("-"):
+                return None, moved
+        elif first == "env":
+            words.pop(0)
+            while words and words[0].startswith("-"):
+                option = words.pop(0)
+                if option in ("-S", "--split-string") and words:
+                    words[:1] = shlex.split(words[0])
+                elif option in ("-u", "--unset", "-C", "--chdir", "-P") and words:
+                    words.pop(0)
+                    moved |= option in ("-C", "--chdir", "-P")
+                elif option not in ("-i", "-", "--ignore-environment", "--") and not option.startswith("--unset="):
+                    return None, moved
+        else:
+            break
+    return words, moved
 
 
 def fetched(words):
-    """Every package that a command would download and run, as (name, exact version or None). Empty if it runs only what is here."""
-    words = list(words)
-    while words and (Path(words[0]).name in ("env", "exec", "command", "nohup") or words[0].startswith("-") or "=" in words[0]):
-        words.pop(0)
-    program = Path(words[0]).name.removesuffix(".cmd").removesuffix(".exe") if words else ""
-    if program in ("sh", "bash", "zsh", "dash") and len(words) > 2 and words[1].startswith("-") and "c" in words[1]:
-        return [f for part in re.split(r"[;&|\n]+", words[2]) for f in fetched(shlex.split(part))]
-    if re.fullmatch(r"python[\d.]*", program) and words[1:3] == ["-m", "pip"]:
-        program, words = "pip", words[2:]
-    if program in ("docker", "podman") and "run" in words:
+    """Every package that a command would download and run, as (name, exact version or None, where it comes from or None).
+
+    Empty if it runs only what is here. A command that names such a program and can't be followed gives UNCLEAR, never nothing.
+    """
+    try:
+        rest, moved = inner(words)
+    except ValueError:
+        rest, moved = None, False
+    if rest is None:
+        return [UNCLEAR] if named_in(words) else []
+    words, program = rest, PROGRAM(rest[0]) if rest else ""
+    if re.search(r"[$`]", program):  # What runs is worked out only when it runs.
+        return [UNCLEAR]
+    if program in ("sh", "bash", "zsh", "dash", "ksh"):
+        at, command = 1, False
+        while at < len(words) and words[at][:1] in "-+" and words[at] not in ("-", "--"):
+            letters = "" if words[at].startswith("--") else words[at][1:]
+            command |= "c" in letters
+            at += 2 if letters.endswith(("o", "O")) or words[at] in ("--rcfile", "--init-file") else 1
+        if at >= len(words):  # It obeys whatever another program hands it.
+            return [UNCLEAR]
+        if command:
+            parts = [p for p in re.split(r"[;&|\n]+", words[at]) if p.strip()]
+            try:
+                found = [f for part in parts for f in fetched(shlex.split(part))]
+            except ValueError:
+                found = [UNCLEAR]
+            if re.search(r"[$<>]\(|`", words[at]) and named_in(words):  # A command inside a command.
+                found.append(UNCLEAR)
+            # A step before it, such as going to another folder, may count for all that follow.
+            return [(n, v, None) for n, v, _ in found] if moved or len(parts) > 1 else found
+    if re.fullmatch(r"(python|pypy)[\d.]*w?|py", program):
+        at = 1
+        while at < len(words) and words[at].startswith("-") and not re.fullmatch(r"-[A-Za-z]*[mc].*", words[at]):
+            at += 2 if words[at] in ("-X", "-W") else 1
+        if at < len(words) and (found := re.fullmatch(r"-[A-Za-z]*m(.*)", words[at])):
+            words = [found[1], *words[at + 1:]] if found[1] else words[at + 1:]
+            program = PROGRAM(words[0]) if words else ""
+    if program in ("docker", "podman"):
+        if "run" not in words:
+            return [UNCLEAR] if {"compose", "exec", "pull", "create", "start"} & set(words) else []
         rest = words[words.index("run") + 1:]
         while rest and rest[0].startswith("-"):
-            rest = rest[1 if "=" in rest[0] or rest[0] in ALONE else 2:]
+            alone = ALONE.fullmatch(rest[0]) or rest[0].startswith("--") and "=" in rest[0]
+            if not alone and not PAIRED.fullmatch(rest[0]):
+                return [UNCLEAR]
+            rest = rest[1 if alone else 2:]
         image, _, print_ = (rest[0] if rest else "?").partition("@")
-        return [(image, print_ if re.fullmatch(r"sha256:[0-9a-f]{64}", print_) else None)]
+        return [(image, print_ if re.fullmatch(r"sha256:[0-9a-f]{64}", print_) else None, "docker")]
     if program not in RUNNERS:
-        return []
-    rest, named, files = words[1:], [], []
+        return [UNCLEAR] if named_in(words) else []
+    rest, named, files, more_runs = words[1:], [], [], []
     more = program in ("pip", "pip3")  # Whether every word is a package, not only the first.
     own = False  # Whether the first word is a command or a file of one's own.
     if RUNNERS[program]:
         at = next((i for i, w in enumerate(rest) if w in RUNNERS[program]), None)
         if at is None:
             return []
+        if program == "uv" and rest[at] in ("tool", "pip"):
+            then = next((w for w in rest[at + 1:] if not w.startswith("-")), "list")
+            if then not in ("run", "install"):  # Looking at what is there fetches nothing.
+                return [] if then in ("list", "check", "show", "freeze", "tree", "dir", "uninstall") else [UNCLEAR]
         own, more = program == "uv" and rest[at] == "run", more or rest[at] in ("install", "i", "add", "pip")
         rest = [w for i, w in enumerate(rest) if i != at and not (program == "uv" and rest[at] in ("tool", "pip") and w in ("run", "install"))]
     while rest:
         word = rest.pop(0)
         option, given, value = word.partition("=")
         full = word if option in TAKING else next((o for o in LISTS + INSTEAD + BESIDE if len(option) > 3 and o.startswith(option)), option)  # Some of these programs take the beginning of an option for all of it.
+        moved |= word.startswith("-") and full not in HARMLESS and option not in HARMLESS
         if full in LISTS or program in ("pip", "pip3", "uv") and re.match(r"-r.", word):
-            files.append((value or (rest.pop(0) if rest and full in LISTS else word), None))  # Whatever it is called, nobody read it.
+            files.append((value or (rest.pop(0) if rest and full in LISTS else word), None, None))  # Whatever it is called, nobody read it.
         elif full in INSTEAD + BESIDE or option == "-p" and program in NODE or option == "-w" and program in ("uv", "uvx"):
             named += (value if given else rest.pop(0) if rest else "?").split(",")
             own = own or full not in BESIDE + ("-w",)
-        elif word in TAKING or word == "-p":
+        elif word in TAKING or word == "-p" or word in ("-i", "-f", "-c") and program in ("pip", "pip3", "uv"):
             rest = rest[1:]
         elif not word.startswith("-"):
-            if not own:
+            if own:
+                more_runs = fetched([word, *rest])  # A command that this one starts can fetch something itself.
+            else:
                 named.append(word)
             if not more:
                 break
     if program == "deno":  # A file of one's own isn't a package.
         named = [n for n in named if re.match(r"(npm|jsr|https?):", n)]
     exact = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?" if program in NODE else r"\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+[0-9A-Za-z.]+)?"
-    out = files
+    out, source = files, None if moved else "npm" if program in NODE else "PyPI"
     for name in named:
         found = re.fullmatch(rf"(?:npm:)?(@?[^@=<>~!\[\s]+)(?:\[[^\]]*\])?(?:@|==)({exact})", name)
-        out.append((found[1], found[2]) if found else (re.split(r"(?<!^)[@=<>~!\[]", name.removeprefix("npm:") or "?")[0], None))
-    return out
+        out.append((found[1], found[2], source) if found else (re.split(r"(?<!^)[@=<>~!\[]", name.removeprefix("npm:") or "?")[0], None, source))
+    return out + more_runs
 
 
 def vouched(words, checked):
     """Refuse a command that would run whatever is newest under a name. A name that nobody here knows needs a person who looked it up:
     models invent names of packages, and attackers register the ones that are invented often."""
-    run = [Path(w).name for w in words]
-    for name, version in fetched(words):
+    for name, version, source in fetched(words):
+        if name is None:
+            if not checked:
+                raise ValueError("RattleOS can't follow what this command would download. Write the program that fetches it first, with one full version, or look at what it does and tick the box.")
+            continue
+        known = KNOWN.get(name)
         near = [k for k in difflib.get_close_matches(name.lower(), KNOWN, 3, .8) if k != name]
-        if name not in KNOWN and near and not checked:
+        if not known and near and not checked:
             raise ValueError(f"RattleOS knows {near[0]}, not {name}. A name that is almost right is a common trap. Correct it, or look up who publishes it and tick the box.")
         if not version:
-            raise ValueError(f"This would run whatever is newest under the name {name}, today and at every start. Name one full version, such as {name}{'@sha256:… with its whole fingerprint' if {'docker', 'podman'} & set(run) else '@1.2.3' if NODE & set(run) else '==1.2.3'}.")
-        if name not in KNOWN and not checked:
+            full = {"docker": "@sha256:… with its whole fingerprint", "npm": "@1.2.3"}.get(source, "==1.2.3")
+            raise ValueError(f"This would run whatever is newest under the name {name}, today and at every start. Name one full version, such as {name}{full}.")
+        if known and known != source and not checked:
+            raise ValueError(f"RattleOS knows {name} from {known}. This would take it from {source or 'somewhere else'}, where another package can have that name. Look up who publishes it there, then tick the box.")
+        if not known and not checked:
             raise ValueError(f"RattleOS doesn't know {name}. Models invent such names, and attackers register them. Look up who publishes it, then tick the box.")
 
 
@@ -619,7 +707,7 @@ class Connections:
                 name = "GRAFANA_SERVICE_ACCOUNT_TOKEN" if c.get("builtin") == "grafana" else "RATTLEOS_KEY"
                 if c["kind"] == "program":
                     name = str(body.get("variable") or "")
-                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON", "NODE_")):
+                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON")) or SETTING.match(name):
                         raise ValueError("Name the variable that the program reads its key from, such as API_KEY.")
                 self.key(c, name, body["key"], body.get("days", 90))
             c["state"], c["said"] = "new", ""

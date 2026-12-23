@@ -92,7 +92,7 @@ The ideas come from [Anthropic](https://www.anthropic.com/engineering/effective-
 - **Money.** Traces, Spending, has a limit for a month, for everything or for one app. A share is set aside before each answer, and the kernel refuses it when less is left. What you start yourself in a terminal isn't counted.
 - **Time.** A key is entered for 30, 90, 180 or 365 days. When it runs out, the kernel's permission ends with it.
 - **A skill.** Security, "Read a skill before you use it", says in plain words what a skill would do. A setup refuses one that hides something, turns a protection off or runs a program from the internet, unless a person read it and agreed. If a file of it changes later, the setup doesn't start.
-- **A package.** A command that fetches a package needs its exact version, and a name that RattleOS doesn't know needs a person who looked it up.
+- **A package.** A command that fetches a package needs its exact version. A name that RattleOS doesn't know, a known name taken from another place, and a command that it can't follow need a person who looked it up.
 
 The first three need no internet and no model. [The threat model](THREAT_MODEL.md) says what each one can't do.
 

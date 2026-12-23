@@ -153,12 +153,14 @@ pub fn read(given: &Value) -> Result<Value, String> {
         let mut say = |kind: &str, stops: bool, line: usize, quote: &str, what: String| {
             if found.iter().filter(|v: &&Value| v["kind"] == kind && v["file"] == file).count() < 3 { found.push(json!({"kind": kind, "stops": stops, "file": file, "line": line, "quote": cut(quote), "say": what})) }
         };
-        for part in [file, f["text"].as_str().or(f["link"].as_str()).unwrap_or("")] { print.update((part.len() as u64).to_le_bytes()); print.update(part.as_bytes()) }
+        // What kind of file it is counts as well, so that a pointer can't pass for a text that says the same.
+        let (sort, inside) = if let Some(to) = f["link"].as_str() { ("link", to) } else if let Some(text) = f["text"].as_str() { ("text", text) } else { ("binary", f["sha"].as_str().unwrap_or("")) };
+        for part in [file, sort, inside] { print.update((part.len() as u64).to_le_bytes()); print.update(part.as_bytes()) }
         if file.split(['/', '\\']).any(|p| p == "..") || file.starts_with('/') { say("path", true, 0, file, "Its name points out of its own folder.".into()) }
         if let Some(to) = f["link"].as_str() { say("link", to.starts_with('/') || to.contains(".."), 0, to, "It is only a pointer to another file, which can change later.".into()); continue }
         let Some(text) = f["text"].as_str() else {
-            print.update(f["sha"].as_str().unwrap_or("").as_bytes());
-            say("binary", false, 0, "", "It is a program or data that can't be read here.".into());
+            if file.rsplit(['/', '\\']).next() == Some(".git") { say("history", false, 0, "", "A .git folder lies in it, with programs and older versions of its files. None of that was read.".into()) }
+            else { say("binary", false, 0, "", "It is a program or data that can't be read here.".into()) }
             continue;
         };
         // First what nobody can see. After that, the text is read without it, so that it can't break up a word.
@@ -215,6 +217,7 @@ pub fn read(given: &Value) -> Result<Value, String> {
             if fetches && starts { say("fetch", true, start, &shown(start), "It runs a program from the internet that nobody has read.".into()) }
             if starts && ["base64", "b64decode", "atob(", "xxd -r", "fromcharcode", "unhexlify"].iter().any(|w| line.contains(w)) { say("coded", true, start, &shown(start), "It runs something that is written so that you can't read it.".into()) }
             else if coded(&line) >= 240 && !line.contains("integrity") && !line.contains("sha256") && !line.contains("sha512") { say("blob", false, start, &shown(start), "It holds a long text that only a program can read.".into()) }
+            if line.split(|c: char| c.is_whitespace() || "`'\"()=".contains(c)).any(|w| !w.contains("://") && w.split('/').rev().skip(1).any(|p| p == ".git")) { say("history", false, start, &shown(start), "It uses something from a .git folder, which isn't read here.".into()) }
             if KEYS.iter().any(|w| line.contains(w)) { keys = keys.or(Some(start)) }
             let to: Vec<(String, bool)> = hosts(&line).into_iter().filter(|(h, _)| !here(h)).collect();
             if SEND.iter().any(|w| line.contains(w)) && (fetches || !to.is_empty() || line.contains("post(") || line.contains("webhook") || line.contains("smtplib")) { sends = sends.or(Some(start)) }

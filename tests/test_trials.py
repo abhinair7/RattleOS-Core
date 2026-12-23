@@ -160,6 +160,38 @@ class TrialTests(unittest.TestCase):
         self.trials.start(self.body)
         self.assertEqual(len(self.trials.wait()["history"]), 3)
 
+    def test_a_record_that_is_kept_meanwhile_ends_it(self):
+        for change in ({"names": ["Halden"]}, {"veiled": True}):
+            asked = []
+            self.desk.veiled = lambda remote: False
+            self.desk.names = lambda *texts: []
+            answer = self.trials._collect
+
+            def collect(*args):
+                asked.append(1)
+                if "names" in change:
+                    self.desk.names = lambda *texts: change["names"]
+                else:
+                    self.desk.veiled = lambda remote: remote
+                return answer(*args)
+            with self.subTest(change), patch.object(self.trials, "_collect", collect):
+                self.trials.start(dict(self.body, models=["remote"], repeats=3, consent=True))
+                self.assertFalse(self.trials.wait()["report"]["complete"])
+                self.assertEqual(len(asked), 1)  # Nothing more was asked of a model elsewhere.
+                self.assertFalse(list(self.desk.profile.iterdir()))
+
+    def test_what_ends_it_while_it_starts_counts(self):
+        chosen = self.desk.chosen
+
+        def interrupted(*args):
+            self.trials.stop()
+            return chosen(*args)
+        with patch.object(self.desk, "chosen", interrupted), self.assertRaisesRegex(ValueError, "changed while it was starting"):
+            self.trials.start(self.body)
+        self.assertFalse(self.desk.started.is_set())
+        self.trials.start(self.body)
+        self.assertTrue(self.trials.wait()["report"]["complete"])
+
     def test_invalid_and_consent(self):
         for update in (dict(models=[]), dict(models=["a", "a"]), dict(repeats=True), dict(repeats=0),
                        dict(consent="true"), dict(models=["remote"]), dict(suite=4)):

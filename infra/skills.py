@@ -16,8 +16,13 @@ MOST = 4_000_000  # Bytes in one skill.
 def files(folder):
     """Every file under a folder, with a link as a link, so that nothing outside is read in its place."""
     folder, out, total = Path(folder), [], 0
+    if folder.resolve().name == ".git":
+        raise ValueError("That is the history of a repository, not a skill. Pick its own folder.")
     for place, folders, names in os.walk(folder, followlinks=False):
-        folders[:] = sorted(f for f in folders if f != ".git")
+        if ".git" in folders and not (Path(place) / ".git").is_symlink():  # Not read, but any change in it shows.
+            out.append({"name": (Path(place) / ".git").relative_to(folder).as_posix(), "binary": True, "sha": whole(Path(place) / ".git")})
+            folders.remove(".git")
+        folders.sort()
         for name in sorted(names) + [f for f in folders if (Path(place) / f).is_symlink()]:
             path = Path(place) / name
             item = {"name": path.relative_to(folder).as_posix()}
@@ -34,6 +39,24 @@ def files(folder):
             except UnicodeDecodeError:
                 out.append({**item, "binary": True})
     return out
+
+
+def whole(folder):
+    """One fingerprint for everything in a folder: names, contents, and where links lead."""
+    said = hashlib.sha256()
+    for place, folders, names in os.walk(folder, followlinks=False):
+        folders.sort()
+        said.update(json.dumps([Path(place).relative_to(folder).as_posix()]).encode())
+        for name in sorted(names) + [f for f in folders if (Path(place) / f).is_symlink()]:
+            path, inside = Path(place) / name, hashlib.sha256()
+            if path.is_symlink():
+                inside.update(b"link " + os.fsencode(os.readlink(path)))
+            else:
+                with path.open("rb") as stream:
+                    for part in iter(lambda: stream.read(1 << 20), b""):
+                        inside.update(part)
+            said.update(json.dumps([path.relative_to(folder).as_posix(), path.is_symlink(), inside.hexdigest()]).encode())
+    return said.hexdigest()
 
 
 def stamp(folder):

@@ -102,6 +102,7 @@ class Trials:
         with self.lock:
             if self.worker is not None:
                 raise ValueError("An evaluation is already running.")
+            self.cancel.clear()  # Before anything is read, so that whatever ends it from here on counts.
         models, repeats, consent = body.get("models"), body.get("repeats", 1), body.get("consent", False)
         if (not isinstance(models, list) or not models or not all(isinstance(m, str) and m.strip() for m in models)
                 or len(set(models)) != len(models)):
@@ -131,7 +132,8 @@ class Trials:
         with self.lock:
             if self.worker is not None:
                 raise ValueError("An evaluation is already running.")
-            self.cancel.clear()
+            if self.cancel.is_set():
+                raise ValueError("The rules changed while it was starting. Start it again.")
             self.report = self.ident = self.error = None
             self.progress = dict(done=0, total=len(models)*repeats*len(suite["cases"]))
             self.worker = threading.Thread(target=self._run, args=(suite, list(models), repeats, consent, veil), daemon=True)
@@ -223,6 +225,7 @@ class Trials:
         held, share = desk.spend.hold("assistant", chosen["id"]) if chosen["cloud"] else (None, None)
         said = {}
         with contextlib.ExitStack() as later, tempfile.TemporaryDirectory() as folder:
+            later.callback(route.unlink, missing_ok=True)
             if held:
                 later.callback(lambda: desk.spend.settle(held, said.get("cost")))
             config = Path(folder) / "mcp.json"
@@ -235,18 +238,18 @@ class Trials:
                 allowed = desk.allowed() & READS
                 desk.write_routes(route, [dict(name=n, arguments="*") for n in sorted(allowed)], veil=veil)
                 if desk.veiled(chosen["remote"]) and not veil:
+                    self.cancel.set()
                     raise RuntimeError("Evaluation stopped.")
-            try:
-                env = desk.surroundings(chosen)
-                with desk.rules, self.lock:
-                    if self._stopped() or not allowed <= desk.allowed():
-                        raise RuntimeError("Evaluation stopped.")
-                    child = self.child = subprocess.Popen(
-                        command, cwd=folder, env=env, start_new_session=True, text=True,
-                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                return self._collect(child, question, allowed, said)
-            finally:
-                route.unlink(missing_ok=True)
+            env = desk.surroundings(chosen)
+            with desk.rules, self.lock:
+                # A person may have kept a record here since the questions were read.
+                if self._stopped() or not allowed <= desk.allowed() or chosen["remote"] and (desk.veiled(True) and not veil or desk.names(question)):
+                    self.cancel.set()
+                    raise RuntimeError("Evaluation stopped.")
+                child = self.child = subprocess.Popen(
+                    command, cwd=folder, env=env, start_new_session=True, text=True,
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            return self._collect(child, question, allowed, said)
 
     def _collect(self, child, question, allowed, said=None):
         deadline = time.monotonic() + 300
