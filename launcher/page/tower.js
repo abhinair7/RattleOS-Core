@@ -3,8 +3,8 @@
 const lasted = s => s == null ? '' : s < 60 ? `${Math.max(0, Math.round(s))} s` : s < 3600 ? `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}`;
 const clockAt = t => new Date(t * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 const WHERE = { assistant: ['assistant'], agents: ['agents'], flows: ['flows'], tune: ['tune'], trials: ['compute', 'compare'], attack: ['shield'], change: ['assistant'] };
-// What a person is asked to allow: the records before and after, or else what would be sent.
-const asked = (touched, details) => touched?.length ? effect(touched) : facts(details);
+// What a person is asked to allow: everything that was asked for, and the records before and after. Nothing is left out or cut short.
+const asked = (touched, details) => [details.length > 0 && facts(details), touched?.length > 0 && effect(touched)];
 function atWork(w) {
   const head = h('h1', {}), text = h('p', {}), acts = h('div', { class: 'acts' }), bays = ['Running', 'Waiting for you', 'Done in the last 24 hours'].map(name => { const n = h('span', {}), slots = h('div', { class: 'slots', role: 'list', 'aria-label': name }); return { n, slots, root: h('section', { class: 'bay' }, h('h2', {}, name, n), slots) }; });
   const root = h('div', { class: 'rack' }, h('header', { 'aria-live': 'polite' }, head, text, acts), h('div', { class: 'bays' }, bays.map(b => b.root))); let seen = '', timer, now = { running: [], waiting: [], done: [] };

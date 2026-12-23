@@ -79,6 +79,13 @@ ALONE = re.compile(r"-[itdP]+|--(rm|init|interactive|tty|detach|read-only|privil
 PAIRED = re.compile(r"-[evpuwlmhac]|--(env|env-file|volume|mount|name|network|net|publish|entrypoint|user|workdir|platform|pull|label|memory|cpus|add-host|hostname|gpus|restart|cap-drop|cap-add|security-opt|tmpfs|pids-limit|shm-size|device|dns|ulimit|log-driver|log-opt|ip|cidfile|ipc|pid|userns|stop-timeout)")  # And those with one.
 NODE = {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "deno"}
 SETTING = re.compile(r"(?i)(npm_|uv_|pip_|bun_|yarn_|pnpm_|deno_|node_|corepack_|xdg_config|home=|path=)")  # A variable that can say where packages come from.
+# These carry code or options of their own into a program that looks harmless.
+CARRIES = {"NODE_OPTIONS", "PERL5OPT", "PERL5DB", "RUBYOPT", "PYTHONWARNINGS", "BASH_ENV", "ENV", "PS4", "PROMPT_COMMAND", "SHELLOPTS", "BASHOPTS"}
+# Options that stand before the script and only tune how it runs. With any other, what runs isn't known here.
+TUNES = {"node": re.compile(r"--(?:max-old-space-size|max-semi-space-size|stack-size)=\d+|--(?:no-warnings|no-deprecation|trace-warnings|trace-deprecation|enable-source-maps|experimental-strip-types|expose-gc|use-system-ca)|--env-file(?:-if-exists)?=.+"),
+         "perl": re.compile(r"-[wWtT]+"), "ruby": re.compile(r"-w"), "php": None, "lua": re.compile(r"-W")}
+SIMPLE, TAKES, MODULE = re.compile(r"-[bBdEiIOPqsSuvx]+"), re.compile(r"-[bBdEiIOPqsSuvx]*[XW](.*)"), re.compile(r"-[bBdEiIOPqsSuvx]*m(.*)")  # Python's own options: alone, with a value, and the module to run.
+RUNS_CODE = {"timeit", "pdb", "bdb", "code", "codeop", "runpy", "cProfile", "profile", "trace", "asyncio", "idlelib"}  # Modules of Python that run what they are handed.
 UNCLEAR = (None, None, None)  # It names a program that fetches packages, in a way that can't be followed here.
 
 
@@ -99,7 +106,7 @@ def inner(words):
     while words:
         first = PROGRAM(words[0])
         if re.match(r"[A-Za-z_]\w*=", words[0]):
-            if named_in(words[:1]):  # The name of the program itself may come from it later.
+            if named_in(words[:1]) or words[0].partition("=")[0].upper() in CARRIES:  # The name of the program itself may come from it later.
                 return None, moved
             moved |= bool(SETTING.match(words.pop(0)))
         elif first in ("command", "nohup", "exec"):
@@ -158,15 +165,34 @@ def fetched(words):
             return [(n, v, None) for n, v, _ in found] if moved or len(parts) > 1 else found
     if re.fullmatch(r"(python|pypy)[\d.]*w?|py", program):
         at = 1
-        while at < len(words) and words[at].startswith("-") and not re.fullmatch(r"-[A-Za-z]*[mc].*", words[at]):
-            at += 2 if words[at] in ("-X", "-W") else 1
-        if at < len(words) and re.match(r"-[A-Za-z]*?c", words[at]) and not re.match(r"-[A-Za-z]*?m", words[at].partition("c")[0]):
-            return [UNCLEAR]  # A program that is written out in the command itself.
-        if at < len(words) and (found := re.fullmatch(r"-[A-Za-z]*?m(.*)", words[at])):
-            words = [found[1], *words[at + 1:]] if found[1] else words[at + 1:]
-            program = PROGRAM(words[0]) if words else ""
-    if re.fullmatch(r"(node|nodejs|perl|ruby|php|lua)[\d.]*", program) and any(re.match(r"-[A-Za-z]*[eEpr]|--(eval|print|run|import|require|loader|experimental-loader)", w) for w in words[1:next((i for i, w in enumerate(words[1:], 1) if not w.startswith("-")), len(words))]):
-        return [UNCLEAR]
+        while at < len(words) and words[at].startswith("-"):
+            option = words[at]
+            if option in ("--version", "--help", "-V", "-VV", "-h"):
+                return []
+            if SIMPLE.fullmatch(option) or program == "py" and re.fullmatch(r"-\d[\d.]*", option):
+                at += 1
+            elif option == "--check-hash-based-pycs":
+                at += 2
+            elif found := TAKES.fullmatch(option):
+                at += 1 if found[1] else 2
+            elif found := MODULE.fullmatch(option):
+                words = [found[1], *words[at + 1:]] if found[1] else words[at + 1:]
+                program = PROGRAM(words[0]) if words else ""
+                if not words or words[0].partition(".")[0] in RUNS_CODE:
+                    return [UNCLEAR]
+                break
+            else:  # A program that is written out in the command itself, or an option that nobody here knows.
+                return [UNCLEAR]
+        if at >= len(words) and program not in RUNNERS and re.fullmatch(r"(python|pypy)[\d.]*w?|py", program):  # It obeys whatever it is handed.
+            return [UNCLEAR]
+    elif found := re.fullmatch(r"(node|perl|ruby|php|lua)(?:js)?[\d.]*", program):
+        at, fine = 1, TUNES[found[1]]
+        while at < len(words) and fine and fine.fullmatch(words[at]):
+            at += 1
+        if at < len(words) and words[at] in ("--version", "-v", "--help"):
+            return []
+        if at >= len(words) or words[at].startswith("-"):
+            return [UNCLEAR]
     if program in ("docker", "podman"):
         if "run" not in words:
             return [UNCLEAR] if {"compose", "exec", "pull", "create", "start"} & set(words) else []
@@ -747,7 +773,7 @@ class Connections:
                 name = "GRAFANA_SERVICE_ACCOUNT_TOKEN" if c.get("builtin") == "grafana" else "RATTLEOS_KEY"
                 if c["kind"] == "program":
                     name = str(body.get("variable") or "")
-                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON")) or SETTING.match(name):
+                    if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON")) or name in CARRIES or SETTING.match(name):
                         raise ValueError("Name the variable that the program reads its key from, such as API_KEY.")
                 self.key(c, name, body["key"], body.get("days", 90))
             c["state"], c["said"] = "new", ""

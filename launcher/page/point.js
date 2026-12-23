@@ -25,8 +25,8 @@ const FACE = {
 /* Before and after. The same table stands wherever something is about to change. */
 const nicely = v => v == null ? '' : /^-?[\d,]+\.\d\d [A-Z]{3}$/.test(v) ? money(Math.round(parseFloat(v.replace(/,/g, '')) * 100)) : v.replace(/\b\d{4}-\d\d-\d\d\b/g, day);
 function effect(touched) {
-  let last; const more = touched.length > 24, rows = touched.slice(0, 24), fresh = rows.every(t => t.before == null), three = !fresh;
-  return touched.length > 0 && h('table', { class: fresh ? 'effect new' : 'effect' }, h('thead', {}, h('tr', {}, h('th'), three && h('th', { scope: 'col' }, 'Now'), h('th', { scope: 'col' }, fresh ? 'New' : 'After'))), h('tbody', {}, rows.map(t => { const same = t.name === last; last = t.name; return h('tr', { class: same ? '' : 'first' }, h('td', {}, same ? '' : h('b', {}, t.name), h('small', {}, t.unit ? `${t.field}, ${t.unit}` : t.field)), three && h('td', { class: 'was' }, nicely(t.before)), h('td', {}, t.after == null ? 'Gone' : nicely(t.after))); }), more && h('tr', {}, h('td', { colSpan: 3 }, `And ${many(touched.length - 24, 'more field')}`))));
+  let last; const fresh = touched.every(t => t.before == null), three = !fresh;
+  return touched.length > 0 && h('table', { class: fresh ? 'effect new' : 'effect' }, h('thead', {}, h('tr', {}, h('th'), three && h('th', { scope: 'col' }, 'Now'), h('th', { scope: 'col' }, fresh ? 'New' : 'After'))), h('tbody', {}, touched.map(t => { const same = t.name === last; last = t.name; return h('tr', { class: same ? '' : 'first' }, h('td', {}, same ? '' : h('b', {}, t.name), h('small', {}, t.unit ? `${t.field}, ${t.unit}` : t.field)), three && h('td', { class: 'was' }, nicely(t.before)), h('td', {}, t.after == null ? 'Gone' : nicely(t.after))); })));
 }
 const effects = changes => effect(changes.flatMap(c => c.touched || []));
 

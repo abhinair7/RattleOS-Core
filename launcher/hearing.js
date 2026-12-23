@@ -99,7 +99,7 @@ const perform2 = (then, voice) => { hear.options = null; return then.kind === 'd
 async function understand2(then, voice) { try { await propose(await api('/api/desk/say', { text: '1', context: { options: [{ label: '1', then }] } }), voice); } catch (e) { show(e.message); fade(8000); } }
 async function propose(a, voice) {
   if (!a.id) return said(a.say, voice, 7000); hear.pending = a; clearTimeout(hear.bye);
-  show(`${a.label}?`, [a.touched?.length ? effect(a.touched) : facts(a.details), h('div', { class: 'ends' }, button('No', () => no(), ''), button('Yes, do it', () => yes(), 'main'))]); hint.textContent = 'Nothing changes until you say yes. This expires in two minutes';
+  show(`${a.label}?`, [...asked(a.touched, a.details).filter(Boolean), h('div', { class: 'ends' }, button('No', () => no(), ''), button('Yes, do it', () => yes(), 'main'))]); hint.textContent = 'Nothing changes until you say yes. This expires in two minutes';
   if (voice) { await speak(`${a.label}. ${a.details.map(([k, v]) => `${k}, ${v}`).join('. ')}. Yes or no?`); if (hear.pending === a && !stage.hidden) listen({ answer: true }); } else more.querySelector('.main').focus();
 }
 async function yes(voice) { const a = hear.pending; if (!a) return; hear.pending = null; drop(); speechSynthesis?.cancel(); try { const r = await api('/api/desk/confirm', { id: a.id, yes: true }); undoable = ways(r.all); await refresh(); if (undoable.length) toast(r.done, false, undoable); await said(r.done, voice); } catch (e) { show(e.message); fade(8000); } }
