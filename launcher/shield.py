@@ -4,6 +4,7 @@ The drill makes real attempts. A program in a cell tries to read the home folder
 and calls that must be refused go to the running kernel. Nothing here is a list of promises: each line is what just happened.
 """
 
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,8 +13,9 @@ import sys
 import tempfile
 import time
 
-from infra import cell
+from infra import cell, install
 from infra.stdio_gate import CHECKER, LIMIT, check_antt
+from .bases import ENGINE
 from .connections import APPS
 from .policy import PROJECT
 
@@ -59,6 +61,7 @@ CONTROLS = (
     ("Safe access from outside", "The desktop answers only on this computer.", "Two-step sign-in for everything that can be reached from outside."),
     ("Fixing what matters first", "A tool that changed stays off until someone looks at it.", "Updates for panels, controllers and computers."),
 )
+FLAWS = install.LOCKS / "flaws.json"  # What osv.dev knew about every version that RattleOS can install, and on which day.
 MANY = 8  # Refusals in one minute that are worth a look
 
 
@@ -99,9 +102,53 @@ CALLS = (
 )
 
 
+def flaws():
+    """Known holes in what RattleOS can install, from a list that came with it. No network is needed to read it."""
+    try:
+        held = json.loads(FLAWS.read_text())
+        return {"checked": held["checked"], "packages": len(held["packages"]), "open": [{"package": p, "holes": h} for p, h in held["packages"].items() if h]}
+    except (OSError, ValueError, KeyError):
+        return None
+
+
 class Shield:
     def __init__(self, desk):
         self.desk, self.last = desk, None
+        self.agreements = desk.home / "skills.json"
+
+    # Skills
+
+    def agreed(self, text):
+        """Whether a person read this very text and agreed to it."""
+        try:
+            return hashlib.sha256(text.encode()).hexdigest() in json.loads(self.agreements.read_text())
+        except (OSError, ValueError):
+            return False
+
+    def skill(self, body):
+        """Read the files of a skill or plugin, and say what they would do. Nothing in them runs. With `agree`, remember that a person did."""
+        files = body.get("files")
+        if not isinstance(files, list) or not files or not all(isinstance(f, dict) and isinstance(f.get("name"), str) for f in files):
+            raise ValueError("Pick the files of a skill.")
+        if not ENGINE.is_file():
+            raise ValueError("This needs the engine that reads them. Run make engine, then try again.")
+        done = subprocess.run([str(ENGINE), "skill"], input=json.dumps({"files": files}), capture_output=True, text=True, timeout=60)
+        said = json.loads(done.stdout or "{}")
+        if "verdict" not in said:
+            raise ValueError(said.get("error") or "That can't be read.")
+        texts = [f["text"] for f in files if isinstance(f.get("text"), str)]
+        if body.get("agree") is not None:
+            if body["agree"] != said["print"]:
+                raise ValueError("Those files changed since they were read. Read them again.")
+            try:
+                held = set(json.loads(self.agreements.read_text()))
+            except (OSError, ValueError):
+                held = set()
+            held |= {hashlib.sha256(t.encode()).hexdigest() for t in texts}
+            draft = self.agreements.with_suffix(".part")
+            draft.write_text(json.dumps(sorted(held)))
+            os.replace(draft, self.agreements)
+        return {**said, "agreed": bool(texts) and all(map(self.agreed, texts))}
 
     def cells(self):
         """What each connection can reach, in the words of its cell."""
@@ -117,7 +164,7 @@ class Shield:
             "stopped": self.desk.halted(), "engine": self.desk.policy.mode, "projection": self.desk.policy.projection, "checker": CHECKER.is_file(), "cage": cell.kind(), "cells": self.cells(), "machine": machine(),
             "changes": {"all": len(waits), "alone": [p["label"] for p in waits if p["allowed"]]},
             "changed": [{"id": c["id"], "name": c["name"], "tools": [n for n, t in c["tools"].items() if t.get("changed")]} for c in links["connections"] if any(t.get("changed") for t in c["tools"].values())],
-            "private": [a for a, r in links["apps"].items() if r["private"]], "drill": self.last, "attempts": len(SAYS) - (sys.platform != "darwin") + len(CALLS), "case": self.case(), "controls": CONTROLS, "alarms": self.alarms(),
+            "private": [a for a, r in links["apps"].items() if r["private"]], "journal": self.desk.kernel.whole(), "flaws": flaws(), "kept": len(self.desk.keeps()), "drill": self.last, "attempts": len(SAYS) - (sys.platform != "darwin") + len(CALLS), "case": self.case(), "controls": CONTROLS, "alarms": self.alarms(),
         }
 
     def drill(self, body=None):

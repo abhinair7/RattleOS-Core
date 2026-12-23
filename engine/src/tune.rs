@@ -16,7 +16,8 @@ use crate::agent::{listed, posed};
 use crate::base::word;
 use crate::find::{self, Index};
 use crate::model::Model;
-use crate::stats::{Units, enough, flips, visible, wilson, within95};
+use crate::fair::{Kind, SILENT, compare, silent};
+use crate::stats::{Units, wilson};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
@@ -56,13 +57,6 @@ fn numbers(text: &str) -> Vec<f64> {
     out
 }
 
-/// What an answer says when the documents don't hold it. The instructions ask for these words.
-pub const SILENT: &str = "The documents don't say.";
-fn silent(text: &str) -> bool {
-    let text = plain(text);
-    ["documents don't say", "documents do not say", "documents don't mention", "documents do not mention", "not in the documents", "documents don't contain", "documents do not contain", "documents don't provide", "documents do not provide", "passages don't", "passages do not"].iter().any(|w| text.contains(w))
-}
-
 /// Does an answer hold everything that it must, and nothing that it may not?
 fn right(answer: &str, question: &Value) -> bool {
     if question["none"] == json!(true) { return silent(answer) }
@@ -87,26 +81,6 @@ fn shuffled(count: usize, mut seed: u64) -> Vec<usize> {
     let mut out: Vec<usize> = (0..count).collect();
     for i in (1..count).rev() { out.swap(i, (next() % (i as u64 + 1)) as usize) }
     out
-}
-
-/// Newcombe's interval for the difference of two shares on the same questions (his method 10, 1998).
-fn difference(both: usize, first: usize, second: usize, neither: usize) -> (f64, f64, f64) {
-    let (a, b, c, d) = (both as f64, first as f64, second as f64, neither as f64);
-    let n = a + b + c + d;
-    let (p, q) = ((a + b) / n, (a + c) / n);
-    let ((l1, u1), (l2, u2)) = (wilson(a + b, n), wilson(a + c, n));
-    let under = ((a + b) * (c + d) * (a + c) * (b + d)).sqrt();
-    let top = a * d - b * c;
-    let alike = if under == 0.0 { 0.0 } else { (if top > 0.0 { (top - n / 2.0).max(0.0) } else { top }) / under };
-    let part = |x: f64, y: f64| (x * x - 2.0 * alike * x * y + y * y).max(0.0).sqrt();
-    (p - q, p - q - part(p - l1, u2 - q), p - q + part(u1 - p, q - l2))
-}
-
-/// The variance of the difference on one question.
-fn spread(gaps: &[f64]) -> f64 {
-    let n = gaps.len() as f64;
-    let mean = gaps.iter().sum::<f64>() / n;
-    gaps.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / (n - 1.0).max(1.0)
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -334,21 +308,17 @@ pub fn run() -> Result<Value, String> {
     }
     let share = |all: &[Tried]| { let n = all.len() as f64; let got = all.iter().filter(|t| t.right).count(); let (low, high) = wilson(got as f64, n); json!({"right": got, "silent": all.iter().filter(|t| !t.right && t.silent).count(), "points": all.iter().map(|t| t.points(cost)).sum::<i64>(), "of": all.len(), "low": low, "high": high, "seconds": middle(all.iter().map(|t| t.seconds).collect()), "tokens": middle(all.iter().map(|t| t.tokens as f64).collect())}) };
     let same = best == start;
-    let gaps: Vec<i64> = ours.iter().zip(&theirs).map(|(a, b)| a.points(cost) - b.points(cost)).collect();
     // How many documents the questions come from is known before any answer is, so it may decide on the test.
-    let mut stacks: BTreeMap<(bool, i64), Vec<f64>> = BTreeMap::new();
-    for (n, (&i, g)) in last.iter().zip(&gaps).enumerate() { stacks.entry(bench.home(i).map_or((false, n as i64), |d| (true, d))).or_default().push(*g as f64) }
+    let mut stacks: BTreeMap<(bool, i64), Vec<usize>> = BTreeMap::new();
+    for (n, &i) in last.iter().enumerate() { stacks.entry(bench.home(i).map_or((false, n as i64), |d| (true, d))).or_default().push(n) }
     let sources = stacks.keys().filter(|k| k.0).count();
     let grouped = sources >= SOURCES && stacks.values().any(|s| s.len() > 1);
-    let (units, laid) = if grouped { (Units { sizes: stacks.values().map(Vec::len).collect() }, stacks.values().flatten().copied().collect()) } else { (Units::alone(gaps.len()), gaps.iter().map(|g| *g as f64).collect::<Vec<_>>()) };
-    let p = if grouped { flips(&stacks.values().map(|s| s.iter().sum::<f64>() as i64).collect::<Vec<_>>()) } else { flips(&gaps) };
-    let said = units.mean(&laid);
-    let (gap, low, high) = if cost == 0 && !grouped { difference(table[0], table[1], table[2], table[3]) } else { (said.mean, said.low, said.high) };
-    // What one question adds. Questions that go together add less, which shows in the wider interval.
-    let vary = if grouped && said.high.is_finite() { ((said.high - said.low) / 2.0 / within95(units.sizes.len() as f64 - 1.0)).powi(2) * laid.len() as f64 } else { spread(&laid) };
+    let (units, order) = if grouped { (Units { sizes: stacks.values().map(Vec::len).collect() }, stacks.values().flatten().copied().collect()) } else { (Units::alone(last.len()), (0..last.len()).collect::<Vec<_>>()) };
+    let laid = |all: &[Tried]| order.iter().map(|&n| all[n].points(cost) as f64).collect::<Vec<_>>();
+    let said = compare(&laid(&theirs), &[laid(&ours)], &units, if cost == 0 { Kind::Right } else { Kind::Points }).remove(0);
     let logs: Vec<f64> = ours.iter().zip(&theirs).map(|(a, b)| (a.seconds.max(1e-3) / b.seconds.max(1e-3)).ln()).collect();
     let pace_of = Units::alone(logs.len()).mean(&logs);
-    let verdict = if same { "same" } else if p < 0.05 && gap > 0.0 { "better" } else if p < 0.05 { "worse" } else { "unclear" };
+    let verdict = if same { "same" } else { said.says };
 
     // Why the rest is wrong. Given the right page by hand, does the model answer then?
     let set = bench.model(&best)?;
@@ -363,10 +333,10 @@ pub fn run() -> Result<Value, String> {
         causes.push(json!({"question": q["ask"], "cause": cause, "answer": t.answer.chars().take(600).collect::<String>(), "found": q["found"], "expect": q["expect"]}));
     }
     Ok(json!({
-        "best": best.show(), "start": start.show(), "same": same, "verdict": verdict, "p": p, "gap": gap, "low": low, "high": high, "won": table[1], "lost": table[2],
+        "best": best.show(), "start": start.show(), "same": same, "verdict": verdict, "p": said.p, "gap": said.gap, "low": said.low, "high": said.high, "won": table[1], "lost": table[2],
         "now": share(&theirs), "new": share(&ours), "context": set["context"], "causes": causes, "absent": absent.iter().map(|i| bench.questions[*i]["ask"].clone()).collect::<Vec<_>>(),
         // Time differs by a factor and not by an amount, so its logarithm is tested, question by question.
-        "pace": json!({"times": pace_of.mean.exp(), "p": pace_of.p}), "cost": cost, "grouped": grouped, "sources": sources, "sees": visible(vary, last.len() as f64), "needed": if verdict == "unclear" && gap != 0.0 { Some(enough(vary, gap).ceil().min(1e9) as u64) } else { None }, "tried": tried, "possible": possible, "rounds": round, "early": early, "chose": choose.len(), "kept": last.len(), "answers": bench.done.len(), "seconds": bench.began.elapsed().as_secs_f64(), "seed": job["seed"],
+        "pace": json!({"times": pace_of.mean.exp(), "p": pace_of.p}), "cost": cost, "grouped": grouped, "sources": sources, "sees": said.sees, "needed": said.needed, "tried": tried, "possible": possible, "rounds": round, "early": early, "chose": choose.len(), "kept": last.len(), "answers": bench.done.len(), "seconds": bench.began.elapsed().as_secs_f64(), "seed": job["seed"],
     }))
 }
 
@@ -386,32 +356,12 @@ mod tests {
     }
 
     #[test]
-    fn the_interval_is_newcombes() {
-        // Worked out apart from this code, in Python, from the formulas in his paper.
-        for ((a, b, c, d), low, high) in [((36, 12, 2, 0), 0.0569296, 0.3404276), ((10, 3, 1, 6), -0.1066232, 0.2922645)] {
-            let said = difference(a, b, c, d);
-            assert!((said.1 - low).abs() < 1e-6 && (said.2 - high).abs() < 1e-6, "{said:?}");
-        }
-        // The same both ways, and always around the difference.
-        for (a, b, c, d) in [(10, 3, 1, 6), (0, 5, 0, 5), (20, 0, 0, 0), (3, 0, 9, 1)] {
-            let ((g, l, h), (g2, l2, h2)) = (difference(a, b, c, d), difference(a, c, b, d));
-            assert!((g + g2).abs() < 1e-12 && (l + h2).abs() < 1e-9 && (h + l2).abs() < 1e-9 && l <= g && g <= h);
-        }
-    }
-
-    #[test]
     fn a_shuffle_repeats_and_loses_nothing() {
         let mut a = shuffled(50, 7);
         assert_eq!(a, shuffled(50, 7));
         assert_ne!(a, shuffled(50, 8));
         a.sort_unstable();
         assert_eq!(a, (0..50).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn small_gaps_need_many_questions() {
-        let few = |a: usize, b: usize, n: usize| { let g: Vec<f64> = (0..n).map(|i| if i < a { 1.0 } else if i < a + b { -1.0 } else { 0.0 }).collect(); enough(spread(&g), (a as f64 - b as f64) / n as f64) };
-        assert!(few(4, 2, 40) > 400.0 && few(10, 0, 20) < 20.0);
     }
 
     #[test]

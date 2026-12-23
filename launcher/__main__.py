@@ -4,7 +4,10 @@ from .policy import NAME, Policy, overview
 from .activity import activity
 from .advice import GUIDE
 from . import gateway
+from .bases import ENGINE
+from .connections import vouched
 from .desk import NAME as COMPANY, Desk
+from infra import skills
 import sqlite3
 from infra.core import decode
 
@@ -39,7 +42,7 @@ PUBLIC = {
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/jpeg") for file in (HERE.parent / "art").rglob("*.jpg")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
-FRACTIONS = {"/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
+FRACTIONS = {"/api/desk/spend", "/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
@@ -218,6 +221,18 @@ def skill_file(name, text):
     return f"---\nname: {name}\ndescription: {json.dumps(about, ensure_ascii=False)}\n---\n\n{text}"
 
 
+def read_skill(name, text):
+    """What a skill would do, in plain words. Without the engine nobody could have read it, so it isn't used."""
+    if not ENGINE.is_file():
+        raise ValueError("Skills need the engine that reads them. Run make engine, then try again.")
+    asked = json.dumps({"files": [{"name": f"{name}/SKILL.md", "text": skill_file(name, text)}]})
+    done = subprocess.run([str(ENGINE), "skill"], input=asked, capture_output=True, text=True, timeout=60)
+    said = json.loads(done.stdout or "{}")
+    if "verdict" not in said:
+        raise ValueError(said.get("error") or "That skill can't be read.")
+    return said
+
+
 def servers(folder, chosen, custom, has_repo):
     # Never the setup's own folder: a tool that can write there could change what start.sh runs.
     files = str(folder / ("repo" if has_repo else "files"))
@@ -248,7 +263,7 @@ def direct_servers(custom):
     return sum(item["target"].startswith("https://") for item in custom)
 
 
-def start_script(plan, config):
+def start_script(plan, config, home):
     tools = f"--strict-mcp-config --mcp-config {shlex.quote(str(config))}"
     lines = [
         "#!/bin/bash",
@@ -260,9 +275,12 @@ def start_script(plan, config):
         '  echo "The RattleOS folder has moved or was deleted. Put it back, or make this setup again." >&2',
         "  exit 1",
         "fi",
+        # A skill that changed after a person agreed to it could tell the model anything.
+        f"{shlex.quote(sys.executable)} {shlex.quote(str(HERE.parent / 'infra/skills.py'))} .claude/skills {shlex.quote(str(Path(config).with_name('skills.json')))}",
         "",
     ]
     if plan["provider"] == "cloud":
+        lines += [f"(cd {shlex.quote(str(HERE.parent))} && {shlex.quote(sys.executable)} -m launcher.spend {shlex.quote(str(home))})"]
         return "\n".join(
             lines + [f"exec claude --model {shlex.quote(plan['model'])} {tools}", ""]
         )
@@ -364,6 +382,8 @@ def checked(body):
                 f"{item['name']}'s command has an unclosed quote."
             ) from None
         need(words and words[0], f"{item['name']} needs a command or an https address.")
+        if not item["target"].startswith("https://"):
+            vouched(words, item.get("checked") is True)
     plan["skills"] = body.get("skills") or []
     names = [skill.get("name", "") for skill in plan["skills"]]
     need(
@@ -377,6 +397,12 @@ def checked(body):
         ),
         "A skill file is empty.",
     )
+    for skill in plan["skills"]:
+        said = read_skill(skill["name"], skill["text"])
+        need(
+            said["verdict"] != "stop" or Handler.desk is not None and Handler.desk.shield.agreed(skill["text"]),
+            f"The skill {skill['name']} was stopped. {' '.join(f['say'] for f in said['found'] if f['stops'])} Take it out, or read it in Security and agree to it there.",
+        )
     need(len(set(plan["mcps"])) == len(plan["mcps"]), "Duplicate MCP server")
     need(
         len({m["name"] for m in plan["custom"]}) == len(plan["custom"]),
@@ -549,7 +575,7 @@ class Job:
         }
         kept["skills"] = [skill["name"] for skill in plan["skills"]]
         yield folder / "setup.json", json.dumps(kept, indent=2) + "\n"
-        yield folder / "start.sh", start_script(plan, self.profile.mcp)
+        yield folder / "start.sh", start_script(plan, self.profile.mcp, ROOT / COMPANY)
 
     def write(self, _state):
         if not self.plan["repo"]:
@@ -558,6 +584,7 @@ class Job:
             path.parent.mkdir(parents=True, exist_ok=True)
             with path.open("x") as stream:
                 stream.write(content)
+        (self.profile.folder / "skills.json").write_text(json.dumps(skills.stamp(self.folder / ".claude/skills"), indent=2) + "\n")
         (self.folder / "start.sh").chmod(0o700)
 
     def prepare(self, state):
@@ -575,7 +602,7 @@ class Job:
         )
 
 
-def check_claude(model):
+def check_claude(model, share=None, said=None):
     """Ask Claude for one word. `claude auth status` says yes even when the saved login is refused."""
     # A launcher that Claude Code started has that session's own login, which a new terminal won't have.
     ours = ("CLAUDE", "ANTHROPIC") if "CLAUDECODE" in os.environ else ()
@@ -584,6 +611,9 @@ def check_claude(model):
     command = ["claude", "-p", "Reply with OK.", "--model", model]
     command += ["--system-prompt", "Reply with OK.", "--tools", "", "--strict-mcp-config"]
     command += ["--no-session-persistence", "--output-format", "json"]
+    command += ["--max-budget-usd", f"{share:.6f}"] if share is not None else []
+    said = {} if said is None else said
+    said["cost"] = None  # Not known, until it says so.
     try:
         with tempfile.TemporaryDirectory() as empty:
             done = subprocess.run(
@@ -601,8 +631,9 @@ def check_claude(model):
         ) from None
     try:
         answer = json.loads(done.stdout)
+        said["cost"] = answer.get("total_cost_usd")
         failed, text = answer["is_error"], str(answer.get("result", ""))
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, AttributeError):
         failed, text = done.returncode != 0, done.stderr.strip() or done.stdout.strip()
     if not failed:
         return
@@ -656,7 +687,12 @@ def open_terminal(name):
         CONTEXT_GB,
     )
     if job.plan["provider"] == "cloud":
-        check_claude(job.plan["model"])
+        held, share = Handler.desk.spend.hold("setup", job.plan["model"])
+        said = {}
+        try:
+            check_claude(job.plan["model"], share, said)
+        finally:
+            Handler.desk.spend.settle(held, said.get("cost"))
     # Last, so that nothing slow comes between checking the files and running them.
     script = ROOT / name / "start.sh"
     if any(added_configuration(job.folder, {path for path, _ in job.files()})):

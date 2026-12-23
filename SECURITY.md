@@ -9,8 +9,15 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 - The desktop listens only on this computer, and needs a private link that changes at each start.
 - Keys are in the operating system's key store, never in a file.
 - Every AI tool call passes the gate. [The threat model](docs/THREAT_MODEL.md) lists what is outside it.
-- Installed servers have fixed versions and hashes. `ci/scan.sh` checks them for known holes.
+- A key runs out after 30 to 365 days. The kernel's permission ends with it.
+- A customer or supplier that you keep here is left out of everything a model on another computer reads.
+- Cloud models stop at the spending limit you set.
+- Each decision in the log is tied to the one before it, so a changed or missing one shows.
+- A skill is read before it is used, and a changed one stops the setup.
+- Installed servers have fixed versions and hashes. `infra/locks/flaws.json` says which known holes they had, and on which day. `python3 ci/flaws.py --fetch` asks again.
+
+`tests/test_holes.py` tries twenty well-known kinds of attack, such as SQL injection, prompt injection and invented package names. They run before every release.
 
 ## Known gaps
 
-A connected program runs with your rights. **Tools** run as you, outside the gate. There is no company sign-in, no OAuth for connections and no signed update. Only the newest version gets fixes.
+A connected program runs with your rights. **Tools** run as you, outside the gate. There is no company sign-in, no OAuth for connections and no signed update. Reading a skill finds known tricks, not every trick. Nobody outside this project has tried to break in yet. Only the newest version gets fixes.

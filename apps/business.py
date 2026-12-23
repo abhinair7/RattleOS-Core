@@ -39,11 +39,54 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     machine INTEGER NOT NULL REFERENCES machines, quantity INTEGER NOT NULL CHECK(quantity>0), good INTEGER NOT NULL DEFAULT 0,
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS)  # Only ever add to the end. A step that shipped never changes.
+KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')), record INTEGER NOT NULL, PRIMARY KEY(kind, record));\n"
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
     return store.open_file(path, MIGRATIONS)
+
+
+# What a model on another computer gets to see. These views take the place of the tables of the same name, so every question that is
+# asked of the records here is answered without the rows that a person keeps on this computer, whoever wrote the question.
+VEIL = """
+CREATE TEMP VIEW kept AS SELECT * FROM main.kept WHERE 0;
+CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
+CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='customer');
+CREATE TEMP VIEW orders AS SELECT * FROM main.orders WHERE customer NOT IN (SELECT record FROM main.kept WHERE kind='customer');
+CREATE TEMP VIEW lines AS SELECT * FROM main.lines WHERE sale IN (SELECT id FROM temp.orders);
+CREATE TEMP VIEW invoices AS SELECT * FROM main.invoices WHERE sale IN (SELECT id FROM temp.orders);
+CREATE TEMP VIEW suppliers AS SELECT * FROM main.suppliers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
+CREATE TEMP VIEW offers AS SELECT * FROM main.offers WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
+CREATE TEMP VIEW purchases AS SELECT * FROM main.purchases WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
+CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purchase IN (SELECT id FROM temp.purchases);
+CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
+CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
+    UNION SELECT material FROM main.purchase_lines WHERE purchase NOT IN (SELECT id FROM temp.purchases)) THEN 0 ELSE cost END AS cost, stock, reorder FROM main.materials;
+"""
+
+
+def kept(path):
+    """The records that a person keeps on this computer: the numbers of customers and suppliers, and what they are called."""
+    with closing(connect(path)) as db:
+        names = lambda kind, table: rows(db, f"SELECT ? AS kind, t.id, t.name, t.contact, t.email, t.phone FROM {table} t JOIN kept k ON k.kind=? AND k.record=t.id ORDER BY t.name", kind, kind)
+        return {"customer": names("customer", "customers"), "supplier": names("supplier", "suppliers")}
+
+
+def keep_here(db, stays, customer=None, supplier=None):
+    kind, row = whose(db, customer, supplier)
+    if type(stays) is not bool:
+        raise Refused("It stays on this computer, or it doesn't.")
+    db.execute("DELETE FROM kept WHERE kind=? AND record=?", (kind, row["id"]))
+    if stays:
+        db.execute("INSERT INTO kept VALUES(?,?)", (kind, row["id"]))
+    return {"done": f"{row['name']} stays on this computer." if stays else f"{row['name']} may be read by models elsewhere, once you agree to one."}
+
+
+def whose(db, customer, supplier):
+    if (customer is None) == (supplier is None):
+        raise Refused("Pick one customer or one supplier.")
+    return ("supplier", find(db, "suppliers", supplier, "Supplier")) if customer is None else ("customer", find(db, "customers", customer, "Customer"))
 
 
 # Reading
@@ -515,10 +558,31 @@ OPERATIONS = {
 }
 
 
-def accepts(name, arguments):
-    if name not in OPERATIONS:
+# Rules that only a person changes, on the desktop. No model is ever offered one of these, not even with an approval.
+PERSONAL = {
+    "keep_here": (
+        keep_here, True, "Change who may read this", "Keep a customer or a supplier, with everything that hangs on it, away from models on other computers.",
+        {"stays": field("boolean", "Whether it stays here"), "customer": field("string", "Name or number"), "supplier": field("string", "Name or number")}, ["stays"],
+    ),
+}
+
+
+def final(name, exact):
+    """What a person is told before something that can't be taken back, or None."""
+    if name == "keep_here" and exact["stays"] is False:
+        return "What a model elsewhere has read once can't be taken back."
+    return FINAL.get(name)
+
+
+def operation(name, who="person"):
+    found = OPERATIONS.get(name) or (PERSONAL.get(name) if who == "person" else None)
+    if not found:
         raise Refused("There is no such operation.")
-    fields, needed = OPERATIONS[name][4:]
+    return found
+
+
+def accepts(name, arguments, who="person"):
+    fields, needed = operation(name, who)[4:]
     if not isinstance(arguments, dict) or not set(needed) <= set(arguments) <= set(fields):
         raise Refused(f"This needs {', '.join(needed) or 'nothing'} and accepts {', '.join(fields) or 'nothing'}.")
 
@@ -526,8 +590,9 @@ def accepts(name, arguments):
 def step(db, name, arguments, approved, who):
     if approved is not None and seal(name, arguments, details(db, name, arguments)[1]) != approved:
         raise Refused("The records changed after this was shown, so nothing was done. Ask again.")
-    result = OPERATIONS[name][0](db, **arguments)
-    if OPERATIONS[name][1]:
+    work, changes = operation(name, who)[:2]
+    result = work(db, **arguments)
+    if changes:
         store.note(db, who, name, arguments, result["done"] if isinstance(result, dict) and "done" in result else "")
     return result
 
@@ -537,10 +602,29 @@ def run(path, name, arguments, approved=None, who="person"):
     return run_all(path, [(name, arguments, approved)], who)[0]
 
 
+def run_veiled(path, name, arguments):
+    """Read for a model on another computer. A record that stays here is, to it, a record that doesn't exist. It never changes anything
+    itself: "that name is taken" would already say that someone is there. A person sees the change first, and what came of it."""
+    accepts(name, arguments, "assistant")
+    if OPERATIONS[name][1]:
+        raise Refused("A person decides about each change.")
+    with closing(connect(path)) as db:
+        db.executescript(VEIL)
+        return OPERATIONS[name][0](db, **arguments)
+
+
+def meant(path, name, arguments):
+    """What a model on another computer means, by number, so that no name it gives can reach a record that stays here."""
+    accepts(name, arguments, "assistant")
+    with closing(connect(path)) as db:
+        db.executescript(VEIL)
+        return details(db, name, arguments)[0]
+
+
 def run_all(path, changes, who="person"):
     """Do several, in their order: all of them, or nothing. Each is (name, arguments, seal)."""
     for name, arguments, _ in changes:
-        accepts(name, arguments)
+        accepts(name, arguments, who)
     with closing(connect(path)) as db:
         if not company(db):
             raise Refused("Set up the company first.")
@@ -652,6 +736,12 @@ def details(db, name, arguments):
         show("Name", text(arguments["name"], "Name", 60))
         if arguments.get("kind"):
             show("Kind", text(arguments["kind"], "Kind", 60))
+    elif name == "keep_here":
+        kind, row = whose(db, arguments.get("customer"), arguments.get("supplier"))
+        exact = {"stays": arguments["stays"], kind: row["id"]}
+        show(kind.capitalize(), row["name"])
+        hangs = "orders and invoices" if kind == "customer" else "prices, purchase orders and deliveries"
+        show("From now on", f"No model on another computer sees it, or its {hangs}" if arguments["stays"] is True else f"A model on another computer may read it and its {hangs}, once you agree to that model")
     elif name in ("stop_machine", "restart_machine"):
         row = find(db, "machines", arguments["machine"], "Machine")
         exact["machine"] = row["id"]
@@ -716,7 +806,7 @@ def propose_all(path, changes):
                 exact = details(db, name, arguments)[0]
                 shown = details(db, name, exact)[1]
                 out.append((name, exact, shown, seal(name, exact, shown)))
-                OPERATIONS[name][0](db, **exact)
+                operation(name)[0](db, **exact)
         finally:
             db.execute("ROLLBACK")
     return out

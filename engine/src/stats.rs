@@ -60,6 +60,7 @@ pub fn wilson(right: f64, all: f64) -> (f64, f64) {
 }
 
 /// McNemar's exact test: of the rows that only one of two methods got right, `a` and `b`, is the split further from even than chance gives?
+#[cfg(test)] // `flips` gives the same for single questions. The tests hold one against the other.
 pub fn mcnemar(a: usize, b: usize) -> f64 {
     let (few, n) = (a.min(b), (a + b) as f64);
     let halves = n * 0.5f64.ln();

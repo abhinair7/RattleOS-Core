@@ -154,14 +154,14 @@ class Rules(Case):
 
     def test_a_whole_answer_tells_the_person_and_not_the_model(self):
         ident, told = self.add(), []
-        model = {"id": "claude-test", "label": "Test", "remote": True, "place": "cloud"}
+        model = {"id": "claude-test", "label": "Test", "remote": True, "place": "cloud", "cloud": True}
 
         def ask():
             message = {"who": "assistant", "text": "", "steps": [], "app": "assistant", "private": False}
             self.desk.chat = [{"who": "you", "text": "What is the torque?"}, message]
             line = json.dumps({"type": "result", "result": "I can't see that."})
             with patch.object(self.desk, "surroundings", lambda model: dict(os.environ)), \
-                    patch.object(self.desk, "command", lambda model, config, rules, servers=(): told.append((rules, sorted(servers))) or [sys.executable, "-c", f"print({line!r})"]):
+                    patch.object(self.desk, "command", lambda model, config, rules, servers=(), share=None: told.append((rules, sorted(servers))) or [sys.executable, "-c", f"print({line!r})"]):
                 self.desk.answer(model, message, "assistant")
             self.assertNotIn("failed", message, message["text"])
             return message["hidden"]

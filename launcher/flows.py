@@ -72,11 +72,15 @@ def strings(value):
     return [value] if isinstance(value, str) else [text for item in value for text in strings(item)] if isinstance(value, list) else []
 
 
+NOT_TOLD = "The records refused this. Look at them here, since this workflow uses a model elsewhere that isn't told of every record."
+
+
 class Flows:
     def __init__(self, desk):
         self.desk = desk
         self.lock, self.child, self.run, self.why = threading.RLock(), None, None, None
         self.reach = None  # Which documents and which model that run had. Another reach may not use what it gave.
+        self.veil = False  # Whether that run's model is elsewhere, and something may not be told to it.
         self.gone = None  # A run that has to leave nothing behind.
         self.held = {}  # What each step of the last run gave, so that a run can go on from where it stopped.
 
@@ -185,7 +189,9 @@ class Flows:
         return self.desk.agents.tables({b: {t: sorted(may) for t, may in tables.items()} for b, tables in want.items()})
 
     def work(self, job, run, held, wanted, remote):
-        routes = self.desk.profile / f"flow-{run['id']}.json"
+        # Whatever a step reads can reach the model of a later one.
+        routes, veil = self.desk.profile / f"flow-{run['id']}.json", self.desk.veiled(remote)
+        self.veil = veil
         try:
             if wanted:
                 read = {"steps": []}
@@ -198,13 +204,13 @@ class Flows:
             job["servers"] = []
             if COMPANY in used:
                 may = self.desk.allowed()
-                self.desk.write_routes(routes, [{"name": n, "arguments": "*"} for n in sorted(may)])
+                self.desk.write_routes(routes, [{"name": n, "arguments": "*"} for n in sorted(may - WRITES if veil else may)], veil=veil)
                 job["servers"].append({"id": COMPANY, "name": "Company", "words": self.desk.gate(routes, talk), "remote": False, "reads": sorted(may - WRITES)})
             if used - {COMPANY}:
                 reading = self.desk.links.reading()
                 job["servers"] += [{"id": ident, "name": self.desk.named(ident), "words": words, **reading[ident]} for ident, words in self.desk.links.config(APP, talk).items() if ident in used]
             with self.lock:
-                if self.why or self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, remote)):
+                if self.why or self.desk.halted() or not set(wanted) <= set(self.desk.documents.readable(APP, remote)) or self.desk.veiled(remote) != veil:
                     raise RuntimeError(self.why or "The rules changed before it started. Start it again.")
                 child = self.child = subprocess.Popen([str(ENGINE), "flow", str(HOST)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, start_new_session=True)
             child.stdin.write(json.dumps(job) + "\n")
@@ -279,9 +285,9 @@ class Flows:
             op = business.OPERATIONS[tool]
             if op[1]:
                 try:
-                    exact, shown, seal = business.propose(self.desk.file, tool, given)
+                    exact, shown, seal = business.propose(self.desk.file, tool, business.meant(self.desk.file, tool, given) if self.veil else given)
                 except (ValueError, TypeError, KeyError) as error:
-                    return self.tell({"id": asked["id"], "yes": True, "failed": True, "said": str(error)})
+                    return self.tell({"id": asked["id"], "yes": True, "failed": True, "said": NOT_TOLD if self.veil else str(error)})
                 card, details = {"name": tool, "arguments": exact, "seal": seal}, [[str(k), str(v)] for k, v in shown]
             else:
                 card, details = {"name": tool, "arguments": given, "seal": ""}, [[k, str(v)] for k, v in given.items()]
@@ -340,6 +346,8 @@ class Flows:
                 said = {"failed": failed, "said": text if isinstance(text, str) else json.dumps(text)}
             except Exception as error:
                 said = {"failed": True, "said": str(error)[-300:]}
+            if said["failed"] and self.veil and not card.get("server"):
+                said["said"] = NOT_TOLD
         elif asked["kind"] == "person":
             said = {"note": str(body.get("note") or "")[:4000]}
         self.tell({"id": asked["id"], "yes": yes, **said})

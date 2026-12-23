@@ -147,10 +147,16 @@ def pin(tool):
     return hashlib.sha256(canonical({**said, "annotations": tool["annotations"]} if tool.get("annotations") else said)).hexdigest()
 
 
+def chain(before, *row):
+    """The fingerprint of a decision, over the one before it. Changing or removing an old one breaks every later one."""
+    return hashlib.sha256(json.dumps([before, *row]).encode()).hexdigest()
+
+
 REFUSED = {
     "stopped": "RattleOS refused. A person stopped all AI on this computer.",
     "pace": "RattleOS refused. More than {pace} calls in a minute. Wait a minute.",
     "app": "RattleOS refused. This app isn't allowed to use this connection.",
+    "expired": "RattleOS sys_mcp_call denied. The key of this connection has run out. A person has to enter a new one.",
     "steered": "RattleOS sys_mcp_call denied. This conversation holds text from outside, so a person has to approve each change.",
     "mixed": "RattleOS sys_mcp_call denied. This conversation holds company records and text from outside, so a person has to approve what is sent.",
     "private": "RattleOS release_data denied. This app's data has to stay on this computer.",
@@ -170,14 +176,16 @@ class Gate:
         self.journal.db.execute(
             """CREATE TABLE IF NOT EXISTS gateway_calls(
             uid TEXT PRIMARY KEY, started INTEGER, server TEXT, tool TEXT,
-            source TEXT, admitted INTEGER, app INTEGER, run TEXT, facts TEXT)"""
+            source TEXT, admitted INTEGER, app INTEGER, run TEXT, facts TEXT, link TEXT)"""
         )
         has = [row[1] for row in self.journal.db.execute("PRAGMA table_info(gateway_calls)")]
-        for column in ("app INTEGER", "run TEXT", "facts TEXT"):
+        for column in ("app INTEGER", "run TEXT", "facts TEXT", "link TEXT"):
             if column.split()[0] not in has:
                 self.journal.db.execute(f"ALTER TABLE gateway_calls ADD COLUMN {column}")
         self.halt, self.run, self.seen, self.pace = halt, run, set(seen), (route or {}).get("pace", PACE)
         require(type(self.pace) is int and 0 < self.pace <= 100000)
+        self.until = (route or {}).get("until")  # When the key of this connection runs out. The kernel's grant never lasts longer.
+        require(self.until is None or type(self.until) is int and 0 < self.until < 2**63)
         # Every gate has a kernel of its own, so servers that a user adds can share a slot number.
         self.slot = SERVERS.index(server) if server in SERVERS else len(SERVERS)
         self.app, self.pins, self.flow = app, None, None
@@ -198,8 +206,8 @@ class Gate:
         self.grant()
 
     def grant(self):
-        self.expires = now() + 3600
-        if not self.owner:  # Nobody was let in, so there is nothing to grant.
+        self.expires = now() + 3600 if self.until is None else min(now() + 3600, self.until)
+        if not self.owner or self.expires <= now():  # Nobody was let in, or the key has run out, so there is nothing to grant.
             return
         require(
             self.port.call(66, self.slot, self.owner, 8, now(), self.expires) == 1,
@@ -292,6 +300,7 @@ class Gate:
         # One that was still good in its last second only ran out. A revoked one isn't renewed.
         if (
             now() >= self.expires
+            and (self.until is None or now() < self.until)
             and self.slot < 63
             and self.owner
             and self.port.call(68, self.slot, self.owner, 8, self.expires - 1) == 1
@@ -341,6 +350,7 @@ class Gate:
                 ("stopped", halted),
                 ("pace", fast),
                 ("app", self.caller != self.owner),
+                ("expired", self.until is not None and now() >= self.until),
                 ("steered", steered),
                 ("mixed", released != 1 and mixed and call["name"] in self.tools),
                 ("private", released != 1),
@@ -348,10 +358,11 @@ class Gate:
                 ("permission", True),
             ) if true)
             facts = json.dumps({"call": args, "flow": flow, "said": said, "released": released if flow else None, "why": why})
-            db.execute(
-                "INSERT INTO gateway_calls(uid,started,server,tool,source,admitted,app,run,facts) VALUES(?,?,?,?,?,?,?,?,?)",
-                (uid, at, self.server, tool, source, verdict, self.app, self.run, facts),
-            )
+            row = (uid, at, self.server, tool, source, verdict, self.app, self.run, facts)
+            last = db.execute("SELECT link FROM gateway_calls ORDER BY rowid DESC LIMIT 1").fetchone()
+            db.execute("INSERT INTO gateway_calls(uid,started,server,tool,source,admitted,app,run,facts,link) VALUES(?,?,?,?,?,?,?,?,?,?)", (*row, chain(last and last[0], *row)))
+            # Counted beside the rows, so that rows missing at the end show too.
+            db.execute("INSERT INTO counters VALUES('decisions',1) ON CONFLICT(domain) DO UPDATE SET value=value+1")
         if verdict != 1:
             self.journal.transition(uid, 1, 4, 0)
             why = REFUSED[why].format(pace=self.pace)
@@ -405,6 +416,8 @@ def main(gate_factory=Gate):
     if args.server not in routes:
         parser.error(f"No route for {args.server}")
     cfg = routes[args.server]
+    if cfg.get("until") is not None and now() >= cfg["until"]:  # Its key isn't even read.
+        parser.error("The key of this connection has run out. Enter a new one in Tools")
     if ("apps" in cfg) != (args.app is not None):
         parser.error("This route needs an app" if "apps" in cfg else "This route has no apps")
     try:

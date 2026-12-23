@@ -10,7 +10,8 @@
 //! beside what the drawn weeks and deliveries say.
 
 use crate::base::days;
-use crate::stats::{Units, beyond, fisher, holm, wilson};
+use crate::fair::{Kind, apart, best, compare};
+use crate::stats::{Units, beyond, wilson};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -152,9 +153,8 @@ fn forecast(weeks: &[f64], ahead: usize) -> Forecast {
     let errors: Vec<Vec<f64>> = ways.iter().map(|&w| points.iter().zip(&truth).map(|(&t, x)| (guess(w, &weeks[..t]) * ahead as f64 - x).abs()).collect()).collect();
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
     let units = Units::in_time(points.len());
-    let gains: Vec<_> = errors[1..].iter().map(|e| units.mean(&errors[0].iter().zip(e).map(|(a, b)| a - b).collect::<Vec<_>>())).collect();
-    let sure = holm(&gains.iter().map(|g| g.p).collect::<Vec<_>>());
-    let best = (0..gains.len()).filter(|&i| gains[i].mean > 0.0 && sure[i] < 0.05).max_by(|&a, &b| gains[a].mean.total_cmp(&gains[b].mean)).map_or(0, |i| i + 1);
+    let less = |e: &[f64]| e.iter().map(|x| -x).collect::<Vec<_>>();
+    let best = best(&compare(&less(&errors[0]), &errors[1..].iter().map(|e| less(e)).collect::<Vec<_>>(), &units, Kind::Amount)).map_or(0, |i| i + 1);
     let share = |i: usize| (mean(&truth) > 0.0).then(|| mean(&errors[i]) / mean(&truth));
     Forecast { week: guess(ways[best], weeks), way: ways[best], off: share(best), plain: share(1), tested: points.len() }
 }
@@ -494,13 +494,12 @@ pub fn run(given: &Value) -> Result<Value, String> {
     // From whom, and how many days late the last of it was.
     let judged: Vec<(i64, i64)> = parts.iter().filter(|((_, _, due), v)| *due < today || v.iter().all(|l| l.came.is_some())).map(|((s, _, due), v)| (*s, v.iter().map(|l| l.came.unwrap_or(today) - due).max().unwrap_or(0))).collect();
     let kept = |d: &&(i64, i64)| d.1 <= 0;
-    let mut suppliers: Vec<(Value, f64)> = list(given, "suppliers").iter().map(|s| {
+    let mut suppliers: Vec<(Value, (usize, usize, usize, usize))> = list(given, "suppliers").iter().map(|s| {
         let sid = id(s, "id");
         let mine: Vec<&(i64, i64)> = judged.iter().filter(|d| d.0 == sid).collect();
         let good = mine.iter().filter(|d| kept(d)).count();
         let others = judged.len() - mine.len();
         let theirs = judged.iter().filter(|d| d.0 != sid && kept(d)).count();
-        let p = if mine.is_empty() || others == 0 { 1.0 } else { fisher(good, mine.len() - good, theirs, others - theirs) };
         let mut late: Vec<f64> = mine.iter().filter(|d| !kept(d)).map(|d| d.1 as f64).collect();
         late.sort_by(f64::total_cmp);
         let (got, bad) = lines.iter().filter(|l| l.supplier == sid).fold((0.0, 0.0), |a, l| (a.0 + l.good + l.bad, a.1 + l.bad));
@@ -512,20 +511,17 @@ pub fn run(given: &Value) -> Result<Value, String> {
         for l in now.iter().filter(|l| l.price > 0.0) { if let Some(old) = mean(&then, l.material) { a += l.quantity * l.price; b += l.quantity * old } }
         let range = (!mine.is_empty()).then(|| wilson(good as f64, mine.len() as f64));
         (json!({"id": sid, "of": mine.len(), "kept": good, "low": range.map(|r| r.0), "high": range.map(|r| r.1), "days": (!late.is_empty()).then(|| quantile(&late, 0.5)), "worst": late.last(), "bad": (got > 0.0).then(|| bad / got), "spend": sum(year(365, 0).iter().map(|l| l.quantity * l.price)),
-            "price": (b > 0.0).then(|| a / b - 1.0), "open": lines.iter().filter(|l| l.supplier == sid && l.open).count(), "others": (others > 0).then(|| theirs as f64 / others as f64)}), p)
+            "price": (b > 0.0).then(|| a / b - 1.0), "open": lines.iter().filter(|l| l.supplier == sid && l.open).count(), "others": (others > 0).then(|| theirs as f64 / others as f64)}), (good, mine.len(), theirs, others))
     }).collect();
-    let sure = holm(&suppliers.iter().map(|s| s.1).collect::<Vec<_>>());
-    for ((s, _), p) in suppliers.iter_mut().zip(&sure) {
-        let (mine, rest) = (num(s, "kept") / num(s, "of").max(1.0), num(s, "others"));
-        s["p"] = json!(p);
-        s["says"] = json!(if *p < 0.05 { if mine < rest { "worse" } else { "better" } } else { "unclear" });
-    }
+    let said = apart(&suppliers.iter().map(|s| s.1).collect::<Vec<_>>());
+    for ((s, _), (p, says)) in suppliers.iter_mut().zip(said) { (s["p"], s["says"]) = (json!(p), json!(says)) }
     let all = judged.len();
     let good = judged.iter().filter(kept).count();
     let range = (all > 0).then(|| wilson(good as f64, all as f64));
     let count = tried.len().max(1) as f64;
     let units = Units::alone(tried.len());
-    let gain = (tried.len() > 1).then(|| (units.mean(&tried.iter().map(|t| t.0[0] - t.0[1]).collect::<Vec<_>>()), units.mean(&tried.iter().map(|t| t.1[0] - t.1[1]).collect::<Vec<_>>())));
+    let less = |pick: &dyn Fn(&([f64; 2], [f64; 2])) -> f64| tried.iter().map(|t| -pick(t)).collect::<Vec<_>>();
+    let gain = (tried.len() > 1).then(|| (compare(&less(&|t| t.0[0]), &[less(&|t| t.0[1])], &units, Kind::Amount).remove(0), compare(&less(&|t| t.1[0]), &[less(&|t| t.1[1])], &units, Kind::Amount).remove(0)));
     Ok(json!({
         "arriving": arriving, "materials": seen, "suppliers": suppliers.into_iter().map(|s| s.0).collect::<Vec<_>>(), "trust": delays.trust,
         "waits": waits.iter().map(|(job, due, m, short, from, missing)| json!({"job": job, "due": date(*due), "material": m, "short": short, "lines": from.iter().map(|(k, q)| json!({"line": lines[coming[*k].line].id, "quantity": q})).collect::<Vec<_>>(), "missing": missing,

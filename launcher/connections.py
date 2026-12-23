@@ -5,6 +5,7 @@ What the file says is only a request. The kernel decides again for every call, i
 """
 
 import copy
+import difflib
 import json
 import os
 from pathlib import Path
@@ -32,6 +33,10 @@ KINDS = ("ready", "program", "remote", "api")
 MODES = ("allow", "ask", "off")
 PLACES = ("here", "cloud", "server", "mix")
 RULE = {"place": None, "model": None, "fallback": None, "private": False, "consent": False}
+DAYS = (30, 90, 180, 365)  # How long a key may stay in use. The gate and the kernel hold to it.
+# The packages that RattleOS was tested with, each in one version and with a hash for every file.
+KNOWN = {"@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory", "@modelcontextprotocol/server-sequential-thinking",
+         "mcp-server-git", "mcp-server-fetch", "mcp-grafana", "asyncua", "mcp"}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 VERSIONS = 40  # Earlier settings that are kept, so that any change to them can be taken back.
 KEEP = 600  # Seconds in which a removal can be undone. Then its key goes too.
@@ -47,6 +52,83 @@ READY = [
     {"id": "hugging-face", "kind": "remote", "name": "Hugging Face", "about": "Find models, datasets and papers", "target": "https://huggingface.co/mcp"},
     {"id": "microsoft-learn", "kind": "remote", "name": "Microsoft Learn", "about": "Microsoft's documentation", "target": "https://learn.microsoft.com/api/mcp"},
 ]
+
+
+# Programs that fetch a package and run it. For those that do more, the words that make them do it.
+RUNNERS = {"npx": None, "bunx": None, "pnpx": None, "uvx": None, "npm": {"exec", "x", "create", "init", "install", "i", "add"}, "pnpm": {"dlx", "exec", "create", "add", "install", "i"}, "yarn": {"dlx", "create", "add"},
+           "bun": {"x", "create", "add", "install"}, "pipx": {"run", "install"}, "pip": {"install"}, "pip3": {"install"}, "uv": {"tool", "run", "add", "pip"}, "deno": {"run"}}
+INSTEAD, BESIDE = ("--package", "--from", "--spec"), ("--with",)  # The next word is a package: in place of the one that is run, or as well.
+LISTS = ("--requirement", "--requirements", "--with-requirements", "--pip-args", "-r")  # A file or text that names packages, which isn't read here.
+TAKING = ("--python", "--index", "--index-url", "--default-index", "--registry", "--cache", "--cache-dir", "--directory", "--prefix", "--project")  # The next word is a setting.
+ALONE = ("-i", "-t", "-it", "-d", "--rm", "--init", "--interactive", "--tty", "--detach", "--read-only", "--privileged")  # Options of docker without a word after them.
+NODE = {"npx", "bunx", "pnpx", "npm", "pnpm", "yarn", "bun", "deno"}
+
+
+def fetched(words):
+    """Every package that a command would download and run, as (name, exact version or None). Empty if it runs only what is here."""
+    words = list(words)
+    while words and (Path(words[0]).name in ("env", "exec", "command", "nohup") or words[0].startswith("-") or "=" in words[0]):
+        words.pop(0)
+    program = Path(words[0]).name.removesuffix(".cmd").removesuffix(".exe") if words else ""
+    if program in ("sh", "bash", "zsh", "dash") and len(words) > 2 and words[1].startswith("-") and "c" in words[1]:
+        return [f for part in re.split(r"[;&|\n]+", words[2]) for f in fetched(shlex.split(part))]
+    if re.fullmatch(r"python[\d.]*", program) and words[1:3] == ["-m", "pip"]:
+        program, words = "pip", words[2:]
+    if program in ("docker", "podman") and "run" in words:
+        rest = words[words.index("run") + 1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1 if "=" in rest[0] or rest[0] in ALONE else 2:]
+        image, _, print_ = (rest[0] if rest else "?").partition("@")
+        return [(image, print_ if re.fullmatch(r"sha256:[0-9a-f]{64}", print_) else None)]
+    if program not in RUNNERS:
+        return []
+    rest, named, files = words[1:], [], []
+    more = program in ("pip", "pip3")  # Whether every word is a package, not only the first.
+    own = False  # Whether the first word is a command or a file of one's own.
+    if RUNNERS[program]:
+        at = next((i for i, w in enumerate(rest) if w in RUNNERS[program]), None)
+        if at is None:
+            return []
+        own, more = program == "uv" and rest[at] == "run", more or rest[at] in ("install", "i", "add", "pip")
+        rest = [w for i, w in enumerate(rest) if i != at and not (program == "uv" and rest[at] in ("tool", "pip") and w in ("run", "install"))]
+    while rest:
+        word = rest.pop(0)
+        option, given, value = word.partition("=")
+        full = word if option in TAKING else next((o for o in LISTS + INSTEAD + BESIDE if len(option) > 3 and o.startswith(option)), option)  # Some of these programs take the beginning of an option for all of it.
+        if full in LISTS or program in ("pip", "pip3", "uv") and re.match(r"-r.", word):
+            files.append((value or (rest.pop(0) if rest and full in LISTS else word), None))  # Whatever it is called, nobody read it.
+        elif full in INSTEAD + BESIDE or option == "-p" and program in NODE or option == "-w" and program in ("uv", "uvx"):
+            named += (value if given else rest.pop(0) if rest else "?").split(",")
+            own = own or full not in BESIDE + ("-w",)
+        elif word in TAKING or word == "-p":
+            rest = rest[1:]
+        elif not word.startswith("-"):
+            if not own:
+                named.append(word)
+            if not more:
+                break
+    if program == "deno":  # A file of one's own isn't a package.
+        named = [n for n in named if re.match(r"(npm|jsr|https?):", n)]
+    exact = r"\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?" if program in NODE else r"\d+(?:\.\d+)*(?:(?:a|b|rc)\d+)?(?:\.post\d+)?(?:\.dev\d+)?(?:\+[0-9A-Za-z.]+)?"
+    out = files
+    for name in named:
+        found = re.fullmatch(rf"(?:npm:)?(@?[^@=<>~!\[\s]+)(?:\[[^\]]*\])?(?:@|==)({exact})", name)
+        out.append((found[1], found[2]) if found else (re.split(r"(?<!^)[@=<>~!\[]", name.removeprefix("npm:") or "?")[0], None))
+    return out
+
+
+def vouched(words, checked):
+    """Refuse a command that would run whatever is newest under a name. A name that nobody here knows needs a person who looked it up:
+    models invent names of packages, and attackers register the ones that are invented often."""
+    run = [Path(w).name for w in words]
+    for name, version in fetched(words):
+        near = [k for k in difflib.get_close_matches(name.lower(), KNOWN, 3, .8) if k != name]
+        if name not in KNOWN and near and not checked:
+            raise ValueError(f"RattleOS knows {near[0]}, not {name}. A name that is almost right is a common trap. Correct it, or look up who publishes it and tick the box.")
+        if not version:
+            raise ValueError(f"This would run whatever is newest under the name {name}, today and at every start. Name one full version, such as {name}{'@sha256:… with its whole fingerprint' if {'docker', 'podman'} & set(run) else '@1.2.3' if NODE & set(run) else '==1.2.3'}.")
+        if name not in KNOWN and not checked:
+            raise ValueError(f"RattleOS doesn't know {name}. Models invent such names, and attackers register them. Look up who publishes it, then tick the box.")
 
 
 class Session:
@@ -364,7 +446,7 @@ class Connections:
             spec = self.profile.folder / f"api-{c['id']}.json"
             replace(spec, {"base": c["target"], "header": c.get("header"), "operations": c["operations"]})
             argv = [sys.executable, str(PROJECT / "apps/web_api.py"), str(spec)]
-        out = {"argv": argv, "env": env, "secrets": c.get("secrets", {}), "remote": self.remote(c), "cell": self.cell(c)}
+        out = {"argv": argv, "env": env, "secrets": c.get("secrets", {}), "remote": self.remote(c), "cell": self.cell(c), **({"until": c["until"]} if c.get("until") else {})}
         if probe:
             return {**out, "allow": [], "apps": [PROBE], "private": [], "consent": [PROBE]}
         apps = [APPS[a] for a in c["apps"]]
@@ -453,15 +535,19 @@ class Connections:
 
     # Changing
 
-    def key(self, item, name, value):
-        """Keep a key for an item. `env:NAME` reads a variable of that name instead."""
+    def key(self, item, name, value, days=90):
+        """Keep a key for an item, for so many days. `env:NAME` reads a variable of that name instead."""
         value = text(value, "A key", 1500)
+        if type(days) is not int or days not in DAYS:  # Before the old key is replaced.
+            raise ValueError(f"A key can be used for {', '.join(map(str, DAYS[:-1]))} or {DAYS[-1]} days before it has to be entered again.")
         reference = value if vault.VARIABLE.fullmatch(value) else f"{self.tag}/{item['id']}/{name}"
         if reference != value:
             vault.put(reference, value)
         else:
             vault.get(reference)
         item.setdefault("secrets", {})[name] = reference
+        ends = {n: t for n, t in item.get("ends", {}).items() if n in item["secrets"]} | {name: int(time.time()) + days * 86400}
+        item.update(ends=ends, until=min(ends.values()))  # The connection stops with the first of its keys that runs out.
 
     def save(self, body):
         """Add a connection, or change the address, key or name of one. Then look at what it offers."""
@@ -513,8 +599,9 @@ class Connections:
                         words = shlex.split(target)
                     except ValueError:
                         raise ValueError("The command has an unclosed quote.") from None
-                    if not shutil.which(words[0]):
-                        raise ValueError(f"{words[0]} isn't installed on this computer.")
+                    if not words or not shutil.which(words[0]):
+                        raise ValueError(f"{words[0] if words else 'That'} isn't installed on this computer.")
+                    vouched(words, body.get("checked") is True)
                 else:
                     place(target)
                 if old and target != old.get("target") and c.get("secrets") and not body.get("key"):
@@ -534,7 +621,7 @@ class Connections:
                     name = str(body.get("variable") or "")
                     if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or name.startswith(("LD_", "DYLD_", "PYTHON", "NODE_")):
                         raise ValueError("Name the variable that the program reads its key from, such as API_KEY.")
-                self.key(c, name, body["key"])
+                self.key(c, name, body["key"], body.get("days", 90))
             c["state"], c["said"] = "new", ""
             if old:
                 held["connections"][held["connections"].index(old)] = c
@@ -670,7 +757,7 @@ class Connections:
             name = text(body.get("name"), "A name", 60)
             s = {"id": slug(name, {x["id"] for x in held["servers"]} | {r["what"]["id"] for r in held["removed"]}), "name": name, "url": url}
             if body.get("key"):
-                self.key(s, "SERVER_KEY", body["key"])
+                self.key(s, "SERVER_KEY", body["key"], body.get("days", 90))
             try:
                 s["models"] = self.offered(s)
             except (Failed, ValueError) as error:
@@ -711,4 +798,6 @@ class Connections:
     def server(self, ident):
         """The address and key for one server, for the program that talks to it."""
         s = self.one(self.load(), ident, "servers")
+        if s.get("until") and time.time() >= s["until"]:
+            raise ValueError(f"The key of {s['name']} has run out. Enter a new one in Tools.")
         return s["url"], vault.get(s["secrets"]["SERVER_KEY"]) if s.get("secrets") else "none"

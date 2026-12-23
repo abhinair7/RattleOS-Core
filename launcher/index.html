@@ -135,7 +135,7 @@ footer{margin-top:20px;color:var(--dim)}footer a{color:var(--cyan)}
         <div id="repos" role="radiogroup" aria-label="Your repositories"></div></section>
       <section><h2>Tools (MCP servers)</h2><p class="why">What the model can use besides talking. Every call goes through the RattleOS gate, and after setup you choose which ones are allowed.</p>
         <div class="grid" id="mcps"></div>
-        <form class="row" id="addmcp"><input type="text" id="mname" placeholder="Name, such as jira" aria-label="MCP server name"><input type="text" id="mtarget" placeholder="Command, or https address" aria-label="MCP server command or address"><button class="btn">Add server</button></form>
+        <form class="row" id="addmcp"><input type="text" id="mname" placeholder="Name, such as jira" aria-label="MCP server name"><input type="text" id="mtarget" placeholder="Command, or https address" aria-label="MCP server command or address"><button class="btn">Add server</button><label><input type="checkbox" id="mknown"> I looked up who publishes it</label></form>
         <p class="msg bad" id="merr" role="alert"></p><ul class="items" id="customs"></ul></section>
       <section><h2>Skills</h2><p class="why">Markdown files that teach the model how your company does something.</p>
         <div id="drop">Drop <code>.md</code> files here, or <button class="link" id="pick">choose files</button> or <button class="link" id="write">write one</button>
@@ -277,7 +277,7 @@ $('repo').oninput = repos;
 $('addmcp').onsubmit = e => { e.preventDefault(); const name = slug($('mname').value), target = $('mtarget').value.trim();
   const taken = sys.mcps.some(m => m.id === name) || pick.custom.some(c => c.name === name);
   $('merr').textContent = !name || !target ? 'Give it a name, and a command or an https address.' : taken ? `There is already a server called ${name}.` : /^http:/.test(target) ? 'Use an https address.' : '';
-  if ($('merr').textContent) return; pick.custom.push({ name, target }); e.target.reset(); render(); };
+  if ($('merr').textContent) return; pick.custom.push({ name, target, checked: $('mknown').checked }); e.target.reset(); render(); };
 $('pick').onclick = () => $('files').click(); $('files').onchange = e => { readFiles([...e.target.files]); e.target.value = ''; };
 for (const t of ['dragover', 'dragleave', 'drop']) $('drop').addEventListener(t, e => { e.preventDefault(); $('drop').classList.toggle('over', t === 'dragover'); if (t === 'drop') readFiles([...e.dataTransfer.files]); });
 $('write').onclick = () => { $('editor').hidden = false; $('sname').focus(); }; $('cancel').onclick = () => { $('editor').hidden = true; };

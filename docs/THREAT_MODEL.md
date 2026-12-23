@@ -31,8 +31,20 @@ System programs and libraries stay readable. A cell doesn't limit processor time
 
 The gate's journal keeps the numbers of every call to `sys_mcp_call` and `release_data`, but not the text of the request. The Rattle kernel window puts them to the kernel again, and the proof checker compares the answer with the specification. This shows that the rule was applied rightly to those numbers. That the numbers were right, such as who called, rests on the gate, which is tested and not proven. The journal is a file of the person who runs RattleOS, so someone with that person's rights could change it.
 
+Each row carries a SHA-256 fingerprint over its own content and the row before it, and a counter holds how many there are. The Security window follows the whole chain. This shows a row that was changed, added in between or taken out. It doesn't stop someone who writes the whole chain and the counter anew. Saving the evidence somewhere else shows that too, since the fingerprints would differ. Rows from before the chain can't be checked.
+
+## Records that stay here
+
+A person can keep a customer or a supplier on this computer. The kernel's `release_data` decides whether a model gets them. For a model elsewhere, the record server then starts with `--veil`: every table that holds such a record is replaced by a view without it, before any operation runs, so it is missing from lists, sums and error messages alike. Windows that show records are no longer sent to such a model, and a question that names a kept record is refused. Such a model never changes anything itself. It proposes, a person decides, and it hears only that they did, since "that name is taken" would already say who is there.
+
+The rule is about the records, their names, addresses and phone numbers. If a person describes a kept customer in other words, or a document or a database of one's own that may leave speaks of them, RattleOS doesn't notice. The numbers of the other records show that one is missing, not which.
+
+## Money for cloud models
+
+Before an answer starts, a share of the month's limit is set aside in one database transaction, and the kernel refuses it when less is left. Claude Code gets that share as its own limit, checks it between steps, and can go over it by part of one step. The real cost then replaces the share. An answer that never reports its cost counts at list price for its tokens, or with its whole share. The cost of a person's own servers isn't known here.
+
 ## Exclusions
 
 The standalone memory trace proof covers the abstract sequential address sequence. It excludes compiled instruction timing, speculation, caches outside that model, physical attacks, operating system scheduling, device DMA behavior and residual copies in the broker. Plaintext crosses trusted process pipes. Python allocations cannot guarantee erasure. The runtime clears an evicted vector at source level. Compiler-retained wipes and hardware erasure have no certificate here. Fault timing, page residency and query lengths are visible.
 
-No deployment evidence is supplied for external spending limits, remote deletion, confidential GPU operation, live hypervisor fencing or cross-cluster consensus. Disable any operation whose required external assurance cannot be established.
+No deployment evidence is supplied for limits that a provider sets on spending, remote deletion, confidential GPU operation, live hypervisor fencing or cross-cluster consensus. Disable any operation whose required external assurance cannot be established.

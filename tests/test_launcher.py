@@ -10,11 +10,13 @@ import sys
 from pathlib import Path
 from subprocess import CompletedProcess, TimeoutExpired
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from launcher import __main__ as ui, gateway
 from launcher.policy import Policy, GIB, overview
+from launcher.spend import Spend
 
 
 class SetupTests(TestCase):
@@ -29,6 +31,7 @@ class SetupTests(TestCase):
             patch.object(ui, "POLICY", self.policy),
             patch.object(gateway, "PROFILES", self.home / "profiles"),
             patch.object(ui.shutil, "which", return_value="/test/tool"),
+            patch.object(ui.Handler, "desk", SimpleNamespace(spend=Spend(self.home / "company", self.policy, {"setup"}))),
         ]:
             p.start()
             self.addCleanup(p.stop)
@@ -189,7 +192,7 @@ class SetupTests(TestCase):
         self.assertTrue(job.done)
         (job.folder / ".mcp.json").write_text('{"mcpServers":{"added":{}}}')
         with patch.object(ui.Handler, "job", job), patch.object(
-            ui, "check_claude"
+            ui, "check_claude", return_value=None
         ), self.assertRaisesRegex(ValueError, "changed"):
             ui.open_terminal("erp")
 
@@ -228,6 +231,31 @@ class SetupTests(TestCase):
                 else:
                     ui.open_terminal("erp")
                     opened.assert_called_once()
+
+    def test_no_start_beyond_the_spending_limit(self):
+        job = ui.Job(ui.checked(self.body))
+        job.run()
+        spend = ui.Handler.desk.spend
+        run = Mock(side_effect=[CompletedProcess([], 0, '{"is_error":false,"result":"OK","total_cost_usd":0.02}', ""), CompletedProcess([], 1, '{"is_error":true,"result":"budget exceeded","total_cost_usd":0.5}', "")])
+        # Only the launcher's own programs are stand-ins. The kernel is the real one.
+        programs = SimpleNamespace(run=run, Popen=Mock(), DEVNULL=-3, TimeoutExpired=TimeoutExpired)
+        with patch.object(ui.Handler, "job", job), patch.object(self.policy, "check"), patch.object(ui, "subprocess", programs):
+            spend.limit({"limit": 1})
+            ui.open_terminal("erp")
+            self.assertIn("--max-budget-usd", run.call_args.args[0])
+            used = lambda: next(r["used"] for r in spend.view()["rows"] if not r["app"])
+            self.assertAlmostEqual(used(), .02)
+            with self.assertRaisesRegex(ValueError, "budget exceeded"):
+                ui.open_terminal("erp")
+            self.assertAlmostEqual(used(), .52)  # What failed cost something too.
+            run.side_effect = [CompletedProcess([], 1, '{"result":"odd","total_cost_usd":0.1}', "")]
+            with self.assertRaisesRegex(ValueError, "odd"):
+                ui.open_terminal("erp")
+            self.assertAlmostEqual(used(), .62)
+            spend.limit({"limit": .5})
+            with self.assertRaisesRegex(ValueError, "is used up"):
+                ui.open_terminal("erp")
+            programs.Popen.assert_called_once()
 
     def test_login_check_drops_the_parent_session(self):
         good = CompletedProcess([], 0, '{"is_error":false,"result":"OK"}', "")
@@ -274,7 +302,7 @@ class SetupTests(TestCase):
             extra.parent.mkdir(parents=True, exist_ok=True)
 
             # It appears while Claude is being asked, which is the slowest moment to check around.
-            def answer(_, extra=extra):
+            def answer(_, share, said, extra=extra):
                 extra.write_text("{}")
 
             with patch.object(ui.Handler, "job", job), patch.object(
@@ -331,7 +359,7 @@ class SetupTests(TestCase):
         self.assertEqual(allow, [dict(name="write_file", arguments="*")])
         said = job.view()["decisions"]["filesystem"]
         self.assertEqual({name for name, answer in said.items() if answer == 1}, {"write_file"})
-        with patch.object(ui.Handler, "job", job), patch.object(ui, "check_claude"), patch.object(
+        with patch.object(ui.Handler, "job", job), patch.object(ui, "check_claude", return_value=.001), patch.object(
             ui.subprocess, "Popen"
         ) as opened, patch.object(self.policy, "check"):
             ui.open_terminal("erp")

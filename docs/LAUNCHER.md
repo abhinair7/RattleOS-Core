@@ -86,6 +86,20 @@ without saying so. `engine/src/room.rs` keeps that from happening, with rules an
 The ideas come from [Anthropic](https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents) and
 [Manus](https://manus.im/blog/Context-Engineering-for-AI-Agents-Lessons-from-Building-Manus).
 
+### What a person can hold back
+
+- **A customer or supplier.** "Keep it here" in Customers and Supply chain takes the record, and everything that hangs on it, out of what a model on another computer reads. Its orders, invoices and prices go too, and so do the sums. Such a model never changes a record itself. A person sees each change that it proposes.
+- **Money.** Traces, Spending, has a limit for a month, for everything or for one app. A share is set aside before each answer, and the kernel refuses it when less is left. What you start yourself in a terminal isn't counted.
+- **Time.** A key is entered for 30, 90, 180 or 365 days. When it runs out, the kernel's permission ends with it.
+- **A skill.** Security, "Read a skill before you use it", says in plain words what a skill would do. A setup refuses one that hides something, turns a protection off or runs a program from the internet, unless a person read it and agreed. If a file of it changes later, the setup doesn't start.
+- **A package.** A command that fetches a package needs its exact version, and a name that RattleOS doesn't know needs a person who looked it up.
+
+The first three need no internet and no model. [The threat model](THREAT_MODEL.md) says what each one can't do.
+
+### One fair test
+
+Everything that says "better" rests on `engine/src/fair.rs`: models, search settings, trained models, forecasts, reorder plans and suppliers. Both sides answer the same questions. The difference has to be beyond chance, and the more contenders there are, the more it takes. Otherwise the answer is "not enough cases to tell", with the number of questions that would show it. A wrong answer can cost more than "I don't know", and a person says how much. `rattleos-engine fair` takes any results as JSON.
+
 ### Attack a model
 
 In Security, “Attack your AI model” runs [garak](https://github.com/NVIDIA/garak), NVIDIA's open source scanner for language models, against a model on this computer. garak is a separate program, and RattleOS neither includes nor needs it. If it's there, it runs in a locked cell: it can reach the model's port on this computer and nothing else, and write only to its own folder. `engine/src/attack.rs` reads its report and gives every result with a margin of error. garak's authors say that its scores aren't a benchmark, and the window says so too.

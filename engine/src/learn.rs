@@ -7,7 +7,8 @@
 use crate::base::{Base, Column, days, quote};
 use crate::net::Net;
 use crate::sqlite::Cell;
-use crate::stats::{Units, conformal90, fits, heat, holm, mcnemar, wilson};
+use crate::fair::{Kind, compare};
+use crate::stats::{Units, conformal90, fits, heat, holm, wilson};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -445,13 +446,11 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
     let middle = held[held.len() / 2]; // Among single guesses, the median has the smallest absolute error.
     let simple: Vec<f64> = test.iter().map(|&r| if counted { (middle - truth[r]).abs() } else { f64::from(common != truth[r]) }).collect();
     let (error, plain) = (mean(ours.iter().copied()), mean(simple.iter().copied()));
-    let gaps: Vec<f64> = simple.iter().zip(&ours).map(|(s, o)| s - o).collect();
-    let mut gap = units.mean(&gaps);
+    let less = |e: &[f64]| e.iter().map(|x| -x).collect::<Vec<_>>();
+    let right = |e: &[f64]| e.iter().map(|x| 1.0 - x).collect::<Vec<_>>();
+    let gap = if counted { compare(&less(&simple), &[less(&ours)], &units, Kind::Amount) } else { compare(&right(&simple), &[right(&ours)], &units, Kind::Right) }.remove(0);
     let test_used = if together.is_some() { "groups" } else if by.is_some() { "time" } else if counted { "t" } else { "mcnemar" };
-    if test_used == "mcnemar" {
-        gap.p = mcnemar(gaps.iter().filter(|g| **g > 0.0).count(), gaps.iter().filter(|g| **g < 0.0).count());
-    }
-    let better = gap.mean > 0.0 && gap.p < 0.05;
+    let better = gap.says == "better";
     let (_, low, high) = if counted { let e = units.mean(&ours); (e.mean, e.low.max(0.0), e.high) } else { units.share(&ours) };
     let inside = model.within.map(|half| {
         let (share, low, high) = units.share(&ours.iter().map(|e| f64::from(*e <= half)).collect::<Vec<_>>());
@@ -502,7 +501,7 @@ pub fn train(base: &Base, given: &Value) -> Result<Value, String> {
         json!({"said": n(&|s| s.0), "right": n(&|s| s.0 && s.1), "all": n(&|s| s.1)})
     });
     let report = json!({"table": t.name, "target": goal.name, "amount": counted, "rows": rows.len(), "tested": test.len(), "newest": by.map(|i| &t.columns[i].name), "rounds": model.trees.len(), "way": if model.net.is_some() { "network" } else { "trees" }, "compared": way == "best", "together": together.map(|i| &t.columns[i].name), "groups": groups,
-        "error": error, "simple": plain, "guess": if counted { json!(middle) } else { json!(model.classes[common as usize]) }, "better": better, "low": low, "high": high, "gap": {"mean": gap.mean, "low": gap.low, "high": gap.high, "p": gap.p, "test": test_used}, "within": inside, "chances": chances, "learned": learn.len(), "chosen": check.len(), "tuned": tune.len(), "units": units.sizes.len(), "flagged": flagged, "leak": leak, "left": left,
+        "error": error, "simple": plain, "guess": if counted { json!(middle) } else { json!(model.classes[common as usize]) }, "better": better, "low": low, "high": high, "gap": {"mean": gap.gap, "low": gap.low, "high": gap.high, "p": gap.p, "test": test_used}, "within": inside, "chances": chances, "learned": learn.len(), "chosen": check.len(), "tuned": tune.len(), "units": units.sizes.len(), "flagged": flagged, "leak": leak, "left": left,
         "matters": matters.iter().map(|(m, n, p)| json!({"name": n, "share": share(*m), "p": p})).collect::<Vec<_>>()});
     Ok(json!({"report": report, "model": model.save()}))
 }

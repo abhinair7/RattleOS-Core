@@ -5,9 +5,11 @@ from pathlib import Path
 import tempfile
 import threading
 import unittest
+from unittest.mock import patch
 
 from apps import business
 from launcher import evals
+from launcher.bases import ENGINE
 
 
 def suite(n=1, *checks):
@@ -171,6 +173,35 @@ class Statistics(unittest.TestCase):
         self.assertEqual(pair["verdict"], "not enough cases to tell")
         self.assertEqual(result["cases_for_10_points"], 783)
 
+    @unittest.skipUnless(ENGINE.is_file(), "needs make engine")
+    def test_a_mistake_can_cost_more_than_silence(self):
+        """The second is right more often. It guesses where the first says that it doesn't know."""
+        def answer(model, question):
+            n = int(question.split()[1])
+            return reply("yes" if n < (20 if model == "careful" else 30) else "I don’t know." if model == "careful" else "no")
+
+        result = evals.run(suite(40), answer, ["careful", "bold"])
+        says = lambda cost: evals.report(result, cost=cost)["comparisons"][0]
+        self.assertEqual((says(0)["verdict"], says(1)["verdict"], says(9)["verdict"]), ("better", "not enough cases to tell", "worse"))
+        for cost in (-1, "3", None, float("nan")):
+            with self.assertRaises(ValueError):
+                evals.report(result, cost=cost)
+
+    @unittest.skipUnless(ENGINE.is_file(), "needs make engine")
+    def test_many_models_at_once_need_more(self):
+        """Six against none is beyond chance for one model, and not for four."""
+        def answer(model, question):
+            return reply("yes" if model != "now" or int(question.split()[1]) >= 6 else "no")
+
+        verdicts = lambda names: {c["verdict"] for c in evals.report(evals.run(suite(12), answer, ["now", *names]))["comparisons"]}
+        self.assertEqual((verdicts(["a"]), verdicts(["a", "b", "c", "d"])), ({"better"}, {"not enough cases to tell"}))
+
+    def test_without_the_engine_nothing_is_claimed(self):
+        with patch.object(evals, "ENGINE", Path("none")):
+            pair = evals.report(evals.run(suite(8), lambda m, q: reply("yes" if m == "a" else "no"), ["a", "b"]))["comparisons"][0]
+        self.assertIsNone(pair["p"])
+        self.assertIn("isn't built", pair["verdict"])
+
     def test_empty_and_ties(self):
         for n in (0, 8):
             report = evals.report(evals.run(suite(n), no, ["a", "b"]))
@@ -242,6 +273,7 @@ class Runs(unittest.TestCase):
     def test_baseline(self):
         good = evals.run(suite(6), yes, ["old"])
         bad = evals.run(suite(6), no, ["new"])
+        self.assertEqual(evals.report(good, good)["comparisons"][0]["p"], 1)
         report = evals.report(bad, good)
         pair = report["comparisons"][0]
         self.assertEqual(pair["regressions"], list("012345"))

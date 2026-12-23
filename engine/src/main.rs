@@ -17,6 +17,7 @@ mod cut;
 mod pcb;
 mod plan;
 mod export;
+mod fair;
 mod find;
 mod firmware;
 mod flow;
@@ -28,6 +29,7 @@ mod parquet;
 mod queue;
 mod room;
 mod serve;
+mod skill;
 mod sqlite;
 mod stats;
 mod sums;
@@ -87,8 +89,8 @@ fn main() -> ExitCode {
         [flow, check] if flow == "flow" && check == "check" => input().and_then(|given| flow::check(&given)),
         [flow, kernel] if flow == "flow" => flow::run(std::path::Path::new(kernel)),
         [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
-        [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" => {
-            input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "attack" { attack::read(&given) } else if one == "supply" { supply::run(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else if one == "plan" { plan::run(&given) } else { firmware::look(&given) })
+        [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" => {
+            input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "attack" { attack::read(&given) } else if one == "skill" { skill::read(&given) } else if one == "fair" { fair::judge(&given) } else if one == "supply" { supply::run(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else if one == "plan" { plan::run(&given) } else { firmware::look(&given) })
         }
         [path] => {
             input().and_then(|given| work(Path::new(path), given))

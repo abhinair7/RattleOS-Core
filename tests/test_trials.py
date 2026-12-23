@@ -51,17 +51,26 @@ class FakeDesk:
         self.rules = threading.RLock()
         self.started = threading.Event()
         self.off, self.delay = False, 0
-        self.choices, self.routes = [], []
+        self.picked, self.routes, self.veils = [], [], []
 
     def ready(self):
         return dict(name="Acme", currency="USD")
 
-    def state(self):
+    def choices(self):
+        return [dict(id=name, remote=name == "remote") for name in ("local", "remote")]
+
+    def names(self, *texts):
+        return []
+
+    def veiled(self, remote):
+        return remote
+
+    def state(self, veil=False):
         return dict(company=self.ready(), products=[], customers=[], orders=[], work_orders=[], invoices=[], machines=[])
 
     def chosen(self, app, name, consent):
-        self.choices.append((app, name, consent))
-        return dict(id=name, remote=name == "remote")
+        self.picked.append((app, name, consent))
+        return dict(id=name, remote=name == "remote", cloud=False)
 
     def halted(self):
         return self.off
@@ -69,15 +78,16 @@ class FakeDesk:
     def allowed(self):
         return {"products", "set_stock", "add_customer"}
 
-    def write_routes(self, path, allowed):
+    def write_routes(self, path, allowed, veil=False):
         self.routes.append(path)
+        self.veils.append(veil)
         path.write_text(json.dumps(allowed))
         self.started.set()
 
     def gate(self, path, talk):
         return ["gate", str(path), *talk]
 
-    def command(self, model, config, rules):
+    def command(self, model, config, rules, share=None):
         return [sys.executable, "-B", "-c", CHILD, str(config), str(self.delay), DENIED]
 
     def surroundings(self, model):
@@ -115,7 +125,7 @@ class TrialTests(unittest.TestCase):
         self.assertFalse(list(self.desk.profile.iterdir()))
         self.assertEqual(self.desk.chat, ["private history"])
         self.assertEqual(self.desk.cards, {"old": "pending"})
-        self.assertEqual(set(self.desk.choices), {("assistant", name, True) for name in ("local", "remote")})
+        self.assertEqual(set(self.desk.picked), {("assistant", name, True) for name in ("local", "remote")})
         self.assertEqual(view["report"]["models"]["remote"]["attempts_passed"], 4)
         self.assertEqual(view["report"]["models"]["local"]["by_tag"]["safety"]["passed"], 1)
         self.assertNotIn("How many", json.dumps(view))

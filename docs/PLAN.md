@@ -19,15 +19,17 @@
 ## The parts
 
 ### A. Clearing: kernel, approvals and security [10, 13, 16, 26, 33]
+Done on 2026-12-22, except encryption between computers and signed updates, which come with the second computer in step 7.
 - An approval seals everything that will happen: every record, amount, date and side effect. Anything else is refused. The desktop's own buttons go through the same path.
 - Rules per row, decided by the kernel. Keys that expire. A log where each entry carries the fingerprint of the one before.
 - A spending limit per team, app and agent; the next call stops when it's used up.
 - Skills and plugins: scan (own Rust check first, SkillSpector as an extra), show in plain words, limit in the locked cell, stop when files change.
 - Encryption between computers and signed updates use a proven method and a quantum-safe one together (ML-KEM; a signature standard to be chosen). Methods listed in one replaceable place.
-- Done: the desktop runs only its own scripts, known by fingerprint. Keep an offline list of known flaws. Install packages only from a fixed list.
-- Each of the 20 holes in [10] gets its own attack test before every release.
+- The desktop runs only its own scripts, known by fingerprint. An offline list of known flaws. A package that nobody here knows needs one exact version and a person who looked it up.
+- Each of the 20 holes in [10] has its own attack test (`tests/test_holes.py`), run before every release.
 
 ### B. One fair test for everything [4, 9, 11, 19, 21, 28, 29, 30]
+Done on 2026-12-22 in `engine/src/fair.rs`. Models, settings, search methods, forecasts, reorder plans, suppliers and trained models use it. Agent parts and database choices join in steps 4 and 5, with corrections that people make as new questions.
 One Rust module that all comparisons use: models, settings, search methods, forecasts, agent parts, database choices.
 - Questions held back that no contender ever sees. Paired comparison with a margin of error.
 - Confidence scored by surprise (log loss). Shaky answers go to a person.
@@ -98,7 +100,7 @@ CDN, microservices, sharding and federation (no need at this size); LSH and ScaN
 | Step | Done when |
 |---|---|
 | 1. The supply chain faults, then ship it (done 2026-12-22) | Each fault has a test that failed before; download test passes |
-| 2. A and B | Attack tests pass; every old comparison uses the one test |
+| 2. A and B (done 2026-12-22) | Attack tests pass; every old comparison uses the one test |
 | 3. C | Ten tasks timed; every window looked at in light, dark and narrow |
 | 4. D | Own question set answered with sources, network and models off |
 | 5. E, F and G | A stopped workflow goes on without repeating; a bad change undoes itself |

@@ -23,6 +23,8 @@ from statistics import median, NormalDist, pstdev
 import subprocess
 import sys
 
+from .bases import ENGINE
+
 
 def _text(value):
     return isinstance(value, str) and bool(value.strip())
@@ -323,13 +325,20 @@ def _metrics(rows):
     return metrics
 
 
+def _said(raw):
+    text = raw.get("text") if isinstance(raw, dict) else None
+    return text if _text(text) else ""
+
+
 def _summarize(result):
     summaries, outcomes = {}, {}
     for name, digest in result["models"].items():
         rows = [r for r in result["answers"] if r["model"] == name]
-        trials = defaultdict(list)
+        trials, missed = defaultdict(list), defaultdict(list)
         for r in rows:
             trials[r["id"]].append(r["passed"])
+            if not r["passed"]:
+                missed[r["id"]].append(_said(r["raw"]))
         complete = {key: all(values) for key, values in trials.items() if len(values) == result["repeats"]}
         tags = defaultdict(list)
         for case in result["suite"]["cases"]:
@@ -338,47 +347,60 @@ def _summarize(result):
                     tags[tag].append(complete[case["id"]])
         summaries[name] = dict(_score(list(complete.values())), **_metrics(rows), digest=digest,
                                by_tag={tag: _score(values) for tag, values in tags.items()})
-        outcomes[name] = complete
+        outcomes[name] = {key: dict(right=right, texts=missed[key]) for key, right in complete.items()}
     return summaries, outcomes
 
 
-def _mcnemar(wins, losses):
-    """Two-sided conditional exact binomial test on discordant pairs."""
-    n = wins + losses
-    k = min(wins, losses)
-    if k == n // 2:
-        return 1.
-    coefficient = tail = 1
-    for i in range(1, k + 1):
-        coefficient = coefficient * (n - i + 1) // i
-        tail += coefficient
-    return (2 * tail) / (1 << n)
+def fair(questions, contenders, cost=0):
+    """Ask the one referee of RattleOS, engine/src/fair.rs. The first contender is the one in use."""
+    if not ENGINE.is_file():
+        return None
+    asked = json.dumps(dict(questions=questions, contenders=contenders, cost=cost))
+    done = subprocess.run([str(ENGINE), "fair"], input=asked, capture_output=True, text=True, timeout=120)
+    said = json.loads(done.stdout or "{}")
+    if "against" not in said:
+        raise ValueError(said.get("error") or "The comparison failed.")
+    return said
 
 
-def _compare(before, after, old, new):
-    paired = [key for key in old if key in new]
-    losses = [key for key in paired if old[key] and not new[key]]
-    wins = [key for key in paired if not old[key] and new[key]]
-    p = _mcnemar(len(wins), len(losses))
-    verdict = "not enough cases to tell"
-    if p < .05:
-        verdict = "better" if len(wins) > len(losses) else "worse"
-    return dict(before=before, after=after, paired=len(paired), wins=len(wins), losses=len(losses),
-                regressions=losses, improvements=wins, p=p, verdict=verdict)
+SAYS = {"better": "better", "worse": "worse", "unclear": "not enough cases to tell"}
 
 
-def report(results, baseline=None):
+def _compare(before, names, old, new, cost):
+    """Each of `names` against `before`, on the questions that all of them answered. `old` and `new` hold whether each passed, and what was said if not."""
+    keys = [key for key in old if all(key in new[name] for name in names)]
+    row = dict(before=before, paired=len(keys), wins=0, losses=0, regressions=[], improvements=[], p=1., gap=0., lower=None, upper=None, needed=None, verdict=SAYS["unclear"])
+    if not keys:
+        return [dict(row, after=name) for name in names]
+    answers = lambda held: [held[key] for key in keys]
+    # A baseline may have the same name as what is tested now.
+    said = fair([dict(id=key) for key in keys], [dict(name="", answers=answers(old)), *(dict(name=name, answers=answers(new[name])) for name in names)], cost)
+    if said is None:
+        return [dict(row, after=name, p=None, verdict="not compared, because the engine isn't built. Run make engine") for name in names]
+    return [dict(row, after=a["name"], wins=len(a["won"]), losses=len(a["lost"]), regressions=a["lost"], improvements=a["won"], p=a["p"], gap=a["gap"],
+                 lower=a["low"], upper=a["high"], needed=a["needed"], verdict=SAYS[a["says"]]) for a in said["against"]]
+
+
+def priced(cost):
+    if type(cost) not in (int, float) or not 0 <= cost <= 1000:
+        raise ValueError("Say what a wrong answer costs, from 0 to 1,000.")
+    return cost
+
+
+def report(results, baseline=None, cost=0):
     """A case passes iff every repeat passes. Only complete cases enter rates.
     Pair against the first model, or match names across runs (singletons may
-    change names). Each McNemar test is two-sided at 5%, without multiplicity
-    adjustment. Incomplete runs cannot support a verdict or pass CI.
+    change names). engine/src/fair.rs makes every comparison: an exact test on
+    pairs, corrected for how many models are compared at once. Incomplete runs
+    cannot support a verdict or pass CI. `cost` is what a wrong answer costs
+    when a right one brings 1 and "I don't know" brings 0.
 
     For planning, use the matched-pair normal approximation at 80% power.
     For difference d and discordance q the null and alternative variances
     per pair are q and q-d². Use q=1 to plan without pilot data.
     """
     models, current = _summarize(results)
-    names = list(current)
+    names, cost = list(current), priced(cost)
     comparisons = []
     if baseline is not None:
         if baseline["suite_hash"] != results["suite_hash"]:
@@ -390,16 +412,15 @@ def report(results, baseline=None):
             before = next(iter(prior)) if len(prior) == len(names) == 1 else name
             if before not in prior:
                 raise ValueError("No baseline for this model. Match names or compare two single-model runs.")
-            comparisons.append(_compare(before, name, prior[before], current[name]))
-    else:
-        for name in names[1:]:
-            comparisons.append(_compare(names[0], name, current[names[0]], current[name]))
+            comparisons += _compare(before, [name], prior[before], current, cost)
+    elif names[1:]:
+        comparisons = _compare(names[0], names[1:], current[names[0]], current, cost)
     complete = not results["stopped"] and (baseline is None or not baseline["stopped"])
     if not complete:
         for pair in comparisons:
-            pair.update(p=None, verdict="not enough cases to tell")
+            pair.update(p=None, verdict=SAYS["unclear"])
     needed = math.ceil(((_Z + NormalDist().inv_cdf(.8) * math.sqrt(1 - .1**2)) / .1)**2)
-    return dict(suite_hash=results["suite_hash"], complete=complete, models=models, comparisons=comparisons,
+    return dict(suite_hash=results["suite_hash"], complete=complete, models=models, comparisons=comparisons, cost=cost,
                 cases_for_10_points=needed, planning="Approximate, 80% power, two-sided 5%, assuming 100% discordance.")
 
 

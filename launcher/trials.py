@@ -1,5 +1,6 @@
 """Run private evaluations against the assistant's business tools, without approval cards."""
 
+import contextlib
 from contextlib import closing
 from datetime import date
 import json
@@ -53,6 +54,16 @@ def _answer(output):
     return dict(text=text, steps=steps)
 
 
+def _cost(output):
+    """What Claude Code says that an answer cost, or None."""
+    for line in reversed(output.splitlines()):
+        with contextlib.suppress(ValueError, AttributeError):
+            cost = json.loads(line).get("total_cost_usd")
+            if type(cost) in (int, float):
+                return cost
+    return None
+
+
 class Trials:
     """One runner per desk. SQLite connections are local to the calling thread."""
 
@@ -64,6 +75,15 @@ class Trials:
         self.worker = self.child = None
         self.progress = dict(done=0, total=0)
         self.report = self.ident = self.error = None
+        self.cost = 0  # What a wrong answer costs, as a person said.
+
+    def price(self, cost):
+        """Judge the last comparison again, with another price for a wrong answer. Nothing is asked again."""
+        self.cost = evals.priced(cost)
+        with self.lock:
+            if self.worker is None:
+                self.ident = self.report = None
+        return self.view()
 
     def view(self):
         with self.lock:
@@ -75,7 +95,7 @@ class Trials:
                 history = runs.history()
                 if history and not info["running"] and info["id"] is None and not info["error"]:
                     info["id"] = history[0]["id"]
-                    info["report"] = evals.report(runs.load(info["id"]))
+                    info["report"] = evals.report(runs.load(info["id"]), cost=self.cost)
         return dict(info, history=history)
 
     def start(self, body):
@@ -97,9 +117,14 @@ class Trials:
         path = body.get("suite")
         if path is not None and not isinstance(path, (str, Path)):
             raise ValueError("Give a suite file.")
-        suite = evals.load(Path(path).expanduser()) if path is not None else evals.starter(self.desk.state())
+        # Every model gets the same records. If one of them runs elsewhere, that is the records without those that stay here.
+        away = {m["id"] for m in self.desk.choices() if m["remote"]}
+        veil = self.desk.veiled(bool(away & set(models)))
+        suite = evals.load(Path(path).expanduser()) if path is not None else evals.starter(self.desk.state(veil))
         if not suite["cases"] or any(len(c["question"]) > 4000 for c in suite["cases"]):
             raise ValueError("Give at least one question and limit each to 4,000 characters.")
+        if veil and (names := self.desk.names(*(c["question"] for c in suite["cases"]))):
+            raise ValueError(f"A question names {names[0]}, which stays on this computer. Take it out, or compare only models here.")
         # Validate every destination before starting a potentially expensive run.
         for model in models:
             self._choose(model, consent)
@@ -109,7 +134,7 @@ class Trials:
             self.cancel.clear()
             self.report = self.ident = self.error = None
             self.progress = dict(done=0, total=len(models)*repeats*len(suite["cases"]))
-            self.worker = threading.Thread(target=self._run, args=(suite, list(models), repeats, consent), daemon=True)
+            self.worker = threading.Thread(target=self._run, args=(suite, list(models), repeats, consent, veil), daemon=True)
             try:
                 self.worker.start()
             except RuntimeError:
@@ -155,11 +180,11 @@ class Trials:
             self.cancel.set()
         return self.cancel.is_set()
 
-    def _run(self, suite, models, repeats, consent):
+    def _run(self, suite, models, repeats, consent, veil=False):
         def ask(model, question):
             began = time.monotonic()
             try:
-                result = self._ask(model, question, consent)
+                result = self._ask(model, question, consent, veil)
                 return dict(result, ms=round((time.monotonic() - began)*1000))
             finally:
                 with self.lock:
@@ -171,7 +196,7 @@ class Trials:
                 # evals.run checks before each attempt. Catch a stop during the final answer too.
                 result["stopped"] |= self._stopped()
                 ident = runs.save(result)
-                report = evals.report(result)
+                report = evals.report(result, cost=self.cost)
             with self.lock:
                 self.ident, self.report = ident, report
         except Exception:
@@ -181,7 +206,7 @@ class Trials:
             with self.lock:
                 self.worker = None
 
-    def _ask(self, name, question, consent):
+    def _ask(self, name, question, consent, veil=False):
         from .desk import DENIED, RULES
 
         desk = self.desk
@@ -195,16 +220,22 @@ class Trials:
         # Never use the live allow list directly, even if a person allowed writes.
         run = secrets.token_hex(16)
         route = desk.profile / f"trial-{run}.json"
-        with tempfile.TemporaryDirectory() as folder:
+        held, share = desk.spend.hold("assistant", chosen["id"]) if chosen["cloud"] else (None, None)
+        said = {}
+        with contextlib.ExitStack() as later, tempfile.TemporaryDirectory() as folder:
+            if held:
+                later.callback(lambda: desk.spend.settle(held, said.get("cost")))
             config = Path(folder) / "mcp.json"
             gate, *args = desk.gate(route, ["--run", run])
             config.write_text(json.dumps({"mcpServers": {"business": {"command": gate, "args": args}}}))
-            command = desk.command(chosen, config, rules)
+            command = desk.command(chosen, config, rules, share=share)
             with desk.rules:
                 if self._stopped():
                     raise RuntimeError("Evaluation stopped.")
                 allowed = desk.allowed() & READS
-                desk.write_routes(route, [dict(name=n, arguments="*") for n in sorted(allowed)])
+                desk.write_routes(route, [dict(name=n, arguments="*") for n in sorted(allowed)], veil=veil)
+                if desk.veiled(chosen["remote"]) and not veil:
+                    raise RuntimeError("Evaluation stopped.")
             try:
                 env = desk.surroundings(chosen)
                 with desk.rules, self.lock:
@@ -213,11 +244,11 @@ class Trials:
                     child = self.child = subprocess.Popen(
                         command, cwd=folder, env=env, start_new_session=True, text=True,
                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                return self._collect(child, question, allowed)
+                return self._collect(child, question, allowed, said)
             finally:
                 route.unlink(missing_ok=True)
 
-    def _collect(self, child, question, allowed):
+    def _collect(self, child, question, allowed, said=None):
         deadline = time.monotonic() + 300
         prompt = "person: " + question
         try:
@@ -232,6 +263,8 @@ class Trials:
                 except subprocess.TimeoutExpired:
                     prompt = None
                     continue
+                if said is not None:
+                    said["cost"] = _cost(output)
                 if child.returncode:
                     raise RuntimeError("The model stopped without an answer.")
                 return _answer(output)

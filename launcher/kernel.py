@@ -11,7 +11,7 @@ import sqlite3
 import time
 
 from apps import business
-from infra.stdio_gate import CHECKER, LIMIT, check_antt
+from infra.stdio_gate import CHECKER, LIMIT, chain, check_antt
 from .connections import APPS
 from .proofs import MEANS
 
@@ -35,7 +35,7 @@ PARTS = (
     ("It isn't empty, and fits the size limit", lambda a: 0 < a[6] <= a[7], "It was empty, or larger than the limit."),
 )
 WHY = {
-    "stopped": "A person had stopped all AI.", "pace": "The kernel allowed it, and the gate stopped it for coming too fast.", "app": "This app isn't allowed to use this connection.",
+    "stopped": "A person had stopped all AI.", "pace": "The kernel allowed it, and the gate stopped it for coming too fast.", "app": "This app isn't allowed to use this connection.", "expired": "The key of the connection had run out.",
     "steered": "The conversation held text from outside, so each change needs a person.", "mixed": "The conversation held company records and text from outside, so sending needs a person.",
     "private": "This app's data has to stay on this computer.", "tool": "The connection has no such tool, or it changed since a person looked at it.", "permission": "Nobody allowed this call.",
 }
@@ -43,7 +43,39 @@ WHY = {
 
 class Kernel:
     def __init__(self, desk):
-        self.desk = desk
+        self.desk, self.seen = desk, None
+
+    def whole(self):
+        """Follow the journal from its first decision to its last. Each carries the fingerprint of the one before, so one that was
+        changed, added in between or taken out shows. Someone who can write the file could also build the whole chain anew."""
+        journal = self.desk.profile / "audit.sqlite"
+        if not journal.is_file():
+            return {"decisions": 0, "before": 0, "broken": None}
+        files = [p.stat() for p in (journal, journal.with_name(journal.name + "-wal")) if p.exists()]
+        now = [(f.st_ino, f.st_size, f.st_mtime_ns, f.st_ctime_ns) for f in files]
+        if not self.seen or self.seen[0] != now:  # An older row may have changed as well as a new one.
+            self.seen = now, self.follow(journal)
+        return self.seen[1]
+
+    @staticmethod
+    def follow(journal):
+        with closing(sqlite3.connect(journal.as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            if "link" not in {row[1] for row in db.execute("PRAGMA table_info(gateway_calls)")}:
+                return {"decisions": 0, "before": db.execute("SELECT count(*) FROM gateway_calls").fetchone()[0], "broken": None}
+            db.execute("BEGIN")  # Everything below looks at the same moment.
+            counted = (db.execute("SELECT value FROM counters WHERE domain='decisions'").fetchone() or [0])[0]
+            last, number, before, broken = None, 0, 0, None
+            for started, link, *row in db.execute("SELECT started, link, uid, started, server, tool, source, admitted, app, run, facts FROM gateway_calls ORDER BY rowid"):
+                if link is None and not number:  # From before decisions were linked.
+                    before += 1
+                    continue
+                if link != chain(last, *row):
+                    broken = {"at": started, "why": "This decision, or the one before it, was changed or taken out."}
+                    break
+                last, number = link, number + 1
+            if not broken and number != counted:
+                broken = {"at": None, "why": f"{counted - number:,} decisions are missing at the end." if counted > number else "The count of decisions was changed."}
+            return {"decisions": number, "before": before, "broken": broken}
 
     @staticmethod
     def stamp(journal):

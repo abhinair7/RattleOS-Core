@@ -154,7 +154,7 @@ class Assistant(unittest.TestCase):
             while self.desk.busy and time.time() < until:
                 time.sleep(.02)
             return self.desk.chat[-1]
-        with patch.object(desk, "ENGINE", Path("none")), patch.object(self.desk, "command", lambda model, config, rules, servers: [sys.executable, "-c", script, str(told), rules]):
+        with patch.object(desk, "ENGINE", Path("none")), patch.object(self.desk, "command", lambda model, config, rules, servers, share=None: [sys.executable, "-c", script, str(told), rules]):
             self.desk.ask({"text": "How hot is it?", "app": "assistant", "window": "bases", "screen": shown("bases")})
             answer = finish()
             self.assertEqual((answer["text"], answer["model"], answer["saw"], answer["private"], answer["seen"]), ("81.5", "Here", True, True, ["outside", "records"]))

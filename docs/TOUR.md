@@ -77,7 +77,7 @@ Open Databases and take an example. It is one SQLite file that a small Rust prog
 
 What it doesn't do: images, sequences, language models or training on a GPU. It learns from tables, on the CPU. It is no medical device, and its results need review by people who know the data.
 
-How the statistics were checked: the distributions, t test, Wilson's interval and McNemar's test agree with SciPy 1.18 to nine digits. On simulated tables of 300 rows, pure noise was called better than guessing in under 1 of 100 runs, and 90% ranges held 90% of new values. With 30 donors and no real signal, a test that mixes donors was fooled in 52 of 100 runs, and one that keeps them together in 2. On series where days resemble each other, a false claim came in 4 of 100 runs, above the 2.5 that the method aims for.
+How the statistics were checked: the distributions, t test, Wilson's interval and McNemar's test (today a cross-check of `fair.rs`) agree with SciPy 1.18 to nine digits. On simulated tables of 300 rows, pure noise was called better than guessing in under 1 of 100 runs, and 90% ranges held 90% of new values. With 30 donors and no real signal, a test that mixes donors was fooled in 52 of 100 runs, and one that keeps them together in 2. On series where days resemble each other, a false claim came in 4 of 100 runs, above the 2.5 that the method aims for.
 
 Tests: [`tests/test_bases.py`](../tests/test_bases.py) and the tests in `stats.rs`.
 
