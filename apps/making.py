@@ -35,6 +35,10 @@ CREATE INDEX faults_by_day ON faults(day);
 CREATE INDEX readings_of ON readings(measure, at);
 """
 VEIL = """
+CREATE TEMP VIEW shifts AS SELECT id, CASE WHEN names_kept(name) THEN 'Shift ' || id ELSE name END name, days, began, ended FROM main.shifts;
+CREATE TEMP VIEW closed AS SELECT id, CASE WHEN names_kept(name) THEN 'Day off ' || id ELSE name END name, first, last FROM main.closed;
+CREATE TEMP VIEW steps AS SELECT id, product, place, CASE WHEN names_kept(name) THEN 'Step ' || place ELSE name END name, machine, setup, each, alike, gone FROM main.steps;
+CREATE TEMP VIEW measures AS SELECT id, step, CASE WHEN names_kept(name) THEN 'Measurement ' || id ELSE name END name, CASE WHEN names_kept(unit) THEN '' ELSE unit END unit, low, high, since FROM main.measures;
 CREATE TEMP VIEW faults AS SELECT id, day, CASE WHEN names_kept(kind) THEN 'The reason stays on this computer' ELSE kind END kind, product, run, step, pieces, outcome, cost FROM main.faults;
 """
 DAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")

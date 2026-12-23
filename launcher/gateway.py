@@ -48,7 +48,7 @@ class Profile:
 
     def program(self, server):
         start = str(install.program(self.folder / "tools", server))
-        return [shutil.which("node") or "node", start] if install.TOOLS[server][0] == "npm" else [start]
+        return [install.found("node") or "node", start] if install.TOOLS[server][0] == "npm" else [start]
 
     def installed(self, server):
         return install.installed(self.folder / "tools", server)

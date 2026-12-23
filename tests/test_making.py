@@ -247,6 +247,15 @@ class Sample(Base):
         self.do("note_fault", product="Star tracker", kind="Meridian Satellites sent it back", pieces=1)
         self.assertNotIn("Meridian", str(business.run_veiled(self.path, "faults", {})))
         self.assertIn("Meridian", str(self.do("faults")))
+        # The same holds for everything else in here that a person gives a name to.
+        self.do("set_hours", name="Meridian Satellites night", days="Mon to Fri", began="22:00", ended="06:00")
+        self.do("set_closed", name="Visit of Meridian Satellites", first=date.today().isoformat())
+        self.do("set_step", product="Star tracker", name="Check for Meridian Satellites", machine="Mill 1", each=5)
+        self.do("add_measure", product="Star tracker", step="Check for Meridian Satellites", name="Meridian Satellites gap", unit="mm")
+        for name in ("shifts", "closed", "steps", "runs", "measures", "faults"):
+            self.assertNotIn("Meridian", str(business.run_veiled(self.path, name, {})), name)
+            if name != "runs":
+                self.assertIn("Meridian", str(self.do(name)), name)
 
 
 if __name__ == "__main__":

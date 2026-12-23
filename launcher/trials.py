@@ -240,8 +240,7 @@ class Trials:
                 later.enter_context(inference.use("Evaluation", background=True, cancelled=self._stopped))
             config = Path(folder) / "mcp.json"
             gate, *args = desk.gate(route, ["--run", run])
-            config.write_text(json.dumps({"mcpServers": {"business": {"command": gate, "args": args}}}))
-            command = desk.command(chosen, config, rules, share=share)
+            command, given, env, reads = desk.asks(chosen, "assistant", rules, "person: " + question, {"business": {"command": gate, "args": args}}, config, share, question)
             with desk.rules:
                 if self._stopped():
                     raise RuntimeError("Evaluation stopped.")
@@ -250,7 +249,6 @@ class Trials:
                 if desk.veiled(chosen["remote"]) and not veil:
                     self.cancel.set()
                     raise RuntimeError("Evaluation stopped.")
-            env = desk.surroundings(chosen)
             with desk.rules, self.lock:
                 # A person may have kept a record here since the questions were read.
                 if self._stopped() or not allowed <= desk.allowed() or chosen["remote"] and (desk.veiled(True) and not veil or desk.names(question)):
@@ -259,12 +257,11 @@ class Trials:
                 child = self.child = subprocess.Popen(
                     command, cwd=folder, env=env, start_new_session=True, text=True,
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-            return self._collect(child, question, allowed, said, run)
+            return self._collect(child, given, allowed, said, run, reads)
 
-    def _collect(self, child, question, allowed, said=None, run=None):
+    def _collect(self, child, prompt, allowed, said=None, run=None, reads=iter):
         deadline = time.monotonic() + 300
         security = Decoys(self.desk.profile)
-        prompt = "person: " + question
         try:
             while not self._stopped():
                 if run and security.path.exists() and security.stopped(run):
@@ -287,7 +284,7 @@ class Trials:
                     said["cost"] = _cost(output)
                 if child.returncode:
                     raise RuntimeError("The model stopped without an answer.")
-                return _answer(output)
+                return _answer("\n".join(reads(output.splitlines())))
             raise RuntimeError("Evaluation stopped.")
         finally:
             with self.lock:

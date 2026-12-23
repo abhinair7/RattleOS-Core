@@ -25,9 +25,9 @@ def readable(value):
 
 
 def tools():
-    for name, (_, _, _, about, fields, needed) in business.OPERATIONS.items():
+    for name, (_, changes, _, about, fields, needed) in business.OPERATIONS.items():
         schema = {"type": "object", "properties": fields, "required": needed, "additionalProperties": False}
-        yield {"name": name, "description": about, "inputSchema": schema}
+        yield {"name": name, "description": about, "inputSchema": schema, "annotations": {"readOnlyHint": not changes}}
 
 
 def answer(path, method, params, approved=None, veil=False):

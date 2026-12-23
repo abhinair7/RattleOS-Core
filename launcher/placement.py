@@ -17,7 +17,14 @@ from urllib.parse import urlsplit
 
 from .capacity import GB, HARDWARE
 
-OLLAMA = "http://127.0.0.1:11434"
+def _address():
+    """Where Ollama answers. It has a setting of its own for this, OLLAMA_HOST. One on another computer is a model server, for Connections."""
+    said = os.environ.get("OLLAMA_HOST", "").strip().removeprefix("http://").rstrip("/")
+    host, _, port = said.rpartition(":") if ":" in said else (said, "", "")
+    return f"http://127.0.0.1:{int(port) if port.isdigit() and host in ('', '127.0.0.1', 'localhost', '0.0.0.0') else 11434}"
+
+
+OLLAMA = _address()
 REGISTRY = "https://registry.ollama.ai"
 PART = r"\w[\w.-]{0,79}"
 NAME = re.compile(r"(?:\w[\w-]{0,79}/)?" + PART + "(?::" + PART + ")?", re.ASCII)
@@ -93,6 +100,20 @@ def _models(path):
     if not isinstance(rows, list) or any(not isinstance(m, dict) or not isinstance(m.get("name"), str) or not m["name"] for m in rows):
         raise ValueError("Ollama could not list the models, please try again.")
     return rows
+
+
+def stays(row):
+    """Does this model really run here? Ollama also lists cloud models, which send everything to its servers."""
+    size = row.get("size")
+    return not (row.get("remote_host") or row.get("remote_model") or re.search(r"[:-]cloud$", row["name"]) or type(size) is int and size < 1_000_000)
+
+
+def held():
+    """The models on this computer that write, or none while Ollama isn't running. Its command isn't needed, only its server."""
+    try:
+        return [m for m in _models("tags") if stays(m) and "completion" in (m.get("capabilities") or ["completion"]) and "embed" not in m["name"]]
+    except ValueError:
+        return []
 
 
 def _same(row, key):

@@ -11,7 +11,7 @@ import time
 import urllib.request
 
 from apps import store
-from . import bench, capacity, nodes, proofs, reports
+from . import bench, capacity, nodes, placement, proofs, reports
 
 PANELS = ("production", "dispatch", "stock", "stops", "invoices", "calls", "sales", "models", "bench", "health")
 LOOK = {"theme": "dark", "density": "compact", "wallpaper": "hall", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
@@ -177,7 +177,7 @@ class Workbench:
     def served(self):
         """The models that Ollama has on this computer, and which of them are in memory now."""
         def ask(path):
-            with urllib.request.urlopen(f"http://127.0.0.1:11434/api/{path}", timeout=3) as answer:
+            with urllib.request.urlopen(f"{placement.OLLAMA}/api/{path}", timeout=3) as answer:
                 return json.loads(answer.read(4_000_000)).get("models") or []
         try:
             held, live = ask("tags"), {m["name"]: m for m in ask("ps")}

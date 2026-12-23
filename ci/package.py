@@ -9,6 +9,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import launch  # noqa: E402
+from infra import kit  # noqa: E402
 
 SHIP = ROOT / ".build/cargo-ship"
 LIBRARY = ROOT / "references/rattle"
@@ -31,15 +32,8 @@ def checker():
 
 if not launch.install_prebuilt():
     sys.exit("The prebuilt programs are missing or out of date. Run make prebuilt first.")
-listed = subprocess.run(
-    ["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True, text=True
-).stdout.splitlines()
-files = {name: ROOT / name for name in listed if (ROOT / name).is_file()}
-files[launch.CHECKER] = checker()
-# The part of AnTT's library that a decision needs, with its license.
-parts = [LIBRARY / "LICENSE", LIBRARY / "NOTICE", LIBRARY / "antt/lib/antt-project.json"]
-parts += [p for folder in ("src", "native") for p in (LIBRARY / "antt/lib" / folder).rglob("*") if p.is_file()]
-files.update({p.relative_to(ROOT).as_posix(): p for p in parts})
+checked = checker()
+files = {**kit.shipped(), launch.CHECKER: checked}
 target = ROOT / "dist" / f"RattleOS-{launch.PLATFORM}.zip"
 target.parent.mkdir(exist_ok=True)
 target.unlink(missing_ok=True)

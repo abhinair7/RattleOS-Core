@@ -87,11 +87,9 @@ class FakeDesk:
     def gate(self, path, talk):
         return ["gate", str(path), *talk]
 
-    def command(self, model, config, rules, share=None):
-        return [sys.executable, "-B", "-c", CHILD, str(config), str(self.delay), DENIED]
-
-    def surroundings(self, model):
-        return {}
+    def asks(self, model, app, rules, asked, servers, config, share=None, about=None):
+        config.write_text(json.dumps({"mcpServers": servers}))
+        return [sys.executable, "-B", "-c", CHILD, str(config), str(self.delay), DENIED], asked, {}, iter
 
     def close(self):
         pass

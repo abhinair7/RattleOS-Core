@@ -20,7 +20,7 @@ import time
 
 from infra import vault
 from infra.cell import ours
-from infra.install import TOOLS
+from infra.install import TOOLS, missing
 from infra.stdio_gate import LIMIT, VERSION, pin
 from infra.web import Call, Failed, place
 from . import gateway
@@ -698,7 +698,7 @@ class Connections:
         have = {c.get("builtin") for c in held["connections"]}
         return {
             "error": error, "file": str(self.file), "keeper": vault.keeper(), "connections": shown,
-            "ready": [{**r, "missing": r["needs"] if r.get("needs") and not shutil.which(r["needs"]) else None} for r in READY if r["id"] not in have],
+            "ready": [{**r, "missing": missing(r["id"]) if r.get("needs") else None} for r in READY if r["id"] not in have],
             "apps": {app: self.rule(app, held) for app in APPS},
             "servers": [{**{k: v for k, v in s.items() if k != "secrets"}, "key": bool(s.get("secrets"))} for s in held["servers"]],
             "removed": [r["what"]["name"] for r in held["removed"][-1:] if time.time() - r["when"] < KEEP],
@@ -742,8 +742,8 @@ class Connections:
                         raise ValueError("Pick what to connect.")
                     c["builtin"] = ready["id"]
                 needs = next(r for r in READY if r["id"] == c["builtin"])
-                if not shutil.which(needs["needs"]):
-                    raise ValueError(f"{needs['name']} needs {needs['needs']}, which isn't installed on this computer.")
+                if missing(c["builtin"]):
+                    raise ValueError(f"{needs['name']} needs {missing(c['builtin'])}, which isn't installed on this computer.")
                 if needs.get("folder") and (body.get("folder") or not old):
                     folder = Path(text(body.get("folder"), needs["folder"], 1000)).expanduser()
                     if not folder.is_dir():
@@ -948,9 +948,9 @@ class Connections:
             except (ValueError, KeyError, TypeError):
                 raise Failed("It answered, but not with a list of models.") from None
         # An empty request costs nothing, and shows whether the assistant can talk to it.
-        with Call("POST", s["url"] + "/v1/messages", headers, b"{}", 15) as call:
+        with Call("POST", s["url"] + "/v1/chat/completions", headers, b"{}", 15) as call:
             if call.status in (404, 405, 501):
-                raise Failed("It has models, but not the Messages API (/v1/messages) that the assistant uses. Recent versions of vLLM and Ollama have it.", call.status)
+                raise Failed("It has models, but nothing answers at /v1/chat/completions, which the assistant uses. vLLM, SGLang, llama.cpp and Ollama have it.", call.status)
             if call.status in (401, 403):
                 call.check()
         if not names:

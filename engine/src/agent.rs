@@ -181,7 +181,7 @@ impl<'a> Run<'a> {
         for (id, server) in &mut self.servers {
             let listed = server.ask("tools/list", json!({}))?;
             for t in listed["tools"].as_array().into_iter().flatten() {
-                out.push(json!({"name": format!("{id}__{}", t["name"].as_str().unwrap_or("")), "about": t["description"], "input": t["inputSchema"]}));
+                out.push(json!({"name": format!("{id}__{}", t["name"].as_str().unwrap_or("")), "about": t["description"], "input": t["inputSchema"], "reads": t["annotations"]["readOnlyHint"]}));
             }
         }
         Ok(out)
@@ -197,6 +197,7 @@ impl<'a> Run<'a> {
             "read_web_page" => format!("Read {}", of("address")),
             "person" => input["question"].as_str().unwrap_or("").into(),
             "read_again" => format!("Read result {} again", input["result"]),
+            "find_tools" => format!("Looked for a tool: {}", of("words")),
             "search_web" => format!("Searched the web for “{}”", of("words")),
             other => { let (server, tool) = other.split_once("__").unwrap_or(("", other)); format!("{}: {tool}", self.job["servers"].as_array().into_iter().flatten().find(|s| s["id"] == json!(server)).and_then(|s| s["name"].as_str()).unwrap_or(server)) }
         }
@@ -264,7 +265,9 @@ impl<'a> Run<'a> {
             if !self.servers.contains_key(server) { return Err("There is no such tool.".into()) }
             // What it read may have told it to do this.
             let leaks = self.remote.contains(server) && self.records.iter().any(|from| from != server);
-            if leaks || self.outside && !self.reads.contains(name) { return self.once(id, name, input) }
+            // The assistant's gate knows what was read and decides alone. What it keeps for a person is shown to them as a card.
+            let gated = self.job["gated"] == json!(true);
+            if !gated && (leaks || self.outside && !self.reads.contains(name)) { return self.once(id, name, input) }
             let held = self.servers.get_mut(server).ok_or("There is no such tool.")?;
             self.outside = true;
             self.records.insert(server.into()); // A connection holds the company's own data, written by anyone.
@@ -274,7 +277,7 @@ impl<'a> Run<'a> {
             if said["isError"] == json!(true) {
                 // The gate keeps this one for a person, who can do it once.
                 if !text(&said).contains("sys_mcp_call denied") { return Err(text(&said)) }
-                return self.once(id, name, input);
+                return if gated { Ok(Done::Refused(text(&said))) } else { self.once(id, name, input) };
             }
             return Ok(Done::Text(text(&said)));
         }
@@ -365,6 +368,8 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let mut run = Run::open(&job, program, input)?;
     let mut model = Model { set: &job["model"], plain: false };
     let mut tools = run.tools()?;
+    let mut back = Vec::new(); // Tools that it is offered only if it asks for them.
+    if let Some(words) = job["about"].as_str() { (tools, back) = crate::pick::split(tools, words) }
     let asked = word(&job, "ask")?;
     let rules = told(word(&job, "rules")?, !tools.is_empty(), run.index.is_some());
     let mut talk: Vec<Value> = job["history"].as_array().cloned().unwrap_or_default();
@@ -425,11 +430,17 @@ pub fn run(program: &Path) -> Result<Value, String> {
             let (id, name) = (c["id"].as_str().unwrap_or(""), c["name"].as_str().unwrap_or(""));
             tell(json!({"step": {"id": id, "tool": name, "label": run.label(name, &c["input"]), "input": c["input"]}}));
             let message = json!({"role": "tool", "id": id, "name": name});
+            let mut whole = None; // The assistant's window reads the results too, not only their first lines.
             let (mut message, state) = if name == "read_again" {
                 // It was given this once already, so nothing new leaves or comes in.
                 match room.again(&c["input"]) { Ok((held, text)) => { let mut m = message; m["text"] = json!(text); m["held"] = json!(held); (m, "done") } Err(why) => { let mut m = message; m["text"] = json!(why); (m, "failed") } }
+            } else if name == "find_tools" && !back.is_empty() {
+                let mut m = message;
+                m["text"] = json!(crate::pick::more(&mut tools, &mut back, c["input"]["words"].as_str().unwrap_or("")));
+                (m, "done")
             } else {
                 let (text, state) = match run.use_tool(id, name, &c["input"], &mut model) { Ok(Done::Text(t)) => (t, "done"), Ok(Done::Refused(t)) => (t, "refused"), Err(t) => (t, "failed") };
+                if job["gated"] == json!(true) { whole = Some(text.clone()) }
                 let call = format!("{name} {}", c["input"]);
                 match before.get(&call).copied().filter(|&n| room.held[n] == text) {
                     Some(n) if !room.aside.contains(&n) => { circles += 1; let mut m = message; m["text"] = json!(format!("This is the same as result {}, which you have. Don't ask for it again. Use other words or another tool, or answer.", n + 1)); (m, state) }
@@ -437,7 +448,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
                 }
             };
             message["failed"] = json!(state != "done");
-            tell(json!({"done": {"id": id, "state": state, "said": message["text"].as_str().unwrap_or("").chars().take(600).collect::<String>()}}));
+            tell(json!({"done": {"id": id, "state": state, "said": whole.unwrap_or_else(|| message["text"].as_str().unwrap_or("").chars().take(600).collect())}}));
             talk.push(message);
         }
     }

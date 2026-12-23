@@ -15,6 +15,7 @@ import subprocess
 import sys
 import urllib.request
 
+from . import placement
 from .bases import ENGINE
 from .toolbox import find, said
 
@@ -39,7 +40,7 @@ def memory():
 
 def models():
     try:
-        with urllib.request.urlopen("http://127.0.0.1:11434/api/ps", timeout=2) as answer:
+        with urllib.request.urlopen(f"{placement.OLLAMA}/api/ps", timeout=2) as answer:
             return [{"name": m["name"], "size": m.get("size", 0), "graphics": m.get("size_vram", 0)} for m in json.loads(answer.read(4_000_000)).get("models") or []]
     except (OSError, ValueError):
         return []

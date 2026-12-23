@@ -47,7 +47,7 @@ class Server(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])) or b"{}")
         Server.seen.append((self.command, self.path, self.headers.get("Authorization"), body))
-        if self.path == "/v1/messages":
+        if self.path == "/v1/chat/completions":
             return self.reply(400, {"type": "error"})
         if self.path != "/mcp":
             return self.reply(200, {"made": body})
@@ -338,9 +338,11 @@ class ConnectionsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Agree"):
             self.desk.chosen("stock", model["id"])
         chosen = self.desk.chosen("stock", model["id"], True)
-        env = self.desk.surroundings(chosen)
-        self.assertEqual((env["ANTHROPIC_BASE_URL"], env["ANTHROPIC_AUTH_TOKEN"]), (self.url, KEY))
-        self.assertEqual(self.desk.command(chosen, None, "x")[-1], "big-model")
+        words, given, env, _ = self.desk.asks(chosen, "stock", "x", "How many?", {"business": {"command": "gate", "args": ["a"]}}, None)
+        asked = json.loads(given)
+        self.assertEqual([asked["model"][k] for k in ("place", "address", "key", "model")], ["openai", self.url + "/v1", KEY, "big-model"])
+        self.assertEqual((asked["servers"], asked["gated"], env), ([{"id": "business", "name": "business", "words": ["gate", "a"]}], True, None))
+        self.assertNotIn(KEY, " ".join(words))  # Anyone on this computer can read how a program was started.
 
 
 if __name__ == "__main__":

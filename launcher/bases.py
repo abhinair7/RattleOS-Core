@@ -17,6 +17,7 @@ import time
 import urllib.request
 
 from apps import store
+from . import placement
 from .model_queue import models as inference
 from .policy import PROJECT
 from .servers import Servers, name as server_name
@@ -276,22 +277,18 @@ class Bases:
              "Kinds: text, number, whole (whole number), date, yes (yes or no), choice (list its choices). Don't add an ID column. Use one table unless more are clearly needed."},
             {"role": "user", "content": words.strip()}]}
         try:
-            with inference.use("Bases draft", timeout=15), urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
+            with inference.use("Bases draft", timeout=15), urllib.request.urlopen(urllib.request.Request(f"{placement.OLLAMA}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
                 said = json.loads(json.loads(answer.read(4_000_000))["message"]["content"])
         except (OSError, ValueError, KeyError) as error:
             raise ValueError(f"The model on this computer gave no usable answer ({type(error).__name__}). Describe the columns yourself, or start from a file.") from None
         return {"draft": said, "model": request["model"]}
 
-    @staticmethod
-    def stays(row):
-        """Does this model really run here? Ollama also lists cloud models, which send everything to its servers."""
-        size = row.get("size")
-        return not (row.get("remote_host") or row.get("remote_model") or re.search(r"[:-]cloud$", row["name"]) or type(size) is int and size < 1_000_000)
+    stays = staticmethod(placement.stays)
 
     def held(self):
         """Models on this computer that write."""
         try:
-            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=3) as answer:
+            with urllib.request.urlopen(f"{placement.OLLAMA}/api/tags", timeout=3) as answer:
                 held = [m for m in json.loads(answer.read(4_000_000))["models"] if self.stays(m) and "embed" not in m["name"]]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise ValueError("No model runs on this computer. Start Ollama, or describe the columns yourself.") from None

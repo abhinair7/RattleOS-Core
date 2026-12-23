@@ -35,11 +35,31 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 - `apps/business.py` holds every operation. The page calls them for the person at the screen, in two steps: the first says exactly what would happen, and the second does all of it, once, or nothing if the records changed in between. What can't be taken back is shown before the second step. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
 - Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
 - The assistant may read at first. A change that the gate refuses becomes a card. The card names the exact records, prices and total. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy. If the records behind the card have changed, nothing happens. Taking a permission away stops an assistant that is still working.
-- With a model in Ollama, the records stay on this computer. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
-- On a 16 GB M4, Claude Haiku answered in about 8 seconds. Qwen 3.5 4B took 10 to 14 seconds with little else running, and didn't finish in four minutes while other apps used the graphics chip. So the page lists Claude first on computers with little graphics memory.
+- With a model in Ollama, the records stay on this computer, and nothing else is needed: RattleOS's own agent (`engine/src/agent.rs`) asks it, not Claude Code. The model is offered every tool that looks things up, and of those that change something only the eight that fit the words of the question (`engine/src/pick.rs`). It can ask for others. On an M4 with 16 GB that took the first answer of Qwen 3.5 4B from about 150 seconds to 90, because a small model reads every tool it is offered. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
+- On a 16 GB M4, Claude Haiku answered in about 8 seconds. Qwen 3.5 4B took 10 to 14 seconds with little else running, and didn't finish in four minutes while other apps used the graphics chip. So the page lists Claude first on computers with little graphics memory, if Claude Code is installed and there is a network. Otherwise a model here comes first.
 - Anyone who can open the launcher's link can do everything that the page does. There are no separate users yet.
 - Recording that a machine stopped or restarted only writes it down. Nothing here controls a machine.
 - Creating an invoice doesn't send it, and marking one as paid moves no money.
+
+### Without internet
+
+RattleOS needs no internet. `python3 ci/offline.py` runs a day's work in every department with each way out blocked, and fails if anything tried to leave. It is part of `ci/check.py`, so every change passes it. `--model NAME` adds the nine windows that use a model, with a second Ollama that macOS itself keeps off the network.
+
+Models, Ollama and the tools of other projects do have to arrive once. For a computer that never gets online, `infra/kit.py` puts them on a stick:
+
+```
+./rattleos kit make /Volumes/STICK                     every model here, Ollama and RattleOS
+./rattleos kit make /Volumes/STICK --tool git          a tool too, which is downloaded for it
+./rattleos kit look /Volumes/STICK                     on the other computer
+./rattleos kit take /Volumes/STICK --mark "0000 …"     with the mark that the first computer showed
+```
+
+Connections has the same under “Without internet”. The kit lists the SHA-256 of every file, and its mark is the start of that list's own SHA-256. Whoever carries the mark apart from the stick knows that nothing was changed on the way: a changed file no longer fits the list, and a changed list no longer fits the mark. `take` checks each copy that it wrote, not the file on the stick, so a stick can't show one thing and deliver another. The mark has 80 bits, so finding another kit with the same one is out of reach.
+
+- A kit's tools and its Ollama work on the same kind of computer that it was made on. Its models work on any.
+- Ollama goes along only from a Mac, where it is one app. On Linux, take its archive from ollama.com.
+- After a kit with tools was taken in, tools are installed from it alone, and never from the internet. Delete `.build/kit` to change that.
+- Building the engine from source needs Rust and 21 libraries. `cargo vendor` takes those along.
 
 ### What needs you
 

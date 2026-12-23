@@ -495,7 +495,7 @@ class Holes(unittest.TestCase):
             with self.subTest(wrong), self.assertRaises(ValueError):
                 spend.limit(wrong)
         self.assertAlmostEqual(estimate({"input": 1_000_000, "output": 100_000}, [2, 10]), 3)
-        self.assertIn("--max-budget-usd", self.desk.command({"cloud": True, "id": "x"}, None, "", share=.25))
+        self.assertIn("--max-budget-usd", self.desk.asks({"cloud": True, "id": "x"}, "assistant", "", "", {}, self.home / "mcp.json", .25)[0])
         # The kernel decides, and it doesn't lend.
         self.assertEqual([spend.fits(left, share) for left, share in ((5, 5), (5, 6), (0, 1), (0, 0))], [True, False, False, False])
 

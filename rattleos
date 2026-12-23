@@ -18,6 +18,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from apps import business, store  # noqa: E402
+from infra.install import TOOLS  # noqa: E402
 from launcher import bench, capacity, nodes  # noqa: E402
 from launcher.bases import ENGINE  # noqa: E402
 from launcher.policy import HOST, RUNTIME, Policy  # noqa: E402
@@ -300,6 +301,30 @@ def do_health(o):
     return seen, "\n".join(lines)
 
 
+def do_kit(o):
+    from infra import kit
+
+    if o.what == "look":
+        seen = kit.look(o.folder)
+        seen.pop("files")
+        return seen, "\n".join([f"Made on {seen['made']}, {kit.gb(seen['size'])}", f"Models: {', '.join(seen['models']) or 'none'}", f"Tools: {', '.join(seen['tools']) or 'none'}", f"Ollama: {seen['ollama'] or 'none'}", "",
+                                "The mark of this kit. It has to be the one that the other computer showed:", f"    {seen['mark']}"])
+    last = [""]
+
+    def say(text, done=0, total=0):
+        line = f"{text} {100 * done // total}%" if total else text
+        if line != last[0] and not o.json:
+            print(line, file=sys.stderr)
+        last[0] = line
+
+    if o.what == "take":
+        out = kit.take(o.folder, o.mark or input("The mark that the other computer showed: "), say)
+        return out, "\n".join(filter(None, [f"Models: {', '.join(out['models']) or 'none'}", f"Tools: {', '.join(out['tools']) or 'none'}", out["ollama"]]))
+    models = o.model if o.model is not None else [m["name"] for m in kit.models()]
+    out = kit.make(o.folder, models, not o.without_ollama, o.tool or [], say)
+    return out, f"{out['folder']}, {kit.gb(out['size'])}\n\nWrite this mark down and take it along apart from the stick:\n    {out['mark']}"
+
+
 def do_evals(o):
     from launcher import evals
     from launcher.trials import DATABASE, Trials
@@ -415,6 +440,13 @@ def main(words=None):
     which.add_argument("--check", action="store_true", help="check the records and the change log")
     which.add_argument("--restore", metavar="NAME")
     add("health", do_health, "Check the system and the records. Exits 1 if something is broken, for your own monitoring")
+    s = add("kit", do_kit, "Carry RattleOS, Ollama, models and AI tools to a computer without internet")
+    s.add_argument("what", choices=("make", "look", "take"))
+    s.add_argument("folder", help="the stick, such as /Volumes/STICK")
+    s.add_argument("--model", action="append", help="a model on this computer, repeat for more, defaults to all of them")
+    s.add_argument("--tool", action="append", choices=sorted(TOOLS), help="an AI tool, repeat for more. This is the only part that is downloaded")
+    s.add_argument("--without-ollama", action="store_true")
+    s.add_argument("--mark", help="what the other computer showed")
     s = add("evals", do_evals, "Run private evaluations, report scores or check a CI rule")
     actions = s.add_subparsers(dest="action", required=True)
     run = actions.add_parser("run", help="Exit 1 if any attempt fails or the run stops")

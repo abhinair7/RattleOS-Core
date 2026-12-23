@@ -3,7 +3,7 @@
 from .policy import NAME, Policy, overview
 from .activity import activity
 from .advice import GUIDE
-from . import gateway
+from . import gateway, placement
 from .bases import ENGINE
 from .connections import vouched
 from .desk import NAME as COMPANY, Desk
@@ -21,6 +21,7 @@ import secrets
 import shlex
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -167,25 +168,14 @@ def github_repos():
 
 
 def local_models():
-    listed = ask("ollama", "list")
-    installed = (
-        [line.split()[0] for line in listed.splitlines()[1:] if line.strip()]
-        if listed
-        else []
-    )
-    sizes = {}
-    for line in (listed or "").splitlines()[1:]:
-        match = re.match(r"^(\S+)\s+\S+\s+([0-9.]+)\s+(MB|GB|TB)\s+", line)
-        if match:
-            sizes[match[1]] = (
-                float(match[2]) * {"MB": 0.001, "GB": 1, "TB": 1000}[match[3]]
-            )
+    held = {m["name"]: m for m in placement.held()}
+    can = lambda name: {} if "tools" in (held[name].get("capabilities") or ["tools"]) else {"tools": False}
     others = [
-        dict(id=k, label=k, gb=v, note="Installed model", installed=True)
-        for k, v in sizes.items()
+        dict(id=k, label=k, gb=max(0.1, round(m.get("size", 0) / 1e9, 1)), note="Installed model", installed=True, **can(k))
+        for k, m in held.items()
         if k not in {m["id"] for m in LOCAL} and not k.startswith("rattleos-")
     ]
-    return [dict(model, installed=model["id"] in installed) for model in LOCAL] + others
+    return [dict(model, installed=model["id"] in held, **(can(model["id"]) if model["id"] in held else {})) for model in LOCAL] + others
 
 
 def scan():
@@ -736,17 +726,25 @@ def assistant_models():
     return kept[1]
 
 
+def routed():
+    """Whether this computer has any network to send something over. This looks at its own routes and sends nothing."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as way:
+            way.connect(("192.0.2.1", 9))  # An address that is kept for examples, so nobody has it.
+            return True
+    except OSError:
+        return False
+
+
 def list_assistant_models():
     """Models that are already on this computer and Claude's, with what suits this computer first."""
-    if not shutil.which("claude"):
-        return []
     device = POLICY.devices()[0]
     # Measured on a 16 GB M4: a small model needs 10 seconds to several minutes, depending on what else is open.
     slow = device["id"] == "cpu" or device["gb"] < 20
-    here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow) for m in local_models() if m.get("installed")]
-    # The quickest first, which suits short questions.
-    away = [dict(id=m["id"], label=m["label"], cloud=True) for m in reversed(CLOUD)]
-    return away + here if slow else here + away
+    here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow, **({"tools": False} if m.get("tools") is False else {})) for m in local_models() if m.get("installed")]
+    # The quickest first, which suits short questions. Claude answers through Claude Code, so without that there is only what is here.
+    away = [dict(id=m["id"], label=m["label"], cloud=True) for m in reversed(CLOUD)] if shutil.which("claude") else []
+    return away + here if slow and routed() else here + away
 
 
 def admit_assistant(model, consent):

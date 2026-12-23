@@ -34,6 +34,7 @@ mod moving;
 mod orientation;
 mod net;
 mod parquet;
+mod pick;
 mod quality;
 mod queue;
 mod recall;

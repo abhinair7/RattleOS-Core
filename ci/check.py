@@ -41,11 +41,11 @@ def page(_):
 
 
 def type(_):
-    """The desktop is set in five sizes and two weights, and leaves the spacing of letters to the typeface."""
+    """The desktop is set in five sizes and two weights, and leaves the spacing of letters to the typeface. Only the front of a window has its giant name and its one sentence."""
     found = []
     for file in (ROOT / "launcher/desk.html", ROOT / "launcher/desk.js", ROOT / "launcher/index.html", ROOT / "launcher/preview.html", *(ROOT / "launcher/page").glob("*.js")):
         for n, line in enumerate(file.read_text().splitlines(), 1):
-            for odd in re.findall(r"letter-spacing[^;}]*|font-size: ?(?!var\(--(?:small|body|lead|title|hero)\)|inherit)[^;}]*|font-weight: ?(?!400|500|inherit)[^;}]*|font: ?(?!inherit|(?:500 )?var\()[^;}]*", line):
+            for odd in re.findall(r"letter-spacing: ?(?!var\(--tight\))[^;}]*|font-size: ?(?!var\(--(?:small|body|lead|title|hero|voice|giant)\)|inherit)[^;}]*|font-weight: ?(?!400|500|var\(--heavy\)|inherit)[^;}]*|font: ?(?!inherit|(?:500 )?var\()[^;}]*", line):
                 found.append(f"{file.relative_to(ROOT)}:{n}: {odd}")
     return not found, "one scale", "\n".join(found)
 
@@ -69,6 +69,13 @@ def twice(_):
     return not found, f"{len(files)} files", "\n".join(found)
 
 
+def offline(_):
+    """A working day in every department with each way to the internet blocked."""
+    done = subprocess.run([sys.executable, "ci/offline.py"], capture_output=True, text=True, cwd=ROOT)
+    said = done.stdout.splitlines()
+    return done.returncode == 0, f"{sum(line.startswith('ok') for line in said)} kinds of work", done.stdout[-3000:] + done.stderr[-2000:]
+
+
 def leaks(_):
     """Keys, and paths from someone's own computer, in what Git holds or would add."""
     if (ROOT / ".git").exists():
@@ -86,7 +93,7 @@ def main(wanted):
         import launch
         launch.install_prebuilt()
     os.environ.setdefault("RATTLEOS_TEST_BINARY", str(binary))
-    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("twice", twice), ("leaks", leaks)]
+    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("twice", twice), ("offline", offline), ("leaks", leaks)]
     jobs = [j for j in jobs if not wanted or j[0].split(".")[-1] in wanted]
     began, bad = time.time(), 0
     with ThreadPoolExecutor(min(5, os.cpu_count() or 1)) as pool:

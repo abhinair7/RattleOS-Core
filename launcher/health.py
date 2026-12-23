@@ -9,7 +9,7 @@ import sqlite3
 import time
 import urllib.request
 
-from . import proofs
+from . import placement, proofs
 
 AREAS_OF = {"Kernel answers": "AI safety", "Decision time": "AI safety", "Proof checker": "AI safety", "Company records": "Records", "Backups": "Records", "Disk space": "This computer"}
 ORDER = ("Records", "AI", "AI safety", "This computer")
@@ -71,7 +71,7 @@ class Health:
 
         def models():
             try:
-                with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=2) as answer:
+                with urllib.request.urlopen(f"{placement.OLLAMA}/api/tags", timeout=2) as answer:
                     count = len(json.loads(answer.read(4_000_000)).get("models") or [])
             except (OSError, ValueError):
                 return "warn", "Ollama isn't running, so no model answers on this computer"

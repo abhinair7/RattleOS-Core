@@ -26,8 +26,9 @@ from apps.figures import FIGURES
 from apps.records import named_in
 from infra.decoys import Decoys, STOP
 from infra.cell import database, ours
+from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
-from . import catalog, controls, gateway, placement, pointing, voice
+from . import catalog, controls, gateway, native, placement, pointing, voice
 from .documents import Documents
 from .agents import Agents
 from .flows import Flows
@@ -125,6 +126,7 @@ class Desk:
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
         self.pulls = placement.Pulls()
+        self.kit = Carrier()
         self.trials = Trials(self)
         self.traces = Traces(self.home)
         self.spend = Spend(self.home, policy, {*APPS, "setup"})
@@ -427,6 +429,8 @@ class Desk:
         known = self.carried({}, chosen["remote"], question, *((screen["name"], screen["text"], screen["picked"]) if screen else ()))
         if chosen["remote"] and (names := self.names(question)):
             raise ValueError(f"This names {names[0]}, which stays on this computer. Use a model here, or ask without the name.")
+        if chosen.get("tools") is False and not screen:
+            raise ValueError("That model can't look anything up. Pick another one, or ask it about a window that is open.")
         if chosen["remote"] and self.inner(screen):
             raise ValueError("This window can show documents or data that stay on this computer. Use a model here, or ask without the window.")
         if not self.ready():
@@ -534,43 +538,30 @@ class Desk:
         except (ValueError, StopIteration):
             return False
 
-    def surroundings(self, model):
+    @staticmethod
+    def surroundings():
         # A launcher that Claude Code started has that session's settings, which aren't for this one.
         ours = ("CLAUDE", "ANTHROPIC") if "CLAUDECODE" in os.environ else ()
         env = {key: value for key, value in os.environ.items() if not (ours and key.startswith(ours))}
         env["MCP_CONNECTION_NONBLOCKING"] = "0"
-        if model["place"] == "server":
-            address, key = self.links.server(model["server"])
-            env = {k: v for k, v in env.items() if not k.startswith(("ANTHROPIC", "CLAUDE_CODE_USE"))}
-            env.update(ANTHROPIC_BASE_URL=address, ANTHROPIC_AUTH_TOKEN=key, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
-            env.update(dict.fromkeys(("ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_DEFAULT_SONNET_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL"), model["model"]))
-        # Claude Code also asks the model to title the conversation. A local model answers one request at a time, so that one
-        # could hold up the question itself for minutes.
         env.update(CLAUDE_CODE_DISABLE_TERMINAL_TITLE="1", CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1")
-        if model["place"] == "here":
-            env["MAX_THINKING_TOKENS"] = "0"  # A small model takes minutes to think, and answers these as well without.
         return env
 
-    def command(self, model, config, rules, servers=("business",), share=None):
-        words = ["-p", "--system-prompt", rules, "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence"]
-        if config:
-            words += ["--mcp-config", str(config), "--allowedTools", ",".join(f"mcp__{name}" for name in servers)]
-            words += ["--output-format", "stream-json", "--include-partial-messages", "--verbose", "--max-turns", "16"]
-        if model["cloud"]:
-            return ["claude", *words, "--model", model["id"], *(["--max-budget-usd", f"{share:.6f}"] if share is not None else [])]
-        if model["place"] == "server":
-            return ["claude", *words, "--model", model["model"]]
-        return ["ollama", "launch", "claude", "--model", self.prepared(model["id"]), "-y", "--", *words]
+    def asks(self, model, app, rules, asked, servers, config, share=None, about=None):
+        """The program that puts a question to a model, what it is given, its surroundings, and how to read what it says.
 
-    def prepared(self, model):
-        """The same model with room for the records and tools. Ollama would otherwise cut off long questions."""
-        name = "rattleos-company-" + re.sub(r"[^a-z0-9.]+", "-", model.lower())
-        with tempfile.TemporaryDirectory() as folder:
-            (Path(folder) / "Modelfile").write_text(f"FROM {model}\nPARAMETER num_ctx {CONTEXT}\n")
-            done = subprocess.run(["ollama", "create", name, "-f", "Modelfile"], cwd=folder, capture_output=True, text=True, timeout=120)
-        if done.returncode:
-            raise RuntimeError(f"Ollama couldn't prepare {model}. Check that it is running.")
-        return name
+        `about` is the person's own words, without the talk before them. They decide which tools a small model is offered.
+
+        A Claude model is asked by Claude Code. Any other is asked by RattleOS's own agent, so that a model on this computer needs
+        nothing from anybody else, and no internet.
+        """
+        if not model["cloud"]:
+            return [str(ENGINE), "agent", str(HOST)], native.job(self, model, APPS[app], rules, asked, about or asked, servers, CONTEXT, LONGEST), None, native.told
+        config.write_text(json.dumps({"mcpServers": servers}, indent=2) + "\n")
+        words = ["-p", "--system-prompt", rules, "--tools", "", "--strict-mcp-config", "--setting-sources", "project", "--no-session-persistence",
+                 "--mcp-config", str(config), "--allowedTools", ",".join(f"mcp__{name}" for name in servers),
+                 "--output-format", "stream-json", "--include-partial-messages", "--verbose", "--max-turns", "16"]
+        return ["claude", *words, "--model", model["id"], *(["--max-budget-usd", f"{share:.6f}"] if share is not None else [])], asked, self.surroundings(), iter
 
     def answer(self, model, message, app, screen=None):
         talking = secrets.token_hex(8)
@@ -588,7 +579,6 @@ class Desk:
                 return self.glance(model, message, screen, company, trace)
             with self.rules:
                 self.allow(sorted(self.allowed()))
-            config = self.profile / "mcp.json"
             # What this conversation already holds goes along, since the model is told of the earlier turns.
             readable = self.documents.readable(app, model["remote"])
             told = self.told(model["remote"], readable)
@@ -613,7 +603,6 @@ class Desk:
                 command, *args = self.links.gate(routes, "documents", APPS[app], talk=talk)
                 servers["documents"] = {"command": command, "args": args}
             servers.update({name: {"command": words[0], "args": words[1:]} for name, words in self.links.config(app, talk).items()})
-            config.write_text(json.dumps({"mcpServers": servers}, indent=2) + "\n")
             today = date.today().strftime("%A %d %B %Y")
             rules = RULES.format(company=company["name"], currency=company["currency"], denied=DENIED, today=today, place="" if app == "assistant" else f"The person is working in the {app.capitalize()} app.\n")
             rules += CITED if readable else UNSEEN
@@ -623,11 +612,10 @@ class Desk:
                 mark = secrets.token_hex(4)  # So that text in the window can't end it early.
                 picked = f"\n\nThe person selected this in it:\n{screen['picked']}" if screen["picked"] else ""
                 earlier.insert(-1, f"[window {mark}]\n{screen['text']}{picked}\n[end of window {mark}]")
-            env = self.surroundings(model)
             with tempfile.TemporaryDirectory() as empty, tempfile.TemporaryFile("w+") as asked, tempfile.TemporaryFile("w+") as errors:
-                asked.write("\n".join(earlier))
+                command, given, env, reads = self.asks(model, app, rules, "\n".join(earlier), servers, self.profile / "mcp.json", share, " ".join([t["text"] for t in self.chat if t["who"] == "person"][-2:]))
+                asked.write(given)
                 asked.seek(0)
-                command = self.command(model, config, rules, servers, share)
                 with self.rules:  # So that a permission is taken away either before the gate reads it or once it can be stopped.
                     if self.documents.readable(app, model["remote"]) != readable or self.veiled(model["remote"]) != veil:
                         raise RuntimeError("The rules of a document or record changed. Ask again.")
@@ -639,7 +627,7 @@ class Desk:
                 timer = threading.Timer(LONGEST, self.stop)
                 timer.start()
                 try:
-                    self.follow(child.stdout, message, app, trace, veil)
+                    self.follow(reads(child.stdout), message, app, trace, veil)
                     child.wait()
                 finally:
                     timer.cancel()
@@ -772,6 +760,7 @@ class Desk:
 
     def close(self):
         self.trials.stop()
+        self.kit.cancel.set()
         self.agents.close()
         self.flows.stop("RattleOS stopped it.")
         self.tune.stop("RattleOS closed.")
@@ -1006,7 +995,7 @@ class Desk:
             "/api/desk/decoys": self.decoys,
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
-            "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/plan": lambda: self.draft, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
+            "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
             "/api/desk/status": self.health.view, "/api/desk/care": self.care.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
@@ -1025,7 +1014,7 @@ class Desk:
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked,
             "/api/desk/section": self.documents.section,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
-            "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
+            "/api/desk/toolbox": self.toolbox.do, "/api/desk/kit": self.kit.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/recall": self.supply.recall, "/api/desk/promise": self.making.plan, "/api/desk/time": self.making.time, "/api/desk/signals": self.supply.listen, "/api/desk/figure": self.figure, "/api/desk/example": lambda body: self.making.example() if body.get("making") else self.supply.example(body), "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},
