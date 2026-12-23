@@ -34,6 +34,7 @@ class Double:
         self.folder, self.password, self.tls = Path(folder), password, tls
         self.version, self.rounds, self.liar, self.settings = more.get("version", "17.2"), more.get("rounds", 4096), more.get("liar", False), {**SETTINGS, **more.get("settings", {})}
         self.schemas, self.seen, self.opened, self.lock = {"public"}, [], 0, threading.Lock()
+        self.strangers = set()  # Schemas that belong to somebody else.
         self.live, self.ages = set(), {}  # How often each schema was dropped, so that an old connection looks again.
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
@@ -116,7 +117,8 @@ class Talk:
         self.say(b"R", struct.pack("!i", 0))
         for key, value in (("server_version", self.server.version), ("server_encoding", "UTF8"), ("client_encoding", "UTF8")):
             self.say(b"S", f"{key}\0{value}\0".encode())
-        self.schema = re.match(r'"([a-z0-9_]+)"', self.given["search_path"])[1]
+        assert self.given["search_path"] == "pg_catalog", "Nothing of a schema counts before it was looked at."
+        self.schema, self.looked = None, set()
         self.say(b"K", bytes(8))
         self.say(b"Z", b"I")
         self.serve()
@@ -245,8 +247,13 @@ class Talk:
             return [(self.server.settings[sql[5:]],)], [sql[5:]], "SHOW"
         if "has_database_privilege" in sql:
             return [(1,)], ["int4"], "SELECT 1"
-        if "information_schema" in sql:
+        if "pg_catalog.pg_namespace" in sql:
             return self.schemata(sql, values)
+        found = re.fullmatch(r'SET search_path TO "([a-z0-9_]+)", pg_catalog', sql)
+        if found:
+            assert found[1] in self.looked, "A schema is looked at first."
+            self.schema = found[1]
+            return None, [], "SET"
         found = re.fullmatch(r'(CREATE|DROP) SCHEMA "([a-z0-9_]+)"( CASCADE)?', sql)
         if found:
             if found[1] == "DROP":
@@ -311,11 +318,12 @@ class Talk:
                 return False
             with closing(sqlite3.connect(self.server.file(schema))) as db:
                 return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone())
-        if "schemata" in sql:
-            return [(int(values[0] in self.server.schemas),)], ["count"], "SELECT 1"
+        if sql.endswith("strange"):
+            self.looked.add(values[0])
+            return [(int(values[0] in self.server.strangers),)], ["count"], "SELECT 1"
         if values:
-            return [(int(has(*values)),)], ["count"], "SELECT 1"
-        return [(s,) for s in sorted(self.server.schemas) if has(s, "about") and has(s, "changes")], ["table_schema"], "SELECT"
+            return [(int(values[0] in self.server.schemas),)], ["count"], "SELECT 1"
+        return [(s, int(s not in self.server.strangers)) for s in sorted(self.server.schemas) if has(s, "about") and has(s, "changes")], ["nspname", "mine"], "SELECT"
 
 
 sqlite3.register_converter("BOOLEAN", lambda b: bool(int(b)))

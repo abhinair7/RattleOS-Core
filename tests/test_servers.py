@@ -266,6 +266,45 @@ class OnTheStandIn(Both, unittest.TestCase):
         other.do({"do": "sign in", "server": self.server, "password": self.password})
         self.assertEqual(other.do({"do": "copy", "id": ident, "server": self.server})["server"]["schema"], one + "_2")
 
+    def test_what_someone_else_owns_there_is_never_opened(self):
+        schema = self.move()["server"]["schema"]
+        self.double.strangers.add(schema)
+        self.double.cut()
+        self.double.seen.clear()
+        self.assertRegex(self.bases.view()["bases"][0]["error"], "belongs to another user")
+        said = self.bases.do({"do": "sign in", "server": self.server, "password": self.password})
+        self.assertEqual((said["held"], said["others"]), ([], 1))
+        two = self.computer("two")
+        two.do({"do": "sign in", "server": self.server, "password": self.password})
+        with self.assertRaisesRegex(ValueError, "belongs to another user"):
+            two.do({"do": "attach", "server": {**self.server, "schema": schema}})
+        self.assertFalse([sql for sql in self.double.seen if "pg_catalog" not in sql and not sql.startswith(("SHOW ", "SELECT CAST(has_database"))])
+
+    def told(self, schema, **held):
+        """Write into a database on the server, past RattleOS."""
+        with closing(sqlite3.connect(self.double.file(schema))) as db:
+            now = json.loads(db.execute("SELECT held FROM about").fetchone()[0])
+            db.execute("UPDATE about SET held=?", (json.dumps({**now, **held}),))
+            db.commit()
+
+    def test_nothing_on_the_server_leads_to_another_server(self):
+        server = self.move()["server"]
+        for other in ({"host": "db.example.com"}, {"port": server["port"] + 1}, {"database": "other"}):
+            self.told(server["schema"], moved={"server": {**server, **other}})
+            self.assertRegex(self.bases.view()["bases"][0]["error"], "doesn't follow that by itself")
+
+    def test_a_name_from_the_server_is_checked_like_any_other(self):
+        schema = self.move()["server"]["schema"]
+        self.told(schema, name='x"""\nimport os')
+        self.assertRegex(self.bases.view()["bases"][0]["error"], "needs a name")
+
+    def test_each_sign_in_trusts_only_its_own_authority(self):
+        there, held = {**self.server, "host": "db.test"}, self.bases.servers
+        mine = held.tunnel(there, "/a.pem")
+        self.assertEqual((held.tunnel(there, "/a.pem"), held.tunnel(there, None) == mine), (mine, False))
+        held.sign_in(there, "")
+        self.assertEqual(held.tunnels, {})
+
     def test_whoever_plays_the_server_is_found_out(self):
         for how, says in (({"liar": True}, "couldn't show that it knows the password"), ({"password": None}, "without looking at the password"), ({"rounds": 1}, "isn't as it should be"), ({"version": "11.9"}, "needs version 12")):
             folder = self.home / f"bad-{len(says)}"

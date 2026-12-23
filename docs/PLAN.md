@@ -59,7 +59,7 @@ One Rust module that all comparisons use: models, settings, search methods, fore
 - **The question picks the way:** documents, records, or both, without a model (done 2026-12-23: `engine/src/ask.rs`, `apps/ask.py`, `near` in `apps/search.py`, `./rattleos ask`). Connections still go through the assistant.
 - **Databases:** SQLite by default, Postgres when many write; a specialized one only after a test shows the need. Moving copies, compares every record, and keeps the old one until a yes. Add Apache Iceberg export. (Written 2026-12-23: `engine/src/{postgres,db,moving,iceberg}.rs`, `launcher/servers.py`, Databases, Where it lives. Tested on a stand-in and with readers of our own. Still to run on a real PostgreSQL and a real Iceberg reader.)
 - **Decision memo:** what was decided, why, what was expected; brought back on a set date and compared (done 2026-12-23: `apps/decisions.py`, `apps/figures.py`, `engine/src/memo.rs`, Reports, Decisions).
-- **Early signals:** counts from photos, quote requests, late payments; kept only if they improve forecasts on unseen weeks. Counts things, not people.
+- **Early signals:** counts from photos, quote requests, late payments; kept only if they improve forecasts on unseen weeks. Counts things, not people. (The engine's part is written and tested, 2026-12-23: `engine/src/signals.rs`, `signals` in the supply plan, `daily` for a person's own tables. Nothing passes it a signal yet. Still missing: the counts from the company's records, a person's own signals, the page in Supply chain, and counts from photos.)
 
 ### E. Agents and workflows [2, 20, 21, 22, 24, 28]
 - **Agree first:** "It works when…" is approved before building, and the builder can't change it.

@@ -148,9 +148,9 @@ class Servers:
             self.held[name(place)] = {"password": reference, "authority": str(Path(authority).expanduser()) if authority else None}
             self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             replace(self.file, self.held)
-            old = self.tunnels.pop((place["host"], place["port"]), None)
-        if old:
-            old.close()
+            old = [self.tunnels.pop(k) for k in list(self.tunnels) if k[:2] == (place["host"], place["port"])]
+        for tunnel in old:
+            tunnel.close()
 
     def forget(self, place):
         with self.lock:
@@ -170,14 +170,15 @@ class Servers:
         if place["host"] in LOCAL or place["host"].startswith("/"):
             return None
         with self.lock:
-            key = place["host"], place["port"]
+            key = place["host"], place["port"], authority  # Whom one sign-in trusts says nothing about another one.
             if key not in self.tunnels:
-                self.tunnels[key] = Tunnel(*key, authority)
+                self.tunnels[key] = Tunnel(*key)
             return self.tunnels[key].path
 
     def trouble(self, place):
         """Why the way there is closed, if it is."""
-        open_ = self.tunnels.get((place["host"], place["port"]))
+        held = self.held.get(name(place)) or {}
+        open_ = self.tunnels.get((place["host"], place["port"], held.get("authority")))
         return open_ and open_.trouble
 
     def close(self):

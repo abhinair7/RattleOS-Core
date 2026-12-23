@@ -11,6 +11,7 @@
 
 use crate::base::days;
 use crate::fair::{Kind, apart, best, compare};
+use crate::signals::{Target, weigh};
 use crate::stats::{Units, beyond, wilson};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -202,12 +203,18 @@ fn plan(weeks: &[f64], level: f64, lead: f64, late: &dyn Fn(&mut Dice) -> f64, o
 #[derive(Clone, Copy)]
 struct Offer { supplier: i64, price: f64, days: f64, least: f64, pack: f64 }
 
-/// Every supplier that sells it, the best first: by what a year with it costs, which is the goods, placing orders, and the stock that
-/// its delays call for.
-fn choose(weeks: &[f64], offers: &[Offer], delays: &Delays, rates: (f64, f64, f64), committed: &dyn Fn(f64) -> f64, draws: usize, dice: &mut Dice) -> (Forecast, usize, Vec<(f64, Offer, Plan)>) {
+/// How many weeks a forecast has to cover: until an order that is placed now is there, and the plan is looked at again.
+fn covers(offers: &[Offer]) -> usize {
     let soonest = offers.iter().map(|o| o.days).fold(f64::INFINITY, f64::min);
-    let ahead = if soonest.is_finite() { ((soonest + REVIEW) / 7.0).round().clamp(1.0, 12.0) as usize } else { 4 };
-    let f = forecast(weeks, ahead);
+    if soonest.is_finite() { ((soonest + REVIEW) / 7.0).round().clamp(1.0, 12.0) as usize } else { 4 }
+}
+
+/// Every supplier that sells it, the best first: by what a year with it costs, which is the goods, placing orders, and the stock that
+/// its delays call for. `lift` is by which factor early signals change the forecast.
+fn choose(weeks: &[f64], offers: &[Offer], delays: &Delays, rates: (f64, f64, f64), committed: &dyn Fn(f64) -> f64, draws: usize, lift: f64, dice: &mut Dice) -> (Forecast, usize, Vec<(f64, Offer, Plan)>) {
+    let ahead = covers(offers);
+    let mut f = forecast(weeks, ahead);
+    f.week *= lift;
     let year = f.week * 52.0;
     let mut ways: Vec<(f64, Offer, Plan)> = offers.iter().map(|o| {
         let p = plan(weeks, f.week, o.days, &|d| delays.draw(o.supplier, d), (o.price, o.least, o.pack), rates, committed(o.days + REVIEW), draws, dice);
@@ -381,6 +388,17 @@ pub fn run(given: &Value) -> Result<Value, String> {
     // Each material: how it moves, when it runs out, and what to order.
     let mut offers: BTreeMap<i64, Vec<&Value>> = BTreeMap::new();
     for o in list(given, "offers") { offers.entry(id(o, "material")).or_default().push(o) }
+    let sells = |mid: i64| -> Vec<Offer> { offers.get(&mid).map_or(&[][..], Vec::as_slice).iter().map(|o| Offer { supplier: id(o, "supplier"), price: num(o, "price"), days: num(o, "days"), least: num(o, "least"), pack: num(o, "pack") }).collect() };
+    let moves = |weeks: &[f64]| weeks.len() >= NEW && weeks.iter().any(|x| *x > 0.0);
+
+    // Early signals change a forecast only if they made it closer on weeks that they hadn't seen.
+    let (signals, lifts) = if list(given, "signals").is_empty() { (Vec::new(), BTreeMap::new()) } else {
+        let held: Vec<(i64, Vec<f64>, usize, usize)> = materials.iter().map(|m| (id(m, "id"), weekly(id(m, "id")))).filter(|m| moves(&m.1)).map(|(mid, weeks)| { let ahead = covers(&sells(mid)); let way = forecast(&weeks, ahead).way; (mid, weeks, ahead, way) }).collect();
+        let plain: Vec<Box<dyn Fn(&[f64]) -> f64>> = held.iter().map(|h| { let way = h.3; Box::new(move |w: &[f64]| guess(way, w)) as Box<dyn Fn(&[f64]) -> f64> }).collect();
+        let targets: Vec<(i64, Target)> = held.iter().zip(&plain).map(|(h, plain)| (h.0, Target { weeks: &h.1, ahead: h.2, plain })).collect();
+        let (shown, lifts) = weigh(list(given, "signals"), today, &targets);
+        (shown, held.iter().zip(lifts).filter_map(|(h, l)| l.map(|l| (h.0, l))).collect::<BTreeMap<_, _>>())
+    };
     let pasts: Mutex<BTreeMap<(i64, i64), Arc<Delays>>> = Mutex::default(); // How late suppliers were between two days.
     let one = |m: &Value| -> (Value, Sums) {
         let mut sums = Sums::default();
@@ -392,14 +410,14 @@ pub fn run(given: &Value) -> Result<Value, String> {
         let missing = sum(waits.iter().filter(|w| w.2 == mid).map(|w| w.5));
         sums.value = stock * num(m, "cost");
         let mut out = json!({"id": mid, "stock": stock, "ordered": ordered, "needed": need, "missing": missing, "weeks": weeks.iter().rev().take(52).rev().collect::<Vec<_>>()});
-        let there: Vec<Offer> = offers.get(&mid).map_or(&[][..], Vec::as_slice).iter().map(|o| Offer { supplier: id(o, "supplier"), price: num(o, "price"), days: num(o, "days"), least: num(o, "least"), pack: num(o, "pack") }).collect();
-        let moves = weeks.len() >= NEW && weeks.iter().any(|x| *x > 0.0);
-        if moves {
+        let (there, lift) = (sells(mid), lifts.get(&mid));
+        if moves(&weeks) {
             let within = |lead: f64| committed.get(&mid).map_or(0.0, |v| v.iter().filter(|x| (x.0 - today) as f64 <= lead).map(|x| x.1).sum::<f64>());
-            let (f, ahead, ways) = choose(&weeks, &there, &delays, rates, &within, DRAWS, &mut dice);
+            let (f, ahead, ways) = choose(&weeks, &there, &delays, rates, &within, DRAWS, lift.map_or(1.0, |l| l.0), &mut dice);
             sums.daily = f.week / 7.0 * num(m, "cost");
             if let Some(off) = f.off { let worth = weeks.iter().sum::<f64>() * num(m, "cost"); sums.wrong = off * worth; sums.total = worth }
             out["week"] = json!(f.week);
+            if let Some((by, which)) = lift { out["signal"] = json!({"id": signals[*which]["id"], "lift": by}) }
             out["way"] = json!({"name": WAYS[f.way], "off": f.off, "plain": f.plain, "tested": f.tested, "ahead": ahead});
             // Day by day, with deliveries when they are likely to come.
             let level = f.week.max(1e-9);
@@ -443,7 +461,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
                         let that = today - 7 * (n - t) as i64;
                         let before: Vec<&&Line> = bought.iter().filter(|l| l.day <= that).collect();
                         let asked: Vec<Offer> = there.iter().filter_map(|o| before.iter().filter(|l| l.supplier == o.supplier && l.price > 0.0).max_by_key(|l| (l.day, l.id)).map(|l| Offer { price: l.price, days: (l.due - l.day) as f64, ..*o })).collect();
-                        let (_, _, ways) = choose(&weeks[..t], if asked.is_empty() { &there } else { &asked }, &known(i64::MIN, that), rates, &|_| 0.0, 400, &mut dice);
+                        let (_, _, ways) = choose(&weeks[..t], if asked.is_empty() { &there } else { &asked }, &known(i64::MIN, that), rates, &|_| 0.0, 400, 1.0, &mut dice);
                         let Some((_, o, p)) = ways.into_iter().next() else { continue };
                         let mut usual: Vec<f64> = before.iter().map(|l| l.quantity).collect();
                         usual.sort_by(f64::total_cmp);
@@ -523,7 +541,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let less = |pick: &dyn Fn(&([f64; 2], [f64; 2])) -> f64| tried.iter().map(|t| -pick(t)).collect::<Vec<_>>();
     let gain = (tried.len() > 1).then(|| (compare(&less(&|t| t.0[0]), &[less(&|t| t.0[1])], &units, Kind::Amount).remove(0), compare(&less(&|t| t.1[0]), &[less(&|t| t.1[1])], &units, Kind::Amount).remove(0)));
     Ok(json!({
-        "arriving": arriving, "materials": seen, "suppliers": suppliers.into_iter().map(|s| s.0).collect::<Vec<_>>(), "trust": delays.trust,
+        "arriving": arriving, "materials": seen, "signals": signals, "suppliers": suppliers.into_iter().map(|s| s.0).collect::<Vec<_>>(), "trust": delays.trust,
         "waits": waits.iter().map(|(job, due, m, short, from, missing)| json!({"job": job, "due": date(*due), "material": m, "short": short, "lines": from.iter().map(|(k, q)| json!({"line": lines[coming[*k].line].id, "quantity": q})).collect::<Vec<_>>(), "missing": missing,
             "orders": hanging(*job).iter().map(|o| o["order"].clone()).collect::<Vec<_>>(), "money": sum(hanging(*job).iter().map(|o| num(o, "total")))})).collect::<Vec<_>>(),
         "figures": {"kept": good, "of": all, "low": range.map(|r| r.0), "high": range.map(|r| r.1), "stock": value, "days": (daily > 0.0).then(|| value / daily), "off": (total > 0.0).then(|| wrong / total), "rungs": RUNGS.iter().enumerate().map(|(i, r)| json!([r, of(&|s| s.rungs[i])])).collect::<Vec<_>>()},

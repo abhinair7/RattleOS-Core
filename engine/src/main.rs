@@ -38,6 +38,7 @@ mod queue;
 mod recall;
 mod room;
 mod serve;
+mod signals;
 mod skill;
 mod sqlite;
 mod stats;
@@ -87,6 +88,7 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     match what.as_str() {
         "view" => base.view(),
         "rows" => base.rows(&given),
+        "daily" => base.daily(&given),
         "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?), given["location"].as_str()),
         "code" => export::code(&base, word(&given, "language")?),
         "keys" => serve::change_keys(&base, path, &given),

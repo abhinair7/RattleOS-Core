@@ -28,7 +28,7 @@ MODEL = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 # What the engine may be asked for a database that exists.
 # What it may be asked about where a database lives.
 HOMES = {"where", "speed", "copy", "move", "copy back", "move back", "forget"}
-ASKS = {"rows", "add", "edit", "remove", "import", "undo", "table", "column", "code", "keys"}
+ASKS = {"rows", "daily", "add", "edit", "remove", "import", "undo", "table", "column", "code", "keys"}
 PLAN = {"type": "object", "required": ["name", "tables"], "properties": {"name": {"type": "string"}, "tables": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
     "type": "object", "required": ["name", "columns"], "properties": {"name": {"type": "string"}, "columns": {"type": "array", "minItems": 1, "maxItems": 14, "items": {
         "type": "object", "required": ["name", "kind"], "properties": {"name": {"type": "string"}, "kind": {"enum": ["text", "number", "whole", "date", "yes", "choice"]},

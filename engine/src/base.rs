@@ -286,7 +286,7 @@ impl Base {
     pub fn at(db: Db) -> Result<Base, String> {
         let held = Base::kept(&db)?;
         let tables = held["tables"].as_array().into_iter().flatten().map(Table::read).collect::<Result<_, _>>()?;
-        Ok(Base { db, name: word(&held, "name")?.into(), tables, held })
+        Ok(Base { db, name: name(&held["name"], "The database")?, tables, held }) // Whoever can write to the server wrote this.
     }
 
     fn kept(db: &Db) -> Result<Value, String> {
@@ -378,6 +378,21 @@ impl Base {
             Value::Array(row)
         }).collect();
         Ok(json!({"rows": rows, "total": total}))
+    }
+
+    /// For each day, how many rows there are and what a number in them sums to.
+    pub fn daily(&self, given: &Value) -> Result<Value, String> {
+        let t = self.table(given)?;
+        let named = |key: &str, kinds: &[&str], what: &str| t.columns.iter().find(|c| given[key] == json!(c.name) && kinds.contains(&c.kind.as_str())).map(|c| quote(&c.name)).ok_or_else(|| format!("{} has no {what} column {}.", t.name, given[key].as_str().unwrap_or("with that name")));
+        let day = named("day", &["date"], "date")?;
+        let sum = if given["number"].is_null() { "0".into() } else { format!("CAST(sum({}) AS DOUBLE PRECISION)", named("number", &["whole", "number"], "number")?) };
+        let found = self.db.all(&format!("SELECT {day}, count(*), {sum} FROM {} WHERE {day} IS NOT NULL{} GROUP BY {day} ORDER BY {day} DESC LIMIT 2000", quote(&t.name),
+            if given["number"].is_null() { String::new() } else { format!(" AND {} IS NOT NULL", named("number", &["whole", "number"], "number")?) }), &[])?;
+        Ok(json!({"days": found.iter().map(|r| {
+            let number = |c: &Cell| match c { Cell::Int(n) => *n as f64, Cell::Real(n) => *n, _ => 0.0 };
+            let day = match &r[0] { Cell::Text(d) => d.clone(), _ => String::new() };
+            json!([day, number(&r[1]), number(&r[2])])
+        }).collect::<Vec<_>>()}))
     }
 
     fn row(&self, t: &Table, id: i64) -> Result<Vec<Cell>, String> {

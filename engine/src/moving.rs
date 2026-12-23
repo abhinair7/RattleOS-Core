@@ -34,7 +34,13 @@ pub fn follow(path: &Path) -> Result<Base, String> {
     for _ in 0..8 {
         let moved = base.held["moved"].clone();
         if moved["server"].is_object() {
-            base = Base::at(Db::server(&Place::read(&moved["server"])?)?).map_err(|why| if why.contains("about") { "The database isn't on the server any more.".into() } else { why })?;
+            let to = Place::read(&moved["server"])?;
+            // Putting a backup in place leads from one schema to the next. Nothing on a server may send us anywhere else.
+            if base.db.place().is_some_and(|p| *p != Place { schema: p.schema.clone(), user: p.user.clone(), ..to.clone() }) {
+                return Err(format!("The server says that this database is now on {}, port {}. RattleOS doesn't follow that by itself. If it is right, open it from there.", to.host, to.port));
+            }
+            let to = base.db.place().map_or(to.clone(), |p| Place { schema: to.schema.clone(), ..p.clone() });
+            base = Base::at(Db::server(&to)?).map_err(|why| if why.contains("about") { "The database isn't on the server any more.".into() } else { why })?;
             if base.held["draft"].is_string() {
                 // The file says that the database lives there, so the yes was given. Only the last step is missing.
                 let held = without(&base.held, &["draft"]);
@@ -209,16 +215,15 @@ fn unlike(said: &Value) -> Result<(), String> {
 
 /// A place on the server that nothing uses yet, and the mark for a new copy. Our last copy makes room if nobody said yes to it.
 fn free(place: &Place, path: &Path) -> Result<(Place, String), String> {
-    let (db, old, new) = (Db::server(place)?, mark(path), token()?);
+    let (db, old, new) = (Db::server(&Place { schema: String::new(), ..place.clone() })?, mark(path), token()?);
     let ours = |place: Place| std::fs::write(path.with_extension("copy"), &new).map(|()| (place, new.clone())).map_err(|e| e.to_string());
     for n in 1..100 {
         let schema = if n == 1 { place.schema.clone() } else { format!("{}_{n}", &place.schema[..place.schema.len().min(59)]) };
-        let is = |table: &str| db.count("SELECT count(*) FROM information_schema.tables WHERE table_schema=? AND table_name=?", &[Cell::Text(schema.clone()), Cell::Text(table.into())]);
-        if db.count("SELECT count(*) FROM information_schema.schemata WHERE schema_name=?", &[Cell::Text(schema.clone())])? == 0 {
+        if db.count("SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname=?", &[Cell::Text(schema.clone())])? == 0 {
             return ours(Place { schema, ..place.clone() });
         }
         let here = Place { schema: schema.clone(), ..place.clone() };
-        if !old.is_empty() && is("about")? == 1 && Base::at(Db::server(&here)?).is_ok_and(|b| b.held["draft"] == json!(old)) {
+        if !old.is_empty() && Db::server(&here).and_then(Base::at).is_ok_and(|b| b.held["draft"] == json!(old)) {
             db.run(&format!("DROP SCHEMA {} CASCADE", quote(&schema)), &[])?;
             return ours(here);
         }
@@ -245,7 +250,7 @@ pub fn file(base: &Base, to: &Path) -> Result<(), String> {
 
 /// How the server is set up, and what stands in the way.
 fn look(place: &Place) -> Result<Value, String> {
-    let db = Db::server(place)?;
+    let db = Db::server(&Place { schema: String::new(), ..place.clone() })?;
     let word = |sql: &str| db.all(sql, &[]).map(|r| match r.into_iter().next().and_then(|r| r.into_iter().next()) { Some(Cell::Text(t)) => t, Some(Cell::Int(n)) => n.to_string(), _ => String::new() });
     let version = db.about("server_version");
     if version.split('.').next().and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<u32>().ok()).is_none_or(|v| v < 12) {
@@ -264,9 +269,11 @@ fn look(place: &Place) -> Result<Value, String> {
     if db.about("asked").is_empty() {
         notes.push("This server lets people in without a password.");
     }
-    let mut held = Vec::new();
-    for row in db.all("SELECT a.table_schema FROM information_schema.tables a JOIN information_schema.tables c ON c.table_schema=a.table_schema WHERE a.table_name='about' AND c.table_name='changes' ORDER BY 1 LIMIT 200", &[])? {
-        let [Cell::Text(schema)] = &row[..] else { continue };
+    let (mut held, mut others) = (Vec::new(), 0);
+    for row in db.all("SELECT n.nspname, CAST(n.nspowner = (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user) AS INTEGER) FROM pg_catalog.pg_namespace n \
+        WHERE 2 = (SELECT count(*) FROM pg_catalog.pg_class c WHERE c.relnamespace = n.oid AND c.relkind = 'r' AND c.relname IN ('about', 'changes')) ORDER BY 1 LIMIT 200", &[])? {
+        let [Cell::Text(schema), Cell::Int(mine)] = &row[..] else { continue };
+        if *mine == 0 { others += 1; continue }
         let Ok(there) = Place::read(&{ let mut p = place.show(); p["schema"] = json!(schema); p }) else { continue };
         if let Ok(b) = Db::server(&there).and_then(Base::at) {
             if b.held["draft"].is_null() && b.held["moved"].is_null() {
@@ -274,7 +281,7 @@ fn look(place: &Place) -> Result<Value, String> {
             }
         }
     }
-    Ok(json!({"version": version, "notes": notes, "held": held}))
+    Ok(json!({"version": version, "notes": notes, "held": held, "others": others}))
 }
 
 /// How many changes a second this disk takes, one after the other, each safe before the next. In a file of its own beside the database.
@@ -411,7 +418,7 @@ fn attach(path: &Path, given: &Value) -> Result<Value, String> {
         return Err("There is a database here already.".into());
     }
     let place = Place::read(&given["server"])?;
-    let there = Base::at(Db::server(&place)?).map_err(|_| "There is no database of RattleOS under this name.")?;
+    let there = Base::at(Db::server(&place)?).map_err(|why| if why.contains("about") { "There is no database of RattleOS under this name.".into() } else { why })?;
     if !there.held["draft"].is_null() || !there.held["moved"].is_null() {
         return Err("That one isn't in use.".into());
     }

@@ -304,6 +304,19 @@ fn dollars(sql: &str) -> String {
     out
 }
 
+/// How many things about a schema speak against opening it. On a server that others use too, a view, function or trigger that someone else
+/// put there would run with our rights. So the schema and all that is in it has to belong to the user who signs in, and nobody else may
+/// add to it. This is asked before the schema is on the path, so nothing in it can take the place of what is used here.
+const STRANGE: &str = "WITH me AS (SELECT oid AS o FROM pg_catalog.pg_roles WHERE rolname = current_user), it AS (SELECT oid AS o, nspowner FROM pg_catalog.pg_namespace WHERE nspname = ?) \
+    SELECT CAST(count(*) AS INTEGER) FROM (\
+    SELECT 1 FROM it WHERE nspowner <> (SELECT o FROM me) OR pg_catalog.has_schema_privilege(CAST('public' AS name), it.o, 'CREATE') \
+    UNION ALL SELECT 1 FROM pg_catalog.pg_class c JOIN it ON it.o = c.relnamespace WHERE c.relowner <> (SELECT o FROM me) OR c.relkind NOT IN ('r', 'i') \
+    UNION ALL SELECT 1 FROM pg_catalog.pg_proc p JOIN it ON it.o = p.pronamespace WHERE p.proowner <> (SELECT o FROM me) \
+    UNION ALL SELECT 1 FROM pg_catalog.pg_operator p JOIN it ON it.o = p.oprnamespace WHERE p.oprowner <> (SELECT o FROM me) \
+    UNION ALL SELECT 1 FROM pg_catalog.pg_type t JOIN it ON it.o = t.typnamespace WHERE t.typowner <> (SELECT o FROM me) \
+    UNION ALL SELECT 1 FROM pg_catalog.pg_trigger t JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid JOIN it ON it.o = c.relnamespace JOIN pg_catalog.pg_proc p ON p.oid = t.tgfoid WHERE p.proowner <> (SELECT o FROM me)\
+    ) strange";
+
 pub struct Postgres {
     wire: BufReader<Wire>,
     out: Vec<u8>,
@@ -344,10 +357,9 @@ impl Postgres {
 
     fn start(wire: Wire, place: &Place, password: Option<&str>, nonce: &str) -> Result<Postgres, String> {
         let mut me = Postgres { wire: BufReader::with_capacity(1 << 16, wire), out: Vec::new(), state: 0, broken: false, about: BTreeMap::new(), asked: false };
-        let path = format!("\"{}\", pg_catalog", place.schema);
         let mut body = 196_608i32.to_be_bytes().to_vec();
         for (key, value) in [("user", place.user.as_str()), ("database", &place.database), ("client_encoding", "UTF8"), ("DateStyle", "ISO, YMD"), ("application_name", "RattleOS"),
-            ("search_path", &path), ("synchronous_commit", "on"), ("lock_timeout", "10000"), ("idle_in_transaction_session_timeout", "60000")] {
+            ("search_path", "pg_catalog"), ("synchronous_commit", "on"), ("lock_timeout", "10000"), ("idle_in_transaction_session_timeout", "60000")] {
             for part in [key, value] {
                 body.extend_from_slice(part.as_bytes());
                 body.push(0);
@@ -406,6 +418,13 @@ impl Postgres {
         }
         if me.about.get("in_hot_standby").is_some_and(|s| s == "on") {
             return Err("This server is a copy that can only be read. Use the main one.".into());
+        }
+        if !place.schema.is_empty() {
+            let (found, _) = me.ask(STRANGE, &[&[Cell::Text(place.schema.clone())]])?;
+            if found != [[Cell::Int(0)]] {
+                return Err(format!("{} on {} belongs to another user of the server, or someone else can change what is in it. RattleOS doesn't open it, because it could do things with your rights. Sign in as the user that it belongs to.", place.schema, place.host));
+            }
+            me.ask(&format!("SET search_path TO \"{}\", pg_catalog", place.schema), &[&[]])?;
         }
         Ok(me)
     }

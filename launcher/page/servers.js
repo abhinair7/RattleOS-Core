@@ -6,7 +6,7 @@ const serverSheet = (w, title, text, start, go) => sheet(w, title, [['host', 'Co
   async ({ password, ...server }) => go(await askBase('sign in', { server, password })), text, { show: [h('p', {}, 'The password goes into the keychain. A server on another computer is reached encrypted or not at all.')] });
 
 const fromServer = (w, done) => serverSheet(w, 'Open a database from a server', 'Look', null, async found => {
-  if (!found.held.length) throw new Error('RattleOS has no database on this server yet. Move one there first.');
+  if (!found.held.length) throw new Error(found.others ? `${many(found.others, 'database')} there ${found.others === 1 ? 'belongs' : 'belong'} to another user of the server. Sign in as that user.` : 'RattleOS has no database on this server yet. Move one there first.');
   const names = found.held.map(b => `${b.name} (${b.schema})`);
   setTimeout(() => sheet(w, 'Which one?', [['name', 'Database', { choices: names }]], async v => done((await askBase('attach', { server: { ...found.server, schema: found.held[names.indexOf(v.name)].schema } })).id), 'Open'));
 });
