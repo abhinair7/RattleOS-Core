@@ -166,7 +166,7 @@ class Flow(test_agents.Stage, test_documents.Case):
                  "report_output": {"work_order": 1, "good": 1, "scrap": 1}, "ship_order": {"order": 1}, "cancel_order": {"order": 1}, "create_invoice": {"order": 1, "due_in_days": 1}, "mark_paid": {"invoice": 1},
                  "add_supplier": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_material": {"name": "N", "code": "C", "unit": "kg", "cost": 1, "stock": 1, "reorder_at": 1}, "count_material": {"material": 1, "stock": 1},
                  "set_level": {"material": 1, "reorder_at": 1}, "set_offer": {"supplier": 1, "material": 1, "price": 1, "days": 1, "least": 1, "pack": 1}, "set_recipe": {"product": 1, "material": 1, "quantity": 1},
-                 "create_purchase": {"supplier": 1, "lines": [{"material": 1, "quantity": 1}], "due": soon, "reference": "R"}, "receive": {"purchase": 1, "material": 1, "good": 1, "bad": 1, "line": 1}, "cancel_purchase": {"purchase": 1},
+                 "create_purchase": {"supplier": 1, "lines": [{"material": 1, "quantity": 1}], "due": soon, "reference": "R"}, "receive": {"purchase": 1, "material": 1, "good": 1, "bad": 1, "line": 1, "batch": "B"}, "cancel_purchase": {"purchase": 1},
                  "set_planning": {"service": 95, "holding": 20, "placing": 60, "slip": 1}}
         self.assertEqual(set(given), {n for n, o in business.OPERATIONS.items() if o[1]})
         with business.closing(business.connect(self.desk.file)) as db:

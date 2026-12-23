@@ -10,9 +10,9 @@ import sqlite3
 
 SCHEMA = "CREATE TABLE ways_back(change INTEGER PRIMARY KEY, touched TEXT NOT NULL);\n"
 KEEP = 500  # The newest changes that can be taken back.
-APART = {"changes", "ways_back"}
+APART = {"changes", "ways_back", "moves"}
 # Rows that only serve the books, or say again what another row shows.
-QUIET = {"stops", "uses", "company"}
+QUIET = {"stops", "uses", "made", "company"}
 
 
 def quoted(name):
@@ -70,13 +70,13 @@ def told(db, seen, money):
         "products": ("product", lambda r: r["name"], [("stock", "In stock", count), ("reorder", "Warns at", count), ("price", "Price", money), ("sku", "Code", same)]),
         "materials": ("material", lambda r: r["name"], [("stock", "In stock", count), ("reorder", "Warns at", count), ("cost", "Cost", money), ("unit", "Counted in", same), ("code", "Code", same)]),
         "machines": ("machine", lambda r: r["name"], [("stopped", "State", lambda v: f"Stopped: {v}" if v else "Not stopped"), ("kind", "Kind", same)]),
-        "orders": ("order", lambda r: f"Order {r['id']}", [("status", "State", order), ("customer", "Customer", lambda v: of("customers", v)), ("day", "Ordered", same)]),
+        "orders": ("order", lambda r: f"Order {r['id']}", [("status", "State", order), ("customer", "Customer", lambda v: of("customers", v)), ("day", "Ordered", same), ("shipped", "Left on", lambda v: v or "Not yet")]),
         "lines": ("order", lambda r: f"Order {r['sale']}, {of('products', r['product'])}", [("quantity", "Quantity", count), ("price", "Price each", money)]),
         "invoices": ("invoice", lambda r: f"Invoice {r['id']}", [("paid", "State", lambda v: f"Paid {v}" if v else "Not paid"), ("sale", "Order", same), ("total", "Total", money), ("tax", "Tax", money), ("due", "Due", same)]),
         "jobs": ("job", lambda r: f"Work order {r['id']}", [("product", "Product", lambda v: of("products", v)), ("machine", "Machine", lambda v: of("machines", v)), ("quantity", "Planned", count), ("good", "Good parts", count), ("scrap", "Scrap", count), ("due", "Needed by", same), ("finished", "State", lambda v: "Finished" if v else "In work")]),
         "purchases": ("purchase", lambda r: f"Purchase order {r['id']}", [("status", "State", bought), ("supplier", "Supplier", lambda v: of("suppliers", v)), ("reference", "Your reference", same)]),
         "purchase_lines": ("purchase", lambda r: f"Purchase order {r['purchase']}, {of('materials', r['material'])}", [("quantity", "Quantity", count), ("price", "Price each", money), ("due", "Promised for", same)]),
-        "receipts": ("purchase", lambda r: "Delivery of " + (of("materials", of("purchase_lines", r["line"], "material"))), [("good", "Good", count), ("bad", "Rejected", count)]),
+        "receipts": ("purchase", lambda r: "Delivery of " + (of("materials", of("purchase_lines", r["line"], "material"))), [("good", "Good", count), ("bad", "Rejected", count), ("batch", "Batch", same)]),
         "recipes": ("product", lambda r: f"{of('products', r['product'])} takes {of('materials', r['material'])}", [("quantity", "Of it", count)]),
         "offers": ("supplier", lambda r: f"{of('materials', r['material'])} from {of('suppliers', r['supplier'])}", [("price", "Price each", money), ("days", "Days it takes", count), ("least", "At least", count), ("pack", "In packs of", count)]),
         "planning": ("plan", lambda r: "How the plan counts", [("service", "Sure in, of 100", count), ("holding", "Keeping stock, % a year", count), ("placing", "Placing an order", money), ("slip", "A week late, %", lambda v: f"{v / 100:g}")]),

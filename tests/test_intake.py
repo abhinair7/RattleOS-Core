@@ -2,6 +2,7 @@ from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 import tempfile
+import time
 import unittest
 
 from apps import business, intake
@@ -33,6 +34,9 @@ class Intake(unittest.TestCase):
             def part():
                 return next(f for f in docs.source({"document": ident, "page": 1})["fields"] if f["kind"] == "Part")
             self.assertEqual(part()["record"]["name"], "Clamp")
+            began = time.monotonic()
+            intake.link([], file, "a/" * 200_000 + "a." * 200_000)  # A page made to be slow.
+            self.assertLess(time.monotonic() - began, 1)
             loose = intake.link([], file, "Fit P-99, not P-991 or XP-99. Then p-99 again.")
             self.assertEqual([(r["raw"], r["start"], r["record"]["name"]) for r in loose], [("P-99", 4, "Clamp")])
             business.run(file, "add_material", {"name": "Bar", "code": "P-99"})

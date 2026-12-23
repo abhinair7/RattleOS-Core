@@ -23,7 +23,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Reports** | What cost the most time, money or failed answers, with the evidence under it |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Answers with sources from PDF, Word and scans, limited to what each person may read |
-| **Supply chain** | What is late and which orders hang on it, what to order today and from whom, and whether that plan would have held on past weeks |
+| **Supply chain** | What is late and which orders hang on it, what to order today and from whom, whether that plan would have held on past weeks, and which orders have something from a bad delivery |
 | **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
 | **Ask AI** | A panel beside any window that knows what the window shows |
 | **Databases** | Your own tables with undo and backups. Each gets an API, a small web app, and exports to SQL or Parquet |

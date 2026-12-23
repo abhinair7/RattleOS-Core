@@ -12,7 +12,7 @@ import random
 import re
 import sqlite3
 
-from . import before, store, supply
+from . import before, recall, store, supply
 from .records import MONEY, Refused, cents, day, field, find, moment, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
 KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')), record INTEGER NOT NULL, PRIMARY KEY(kind, record));\n"
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -391,7 +391,7 @@ def ship_order(db, order):
         raise Refused(f"There isn't enough stock: {', '.join(short)}.")
     for row in needed:
         db.execute("UPDATE products SET stock=stock-? WHERE id=?", (row["quantity"], row["id"]))
-    db.execute("UPDATE orders SET status='shipped' WHERE id=?", (sale["id"],))
+    db.execute("UPDATE orders SET status='shipped', shipped=? WHERE id=?", (date.today().isoformat(), sale["id"]))
     return {"done": f"Order {sale['id']} is shipped, and its products are out of stock counts."}
 
 
@@ -478,8 +478,9 @@ def report_output(db, work_order, good, scrap=0):
     ready = job["good"] + good == job["quantity"]
     db.execute("UPDATE jobs SET good=good+?, scrap=scrap+?, finished=? WHERE id=?", (good, scrap, moment() if ready else None, job["id"]))
     db.execute("UPDATE products SET stock=stock+? WHERE id=?", (good, job["product"]))
+    made = db.execute("INSERT INTO made(job,product,day,good,scrap) VALUES(?,?,?,?,?)", (job["id"], job["product"], date.today().isoformat(), good, scrap)).lastrowid
     left = "It is finished." if ready else f"{job['quantity'] - job['good'] - good} to go."
-    return {"done": f"Added {good} to stock for work order {job['id']}. {left}{supply.use(db, job['product'], good + scrap)}"}
+    return {"done": f"Added {good} to stock for work order {job['id']}. {left}{supply.use(db, job['product'], good + scrap, made)}"}
 
 
 SEARCH = field("string", "Part of a name. Leave out for all of them.")
@@ -489,6 +490,7 @@ LINE = {
     "required": ["product", "quantity"],
 }
 # Name: what runs, whether it changes anything, its title, what it does, its fields, and those that it needs.
+ASKS = {"trace_delivery"}  # Answers a question of its own, so it isn't part of what a page always shows.
 OPERATIONS = {
     "summary": (summary, False, "See the overview", "Unpaid and overdue money, orders to ship, low stock and sales by month.", {}, []),
     "customers": (customers, False, "Look up customers", "Customers, with how many orders they have and what they owe.", {"search": SEARCH}, []),
@@ -964,4 +966,7 @@ def invent(db):
     began = (now - timedelta(minutes=38)).isoformat(timespec="minutes")
     db.execute("UPDATE machines SET stopped='Spindle too hot', since=? WHERE id=2", (began,))
     supply.invent(db, today)
+    recall.invent(db, today)
+    db.execute("DELETE FROM moves")
+    db.execute("INSERT INTO moves(kind,record,day,change) VALUES('start',0,?,0)", ((today - timedelta(days=750)).isoformat(),))
     db.execute("INSERT INTO stops(machine,reason,began) VALUES(2,'Spindle too hot',?)", (began,))

@@ -185,7 +185,7 @@ class Desk:
         if not company:
             return {"company": None, "currencies": business.CURRENCIES}
         # Every purchase of past years would only slow the page down. The window that shows them asks for them.
-        read = {name: (business.run_veiled if veil else business.run)(self.file, name, {"open_only": True} if name == "purchases" else {}) for name in business.OPERATIONS if name not in WRITES}
+        read = {name: (business.run_veiled if veil else business.run)(self.file, name, {"open_only": True} if name == "purchases" else {}) for name in business.OPERATIONS if name not in WRITES and name not in business.ASKS}
         return {"company": company, **read, "permissions": self.permissions(), "assistant": self.view(), "kept": {k: [r["id"] for r in rows] for k, rows in business.kept(self.file).items()}}
 
     def point(self, body):
@@ -1009,7 +1009,7 @@ class Desk:
             "/api/desk/section": self.documents.section,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
-            "/api/desk/example": self.supply.example, "/api/desk/allow": lambda body: self.allow(body.get("tools")),
+            "/api/desk/recall": self.supply.recall, "/api/desk/example": self.supply.example, "/api/desk/allow": lambda body: self.allow(body.get("tools")),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},
         }

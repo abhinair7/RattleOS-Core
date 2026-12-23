@@ -24,6 +24,8 @@ TABLES = {
     "receipts": ("Accepted and rejected receipts", "Quality", "Material units"),
     "uses": ("Material consumed", "Production", "Material units"),
     "planning": ("Reordering assumptions", "Purchasing", "Rates and money"),
+    "made": ("Finished parts, day by day", "Production", "Pieces"),
+    "moves": ("Every change of a count", "Stock", "Pieces and material units"),
     "changes": ("Who changed the records and when", "Administration", "Changes"),
     "ways_back": ("Earlier values for undo", "Administration", "Changes"),
     "kept": ("Customers and suppliers kept here", "Administration", "Records"),

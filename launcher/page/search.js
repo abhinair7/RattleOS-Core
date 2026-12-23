@@ -18,6 +18,7 @@ function find(text) {
   for (const m of S.machines.filter(m => has(`${m.name} ${m.kind}`)).slice(0, 3)) add('production', m.name, { running: 'Running', stopped: `Stopped: ${m.stopped}`, free: 'Free' }[m.status], () => launch('production', { find: m.name }));
   const solve = { sign: 'builder', name: `Solve: ${text}`, note: 'Find out what to build for it', go: () => solveFor(text) }, asks = { sign: 'assistant', name: `Ask: ${text}`, note: 'The assistant answers from your records', go: () => launch('assistant', text) };
   const question = /^(who|what|which|how (many|much)|when|where|do we|is |are |show|list)\b/i.test(text) || /\?$/.test(text); all.splice(7);
+  const batch = text.match(/\b(?:batch|lot)\s+([\w./-]+)/i)?.[1]; if (batch) return [{ sign: 'supply', name: `Trace batch ${batch}`, note: 'Which orders have something from it', go: () => launch('supply', { batch }) }, ...(manual ? [] : [asks]), ...all];
   if (manual) return [...all, solve];
   return all.length && words.split(/\s+/).length < 4 ? [...all, solve, asks] : question ? [asks, solve, ...all] : [solve, asks, ...all];
 }

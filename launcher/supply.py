@@ -11,7 +11,7 @@ import json
 import subprocess
 import threading
 
-from apps import business, store, supply
+from apps import business, recall, store, supply
 from .bases import ENGINE
 
 
@@ -34,6 +34,13 @@ class Supply:
                 self.key, self.said = key, said
             return self.said
 
+    def recall(self, body):
+        """What came of a material, or who has something from one delivery or batch."""
+        with closing(business.connect(self.file)) as db:
+            if "came" in body:
+                return {"came": recall.deliveries(db, body["came"])}
+            return recall.trace(db, batch=body.get("batch", ""), delivery=body.get("delivery"))
+
     def example(self, body=None):
         """Suppliers and two years of buying for a made-up company that was set up before RattleOS kept any."""
         with closing(business.connect(self.file)) as db:
@@ -42,6 +49,7 @@ class Supply:
             db.execute("BEGIN IMMEDIATE")
             try:
                 supply.invent(db, date.today())
+                recall.invent(db, date.today())
                 store.note(db, "person", "example_supply", {}, "Added made-up suppliers and two years of buying.")
             except BaseException:
                 db.execute("ROLLBACK")

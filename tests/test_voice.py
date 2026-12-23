@@ -272,7 +272,7 @@ NOISY = [
 
 def sample(path):
     company = business.start(path, "Satellite Works", sample=True)
-    return dict(company=company, **{name: business.run(path, name, {}) for name, op in business.OPERATIONS.items() if not op[1]})
+    return dict(company=company, **{name: business.run(path, name, {}) for name, op in business.OPERATIONS.items() if not op[1] and name not in business.ASKS})
 
 
 HOT = change("stop_machine", machine="Mill 2", reason="spindle too hot")

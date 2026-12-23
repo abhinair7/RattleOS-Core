@@ -25,7 +25,8 @@ class ReportsTest(unittest.TestCase):
     def put(self, table, *rows):
         with closing(sqlite3.connect(self.file)) as db, db:
             for row in rows:
-                db.execute(f"INSERT INTO {table} VALUES({','.join('?' * len(row))})", row)
+                names = [c[1] for c in db.execute(f"PRAGMA table_info({table})")][:len(row)]
+                db.execute(f"INSERT INTO {table}({','.join(names)}) VALUES({','.join('?' * len(row))})", row)
 
     def view(self, report, days=7):
         said = self.reports.view({"report": report, "days": days}, NOW)

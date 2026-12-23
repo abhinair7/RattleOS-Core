@@ -542,7 +542,10 @@ def buying(s, state):
         return show("supply", "materials")
     m = re.fullmatch(r"(?:where (?:is|are)|when (?:does|do|will|is|are)) (?:the |our |my )?(.+?)(?: (?:arrive|come|coming|arriving|get here|here|due))?", s)
     names = matches(state, "material", m[1]) if m else []
-    return show("supply", names[0]) if len(names) == 1 else None
+    if len(names) == 1:
+        return show("supply", names[0])
+    m = re.fullmatch(r"(?:which (?:customers?|orders?)|who) (?:got|have|has|received|contain|contains) (?:parts from |something from |material from )?(?:the )?(?:batch|lot) (.+)|(?:trace|recall|follow) (?:the )?(?:batch|lot) (.+)", s)
+    return show("supply", f"batch {m[1] or m[2]}") if m else None
 
 
 def navigate(s, state, app):

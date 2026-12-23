@@ -26,6 +26,14 @@ class Carry(test_documents.Case):
         with self.assertRaisesRegex(ValueError, "stay on this computer"):
             self.desk.ask({"text": "Sum it", "model": "away", "consent": True, "screen": {"window": "bases", "name": "Databases", "text": "a", "picked": ""}})
 
+    def test_a_private_part_of_an_open_window(self):
+        row = "Contract with Meridian\tDocument"
+        self.assertTrue(self.desk.carry({"from": "private", "text": row, "model": "away"})["assistant"]["ok"])  # A model that runs here may.
+        with self.assertRaisesRegex(ValueError, "stays on this computer"):
+            self.desk.carried({}, True, row)
+        with self.assertRaisesRegex(ValueError, "stays? on this computer"):
+            self.desk.ask({"text": "Sum it", "model": "away", "consent": True, "screen": {"window": "private", "name": "Company data", "text": row, "picked": ""}})
+
     def test_the_server_knows_private_rows_again_when_the_page_forgot(self):
         self.desk.carry({"from": "bases", "text": "Batch\tScore\nD001 secret\t77.6"})
         self.assertTrue(self.desk.carried({}, False, "Sum this up:\n  D001 secret 77.6"))

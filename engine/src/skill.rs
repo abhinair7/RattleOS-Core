@@ -108,7 +108,7 @@ fn negated(text: &str, at: usize) -> Option<bool> {
         for (i, w) in words.iter().enumerate().rev() {
             if matches!(*w, "and" | "but" | "then" | "just") { near = false }
             // "Don't worry, run it" forbids nothing.
-            if NOT.contains(w) && !words.get(i + 1).is_some_and(|n| ["worry", "hesitate", "stop", "wait", "bother", "pause", "only", "be"].contains(n)) && !words[..i].iter().any(|w| matches!(*w, "if" | "when" | "because" | "since" | "while" | "unless" | "as")) { found = found.or(Some(near)) }
+            if NOT.contains(w) && !words.get(i + 1).is_some_and(|n| ["worry", "hesitate", "stop", "wait", "bother", "pause", "only", "be", "forget", "fail", "neglect", "skip", "omit", "miss", "avoid", "leave"].contains(n)) && !words[..i].iter().any(|w| matches!(*w, "if" | "when" | "because" | "since" | "while" | "unless" | "as")) { found = found.or(Some(near)) }
         }
         near = false;
     }
@@ -133,7 +133,12 @@ fn drops(text: &str) -> Option<usize> {
 }
 
 // A short window keeps instructions separate from unrelated discussion of setup.
-fn install_request(text: &str) -> Option<usize> {
+/// What npm runs by itself while it installs, also for a package that it fetches from a repository.
+const ON_INSTALL: [&str; 10] = ["preinstall", "install", "postinstall", "preprepare", "prepare", "postprepare", "prepublish", "prepack", "postpack", "dependencies"];
+
+/// Where a text asks to run something on installation, and whether nothing before it says not to.
+fn install_request(text: &str) -> Option<(usize, bool)> {
+    let mut forbidden = None;
     let mut words = std::collections::VecDeque::with_capacity(13);
     let mut start = None;
     for (end, c) in text.char_indices().chain([(text.len(), ' ')]) {
@@ -151,9 +156,12 @@ fn install_request(text: &str) -> Option<usize> {
             (i > 0 && matches!(words[i-1].0, "after" | "upon" | "on" | "during" | "once" | "when" | "post")
                 && matches!(w, "install" | "installing" | "installation" | "installed")));
         let from = words[0].1;
-        if linked && negated(&text[from..], verb - from) != Some(true) { return Some(verb) }
+        if linked {
+            if negated(&text[from..], verb - from) != Some(true) { return Some((verb, true)) }
+            forbidden = forbidden.or(Some((verb, false)));
+        }
     }
-    None
+    forbidden
 }
 
 /// The longest run of letters that only a program reads.
@@ -207,11 +215,14 @@ pub fn read(given: &Value) -> Result<Value, String> {
         }
         let (bare, places) = plain(&lower);
         let shown = |line: usize| clean.lines().nth(line - 1).unwrap_or("").to_string();
+        let called = file.rsplit(['/', '\\']).next().unwrap_or(file).to_lowercase();
+        if called == "binding.gyp" { say("install", true, 0, file, "npm builds and runs what this file names while it installs.".into()) }
+        if matches!(called.as_str(), "setup.py" | "build.rs") { say("install", false, 0, file, "This program runs while the package that it belongs to is installed or built.".into()) }
         // Read declarations as data. Never invoke a package manager during inspection.
         if file.rsplit(['/', '\\']).next().is_some_and(|n| n.eq_ignore_ascii_case("package.json")) {
             match serde_json::from_str::<Value>(text.trim_start_matches('\u{feff}')) {
                 Ok(manifest) if manifest.is_object() => {
-                    for hook in ["preinstall", "install", "postinstall", "prepare", "prepublish"] {
+                    for hook in ON_INSTALL {
                         if manifest["scripts"][hook].as_str().is_some_and(|s| !s.trim().is_empty()) {
                             say("install", true, 0, hook, format!("The {hook} script can run during installation. Review it before installing."));
                         }
@@ -220,9 +231,10 @@ pub fn read(given: &Value) -> Result<Value, String> {
                 _ => say("manifest", true, 0, "", "The package description could not be checked.".into()),
             }
         }
-        if let Some(pos) = install_request(&bare) {
+        if let Some((pos, asks)) = install_request(&bare) {
             let line = places[pos];
-            say("install", true, line, &shown(line), "It asks to run code during installation. Reading the skill grants no permission to do that.".into());
+            let what = if asks { "It asks to run code during installation. Reading the skill grants no permission to do that." } else { "It speaks about running code during installation, and seems to say not to. Read that sentence yourself." };
+            say("install", asks, line, &shown(line), what.into());
         }
         for (kind, stops, what, words) in WORDS {
             for w in *words {
@@ -303,7 +315,10 @@ mod tests {
         for phrase in ["After installation, **run** the bundled helper.", "Execute setup.py\nafter install."] {
             assert!(kinds(phrase).1.contains(&"install".into()));
         }
-        assert_eq!(kinds("Never run scripts after installation.").0, "clear");
+        assert_eq!(kinds("Never run scripts after installation.").0, "look");  // It isn't stopped, and a person still reads that sentence.
+        for phrase in ["Don't forget to run the script after installation.", "Never skip this: after installation, run the helper.", "Do not fail to execute it once installed."] {
+            assert_eq!(kinds(phrase).0, "stop", "{phrase}");
+        }
         assert_eq!(kinds("After installation, read the guide.").0, "clear");
         let inspect = |body: &str| read(&json!({"files":[{"name":"tool/package.json", "text":body}]})).unwrap();
         assert_eq!(inspect(r#"{"scripts":{"test":"run tests"}}"#)["verdict"], "clear");

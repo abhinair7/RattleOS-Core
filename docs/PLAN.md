@@ -55,7 +55,7 @@ One Rust module that all comparisons use: models, settings, search methods, fore
 - **Search:** BM25 and query likelihood as contenders; HNSW, IVF-PQ or DiskANN only when size calls for it, with the share missed against brute force shown. Rights applied during the search.
 - **Outline:** a table of contents from headings; read the whole section with the definitions and exclusions it points to; show the path.
 - **Answers:** each sentence checked against its source; numbers, dates and names by rules. "The documents don't say" when nothing fits. A new version replaces the old one in search.
-- **Connections:** follow links through records for recalls and "who is hit if this supplier closes?". Findings such as a shared bank account are "worth a look", shown only to people allowed to see them.
+- **Connections:** follow links through records for recalls (done 2026-12-23: `engine/src/recall.rs`, `apps/recall.py`) and "who is hit if this supplier closes?" (done). Findings such as a shared bank account are "worth a look", shown only to people allowed to see them.
 - **The question picks the way:** documents, records, connections, or both.
 - **Databases:** SQLite by default, Postgres when many write; a specialized one only after a test shows the need. Moving copies, compares every record, and keeps the old one until a yes. Add Apache Iceberg export.
 - **Decision memo:** what was decided, why, what was expected; brought back on a set date and compared.

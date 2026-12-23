@@ -113,7 +113,7 @@ class Starter(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "company.sqlite"
         company = business.start(path, "Test shop", sample=sample)
-        reads = {name: business.run(path, name, {}) for name, op in business.OPERATIONS.items() if not op[1]}
+        reads = {name: business.run(path, name, {}) for name, op in business.OPERATIONS.items() if not op[1] and name not in business.ASKS}
         return dict(company=company, **reads)
 
     def test_empty_company(self):

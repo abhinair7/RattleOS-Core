@@ -10,7 +10,7 @@ import random
 import re
 import sqlite3
 
-from . import store
+from . import recall, store
 from .records import MONEY, MOST, Refused, cents, day, field, find, numbered, rows, sheet, text, whole
 
 SCHEMA = """
@@ -136,13 +136,13 @@ def takes(db, product, count):
     return parts
 
 
-def use(db, product, count):
+def use(db, product, count, made=None):
     """Take what these parts were made of off the shelf. Says so where the count can't be right."""
     wrong = []
     for part in takes(db, product, count):
         need = part["need"]
         db.execute("UPDATE materials SET stock=max(0, stock-?) WHERE id=?", (need, part["id"]))
-        db.execute("INSERT INTO uses(material,day,quantity) VALUES(?,?,?)", (part["id"], date.today().isoformat(), need))
+        db.execute("INSERT INTO uses(material,day,quantity,made) VALUES(?,?,?,?)", (part["id"], date.today().isoformat(), need, made))
         if need > part["stock"]:
             wrong.append(f"{part['name']} ({need} used, {part['stock']} counted)")
     return f" Count these again, since more was used than was there: {', '.join(wrong)}." if wrong else ""
@@ -248,17 +248,17 @@ def awaited(db, order, row, line=None):
     return next((x for x in lines if x["good"] < x["quantity"]), lines[-1])
 
 
-def receive(db, purchase, material, good, bad=0, line=None):
+def receive(db, purchase, material, good, bad=0, line=None, batch=""):
     order, row = numbered(db, "purchases", purchase, "Purchase order"), find(db, "materials", material, "Material")
     if order["status"] != "open":
         raise Refused(f"Purchase order {order['id']} is already {order['status']}.")
-    good, bad = whole(good, "Good ones"), whole(bad, "Rejected ones")
+    good, bad, batch = whole(good, "Good ones"), whole(bad, "Rejected ones"), text(batch, "The batch", 60, needed=False)
     if not good + bad:
         raise Refused("Enter how many arrived.")
     line = awaited(db, order, row, line)
     if good > line["quantity"] - line["good"] or line["good"] == line["quantity"]:
         raise Refused(f"Only {line['quantity'] - line['good']} more {row['unit']} of {row['name']} were expected on purchase order {order['id']} for {line['due']}.")
-    db.execute("INSERT INTO receipts(line,day,good,bad) VALUES(?,?,?,?)", (line["id"], date.today().isoformat(), good, bad))
+    db.execute("INSERT INTO receipts(line,day,good,bad,batch) VALUES(?,?,?,?,?)", (line["id"], date.today().isoformat(), good, bad, batch))
     db.execute("UPDATE materials SET stock=stock+? WHERE id=?", (good, row["id"]))
     rest = db.execute("SELECT count(*) FROM purchase_lines l WHERE purchase=? AND quantity > coalesce((SELECT sum(good) FROM receipts WHERE line=l.id), 0)", (order["id"],)).fetchone()[0]
     if not rest:
@@ -302,6 +302,7 @@ OPERATIONS = {
     "suppliers": (suppliers, False, "Look up suppliers", "Suppliers, and how many purchase orders are open with each.", {"search": SEARCH}, []),
     "materials": (materials, False, "Look up materials", "What the company buys: stock, what is on order, who sells it and what it goes into.", {"search": SEARCH, "low_only": field("boolean", "Only those at or under their reorder level")}, []),
     "purchases": (purchases, False, "Look up purchase orders", "Purchase orders with their lines, what arrived and what is late.", {"search": SEARCH, "open_only": field("boolean", "Only open ones")}, []),
+    "trace_delivery": (recall.trace, False, "Trace a delivery", "Which orders have something from a delivery, for a recall: surely, maybe, or not at all. Give its batch or its purchase order.", {"batch": field("string", "The supplier's batch or lot number"), "purchase": field("integer", "Purchase order number"), "material": MATERIAL}, []),
     "planning": (planning, False, "See the planning rules", "How sure the plan has to be, and what stock, orders and delays cost.", {}, []),
     "add_supplier": (add_supplier, True, "Add a supplier", "Add a supplier.", {"name": field("string", "Company name"), "contact": field("string", "Person"), "email": field("string", "Email address"), "phone": field("string", "Phone number")}, ["name"]),
     "add_material": (add_material, True, "Add a material", "Add something that the company buys.", {"name": field("string", "Name"), "code": field("string", "Its code"), "unit": field("string", "What it is counted in, such as pieces, m or kg"), "cost": field("number", "What one costs, such as 12.5"), "stock": field("integer", "How many there are"), "reorder_at": field("integer", "Warn at this level")}, ["name"]),
@@ -310,7 +311,7 @@ OPERATIONS = {
     "set_offer": (set_offer, True, "Change a supplier's terms", "Set what a supplier asks for a material and how long it takes.", {"supplier": field("string", "Supplier name"), "material": MATERIAL, "price": field("number", "Price each"), "days": field("integer", "Days until it arrives"), "least": field("integer", "The least that it sells"), "pack": field("integer", "It sells whole packs of this many")}, ["supplier", "material", "price", "days"]),
     "set_recipe": (set_recipe, True, "Change what a product is made of", "Set how much of a material one product takes. 0 takes it off the list.", {"product": field("string", "Name or code"), "material": MATERIAL, "quantity": field("integer", "For one product")}, ["product", "material", "quantity"]),
     "create_purchase": (create_purchase, True, "Create a purchase order", "Write down a purchase order at the supplier's price. It isn't sent to anyone.", {"supplier": field("string", "Supplier name"), "lines": field("array", "What to buy", items={"type": "object", "properties": {"material": MATERIAL, "quantity": field("integer", "How many"), "due": field("string", "Only if this one is due on another day")}, "required": ["material", "quantity"]}), "due": field("string", "Date, such as 2027-03-31. Leave out for the supplier's usual time"), "reference": field("string", "Your own number for it")}, ["supplier", "lines"]),
-    "receive": (receive, True, "Record a delivery", "Add what arrived to stock, and record what was rejected.", {"purchase": field("integer", "Purchase order number"), "material": MATERIAL, "good": field("integer", "Good ones"), "bad": field("integer", "Rejected ones"), "line": field("integer", "The line's number, if the order has this material more than once")}, ["purchase", "material", "good"]),
+    "receive": (receive, True, "Record a delivery", "Add what arrived to stock, and record what was rejected.", {"purchase": field("integer", "Purchase order number"), "material": MATERIAL, "good": field("integer", "Good ones"), "bad": field("integer", "Rejected ones"), "line": field("integer", "The line's number, if the order has this material more than once"), "batch": field("string", "The supplier's batch or lot number")}, ["purchase", "material", "good"]),
     "cancel_purchase": (cancel_purchase, True, "Close a purchase order", "Stop waiting for what hasn't arrived.", {"purchase": field("integer", "Purchase order number")}, ["purchase"]),
     "set_planning": (set_planning, True, "Change the planning rules", "Set how sure the plan has to be, and what stock, orders and delays cost.", {"service": field("integer", "In how many of 100 rounds a material must not run out"), "holding": field("integer", "What keeping stock costs, in percent of its value a year"), "placing": field("number", "What placing one order costs"), "slip": field("number", "What a week's delay costs, in percent of the customer's order")}, []),
 }
@@ -322,7 +323,7 @@ LINES = {
     "set_offer": {"supplier": "Supplier", "material": "Material", "price": "Price each", "days": "Days to deliver", "least": "Sold from", "pack": "In packs of"},
     "set_recipe": {"product": "Product", "material": "Material", "quantity": "For one product"},
     "create_purchase": {"supplier": "Supplier", "lines": "Material", "due": "Due", "reference": "Your reference"},
-    "receive": {"purchase": "Purchase order", "material": "Material", "good": "Good ones to add", "bad": "Rejected", "line": "Promised for"},
+    "receive": {"purchase": "Purchase order", "material": "Material", "good": "Good ones to add", "bad": "Rejected", "line": "Promised for", "batch": "Batch"},
     "cancel_purchase": {"purchase": "Purchase order"},
     "set_planning": {"service": "Rounds of 100 without a gap", "holding": "Keeping stock, percent a year", "placing": "Placing an order", "slip": "A week's delay, percent of the order"},
 }
@@ -412,6 +413,9 @@ def details(db, name, arguments, show, amount):
             show("Promised for", f"{line['due']}, {line['quantity'] - line['good']:,} {row['unit']} still to come")
             show("Good ones to add", exact["good"])
             show("Rejected", exact["bad"])
+            if arguments.get("batch"):
+                exact["batch"] = text(arguments["batch"], "The batch", 60)
+                show("Batch", exact["batch"])
         for x in rows(db, "SELECT m.name, m.unit, l.quantity, coalesce((SELECT sum(good) FROM receipts WHERE line=l.id), 0) good FROM purchase_lines l JOIN materials m ON m.id=l.material WHERE l.purchase=? ORDER BY l.id", order["id"]):
             show("Arrived so far", f"{x['good']} of {x['quantity']} {x['unit']} of {x['name']}")
     elif name == "set_planning":
@@ -429,7 +433,7 @@ FILES = {
     "materials": ({"name": "name material item part description", "code": "code sku number", "unit": "unit uom", "cost": "cost price", "stock": "stock quantity qty on_hand", "reorder_at": "reorder reorder_at min minimum"}, ["name"]),
     "purchases": ({"supplier": "supplier vendor", "material": "material item part description article", "quantity": "quantity qty ordered_quantity ordered_qty quantity_ordered qty_ordered", "ordered": "ordered order_date po_date day date created",
                    "due": "due promised due_date promised_date need_by delivery_date confirmed", "came": "received received_date receipt_date arrived delivered actual_date", "good": "received_quantity quantity_received qty_received received_qty good",
-                   "bad": "rejected bad rejected_quantity", "price": "price unit_price cost unit_cost", "reference": "po order purchase_order po_number order_number document reference"}, ["supplier", "material", "quantity", "ordered", "due"]),
+                   "bad": "rejected bad rejected_quantity", "price": "price unit_price cost unit_cost", "batch": "batch lot batch_number lot_number charge", "reference": "po order purchase_order po_number order_number document reference"}, ["supplier", "material", "quantity", "ordered", "due"]),
     "uses": ({"material": "material item part description article", "day": "day date used_on issue_date", "quantity": "quantity qty used issued"}, ["material", "day", "quantity"]),
 }
 
@@ -460,6 +464,8 @@ def load(path, kind, content, connect):
                 rest = db.execute("SELECT count(*) FROM purchase_lines l WHERE purchase=? AND quantity > coalesce((SELECT sum(good) FROM receipts WHERE line=l.id), 0)", (ident,)).fetchone()[0]
                 db.execute("UPDATE purchases SET status=? WHERE id=?", ("open" if rest else "received", ident))
             new = len(found) - before.same - before.more
+            if kind in ("uses", "purchases"):
+                recall.gap(db)
             store.note(db, "person", f"import_{kind}", {"rows": len(found), "new": new, "updated": before.more}, f"Added {new} rows of {kind}.")
         except BaseException:
             db.execute("ROLLBACK")
@@ -537,7 +543,7 @@ class Before:
                     if line["status"] != "open":
                         raise Refused("This order is closed here, so nothing more can arrive on it.")
                     more = v["good"] - line["good"]  # A file gives what arrived until then, all together.
-                    db.execute("INSERT INTO receipts(line,day,good,bad) VALUES(?,?,?,?)", (line["id"], v["came"], more, v["bad"] - line["bad"]))
+                    db.execute("INSERT INTO receipts(line,day,good,bad,batch) VALUES(?,?,?,?,?)", (line["id"], v["came"], more, v["bad"] - line["bad"], v["batch"]))
                     db.execute("UPDATE materials SET stock=stock+? WHERE id=?", (more, line["material"]))
                 self.touched.add(line["purchase"])
                 self.more += 1
@@ -569,7 +575,7 @@ class Before:
         self.touched.add(ident)
         ident = db.execute("INSERT INTO purchase_lines(purchase,material,quantity,price,due) VALUES(?,?,?,?,?)", (ident, material, v["quantity"], v["price"] or 0, v["due"])).lastrowid
         if v["came"]:
-            db.execute("INSERT INTO receipts(line,day,good,bad) VALUES(?,?,?,?)", (ident, v["came"], v["good"], v["bad"]))
+            db.execute("INSERT INTO receipts(line,day,good,bad,batch) VALUES(?,?,?,?,?)", (ident, v["came"], v["good"], v["bad"], v["batch"]))
         if v["price"] is None:
             return
         # The newest price and time stand for what the supplier asks now, whatever the order of the rows.
@@ -609,7 +615,7 @@ def understood(db, v):
     if good * 10 > many * 11:  # Suppliers do send a little more, up to a tenth.
         raise Refused(f"{good:,} arrived, but only {many:,} were ordered. Check the row.")
     return {"key": (supplier, text(v.get("reference", ""), "Reference", 60, False), v["ordered"]), "material": material, "name": v["material"], "quantity": many, "price": price,
-            "ordered": v["ordered"], "due": v["due"], "came": v["came"] if good + bad else None, "good": good, "bad": bad}
+            "ordered": v["ordered"], "due": v["due"], "came": v["came"] if good + bad else None, "good": good, "bad": bad, "batch": text(v.get("batch", ""), "Batch", 60, False)}
 
 
 # The made-up company

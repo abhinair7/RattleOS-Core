@@ -12,7 +12,8 @@ NUMBER = r"[-+]?\d(?:[\d,.]*\d)?"
 AMOUNT = re.compile(rf"(?<![\w/.,-])(?:{CURRENCY}[ \t]*{NUMBER}|{NUMBER}[ \t]*{CURRENCY})(?!\w)", re.I)
 PART = re.compile(r"\b(?:part(?:[ \t]+(?:no\.?|number))?|sku|p/n|item code|material code)[ \t:#=]+([a-z0-9][a-z0-9._/-]{0,63})(?![\w/-])", re.I)
 
-CODE = re.compile(r"(?<![\w/-])(?=[\w./-]*\d)[a-z0-9][\w./-]{2,63}", re.I)  # A word with a digit in it, as part numbers have.
+WORD = re.compile(r"[\w./-]+")
+MOST = 200_000  # Letters of one page that are searched for part numbers.
 
 
 def extract(text, scanned=False):
@@ -47,10 +48,10 @@ def link(values, file, text=""):
         return values
     parts = [r for r in values if r["kind"] == "Part" and "start" in r]
     words = {}  # Every word on the page that could be a number of ours, and where it stands first.
-    for hit in CODE.finditer(text):
-        words.setdefault(hit[0].rstrip(".-/").upper(), hit.start())
-        if len(words) == 5000:
-            break
+    for hit in WORD.finditer(text[:MOST]):
+        word = hit[0].rstrip(".-/")
+        if 3 <= len(word) <= 64 and any(c.isdigit() for c in word):
+            words.setdefault(word.upper(), hit.start())
     codes, matches = list({*words, *(r["raw"].upper() for r in parts)}), defaultdict(list)
     with closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         for table, key in (("products", "sku"), ("materials", "code")):
