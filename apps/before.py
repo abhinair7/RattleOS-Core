@@ -69,7 +69,7 @@ def told(db, seen, money):
         "suppliers": ("supplier", lambda r: r["name"], [("contact", "Person", same), ("email", "Email", same), ("phone", "Phone", same)]),
         "products": ("product", lambda r: r["name"], [("stock", "In stock", count), ("reorder", "Warns at", count), ("price", "Price", money), ("sku", "Code", same)]),
         "materials": ("material", lambda r: r["name"], [("stock", "In stock", count), ("reorder", "Warns at", count), ("cost", "Cost", money), ("unit", "Counted in", same), ("code", "Code", same)]),
-        "machines": ("machine", lambda r: r["name"], [("stopped", "State", lambda v: f"Stopped: {v}" if v else "Not stopped"), ("kind", "Kind", same)]),
+        "machines": ("machine", lambda r: r["name"], [("stopped", "State", lambda v: f"Stopped: {v}" if v else "Not stopped"), ("kind", "Kind", same), ("rate", "An hour costs", lambda v: money(v) if v is not None else "Not said")]),
         "orders": ("order", lambda r: f"Order {r['id']}", [("status", "State", order), ("customer", "Customer", lambda v: of("customers", v)), ("day", "Ordered", same), ("shipped", "Left on", lambda v: v or "Not yet")]),
         "lines": ("order", lambda r: f"Order {r['sale']}, {of('products', r['product'])}", [("quantity", "Quantity", count), ("price", "Price each", money)]),
         "invoices": ("invoice", lambda r: f"Invoice {r['id']}", [("paid", "State", lambda v: f"Paid {v}" if v else "Not paid"), ("sale", "Order", same), ("total", "Total", money), ("tax", "Tax", money), ("due", "Due", same)]),
@@ -81,6 +81,13 @@ def told(db, seen, money):
         "recipes": ("product", lambda r: f"{of('products', r['product'])} takes {of('materials', r['material'])}", [("quantity", "Of it", count)]),
         "offers": ("supplier", lambda r: f"{of('materials', r['material'])} from {of('suppliers', r['supplier'])}", [("price", "Price each", money), ("days", "Days it takes", count), ("least", "At least", count), ("pack", "In packs of", count)]),
         "planning": ("plan", lambda r: "How the plan counts", [("service", "Sure in, of 100", count), ("holding", "Keeping stock, % a year", count), ("placing", "Placing an order", money), ("slip", "A week late, %", lambda v: f"{v / 100:g}")]),
+        "shifts": ("shift", lambda r: r["name"], [("days", "Days", lambda v: ", ".join(("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[int(d) - 1] for d in v)), ("began", "From", same), ("ended", "To", same)]),
+        "closed": ("day off", lambda r: r["name"], [("first", "First day", same), ("last", "Last day", same)]),
+        "steps": ("step", lambda r: f"{of('products', r['product'])}, {r['name']}", [("name", "Step", same), ("place", "Place", count), ("machine", "Machine", lambda v: of("machines", v)), ("setup", "Minutes to set up", count), ("each", "Minutes a piece", lambda v: f"{v / 60:g}"), ("alike", "Another machine of that kind", lambda v: "Can do it too" if v else "Can’t do it"), ("gone", "State", lambda v: "Taken away" if v else "In use")]),
+        "runs": ("run", lambda r: f"{of('steps', r['step'])} on {of('machines', r['machine'])}", [("ended", "State", lambda v: "Done" if v else "Runs"), ("good", "Right the first time", count), ("rework", "Reworked", count), ("scrap", "Scrapped", count), ("setup", "Minutes to set up", count)]),
+        "faults": ("fault", lambda r: f"{r['kind']}, {of('products', r['product'])}", [("pieces", "Pieces", count), ("outcome", "What became of them", states(rework="Reworked", scrap="Scrapped", customer="Came back from a customer")), ("cost", "Cost", lambda v: money(v) if v is not None else "Not said")]),
+        "measures": ("measure", lambda r: r["name"], [("low", "The least", lambda v: "No limit" if v is None else f"{v:g}"), ("high", "The most", lambda v: "No limit" if v is None else f"{v:g}"), ("unit", "Unit", same), ("since", "Limits drawn from", lambda v: v.replace("T", " ") or "The first readings")]),
+        "readings": ("measure", lambda r: of("measures", r["measure"]), [("found", "Readings", lambda v: ", ".join(f"{x:g}" for x in json.loads(v)))]),
         "kept": ("customer", lambda r: of("customers" if r["kind"] == "customer" else "suppliers", r["record"]), []),
     }
     out = []

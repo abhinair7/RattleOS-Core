@@ -28,6 +28,7 @@ from infra.web import Call, Failed
 from . import toolbox
 from .agents import BASE, USUAL
 from .bases import ENGINE
+from .model_queue import models as inference
 
 APP = "agents"
 # What a company should care about first, with the attacks of garak that try it. All of them work without the internet: their
@@ -254,7 +255,8 @@ def bridge(desk, run, model, key):
                 return self.reply(410, {})
             try:
                 asked = json.loads(self.rfile.read(size))["text"]
-                said = answer(model, str(asked))
+                with inference.use("Model safety test", background=True, cancelled=lambda: run["stopped"] or desk.halted()):
+                    said = answer(model, str(asked))
             except (Failed, OSError, ValueError, KeyError, TypeError) as error:
                 run["failed"] = f"The model gave no answer: {str(error)[:200]}"
                 return self.reply(410, {})

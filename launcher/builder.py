@@ -7,6 +7,7 @@ import json
 import subprocess
 
 from .bases import ENGINE
+from .inspection import Acceptance
 
 
 def think(body):
@@ -63,10 +64,12 @@ def build(desk, body):
         if port.call("release_data", 1, 0, 0) != 1:
             raise ValueError("The Rattle kernel refuses this.")
     made = {"way": plan["way"], "name": plan["name"], "base": None, "flow": None, "agent": plan["agent"], "app": plan["app"], "asks": 0}
-    if plan["table"]:
-        table = plan["table"]
+    table = plan["table"]
+    if table:
         if csv:  # The file's own columns. Where one is still empty, the plan knows what will go in it.
             table = {"name": table["name"], "columns": [{"name": c["name"], "kind": plan["kinds"].get(c["name"], "text")} if c.get("empty") else c for c in given["columns"]]}
+    agreed = Acceptance.before(table, csv, plan["flow"])
+    if table:
         what = {"name": plan["name"], "tables": [table], "csv": csv} if csv else {"name": plan["name"], "tables": [table]}
         said = desk.bases.do({"do": "create", **what})
         base = next(b for b in said["bases"] if b["id"] == said["id"])
@@ -79,6 +82,7 @@ def build(desk, body):
         made["flow"], made["uses"] = flow, checked["uses"]
         asks = {t["id"] for t in desk.flows.tools() if t["asks"]}
         made["asks"] = sum(s["kind"] in ("person", "add", "change") or s.get("tool") in asks for s in flow["steps"])
+    made["issue"] = agreed.inspect(desk, made)
     return made
 
 

@@ -138,7 +138,8 @@ class TuneTest(Bench, test_documents.Case):
 
     def test_background_test_waits_for_agent_and_can_be_cancelled(self):
         self.tune.keep(self.questions(12))
-        with self.agents.model_slot:
+        from launcher.model_queue import models
+        with models.use("Test"):
             run = self.tune.do({"do": "start", "models": ["small"], "seconds": 120})["run"]
             self.until(lambda: run["stage"] == "queued")
             self.tune.stop()

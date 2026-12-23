@@ -19,6 +19,7 @@ from infra.decoys import STOP
 from .agents import APP, BASE, USUAL
 from .bases import ENGINE
 from .connections import APPS
+from .model_queue import models as inference
 from .policy import HOST
 
 COMPANY = "business"
@@ -194,7 +195,9 @@ class Flows:
         routes, veil = self.desk.profile / f"flow-{run['id']}.json", self.desk.veiled(remote)
         self.veil = veil
         kept = self.desk.tower.begin("flows", run["name"], run["model"], wanted)
+        turn = self.turn = inference.turn("Workflow", bool("model" in job and not remote or wanted), cancelled=lambda: bool(self.why), state=run)
         try:
+            self.go_on(run)
             if wanted:
                 read = {"steps": []}
                 run["note"] = "Reading in the documents"
@@ -223,6 +226,8 @@ class Flows:
                 if self.desk.security.stopped(run["id"], "engine", {"name": asked["tool"], "arguments": asked["input"]} if asked else None):
                     self.stop(STOP)
                     break
+                if asked:
+                    turn.rest()
                 self.see(event, run, wanted, held)
             child.wait()
             if self.why or not run["end"]:
@@ -230,6 +235,7 @@ class Flows:
         except Exception as error:  # Whatever went wrong, the page has to say so.
             run.update(end="failed", said=self.why or str(error)[-400:])
         finally:
+            turn.over()
             routes.unlink(missing_ok=True)
             with self.lock:
                 child, self.child = self.child, None
@@ -335,7 +341,19 @@ class Flows:
                 lines[line] = origin
         return {"lines": lines, "rest": rest, "why": parts.get("why") or []}
 
+    def go_on(self, run):
+        """Take the model's turn, or take it again after a person has decided."""
+        if self.turn.needed and not self.turn.held:
+            run["note"] = "Waiting for the model"
+            self.turn.take()
+            run["note"] = None
+
     def tell(self, said):
+        try:
+            self.go_on(self.run)
+        except ValueError as error:
+            self.stop(str(error))
+            raise
         try:
             self.child.stdin.write(json.dumps(said) + "\n")
             self.child.stdin.flush()
@@ -397,7 +415,7 @@ class Flows:
                  "Use as few steps as will do. Look things up before writing about them. End with what the person wants to see. `gives` is empty for every kind but read. `input` is what the person pastes in, such as “Email from the customer”.")
         request = {"model": chosen["id"], "stream": False, "think": False, "format": shape, "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1500}, "messages": [{"role": "system", "content": rules}, *({"role": who, "content": said} for asked, plan in SHOWN for who, said in (("user", asked), ("assistant", json.dumps(plan)))), {"role": "user", "content": words.strip()}]}
         try:
-            with urllib.request.urlopen(urllib.request.Request(f"{self.desk.agents.ollama}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
+            with inference.use("Flows draft", timeout=15), urllib.request.urlopen(urllib.request.Request(f"{self.desk.agents.ollama}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
                 said = json.loads(json.loads(answer.read(4_000_000))["message"]["content"])
             flow = self.lay(self.mend(said, words.strip()), tools)
         except (OSError, ValueError, KeyError, TypeError) as error:

@@ -25,6 +25,9 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Answers with sources from PDF, Word and scans, limited to what each person may read |
 | **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
+| **Planning** | What runs when on each machine, what will be late, and whether you can promise a date, with how sure that is. It knows shifts, days off and the batches a machine is set up for |
+| **Quality** | Whether a measured size has really moved and since when, what each fault costs, and which machine it comes from when that is more than chance |
+| **Production** | What each machine does next, where its time goes in money, and what a piece costs to make |
 | **Supply chain** | What is late and which orders hang on it, what to order today and from whom, whether that plan would have held on past weeks, and which orders have something from a bad delivery |
 | **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
 | **Ask AI** | A panel beside any window that knows what the window shows |

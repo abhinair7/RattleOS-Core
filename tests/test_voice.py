@@ -3,6 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import date, timedelta
 
 from apps import business
 from launcher.voice import tidy, understand
@@ -334,6 +335,8 @@ TRANSCRIPTS = RECOGNIZER + [
     ("stop meal three spindle too hot", HOT),
 ]
 
+CHRISTMAS = date.today().year + (date.today() > date(date.today().year, 12, 25))
+FRIDAY = (date.today() + timedelta(days=(3 - date.today().weekday()) % 7 + 1)).isoformat()
 EXTRA = [
     ("open " + app, show(app)) for app in
     "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup".split()
@@ -362,6 +365,32 @@ EXTRA = [
     ("drop decision three", change("check_decision", decision=3, verdict="drop")),
     ("set the service level to 97 percent", change("set_planning", service=97)),
     ("be sure in 98 of 100 rounds", change("set_planning", service=98)),
+    ("start the next step of job 5 on tester 7", change("start_step", work_order=5, machine="Tester 7")),
+    ("begin work order 5", change("start_step", work_order=5)),
+    ("Mill 2 is done with 5 good and 1 scrap because the ring is too wide", change("finish_step", machine="Mill 2", good=5, scrap=1, fault="The ring is too wide")),
+    ("mill 1 finished ten good", change("finish_step", machine="Mill 1", good=10)),
+    ("mill 2 is done", "safe"),
+    ("a customer sent back two star trackers because the lens was scratched", change("note_fault", product="Star tracker", kind="Lens was scratched", pieces=2)),
+    ("the early shift is Monday to Friday from 6 to 2 pm", change("set_hours", name="Early", days="monday to friday", began="06:00", ended="14:00")),
+    ("the night shift runs mon to thu from 10 pm to half past 6", change("set_hours", name="Night", days="mon to thu", began="22:00", ended="06:30")),
+    ("remove the late shift", change("remove_hours", name="Late")),
+    ("we are closed on 2030-08-01 for the fair", change("set_closed", name="The fair", first="2030-08-01")),
+    ("nobody works from 2030-08-01 to 2030-08-14 for summer", change("set_closed", name="Summer", first="2030-08-01", last="2030-08-14")),
+    ("nobody works from the moon to august for summer", "safe"),
+    ("an hour on mill 2 costs 95", change("set_rate", machine="Mill 2", rate=95)),
+    ("to make a star tracker grind the lens on mill 1 takes 20 minutes each and 30 minutes to set up", change("set_step", product="Star tracker", name="Grind the lens", machine="Mill 1", each=20, setup=30)),
+    ("take away step 2 of the star tracker", change("remove_step", product="Star tracker", step="2")),
+    ("measure the lens width of the star tracker at step 1 in mm between 24.9 and 25.1", change("add_measure", product="Star tracker", step="1", name="Lens width", unit="mm", low=24.9, high=25.1)),
+    ("ring diameter is 300.01", change("note_measure", measure="Ring diameter", found=[300.01])),
+    ("the ring diameter was 300 point 0 1 and 300.02 on mill 2", change("note_measure", measure="Ring diameter", found=[300.01, 300.02], machine="Mill 2")),
+    (f"we work on christmas {CHRISTMAS}", change("remove_closed", name=f"Christmas {CHRISTMAS}")),
+    ("the bearing seat was put right", change("renew_measure", measure="Bearing seat")),
+    ("what runs next", {"kind": "open", "app": "production", "find": "next"}),
+    ("what will be late", {"kind": "open", "app": "planning", "find": "jobs"}),
+    ("can we promise 12 star trackers by friday", dict(show("planning", "promise"), given=dict(product="Star tracker", quantity=12, day=FRIDAY))),
+    ("can we make twenty reaction wheels", dict(show("planning", "promise"), given=dict(product="Reaction wheel", quantity=20, day=None))),
+    ("can we promise a date", show("planning", "promise")),
+    ("what goes wrong", {"kind": "open", "app": "quality", "find": "wrong"}),
     ("the image sensor needs a new filter", "solve"),
     ("go to AI setup", show("setup")),
     ("open late orders", show("orders", "late")),

@@ -51,6 +51,20 @@ pub fn beyond(t: f64, free: f64) -> f64 {
     beta(free / 2.0, 0.5, free / (free + t * t))
 }
 
+/// The value that a normal distribution stays under with this chance (Acklam's approximation, right to seven digits).
+pub fn normal(share: f64) -> f64 {
+    if share > 0.5 { return -normal(1.0 - share) }
+    let fold = |c: &[f64], x: f64| c.iter().fold(0.0, |a, b| a * x + b);
+    if share < 0.02425 {
+        let q = (-2.0 * share.max(1e-300).ln()).sqrt();
+        return fold(&[-7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783], q)
+            / fold(&[7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996, 3.754408661907416, 1.0], q);
+    }
+    let (q, r) = (share - 0.5, (share - 0.5).powi(2));
+    fold(&[-3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2, 1.383577518672690e2, -3.066479806614716e1, 2.506628277459239], r) * q
+        / fold(&[-5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2, 6.680131188771972e1, -1.328068155288572e1, 1.0], r)
+}
+
 /// The value that Student's t stays within, on both sides of 0, in 95 of 100 cases.
 pub fn within95(free: f64) -> f64 {
     let (mut low, mut high) = (0.0, 1e4);
@@ -254,6 +268,7 @@ mod tests {
 
     #[test]
     fn the_distributions_agree_with_scipy() {
+        for (share, at) in [(0.5, 0.0), (0.975, 1.959963984540054), (0.999, 3.090232306167813), (0.02, -2.053748910631823), (1e-6, -4.753424308822899)] { assert!((normal(share) - at).abs() < 5e-8, "{share}") }
         for (t, free, cdf) in [(-2.5, 3.0, 0.043_853_323_504_032_78), (-6.0, 147.0, 7.346_280_375_886_009e-9)] { near(beyond(t, free) / 2.0, cdf) }
         for (t, free, cdf) in [(0.7, 12.0, 0.751_362_923_104_646_3), (1.2, 1.0, 0.778_857_938_376_304_5)] { near(1.0 - beyond(t, free) / 2.0, cdf) }
         for (free, q) in [(1.0, 12.706_204_736_174_694), (4.0, 2.776_445_105_197_793_4), (9.0, 2.262_157_162_798_205), (147.0, 1.976_233_308_895_327)] { near(within95(free), q) }

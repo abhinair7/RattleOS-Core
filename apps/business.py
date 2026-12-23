@@ -12,7 +12,7 @@ import random
 import re
 import sqlite3
 
-from . import before, decisions, recall, store, supply
+from . import before, decisions, making, recall, store, supply
 from .records import MONEY, Refused, cents, day, field, find, moment, named_in, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS jobs(id INTEGER PRIMARY KEY, product INTEGER NOT NULL
     scrap INTEGER NOT NULL DEFAULT 0, due TEXT NOT NULL, finished TEXT);
 """
 KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier')), record INTEGER NOT NULL, PRIMARY KEY(kind, record));\n"
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -51,7 +51,7 @@ def connect(path):
 # asked of the records here is answered without the rows that a person keeps on this computer, whoever wrote the question.
 # The function names_kept says whether a text that a person wrote names such a row: by name, person, email, phone or number.
 VEIL = """
-CREATE TEMP VIEW machines AS SELECT id, name, kind, CASE WHEN names_kept(stopped) THEN 'The reason stays on this computer' ELSE stopped END stopped, since FROM main.machines;
+CREATE TEMP VIEW machines AS SELECT id, name, kind, CASE WHEN names_kept(stopped) THEN 'The reason stays on this computer' ELSE stopped END stopped, since, rate FROM main.machines;
 CREATE TEMP VIEW stops AS SELECT id, machine, CASE WHEN names_kept(reason) THEN 'The reason stays on this computer' ELSE reason END reason, began, ended FROM main.stops;
 CREATE TEMP VIEW kept AS SELECT * FROM main.kept WHERE 0;
 CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
@@ -67,7 +67,7 @@ CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purch
 CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
 CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
     UNION SELECT material FROM main.purchase_lines WHERE purchase NOT IN (SELECT id FROM temp.purchases)) THEN 0 ELSE cost END AS cost, stock, reorder FROM main.materials;
-""" + decisions.VEIL
+""" + decisions.VEIL + making.VEIL
 
 
 def staying(db):
@@ -190,10 +190,11 @@ def invoices(db, search="", status=""):
 def machines(db, search=""):
     now, found = datetime.now(), []
     for machine in rows(db, "SELECT * FROM machines WHERE instr(lower(name||' '||kind), lower(?)) ORDER BY name", text(search, "Search", needed=False)):
+        # What runs on it now, else the soonest work order that is meant for it.
         job = rows(
             db,
-            """SELECT j.id, p.name product, j.quantity, j.good, j.scrap, j.due FROM jobs j JOIN products p ON p.id=j.product
-            WHERE j.machine=? AND j.finished IS NULL ORDER BY j.due, j.id LIMIT 1""",
+            """SELECT j.id, p.name product, j.quantity, j.good, j.scrap, j.due, (SELECT s.name FROM runs r JOIN steps s ON s.id=r.step WHERE r.machine=j.machine AND r.job=j.id AND r.ended IS NULL) step
+            FROM jobs j JOIN products p ON p.id=j.product WHERE j.machine=? AND j.finished IS NULL ORDER BY step IS NULL, j.due, j.id LIMIT 1""",
             machine["id"],
         )
         week, lost = now - timedelta(days=7), 0
@@ -485,18 +486,10 @@ def create_work_order(db, product, quantity, machine, due):
 def report_output(db, work_order, good, scrap=0):
     job = numbered(db, "jobs", work_order, "Work order")
     good, scrap = whole(good, "Good parts"), whole(scrap, "Scrap")
-    if job["finished"]:
-        raise Refused(f"Work order {job['id']} is already finished.")
     if not good + scrap:
         raise Refused("Enter how many parts were made.")
-    if job["good"] + good > job["quantity"]:
-        raise Refused(f"Work order {job['id']} only needs {job['quantity'] - job['good']} more.")
-    ready = job["good"] + good == job["quantity"]
-    db.execute("UPDATE jobs SET good=good+?, scrap=scrap+?, finished=? WHERE id=?", (good, scrap, moment() if ready else None, job["id"]))
-    db.execute("UPDATE products SET stock=stock+? WHERE id=?", (good, job["product"]))
-    made = db.execute("INSERT INTO made(job,product,day,good,scrap) VALUES(?,?,?,?,?)", (job["id"], job["product"], date.today().isoformat(), good, scrap)).lastrowid
-    left = "It is finished." if ready else f"{job['quantity'] - job['good'] - good} to go."
-    return {"done": f"Added {good} to stock for work order {job['id']}. {left}{supply.use(db, job['product'], good + scrap, made)}"}
+    said = making.output(db, job, good, scrap)
+    return {"done": f"Added {good} to stock for work order {job['id']}. {said}"}
 
 
 SEARCH = field("string", "Part of a name. Leave out for all of them.")
@@ -595,6 +588,7 @@ OPERATIONS = {
     ),
     **supply.OPERATIONS,
     **decisions.OPERATIONS,
+    **making.OPERATIONS,
 }
 
 
@@ -707,6 +701,7 @@ LINES = {
     "ship_order": {"order": "Order"}, "cancel_order": {"order": "Order"}, "create_invoice": {"order": "Order", "due_in_days": "Due in days"}, "mark_paid": {"invoice": "Invoice"},
     **supply.LINES,
     **decisions.LINES,
+    **making.LINES,
 }
 
 
@@ -737,6 +732,8 @@ def details(db, name, arguments):
 
     if name in supply.OPERATIONS:
         exact = supply.details(db, name, arguments, show, amount)
+    elif name in making.OPERATIONS:
+        exact = making.details(db, name, arguments, show, amount)
     elif name in decisions.OPERATIONS:
         exact = decisions.details(db, name, arguments, show, currency)
     elif name == "add_customer":
@@ -987,6 +984,7 @@ def invent(db):
     db.execute("UPDATE machines SET stopped='Spindle too hot', since=? WHERE id=2", (began,))
     supply.invent(db, today)
     recall.invent(db, today)
+    making.invent(db, today)
     decisions.invent(db, today)
     db.execute("DELETE FROM moves")
     db.execute("INSERT INTO moves(kind,record,day,change) VALUES('start',0,?,0)", ((today - timedelta(days=750)).isoformat(),))

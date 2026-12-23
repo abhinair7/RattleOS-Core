@@ -18,6 +18,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from .model_queue import models as inference
+
 WORDS = "engine valve orbit panel signal torque vector copper frame bearing sensor launch thermal strut relay array".split()
 
 
@@ -120,10 +122,11 @@ class Load:
 
     def run(self):
         try:
-            self.one(time.perf_counter(), -1)  # Not counted: the server may still be loading the model.
-            self.state, self.began = "running", time.perf_counter()
-            (self.closed if self.mode == "closed" else self.open)()
-            self.state = "stopped" if self.stopped.is_set() else "done"
+            with inference.use("Load test", background=True, cancelled=self.stopped.is_set):
+                self.one(time.perf_counter(), -1)  # Not counted: the server may still be loading the model.
+                self.state, self.began = "running", time.perf_counter()
+                (self.closed if self.mode == "closed" else self.open)()
+                self.state = "stopped" if self.stopped.is_set() else "done"
         except Exception as error:  # The page has to say what went wrong.
             self.state, self.error = "failed", str(error)[:300] or type(error).__name__
         self.took = time.perf_counter() - self.began if self.began else 0

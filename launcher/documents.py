@@ -38,6 +38,14 @@ CAGE = ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*
 TABLES = """
 CREATE TABLE IF NOT EXISTS documents(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, kind TEXT NOT NULL, sha TEXT NOT NULL UNIQUE,
     added INTEGER NOT NULL, bytes INTEGER NOT NULL, scanned INTEGER NOT NULL, stays INTEGER NOT NULL DEFAULT 1, apps TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS agent_memory(document INTEGER, page INTEGER, note TEXT NOT NULL, saved REAL NOT NULL,
+    expires REAL NOT NULL, PRIMARY KEY(document,page));
+CREATE TRIGGER IF NOT EXISTS forget_removed AFTER DELETE ON documents BEGIN
+    DELETE FROM agent_memory WHERE document=OLD.id;
+END;
+CREATE TRIGGER IF NOT EXISTS forget_revoked AFTER UPDATE OF apps ON documents WHEN instr(NEW.apps, '"agents"')=0 BEGIN
+    DELETE FROM agent_memory WHERE document=OLD.id;
+END;
 CREATE TABLE IF NOT EXISTS versions(old INTEGER PRIMARY KEY, newer INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS intake(document INTEGER, page INTEGER, fields TEXT NOT NULL, PRIMARY KEY(document, page));
 CREATE TABLE IF NOT EXISTS pages(document INTEGER NOT NULL, page INTEGER NOT NULL, text TEXT NOT NULL, places TEXT, PRIMARY KEY(document, page));

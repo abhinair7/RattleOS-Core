@@ -139,19 +139,20 @@ def signals(db):
 # Changing
 
 
-def takes(db, product, count):
-    """What this many parts are made of, and how much of it is there."""
-    parts = rows(db, "SELECT m.id, m.name, m.unit, m.stock, r.quantity * ? need FROM recipes r JOIN materials m ON m.id=r.material WHERE r.product=? ORDER BY m.name", count, product)
+def takes(db, product, count, place=None):
+    """What this many parts are made of, and how much of it is there. With a place, only what has gone in up to that step."""
+    parts = rows(db, """SELECT m.id, m.name, m.unit, m.stock, r.quantity * ? need FROM recipes r JOIN materials m ON m.id=r.material LEFT JOIN steps s ON s.id=r.step
+        WHERE r.product=? AND (? IS NULL OR coalesce(s.place, 1) <= ?) ORDER BY m.name""", count, product, place, place)
     for part in parts:
         if part["need"] > MOST:
             raise Refused(f"That would take {part['need']:,} {part['unit']} of {part['name']}. Check what one of them is made of.")
     return parts
 
 
-def use(db, product, count, made=None):
+def use(db, product, count, made=None, place=None):
     """Take what these parts were made of off the shelf. Says so where the count can't be right."""
     wrong = []
-    for part in takes(db, product, count):
+    for part in takes(db, product, count, place):
         need = part["need"]
         db.execute("UPDATE materials SET stock=max(0, stock-?) WHERE id=?", (need, part["id"]))
         db.execute("INSERT INTO uses(material,day,quantity,made) VALUES(?,?,?,?)", (part["id"], date.today().isoformat(), need, made))
@@ -207,12 +208,16 @@ def set_offer(db, supplier, material, price, days, least=1, pack=1):
     return {"done": f"{who['name']} sells {row['name']} and needs {many} days."}
 
 
-def set_recipe(db, product, material, quantity):
+def set_recipe(db, product, material, quantity, step=None):
     made, row, many = find(db, "products", product, "Product"), find(db, "materials", material, "Material"), whole(quantity, "Quantity")
+    from .making import which  # That one needs this file first.
+
+    old = db.execute("SELECT step FROM recipes WHERE product=? AND material=?", (made["id"], row["id"])).fetchone()
+    at = which(db, made, step) if step not in (None, "") else None
     db.execute("DELETE FROM recipes WHERE product=? AND material=?", (made["id"], row["id"]))
     if many:
-        db.execute("INSERT INTO recipes VALUES(?,?,?)", (made["id"], row["id"], many))
-    return {"done": f"One {made['name']} takes {many} {row['unit']} of {row['name']}." if many else f"{made['name']} no longer takes {row['name']}."}
+        db.execute("INSERT INTO recipes(product,material,quantity,step) VALUES(?,?,?,?)", (made["id"], row["id"], many, at["id"] if at else old and old[0]))
+    return {"done": f"One {made['name']} takes {many} {row['unit']} of {row['name']}{', at “' + at['name'] + '”' if at else ''}." if many else f"{made['name']} no longer takes {row['name']}."}
 
 
 def price_of(db, supplier, row):
@@ -321,7 +326,8 @@ OPERATIONS = {
     "count_material": (count_material, True, "Change a material's count", "Set how much of a material there is now.", {"material": MATERIAL, "stock": field("integer", "The new count")}, ["material", "stock"]),
     "set_level": (set_level, True, "Change a material's reorder level", "Set the stock at which a material is ordered.", {"material": MATERIAL, "reorder_at": field("integer", "The new level")}, ["material", "reorder_at"]),
     "set_offer": (set_offer, True, "Change a supplier's terms", "Set what a supplier asks for a material and how long it takes.", {"supplier": field("string", "Supplier name"), "material": MATERIAL, "price": field("number", "Price each"), "days": field("integer", "Days until it arrives"), "least": field("integer", "The least that it sells"), "pack": field("integer", "It sells whole packs of this many")}, ["supplier", "material", "price", "days"]),
-    "set_recipe": (set_recipe, True, "Change what a product is made of", "Set how much of a material one product takes. 0 takes it off the list.", {"product": field("string", "Name or code"), "material": MATERIAL, "quantity": field("integer", "For one product")}, ["product", "material", "quantity"]),
+    "set_recipe": (set_recipe, True, "Change what a product is made of", "Set how much of a material one product takes. 0 takes it off the list.", {"product": field("string", "Name or code"), "material": MATERIAL, "quantity": field("integer", "For one product"),
+                    "step": field("string", "The step that needs it, by name or place. The first one if left out")}, ["product", "material", "quantity"]),
     "create_purchase": (create_purchase, True, "Create a purchase order", "Write down a purchase order at the supplier's price. It isn't sent to anyone.", {"supplier": field("string", "Supplier name"), "lines": field("array", "What to buy", items={"type": "object", "properties": {"material": MATERIAL, "quantity": field("integer", "How many"), "due": field("string", "Only if this one is due on another day")}, "required": ["material", "quantity"]}), "due": field("string", "Date, such as 2027-03-31. Leave out for the supplier's usual time"), "reference": field("string", "Your own number for it")}, ["supplier", "lines"]),
     "receive": (receive, True, "Record a delivery", "Add what arrived to stock, and record what was rejected.", {"purchase": field("integer", "Purchase order number"), "material": MATERIAL, "good": field("integer", "Good ones"), "bad": field("integer", "Rejected ones"), "line": field("integer", "The line's number, if the order has this material more than once"), "batch": field("string", "The supplier's batch or lot number")}, ["purchase", "material", "good"]),
     "cancel_purchase": (cancel_purchase, True, "Close a purchase order", "Stop waiting for what hasn't arrived.", {"purchase": field("integer", "Purchase order number")}, ["purchase"]),
@@ -333,7 +339,7 @@ LINES = {
     "count_material": {"material": "Material", "stock": "New count"},
     "set_level": {"material": "Material", "reorder_at": "New level"},
     "set_offer": {"supplier": "Supplier", "material": "Material", "price": "Price each", "days": "Days to deliver", "least": "Sold from", "pack": "In packs of"},
-    "set_recipe": {"product": "Product", "material": "Material", "quantity": "For one product"},
+    "set_recipe": {"product": "Product", "material": "Material", "quantity": "For one product", "step": "Goes in at"},
     "create_purchase": {"supplier": "Supplier", "lines": "Material", "due": "Due", "reference": "Your reference"},
     "receive": {"purchase": "Purchase order", "material": "Material", "good": "Good ones to add", "bad": "Rejected", "line": "Promised for", "batch": "Batch"},
     "cancel_purchase": {"purchase": "Purchase order"},
@@ -388,6 +394,11 @@ def details(db, name, arguments, show, amount):
         show("Material", f"{row['name']} ({row['code']})")
         show("Now", f"{now[0]['quantity'] if now else 0} {row['unit']}")
         show("For one product", f"{exact['quantity']} {row['unit']}")
+        if arguments.get("step") not in (None, ""):
+            from .making import which
+            one = which(db, made, arguments["step"])
+            exact["step"] = one["name"]
+            show("Goes in at", f"{one['place']}, {one['name']}")
     elif name == "create_purchase":
         who, total = find(db, "suppliers", arguments["supplier"], "Supplier"), 0
         exact = {"supplier": who["id"], "lines": []}

@@ -37,7 +37,7 @@ class HealthTest(unittest.TestCase):
                    "INSERT INTO products VALUES(1,'P1','Free part',0,1,0),(2,'P2','Part',100,1,0)",
                    "INSERT INTO orders(id,customer,day,status) VALUES(1,1,'2026-10-01','open'),(2,1,'2026-10-01','shipped'),(3,1,'2026-12-20','open'),(4,3,'2026-09-01','shipped')",
                    "INSERT INTO invoices VALUES(1,4,'2026-09-01','2026-10-01',0,100,NULL)",
-                   "INSERT INTO machines VALUES(1,'Mill','mill','Too hot','2026-12-20T09:00')",
+                   "INSERT INTO machines(id,name,kind,stopped,since) VALUES(1,'Mill','mill','Too hot','2026-12-20T09:00')",
                    "INSERT INTO stops VALUES(1,1,'Too hot','2026-12-20T09:00',NULL)",
                    "INSERT INTO jobs VALUES(1,2,1,5,0,0,'2026-12-20',NULL)")
         self.assertEqual(self.names(), {

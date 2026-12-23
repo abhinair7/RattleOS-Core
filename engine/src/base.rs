@@ -408,6 +408,19 @@ impl Base {
         Ok(())
     }
 
+    /// Read only the approved fields back through a newly opened database.
+    pub fn matches_write(&self, given: &Value, id: i64) -> Result<bool, String> {
+        let table = self.table(given)?;
+        let row = self.row(table, id)?;
+        for (name, value) in given["values"].as_object().ok_or("Missing values.")? {
+            let i = table.columns.iter().position(|c| c.name == *name).ok_or("Column no longer exists.")?;
+            if row.get(i) != Some(&table.columns[i].take(value)?) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
     pub fn change(&mut self, given: &Value) -> Result<Value, String> {
         let base = &*self;
         match word(given, "do")? {
@@ -437,19 +450,20 @@ impl Base {
             "edit" => {
                 let t = base.table(given)?;
                 let (id, values) = (given["id"].as_i64().ok_or("Pick a row.")?, given["values"].as_object().ok_or("There is nothing to change.")?);
-                base.whole(|| {
+                let changed = base.whole(|| {
                     let was = t.object(&base.row(t, id)?);
                     base.write(t, id, values)?;
                     let now = t.object(&base.row(t, id)?);
                     let before: Map<String, Value> = values.keys().filter(|k| was[*k] != now[*k]).map(|k| (k.clone(), was[k].clone())).collect();
                     let after: Map<String, Value> = before.keys().map(|k| (k.clone(), now[k].clone())).collect();
                     if before.is_empty() {
-                        return Ok(());
+                        return Ok(false);
                     }
                     let what = before.keys().cloned().collect::<Vec<_>>().join(", ");
-                    base.note(given, "edit", &json!({"table": t.name, "id": id, "before": before, "after": after}), &format!("Changed {what} of row {id} in {}", t.name))
+                    base.note(given, "edit", &json!({"table": t.name, "id": id, "before": before, "after": after}), &format!("Changed {what} of row {id} in {}", t.name))?;
+                    Ok(true)
                 })?;
-                Ok(json!({}))
+                Ok(if !changed && given["by"].is_string() { json!({"unchanged": true}) } else { json!({}) })
             }
             "remove" => {
                 let t = base.table(given)?;

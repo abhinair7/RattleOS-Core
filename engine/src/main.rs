@@ -34,10 +34,13 @@ mod moving;
 mod orientation;
 mod net;
 mod parquet;
+mod quality;
 mod queue;
 mod recall;
 mod room;
+mod schedule;
 mod serve;
+mod shop;
 mod signals;
 mod skill;
 mod sqlite;
@@ -109,6 +112,9 @@ fn main() -> ExitCode {
         [agent, kernel] if agent == "agent" => agent::run(Path::new(kernel)),
         [one] if one == "orientation" => input().and_then(|given| orientation::run(&given)),
         [one] if one == "recall" => input().and_then(|given| recall::run(&given)),
+        [one] if one == "schedule" => input().and_then(|given| schedule::run(&given)),
+        [one] if one == "shop" => input().and_then(|given| shop::run(&given)),
+        [one] if one == "quality" => input().and_then(|given| quality::run(&given)),
         [one] if one == "memo" => input().and_then(|given| memo::run(&given)),
         [one] if one == "ask" => input().and_then(|given| ask::run(&given)),
         [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" => {

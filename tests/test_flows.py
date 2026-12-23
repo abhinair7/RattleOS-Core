@@ -179,10 +179,14 @@ class Flow(test_agents.Stage, test_documents.Case):
                  "add_machine": {"name": "N", "kind": "K"}, "stop_machine": {"machine": 1, "reason": "R"}, "restart_machine": {"machine": 1}, "create_work_order": {"product": 1, "quantity": 1, "machine": 1, "due": soon},
                  "report_output": {"work_order": 1, "good": 1, "scrap": 1}, "ship_order": {"order": 1}, "cancel_order": {"order": 1}, "create_invoice": {"order": 1, "due_in_days": 1}, "mark_paid": {"invoice": 1},
                  "add_supplier": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_material": {"name": "N", "code": "C", "unit": "kg", "cost": 1, "stock": 1, "reorder_at": 1}, "count_material": {"material": 1, "stock": 1},
-                 "set_level": {"material": 1, "reorder_at": 1}, "set_offer": {"supplier": 1, "material": 1, "price": 1, "days": 1, "least": 1, "pack": 1}, "set_recipe": {"product": 1, "material": 1, "quantity": 1},
+                 "set_level": {"material": 1, "reorder_at": 1}, "set_offer": {"supplier": 1, "material": 1, "price": 1, "days": 1, "least": 1, "pack": 1}, "set_recipe": {"product": 1, "material": 1, "quantity": 1, "step": "1"},
                  "create_purchase": {"supplier": 1, "lines": [{"material": 1, "quantity": 1}], "due": soon, "reference": "R"}, "receive": {"purchase": 1, "material": 1, "good": 1, "bad": 1, "line": 1, "batch": "B"}, "cancel_purchase": {"purchase": 1},
                  "write_decision": {"title": "T", "why": "W", "weeks": 4, "instead": "I", "expects": "E", "figure": "on_time", "about": 1, "low": 60, "high": 90, "unit": "", "sure": 80}, "check_decision": {"decision": 2, "verdict": "keep", "learned": "L", "came": 1},
-                 "set_planning": {"service": 95, "holding": 20, "placing": 60, "slip": 1}}
+                 "set_planning": {"service": 95, "holding": 20, "placing": 60, "slip": 1},
+                 "set_step": {"product": 1, "name": "N", "machine": 1, "each": 1, "setup": 1, "place": 1, "alike": True}, "remove_step": {"product": 1, "step": "1"}, "start_step": {"work_order": 5, "step": "Light test", "machine": "Tester 7"},
+                 "finish_step": {"machine": 1, "good": 1, "rework": 1, "scrap": 1, "setup": 1, "fault": "F"}, "note_fault": {"product": 1, "kind": "K", "pieces": 1, "outcome": "scrap", "step": "1", "cost": 1}, "set_hours": {"name": "N", "days": "Mon", "began": "06:00", "ended": "07:00"},
+                 "remove_hours": {"name": "Late"}, "set_closed": {"name": "N", "first": soon, "last": soon}, "remove_closed": {"name": f"New Year {date.today().year + 1}"}, "set_rate": {"machine": 1, "rate": 1},
+                 "add_measure": {"product": 1, "step": "1", "name": "N", "unit": "mm", "low": 1, "high": 2}, "note_measure": {"measure": "Ring diameter", "found": [300], "machine": "Mill 2"}, "renew_measure": {"measure": "Ring diameter"}}
         self.assertEqual(set(given), {n for n, o in business.OPERATIONS.items() if o[1]})
         with business.closing(business.connect(self.desk.file)) as db:
             first = db.execute("SELECT purchase, material, id FROM purchase_lines ORDER BY id").fetchone()

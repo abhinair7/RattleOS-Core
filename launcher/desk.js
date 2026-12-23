@@ -5,7 +5,9 @@ const APPS = {
   overview: { name: 'Overview', size: [1100, 700], full: true, icon: 'M4 19V11M10 19V5M16 19v-6M21 19H3', make: overview },
   builder: { name: 'Builder', size: [1120, 760], icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.5 1.100 1.300 1.100 2.200h5c0-.9.4-1.700 1.100-2.200A6 6 0 0 0 12 3z', make: w => builder(w) },
   supply: { name: 'Supply chain', size: [1240, 800], full: true, icon: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM17 19a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3z', make: w => supplyChain(w) },
-  production: { name: 'Production', size: [1180, 760], full: true, icon: 'M3 20V10l5 3.500V10l5 3.500V10l5 3.500V20zM18 13V4h3v16M7 17h2M12 17h2', make: production },
+  production: { name: 'Production', size: [1240, 800], full: true, icon: 'M3 20V10l5 3.500V10l5 3.500V10l5 3.500V20zM18 13V4h3v16M7 17h2M12 17h2', make: production },
+  planning: { name: 'Planning', size: [1240, 800], full: true, icon: 'M4 6h16M4 12h16M4 18h16M7 4v4M13 10v4M10 16v4', make: w => planning(w) },
+  quality: { name: 'Quality', size: [1240, 800], full: true, icon: 'M3 17l5-6 4 3 4-7 5 4M3 21h18M3 4h18', make: w => quality(w) },
   reports: { name: 'Reports', size: [1180, 800], icon: 'M5 20V9M12 20V4M19 20v-7', make: w => reports(w) },
   customers: { name: 'Customers', size: [1160, 720], icon: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c.3-4 3-6 6.500-6s6.200 2 6.500 6M16 4.500a3.500 3.500 0 0 1 0 6.500M18 14.500c2 .8 3.300 2.600 3.500 5.500', make: w => customers(w) },
   orders: { name: 'Orders', size: [1160, 720], icon: 'M3 7.500l9-4.500 9 4.500v9L12 21l-9-4.500zM3 7.500l9 4.500 9-4.500M12 12v9', make: w => orders(w) },
@@ -84,7 +86,7 @@ const TOOLS = Object.fromEntries([
 // The desktop holds what people open every day. Start and search have everything.
 const DESKTOP = ['builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
 const GROUPS = [
-  ['Company', ['overview', 'supply', 'production', 'customers', 'orders', 'stock', 'invoices']],
+  ['Company', ['overview', 'supply', 'planning', 'production', 'quality', 'customers', 'orders', 'stock', 'invoices']],
   ['Look and ask', ['assistant', 'work', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],

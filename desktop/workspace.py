@@ -37,6 +37,12 @@ class CompanyHandler(launcher.Handler):
             "/api/desk/answer",
             "/api/desk/confirm",
             "/api/desk/controls",
+            "/api/desk/promise",
+            "/api/desk/time",
+            "/api/desk/recall",
+            "/api/desk/figure",
+            "/api/desk/signals",
+            "/api/desk/example",
         }:
             return self.reply(
                 403,
@@ -61,6 +67,9 @@ class CompanyHandler(launcher.Handler):
                 "/api/desk/look",
                 "/api/desk/schema",
                 "/api/desk/supply",
+                "/api/desk/planned",
+                "/api/desk/quality",
+                "/api/desk/decisions",
                 "/api/desk/catalog",
                 "/api/desk/documents",
                 "/api/desk/changes",

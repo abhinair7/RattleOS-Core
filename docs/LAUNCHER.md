@@ -49,6 +49,15 @@ Who gets the stock follows the usual rule of material planning, called pegging. 
 
 Supply chain shows what is late from suppliers and which orders hang on it, what to order today and from whom, and whether that plan would have held. The records are in `apps/supply.py` (suppliers, materials, what a product is made of, prices, purchase orders, deliveries, use), the sums in `engine/src/supply.rs`, and no model is involved.
 
+Production, Planning and Quality work from the steps that each product goes through, the runs on each machine, faults, measured sizes, shifts and days off. The records are in `apps/making.py`, and `launcher/making.py` hands them to the engine. No model is involved.
+
+- **The plan** (`engine/src/schedule.rs`) puts every step that is left on a machine that can do it, within the working hours. It tries many orders of work and keeps the one that loses the least by being late. "Safe to promise" is the day by which a work order is done 9 times of 10, drawn from how long your own runs took and how often machines stopped. "Can I trust it?" checks such ranges on past runs.
+- **Time and cost** (`engine/src/shop.rs`): what each machine lost to stops, setting up, slow running and faults, in money, and what a piece costs with its material, its machine hours and its scrap.
+- **Has it moved?** (`engine/src/quality.rs`): each sample is held against all those before it, so there are no limits to set up. A steady process sets it off by mistake about once in 200 samples. The day of the move is the one that parts the samples best.
+- **Where faults come from:** a machine or shift is named only if the difference is more than chance over everything that was compared. Pieces of one run count as one piece of evidence.
+
+Who ran a machine isn't recorded. Say "can we promise 12 star trackers by Friday", "what will be late" or "ring diameter is 300.01 on Mill 2" and it is worked out or written down without a model.
+
 "Early signals" in Supply chain are counts that may move before use does: orders, overdue invoices, machine stops, and any table of yours with a date in it, such as quote requests. Each is tried on past weeks that it hadn't seen, and only a signal whose forecasts came closer than chance explains (weeks close together count as one piece of evidence, and Holm's correction goes over all that were tried) changes the plan. It is left out again when that ends. A signal that can't be read never stops the plan. The sums are in `engine/src/signals.rs`.
 
 To trace a bad delivery, open its material in Supply chain and choose "Who got it?", or type its batch number in the search box. Your records don't say which piece went where, so an order counts as "surely" only if it must have some, however people took things off the shelf, and as clear only if it can't have any. The bounds are in `engine/src/recall.rs` and are exact on small cases, checked against every possible order of taking. They rely on your stock counts being right, and on records that are complete since the day that the window names. Note the batch when a delivery arrives, or bring it in with your purchase orders.
@@ -89,13 +98,17 @@ The Builder takes a problem in plain words, says what is worth building and what
 - A file is matched by its column names. If something is missing, it says what and makes nothing.
 - A workflow that it builds uses no AI, reads the whole table, and runs when you click it.
 
+What was made is then read back: the table from its own file, and what the app says about it, beside what was agreed. If a row, a column or a step differs, it says "Check failed" and what to look at (`launcher/inspection.py`). The workflow isn't run for this, since it may change something.
+
 It isn't part of the Rattle kernel or its proofs. The kernel decides before anything is built from your data, and again on every step that runs.
 
 ### When an agent's work counts as done
 
-Pick the check before you run it: the answer quotes a document you picked, word for word, or the database confirms a change. A program does the check, never the model. A change counts only when the database has made it, not when the model says so.
+Pick the check before you run it: the answer quotes a document you picked, word for word, or the database confirms a change. A program does the check, never the model. A change counts only when the database has made it and the row, read again through a new connection, holds the values you approved. A row that already had them doesn't count as a change.
 
-An agent and a test in Best setup never use the model at the same time. The second one waits, and you can stop it while it does. Pages that an answer used can be kept at hand for an hour, or until you quit. Only the document and page number are kept, never its text.
+One model runs at a time on this computer (`launcher/model_queue.py`), since two would push each other out of memory. The Assistant, agents and workflows go before tests, and you can stop anything while it waits. While an agent or workflow waits for your yes, others use the model. A model on a server doesn't wait.
+
+A page that an answer used can be kept at hand for an hour, or remembered for 30 days with a note of yours. Only the document, the page number and your note are kept, never the page's text, and your note never goes to a model. All of it goes when the document is removed or agents may no longer read it.
 
 ### What an agent's model reads
 

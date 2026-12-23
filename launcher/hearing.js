@@ -90,7 +90,7 @@ async function perform(a, text, voice, card) {
       fill(open.get(left).el, 'left'); fill(open.get(right).el, 'right');
     });
   }
-  if (a.kind === 'open' && Object.hasOwn(APPS, a.app)) return go(() => launch(a.app, a.find ? { find: a.find } : undefined));
+  if (a.kind === 'open' && Object.hasOwn(APPS, a.app)) return go(() => launch(a.app, a.find ? { find: a.find, ...a.given } : undefined));
   if (a.kind === 'do') return propose(a, voice);
   if (a.kind === 'look') return go(() => setLook({ [a.key]: a.value }));
   if (a.kind === 'control') return go(() => control({ what: a.what, value: a.value }));

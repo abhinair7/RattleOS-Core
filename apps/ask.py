@@ -23,7 +23,8 @@ def gather(db):
         "stops": table("stops", "id,machine,reason,began,ended"), "made": table("made", "id,product,day,good,scrap"), "suppliers": table("suppliers", "id,name,contact,email,phone"), "materials": table("materials", "id,code,name,unit,cost,stock,reorder"),
         "offers": table("offers", "supplier,material,price,days,least,pack"), "recipes": table("recipes", "product,material,quantity"), "purchases": table("purchases", "id,supplier,day,status"), "purchase_lines": table("purchase_lines", "id,purchase,material,quantity,price,due"),
         "receipts": rows(db, "SELECT line, sum(good) good, sum(bad) bad, max(day) last FROM receipts GROUP BY line"),
-        "decisions": business.OPERATIONS["decisions"][0](db),
+        "decisions": business.OPERATIONS["decisions"][0](db), "steps": rows(db, "SELECT id, product, place, name, machine, each FROM steps WHERE gone=''"),
+        "faults": rows(db, "SELECT f.id, f.kind, f.product, f.day, f.pieces, f.outcome, r.machine FROM faults f LEFT JOIN runs r ON r.id=f.run"),
         "currency": (db.execute("SELECT currency FROM company").fetchone() or ["USD"])[0], "now": datetime.now().isoformat(timespec="minutes"),
     }
 

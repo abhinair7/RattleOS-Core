@@ -139,8 +139,59 @@ class AgentsTest(Stage, test_documents.Case):
         self.docs.govern({"id": self.doc, "apps": [], "stays": True})
         self.assertFalse(self.agents.bookmarks())
 
+    def test_saved_page_survives_restart_and_can_be_corrected_or_revoked(self):
+        with self.docs.open() as db:
+            db.execute("INSERT INTO pages(document,page,text) VALUES(?,?,?)", (self.doc, 2, "A separate unrelated secret for mill 2."))
+        run = self.go(['"The spindle of mill 2 takes bearing SKF-7014." [1]'], documents=[self.doc], search=False)
+        saved = self.agents.do({"do": "remember", "run": run["id"], "number": 1, "note": "First note"})["pins"][0]
+        fresh = type(self.agents)(self.desk)
+        self.assertEqual(fresh.bookmarks(), [saved])
+        self.assertEqual(fresh.do({"do": "annotate", "id": saved["id"], "note": "Private correction"})["pins"][0]["note"], "Private correction")
+        Model.asked.clear()
+        self.go(["SKF-7014 [1]"], documents=[self.doc], pages=[saved["id"]], search=False)
+        self.assertNotIn("Private correction", str(Model.asked))
+        self.assertNotIn("unrelated secret", str(Model.asked))
+        self.assertIn("SKF-7014", str(Model.asked))
+        self.docs.govern({"id": self.doc, "apps": [], "stays": True})
+        self.docs.govern({"id": self.doc, "apps": ["agents"], "stays": True})
+        self.assertEqual(fresh.bookmarks(), [])
+        with self.assertRaisesRegex(ValueError, "expired"):
+            self.go([], documents=[self.doc], pages=[saved["id"]])
+
+    def test_saved_page_can_be_removed_and_expires(self):
+        run = self.go(["SKF-7014 [1]"], documents=[self.doc], search=False)
+        action = {"do": "remember", "run": run["id"], "number": 1}
+        saved = self.agents.do(action)["pins"][0]
+        self.assertFalse(self.agents.do({"do": "unpin", "id": saved["id"]})["pins"])
+        saved = self.agents.do(action)["pins"][0]
+        with patch("launcher.agents.time.time", return_value=saved["expires"]):
+            self.assertFalse(self.agents.bookmarks())
+        self.assertFalse(self.agents.bookmarks())
+
+    def test_others_use_the_model_while_a_person_decides(self):
+        from launcher.model_queue import models
+        change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 9}})]
+        run = self.go([change, "Done."], tables={self.base: {"Stock": ["edit"]}})
+        self.assertTrue(run["waiting"])
+        self.until(lambda: models.status()["active"] is None)
+        with models.use("Test", timeout=1):
+            answer = threading.Thread(target=self.decide, args=(run, True))
+            answer.start()
+            self.until(lambda: run.get("queued"))
+            self.assertTrue(run["busy"])
+        answer.join(20)
+        self.assertEqual((run["busy"], run["changed"], models.status()["active"]), (False, 1, None))
+
+    def test_identical_edit_is_not_a_confirmed_change(self):
+        change = [("change_row", {"table": "Stock", "id": 1, "values": {"Count": 2}})]
+        run = self.go([change, "I made the change."], check="write", tables={self.base: {"Stock": ["edit"]}})
+        self.decide(run, True)
+        self.assertIn("confirmed no row", run["issue"])
+        self.assertTrue(run["claims"])
+
     def test_queued_agent_can_be_stopped_before_inference(self):
-        with self.agents.model_slot:
+        from launcher.model_queue import models
+        with models.use("Test"):
             run = self.go([], wait=False)
             self.until(lambda: run.get("queued"))
             self.agents.stop()

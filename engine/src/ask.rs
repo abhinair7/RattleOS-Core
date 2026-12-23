@@ -56,7 +56,7 @@ struct Spec {
     window: &'static str,
 }
 
-const SPECS: [Spec; 16] = [
+const SPECS: [Spec; 18] = [
     Spec { id: "customers", one: "customer", many: "customers", topic: "customer|client|account|buyer|company|firm", kin: &[], who: "customers", what: "customers", unit: "", sum: "", day: "",
         phrases: &[("we have to pay|we need to pay|we must pay|get|got", "!"), ("place|placed", ""), ("zero balance|no balance|no debt|owe nothing|nothing to pay|paid up|no open invoice|not owe|not owe anything", "-owes"), ("owe|owe money|debt|balance|open balance|outstanding|outstanding balance|not paid|not pay|to pay|have to pay|need to pay|still owe|suppose to pay|due to pay|money due", "+owes #owes"), ("contact|contact person|contact name|person|point of contact|main contact|contact at|reach out|speak to|talk to|speak with|talk with", "~contact"), ("email|mail|email address|mail address|contact email", "~email"), ("phone|phone number|telephone|telephone number|call|reach|contact number|contact phone|phone no|mobile|mobile number|cell|cell phone", "~phone"), ("contact detail|contact data", "~contact ~email ~phone"), ("work for|work at", "~name")],
         show: &[("Contact", "contact"), ("Orders", "orders"), ("Owes", "owes")], window: "customers" },
@@ -92,7 +92,7 @@ const SPECS: [Spec; 16] = [
         show: &[("Does", "kind"), ("", "state")], window: "production" },
     Spec { id: "works", one: "job", many: "jobs", topic: "job|work order|production order|production job|workorder", kin: &[("products", "for"), ("machines", "on")], who: "", what: "works", unit: "quantity", sum: "", day: "due",
         phrases: &[("open|unfinished|run|running|current|active|ongoing|not finish|not finished|not done|in progress|in production|going on|planned|not complete|not completed|left to do|to do|outstanding", "+open"), ("in production|in progress|being made|being produced|being built|be making|be producing|be building", "+open ."), ("status|state", "~state"),
-            ("late|overdue|behind|behind schedule|delayed|past due|past due date", "+late"), ("finish|finished|done|complete|completed|closed", "+done @finished"), ("due|need by|deadline", "@due"), ("due date|date due", "@due ^"),
+            ("late|overdue|behind|behind schedule|delayed|past due|past due date|past deadline|past their deadline|miss deadline|miss their deadline|missed deadline|missed their deadline", "+late"), ("finish|finished|done|complete|completed|closed", "+done @finished"), ("due|need by|deadline", "@due"), ("due date|date due", "@due ^"),
             ("scrap|reject|waste|bad|scrap part", "#scrap"), ("good|good part|made|produced|make", "#good"), ("piece|unit|quantity|big|large|part", "?quantity"), ("left|remaining|remain|missing|to go|still to make|to make|leave to make|left to make|to be make", "#left +open")],
         show: &[("Product", ">products"), ("Machine", ">machines"), ("Good", "good"), ("Of", "quantity"), ("Due", "due"), ("", "state")], window: "production" },
     Spec { id: "stops", one: "stop", many: "stops", topic: "stop|stoppage|breakdown|outage|standstill|interruption|downtime", kin: &[("machines", "of")], who: "", what: "reasons", unit: "", sum: "minutes", day: "began",
@@ -102,6 +102,12 @@ const SPECS: [Spec; 16] = [
     Spec { id: "made", one: "piece made", many: "pieces made", topic: "", kin: &[("products", "of")], who: "", what: "products", unit: "good", sum: "good", day: "day",
         phrases: &[("make of|made of|make from|made from|being made|being produced|being built|be making|be producing|be building", "!"), ("make|made|produce|produced|build|built|manufacture|manufactured|assemble|assembled|finished|output|production", "."), ("scrap|scrapped|waste|wasted|throw away|thrown away|scrap part|scrap piece|scrap output|output scrap", "#scrap ."), ("piece|unit|part|quantity|product|amount", "?good")],
         show: &[("Product", ">products"), ("Day", "day"), ("Good", "good"), ("Scrap", "scrap")], window: "production" },
+    Spec { id: "faults", one: "fault", many: "faults", topic: "fault|defect|flaw|quality problem|quality issue", kin: &[("products", "in"), ("machines", "on")], who: "", what: "reasons", unit: "pieces", sum: "", day: "day",
+        phrases: &[("piece|unit|part", "?pieces"), ("reworked|rework|redo|redone|repaired", "+reworked ."), ("came back|come back|sent back|send back|return|returned|returned by customer|complain|complained", "+returned ."), ("complaint", "+returned ."), ("happen|happened|find|found|notice|noticed|note|noted|occur", "@day"), ("because of|because|cause by|caused by|due to|from|with|call|called", ""), ("cause|causes|have", "."), ("kind|type|reason", "~reason")],
+        show: &[("Product", ">products"), ("Machine", ">machines"), ("Day", "day"), ("Pieces", "pieces"), ("Became", "state")], window: "quality" },
+    Spec { id: "steps", one: "step", many: "steps", topic: "step|operation|process step|work step|production step|routing", kin: &[("products", "for"), ("machines", "on")], who: "", what: "steps", unit: "", sum: "", day: "",
+        phrases: &[("make|made|build|built|produce|produced|take|need|go through|done|run|be make|how", ".")],
+        show: &[("Product", ">products"), ("Machine", ">machines"), ("A piece takes", "state")], window: "production" },
     Spec { id: "suppliers", one: "supplier", many: "suppliers", topic: "supplier|vendor|company|firm", kin: &[], who: "suppliers", what: "suppliers", unit: "", sum: "", day: "",
         phrases: &[("contact|contact person|contact name|person|point of contact|main contact|contact at|reach out|speak to|talk to|speak with|talk with", "~contact"), ("email|mail|email address|mail address|contact email", "~email"), ("phone|phone number|telephone|telephone number|call|reach|contact number|contact phone|phone no|mobile|mobile number|cell|cell phone", "~phone"), ("contact detail|contact data", "~contact ~email ~phone"), ("work for|work at", "~name")], show: &[("Contact", "contact"), ("Email", "email"), ("Open purchases", "open")], window: "supply" },
     Spec { id: "materials", one: "material", many: "materials", topic: "material|raw material|part|component|purchased part", kin: &[], who: "", what: "materials", unit: "stock", sum: "cost", day: "",
@@ -171,6 +177,7 @@ fn split(text: &str) -> Vec<Word> {
     for (short, long) in [("n't", " not"), ("what's", "what is"), ("who's", "who is"), ("where's", "where is"), ("how's", "how is"), ("when's", "when is"), ("that's", "that is"), ("it's", "it is"), ("there's", "there is"), ("'s", ""), ("s'", "s"), ("we've", "we have"), ("'ve", " have"), ("'re", " are"), ("'ll", " will")] {
         text = text.replace(short, long);
     }
+    for money in ["dollars", "euros", "pounds", "bucks"] { text = text.replace(&format!("how many {money}"), "how much money"); }
     let mut out: Vec<Word> = vec![];
     for piece in text.split(|c: char| c.is_whitespace() || "()?!;:\"“”/".contains(c)) {
         let sign = piece.starts_with('#');
@@ -423,6 +430,16 @@ fn load(v: &Value, today: i64, now: i64) -> Known {
     }).collect());
     all.insert("made", list(v, "made").iter().map(|m| Row { id: int(m, "id"), name: called(&products, int(m, "product")), links: vec![("products", int(m, "product"))], days: some(vec![("day", on(m, "day"))]), nums: vec![("good", real(m, "good")), ("scrap", real(m, "scrap"))], ..Row::default() }).collect());
 
+    all.insert("faults", list(v, "faults").iter().map(|f| {
+        let (kind, outcome) = (words(f, "kind"), words(f, "outcome"));
+        let mut links = vec![("products", int(f, "product"))];
+        if !f["machine"].is_null() { links.push(("machines", int(f, "machine"))) }
+        Row { id: int(f, "id"), name: kind.clone(), links, days: some(vec![("day", on(f, "day"))]), flags: flags(&[("reworked", outcome == "rework"), ("scrapped", outcome == "scrap"), ("returned", outcome == "customer")]),
+            nums: vec![("pieces", real(f, "pieces"))], text: vec![("reason", kind), ("state", match outcome.as_str() { "rework" => "reworked", "scrap" => "scrapped", _ => "came back" }.into())] }
+    }).collect());
+    all.insert("steps", list(v, "steps").iter().map(|s| Row { id: int(s, "id"), name: words(s, "name"), links: vec![("products", int(s, "product")), ("machines", int(s, "machine"))], nums: vec![("place", real(s, "place"))],
+        text: vec![("state", format!("{} min", commas((real(s, "each") / 6.0).round() / 10.0)))], ..Row::default() }).collect());
+
     let units: HashMap<i64, String> = list(v, "materials").iter().map(|m| (int(m, "id"), words(m, "unit"))).collect();
     let came: HashMap<i64, &Value> = list(v, "receipts").iter().map(|r| (int(r, "line"), r)).collect();
     let bought: HashMap<i64, &Value> = list(v, "purchases").iter().map(|p| (int(p, "id"), p)).collect();
@@ -525,7 +542,7 @@ struct Query {
     best: Option<Best>,
     names: Vec<(&'static str, Vec<i64>)>,
     /// Words that the reason of a stop has to have.
-    like: Vec<String>,
+    like: Vec<(String, String)>, // As it is looked up, and as it was typed.
     flags: Vec<(&'static str, bool)>,
     period: Option<(Span, Option<&'static str>)>,
     over: Option<(bool, f64, &'static str)>,
@@ -753,6 +770,8 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
                     b'^' => q.when = true,
                     b'-' => q.flags.push((&of[1..], false)),
                     b'@' if of == "@who" => q.asked = Some(s.who),
+                    // "The cheapest one available" asks for a price, of what is there.
+                    b'#' if of == "#stock" && q.best.as_ref().is_some_and(|b| b.hint.contains(&"price")) => if !q.flags.contains(&("there", true)) { q.flags.push(("there", true)) },
                     b'#' if q.measure.is_none() => { most = false; q.measure = Some(&of[1..]) }
                     b'?' => weak = Some(&of[1..]),
                     b'#' => if q.measure.is_none() || q.measure == Some(&of[1..]) { q.measure = Some(&of[1..]) },
@@ -773,12 +792,14 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
             continue;
         }
         if matches!(raw, "per" | "by" | "each" | "every") || FILLER.split_whitespace().any(|f| f == raw || f == rest[0].stem) { i += 1; continue }
-        if reasons.get(s.id).is_some_and(|r| r.contains(&rest[0].stem)) { q.like.push(rest[0].stem.clone()); i += 1; continue }
+        if reasons.get(s.id).is_some_and(|r| r.contains(&rest[0].stem)) { q.like.push((rest[0].stem.clone(), rest[0].raw.clone())); i += 1; continue }
         missed.push(i);
         i += 1;
     }
     if not { missed.push(w.len() - 1) }
     if let Some((_, at)) = few_ { if q.best.is_none() { missed.push(at) } }
+    // Money isn't counted in pieces.
+    if !MONEY.iter().any(|m| has(s, m)) { missed.extend(w.iter().position(|x| x.raw == "money")) }
     if either { q.flags.clear(); q.text = vec!["state"]; q.date = None }
     if !missed.is_empty() { return Err(missed) }
     let mine = q.names.iter().any(|n| n.0 == s.id);
@@ -794,8 +815,14 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
         // "Which machines are stopped" asks how they are now, not about each stop there was.
         "stops" if q.asked == Some("machines") && q.period.is_none() && q.best.is_none() && q.want.is_none() && w.iter().any(|x| matches!(x.raw.as_str(), "is" | "are")) => return Err(vec![]),
         "stops" if q.want.is_none() && q.best.is_none() && !q.group && q.asked.is_none() && w.iter().any(|x| x.raw == "downtime") => q.want = Some(Want::Sum),
+        // The most downtime is the most time, not the most stops.
+        "stops" if q.measure.is_none() && q.best.as_ref().is_some_and(|b| b.hint.is_empty() && !b.date) && w.iter().any(|x| x.raw == "downtime") => { q.measure = Some("minutes"); if let Some(b) = &mut q.best { b.rows = false } }
+        // What isn't finished by its deadline is late, and not only open.
+        "works" if !q.when && w.iter().any(|x| x.stem.starts_with("deadlin")) && w.iter().any(|x| x.raw == "not") => for f in &mut q.flags { if matches!(*f, ("open", true) | ("done", false)) { *f = ("late", true) } },
         // How long, or how often, machines stood still asks for the time or the stops, not for the machines.
         "stops" if q.asked == Some("machines") && q.best.is_none() && !q.group && !w.iter().any(|x| matches!(x.raw.as_str(), "which" | "what")) && (starts(w, &phrase("how long")) || starts(w, &phrase("how many time")) || starts(w, &phrase("how often"))) => { q.asked = None; if q.want.is_none() { q.want = Some(Want::Sum) } }
+        // "How is the star tracker" doesn't ask how it is made.
+        "steps" if w.iter().any(|x| x.raw == "how") && !matches!(q.want, Some(Want::Count)) && !(named("products") && w.iter().any(|x| matches!(x.raw.as_str(), "made" | "make" | "built" | "build" | "produced" | "produce"))) => return Err(vec![]),
         "made" if q.what && q.want.is_none() && w.iter().any(|x| x.raw == "output") => q.want = Some(Want::Sum),
         "recipes" if matches!(q.want, None | Some(Want::Count)) && q.asked.is_none() && q.best.is_none() && named("products") && !named("materials") => { (q.asked, q.want, q.pieces, weak) = (Some("materials"), None, false, None) }
         "offers" if !named("suppliers") && w.iter().any(|x| matches!(x.stem.as_str(), "product" | "item" | "good" | "line")) => return Err(vec![]),
@@ -902,8 +929,8 @@ fn noun(s: &Spec, q: &Query, n: Option<usize>, known: &Known) -> String {
     let column = q.period.as_ref().map(|p| p.1.or(q.date).unwrap_or(s.day));
     for (f, yes) in &q.flags {
         if *yes && (column == Some(f) || matches!((*f, column), ("received", Some("last")) | ("done", Some("finished")))) { continue }
-        let text = match *f { "low" => "at or below their reorder level", "out" => "out of stock", "uninvoiced" => "without an invoice", "invoiced" => "with an invoice", "owes" => "with something to pay", "slow" => "paid late", "tardy" => "that came late or still haven’t come", "coming" => "on order", "there" => "in stock", "done" => "finished", "to-check" => "to be checked now", "running" if s.id == "decisions" => "still being tried", f => f };
-        if matches!(*f, "low" | "out" | "uninvoiced" | "invoiced" | "owes" | "coming" | "there" | "slow" | "tardy" | "to-check") || s.id == "decisions" { after.push(if *yes { format!(" {text}") } else { format!(" that aren’t {text}") }) } else { before.push(if *yes { text.to_string() } else { format!("not {text}") }) }
+        let text = match *f { "low" => "at or below their reorder level", "out" => "out of stock", "uninvoiced" => "without an invoice", "invoiced" => "with an invoice", "owes" => "with something to pay", "slow" => "paid late", "returned" => "that came back", "tardy" => "that came late or still haven’t come", "coming" => "on order", "there" => "in stock", "done" => "finished", "to-check" => "to be checked now", "running" if s.id == "decisions" => "still being tried", f => f };
+        if matches!(*f, "low" | "out" | "uninvoiced" | "invoiced" | "owes" | "coming" | "there" | "slow" | "tardy" | "to-check" | "returned") || s.id == "decisions" { after.push(if *yes { format!(" {text}") } else { format!(" that aren’t {text}") }) } else { before.push(if *yes { text.to_string() } else { format!("not {text}") }) }
     }
     let called = |t: &str, ids: &[i64]| {
         let all: Vec<String> = ids.iter().map(|id| if spec(t).is_some_and(|s| matches!(s.id, "orders" | "purchases" | "invoices" | "works")) { format!("{} {id}", spec(t).unwrap().one) } else { known.get(t).into_iter().flatten().find(|r| r.id == *id).map_or(format!("{id}"), |r| r.name.clone()) }).collect();
@@ -913,7 +940,7 @@ fn noun(s: &Spec, q: &Query, n: Option<usize>, known: &Known) -> String {
         after.push(if *t == s.id { format!(" {}", if matches!(s.id, "orders" | "purchases" | "invoices" | "works") { any_of(&ids.iter().map(i64::to_string).collect::<Vec<_>>(), "or") } else { format!("called {}", called(t, ids)) }) }
             else { format!(" {} {}", s.kin.iter().find(|k| k.0 == *t).map_or("of", |k| k.1), called(t, ids)) });
     }
-    if !q.like.is_empty() { after.push(format!(" {} “{}”", if s.id == "stops" { "because of" } else { "about" }, q.like.join(" "))) }
+    if !q.like.is_empty() { after.push(format!(" {} “{}”", if s.id == "stops" { "because of" } else if s.id == "faults" { "called" } else { "about" }, q.like.iter().map(|w| w.1.as_str()).collect::<Vec<_>>().join(" "))) }
     if let Some((over, x, c)) = &q.over {
         let say = Say { currency: &q.currency, today: 0, units: HashMap::new() };
         let (word, x) = match (q.edge, *over) { (true, true) => ("of at least", x.ceil()), (true, false) => ("of at most", x.floor()), (false, true) => ("over", *x), (false, false) => ("under", *x) };
@@ -960,7 +987,7 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
                 let c = c.or(q.date).unwrap_or(s.day);
                 r.day(c).is_some_and(|d| (t.from..=t.to).contains(&d))
             })
-            && (q.like.is_empty() || { let has = stems(r.text(if s.id == "stops" { "reason" } else { "title" })); q.like.iter().all(|w| has.contains(w)) })
+            && (q.like.is_empty() || { let has = stems(r.text(if s.id == "decisions" { "title" } else { "reason" })); q.like.iter().all(|w| has.contains(&w.0)) })
             && q.over.is_none_or(|(over, x, c)| if over { r.num(c) > x } else { r.num(c) < x })
             // What was called off doesn't count, unless it is asked for.
             && (!r.is("cancelled") || q.flags.iter().any(|f| f.0 == "cancelled") || q.names.iter().any(|n| n.0 == s.id))
@@ -975,7 +1002,7 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
     let done = |text: String, value: Option<f64>, rows: &[&Row]| {
         let text = ["pieces", "minutes", "days", "order lines", "stops", "deliveries"].iter().fold(format!(" {text}"), |t, many| t.replace(&format!(" 1 {many}"), &format!(" 1 {}", many.strip_suffix("ies").map_or(many[..many.len() - 1].to_string(), |m| m.to_string() + "y")))).trim_start().to_string();
         let find = q.names.iter().filter(|n| n.1.len() == 1 && known.contains_key(n.0)).find_map(|n| known[n.0].iter().find(|r| r.id == n.1[0]).filter(|_| PEOPLE.contains(&n.0) || matches!(n.0, "products" | "materials" | "machines")).map(|r| r.name.clone())).unwrap_or_default();
-        let named = !matches!(s.id, "sold" | "made" | "offers" | "recipes" | "deliveries" | "stops" | "works");
+        let named = !matches!(s.id, "sold" | "made" | "offers" | "recipes" | "deliveries" | "stops" | "works" | "faults" | "steps");
         let mut columns: Vec<&'static str> = s.show.iter().filter(|c| !(named && c.1 == ">customers" || named && c.1 == ">suppliers")).map(|c| c.0).collect();
         if named { columns.insert(0, "") }
         let list = rows.iter().take(50).map(|r| {
@@ -989,7 +1016,7 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
     let unit = |r: &Row, k: &str| if s.id == "materials" { let u = say_.units.get(&r.id).map_or("pieces", String::as_str); if matches!(k, "stock" | "reorder" | "coming") { format!(" {u}") } else { String::new() } } else { String::new() };
 
     // One fact about a record: a phone number, a job, the reason of a stop.
-    if !q.text.is_empty() && s.id != "stops" {
+    if !q.text.is_empty() && !matches!(s.id, "stops" | "faults") {
         if rows.is_empty() { return if q.flags.is_empty() { nothing(&rows) } else {
             let all: Vec<&Row> = known[s.id].iter().filter(|r| holds(r, true)).collect();
             done(all.iter().map(|r| format!("{} is {}.", r.name, r.text("state"))).collect::<Vec<_>>().join(" "), None, &all) } }
@@ -1001,7 +1028,7 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
         }).collect();
         return done(facts.join(". ") + ".", None, &rows);
     }
-    let by_reason = s.id == "stops" && (!q.text.is_empty() || q.asked == Some("reasons"));
+    let by_reason = matches!(s.id, "stops" | "faults") && (!q.text.is_empty() || q.asked == Some("reasons"));
     let asked = q.asked.filter(|a| *a != s.id && *a != "reasons");
     let measure = q.measure.filter(|m| has(s, m)).or(q.best.as_ref().and_then(|b| b.hint.iter().copied().find(|h| has(s, h))));
     let main = if q.pieces && !s.unit.is_empty() { s.unit } else { measure.unwrap_or(if s.sum.is_empty() { s.unit } else { s.sum }) };
@@ -1121,7 +1148,8 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
         return done(few(&rows.iter().map(|r| format!("{} {}", title(r), dated(column, r.day(column).unwrap_or(0), today))).collect::<Vec<_>>()) + ".", None, &rows);
     }
     // Names in their order; what waits, the oldest first; everything else, the newest first.
-    if s.kin.is_empty() { rows.sort_by(|a, b| a.name.cmp(&b.name)) }
+    if s.id == "steps" { rows.sort_by_key(|r| (r.link("products").next(), r.num("place") as i64)) }
+    else if s.kin.is_empty() { rows.sort_by(|a, b| a.name.cmp(&b.name)) }
     else if column == "due" || q.flags.iter().any(|f| matches!(f.0, "open" | "unpaid" | "overdue" | "late") && f.1) { rows.sort_by_key(|r| (r.day(if r.day("due").is_some() { "due" } else { column }), r.id)) }
     else { rows.sort_by_key(|r| (std::cmp::Reverse(r.day(column)), std::cmp::Reverse(r.id))) }
 
@@ -1189,7 +1217,10 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
                 if let Some(text) = pieces(s, q, &say_.num(m, n), m, known) { return done(text, Some(n), &rows) }
                 return done(format!("{}{} in {}.", say_.num(m, n), label(m), noun(s, q, Some(rows.len()), known)), Some(n), &rows);
             }
-            let names: Vec<String> = rows.iter().map(|r| title(r)).collect();
+            // The same fault again and again is said once, with how often.
+            let mut names: Vec<String> = vec![];
+            for t in rows.iter().map(|r| title(r)) { if s.id != "faults" || !names.contains(&t) { names.push(t) } }
+            if s.id == "faults" { for t in &mut names { let n = rows.iter().filter(|r| title(r) == *t).count(); if n > 1 { t.push_str(&format!(", {n} times")) } } }
             let head = noun(s, q, Some(rows.len()), known);
             // Five names out of ninety say little. How many and how much says more, and the list stands beneath.
             if rows.len() > 8 && !money.is_empty() { return done(format!("{}.{money}", capital(&head)), Some(rows.len() as f64), &rows) }
@@ -1282,7 +1313,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     });
 
     let given_now = ["now", "currently", "at the moment", "right now"].iter().any(|n| question.to_lowercase().contains(n));
-    let reasons: HashMap<&'static str, HashSet<String>> = [("stops", "reason"), ("decisions", "title")].into_iter().map(|(t, k)| (t, known[t].iter().flat_map(|r| stems(r.text(k))).filter(|w| w.len() > 2).collect())).collect();
+    let reasons: HashMap<&'static str, HashSet<String>> = [("stops", "reason"), ("faults", "reason"), ("decisions", "title")].into_iter().map(|(t, k)| (t, known[t].iter().flat_map(|r| stems(r.text(k))).filter(|w| w.len() > 2).collect())).collect();
     let mut found: Vec<(usize, Answer, &'static Spec)> = vec![];
     let mut missed: Option<Vec<usize>> = None;
     let mut read_as = vec![];
@@ -1340,7 +1371,7 @@ mod tests {
             "orders": [{"id": 7, "customer": 1, "day": "2026-12-21", "status": "open", "shipped": null}, {"id": 8, "customer": 2, "day": "2026-11-30", "status": "shipped", "shipped": "2026-12-04"}, {"id": 9, "customer": 2, "day": "2026-12-18", "status": "cancelled", "shipped": null}],
             "lines": [{"id": 1, "sale": 7, "product": 1, "quantity": 2, "price": 1200000}, {"id": 2, "sale": 8, "product": 2, "quantity": 10, "price": 80000}, {"id": 3, "sale": 9, "product": 2, "quantity": 99, "price": 80000}],
             "invoices": [{"id": 3, "sale": 8, "day": "2026-12-04", "due": "2027-01-03", "tax": 0, "total": 800000, "paid": null}],
-            "machines": [], "jobs": [], "stops": [], "made": [], "suppliers": [], "materials": [], "offers": [], "recipes": [], "purchases": [], "purchase_lines": [], "receipts": [], "decisions": []})
+            "machines": [], "jobs": [], "stops": [], "made": [], "suppliers": [], "materials": [], "offers": [], "recipes": [], "purchases": [], "purchase_lines": [], "receipts": [], "decisions": [], "faults": [], "steps": []})
     }
     fn said(question: &str) -> Vec<String> {
         let mut c = company();

@@ -27,11 +27,17 @@ def page(_):
     if not shutil.which("node"):
         return True, "skipped, because node isn't installed", ""
     order = re.findall(r'<script src="/([\w/]+\.js)">', (ROOT / "launcher/desk.html").read_text())
+    # A second function of the same name replaces the first without a word, so node doesn't mind it.
+    seen, again = {}, []
+    for file in order:
+        for name in re.findall(r"^(?:async )?function (\w+)", (ROOT / "launcher" / file).read_text(), re.M):
+            again += [f"{name}: {seen[name]} and {file}"] if name in seen else []
+            seen[name] = file
     with tempfile.TemporaryDirectory() as folder:
         whole = Path(folder) / "page.js"
         whole.write_text("\n".join((ROOT / "launcher" / name).read_text() for name in order))
         done = subprocess.run(["node", "--check", str(whole)], capture_output=True, text=True)
-    return done.returncode == 0, f"{len(order)} scripts", done.stderr
+    return done.returncode == 0 and not again, f"{len(order)} scripts", "\n".join([*again, done.stderr])
 
 
 def type(_):

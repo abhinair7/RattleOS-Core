@@ -413,6 +413,7 @@ def business(s, state, original):
 
 
 APPS = {a: a for a in "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale boards tune flows machine".split()} | {"solve": "builder", "best setup": "tune", "workflows": "flows", "workflow": "flows", "machining": "machine", "milling": "machine", "security": "shield", "databases": "bases", "answer traces": "traces"}
+APPS.update({name: name for name in ("planning", "quality")} | {"the plan": "planning", "schedule": "planning", "measurements": "quality", "faults": "quality"})
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",
@@ -559,6 +560,146 @@ def deciding(s, state):
     return change("write_decision", **known, weeks=weeks)
 
 
+def clock(words):
+    """A time of day as people say it: 6, 2 pm, half past 6, 14 30."""
+    m = re.fullmatch(r"(half past |quarter past )?(\w+)(?: (?!am|pm|o'clock|in |at )(\w+))? ?(am|pm|o'clock|in the morning|in the afternoon|in the evening|at night)?", words.strip().replace(".", " "))
+    hour, late = (number(m[2]) if m else None), m and m[4] in ("pm", "in the afternoon", "in the evening", "at night")
+    past = {"half past ": 30, "quarter past ": 15}.get(m[1] or "") or (number(m[3]) if m[3] else 0) if m else None
+    if words.strip() in ("noon", "midnight"):
+        return "12:00" if words.strip() == "noon" else "00:00"
+    if hour is None or past is None or hour > 23 or past > 59 or late and hour > 12:
+        return None
+    return f"{hour % 12 + 12 if late else 0 if m[4] in ('am', 'in the morning') and hour == 12 else hour:02}:{past:02}"
+
+
+def floor(s, state, original):
+    """What happens on the machines: steps, their results, faults, measurements and working hours."""
+    m = re.fullmatch(r"(?:begin|start) (?:(?:with )?(?:the )?next step (?:of|for|on) )?(?:the )?(?:work order|order|job) (.+?)(?: on (?:the )?(.+))?", s)
+    if m and not re.search(r"\bfor\b", s.split("job")[0]):
+        go = lambda on: numbered(state, "start_step", "work_order", m[1], **({"machine": on} if on else {}))  # noqa: E731
+        return named(state, "machine", m[2], go) if m[2] else go(None)
+    m = re.fullmatch(r"(?:the )?(.+?) (?:is (?:done|finished) with|finished|made) (.+?) (?:good|pieces?|parts?)(?: (?:pieces|parts|ones))?(?: (?:and )?(\w+) rework(?:ed)?)?(?: (?:and )?(\w+) scrap(?:ped)?)?(?: (?:because(?: of)?|since|due to) (.+))?", s)
+    if not m and (m := re.fullmatch(r"(?:the )?(.+?) (?:is|has) (?:done|finished)", s)) and matches(state, "machine", m[1]):
+        return named(state, "machine", m[1], lambda on: more(change("finish_step", machine=on), "good", "How many good pieces?"))
+    if m and matches(state, "machine", m[1]):
+        good, rework, scrap = (number(x) if x else 0 for x in m.groups()[1:4])
+        if None in (good, rework, scrap):
+            return repeat()
+        rest = {k: v for k, v in (("rework", rework), ("scrap", scrap), ("fault", m[5] and spelled(m[5], state))) if v}
+        return named(state, "machine", m[1], lambda on: change("finish_step", machine=on, good=good, **rest))
+    m = re.fullmatch(r"(?:a |the |one )?customers? (?:sent|brought|gave|send) back (.+?) (?:because(?: of| the)?|since|with(?: a)?) (.+)", s)
+    m = m or re.fullmatch(r"(?:note|record|log) (?:a fault )?(?:that )?(.+?) (?:came back|were sent back|was sent back) (?:because(?: of| the)?|since|with(?: a)?) (.+)", s)
+    if m:
+        words = m[1].split()
+        n, used = count(words)
+        if n is None or not used:
+            n, used = 1, words[0] in ("a", "an", "one", "the")
+        why = spelled(m[2], state)
+        return named(state, "product", " ".join(words[used:]), lambda p: change("note_fault", product=p, kind=why, pieces=n))
+    m = re.fullmatch(r"(?:the )?(?:company is|we are|we're) closed (?:on |from )?(.+?)(?: (?:to|until|till|through) (.+?))? (?:for|because of) (.+)", s)
+    m = m or re.fullmatch(r"nobody works (?:on |from )?(.+?)(?: (?:to|until|till|through) (.+?))? (?:for|because of) (.+)", s)
+    if m:
+        from .pointing import when
+        first, last = when(spoken(m[1])), when(spoken(m[2])) if m[2] else None
+        if first is None or m[2] and last is None:
+            return repeat()
+        return change("set_closed", name=spelled(m[3], state), first=first.isoformat(), last=last and last.isoformat())
+    m = re.fullmatch(r"(?:take (?:back|away)|remove|cancel) (?:the )?(?:days? off|holiday)(?: (?:for|called))? (.+)|we (?:do )?work (?:on|over) (.+?)(?: after all)?", s)
+    if m:
+        key, found = compact(m[1] or m[2]), [r["name"] for r in state.get("closed", ())]
+        found = [name for name in found if compact(name).startswith(key)]
+        if len(found) > 1:
+            return choose([(name, change("remove_closed", name=name)) for name in found], "Which days off?")
+        return change("remove_closed", name=found[0]) if found else more(change("remove_closed"), "name", "Which days off?")
+    m = re.fullmatch(r"(?:the )?(.+?) shift (?:is|runs|works)(?: on)? (.+?) from (.+?) (?:to|until|till) (.+)", s)
+    if m:
+        began, ended = clock(m[3]), clock(m[4])
+        return change("set_hours", name=m[1].capitalize(), days=m[2], began=began, ended=ended) if began and ended else repeat()
+    m = re.fullmatch(r"(?:take away|remove|drop) the (.+?) shift", s)
+    if m:
+        found = [r["name"] for r in state.get("shifts", ()) if compact(r["name"]) == compact(m[1])]
+        return change("remove_hours", name=found[0]) if found else more(change("remove_hours"), "name", "Which shift?")
+    m = re.fullmatch(r"(?:an|one) hour (?:on|of) (?:the )?(.+?) costs (.+)", s)
+    if m:
+        rate = price(m[2])
+        return named(state, "machine", m[1], lambda on: more(change("set_rate", machine=on), "rate", "What does an hour cost?") if rate is None else change("set_rate", machine=on, rate=rate))
+    m = re.fullmatch(r"to make (?:a |an |the |one )?(.+?) on (?:the )?(.+?) takes? (.+?) minutes?(?: each| a piece)?(?: (?:and|with|plus) (.+?) minutes? (?:to set up|of setting up|for setting up|setup))?", s)
+    if m:
+        each, setup = decimal(m[3]), decimal(m[4]) if m[4] else 0
+        words = m[1].split()
+        for n in range(len(words) - 1, 0, -1):  # The product comes first, and what is done follows.
+            found = matches(state, "product", " ".join(words[:n]))
+            if len(found) == 1:
+                return repeat() if None in (each, setup) else named(state, "machine", m[2], lambda on: change("set_step", product=found[0], name=" ".join(words[n:]).capitalize(), machine=on, each=each, **({"setup": setup} if setup else {})))
+        return repeat()
+    m = re.fullmatch(r"(?:take away|remove|drop) (?:the )?step (.+?) (?:of|from) (?:the )?(.+)", s)
+    if m:
+        return named(state, "product", m[2], lambda p: change("remove_step", product=p, step=str(number(m[1]) or m[1])))
+    m = re.fullmatch(r"(?:always )?measure (?:the )?(.+?) (?:of|on) (?:the |each |every )?(.+?) (?:after|at) step (.+?)(?: (?:in (\w+) )?between (.+?) and (.+))?", s)
+    if m:
+        low, high, step = decimal(m[5]) if m[5] else None, decimal(m[6]) if m[6] else None, number(m[3]) or m[3]
+        if m[5] and None in (low, high):
+            return repeat()
+        return named(state, "product", m[2], lambda p: change("add_measure", product=p, step=str(step), name=m[1].capitalize(), unit=m[4], low=low, high=high))
+    gauges = {compact(r["name"]): r["name"] for r in state.get("measures", ())}
+    m = re.fullmatch(r"(?:the )?(.+?) (?:is|was|measures|measured) ([\w. ]+?)(?: (?:mm|millimeters?|ohms?|grams?|degrees?|percent))?(?: on (?:the )?(.+))?", s)
+    if m and compact(m[1]) in gauges:
+        found = [decimal(x) for x in re.split(r" and ", m[2])]
+        if None not in found:
+            note = lambda on: change("note_measure", measure=gauges[compact(m[1])], found=found, machine=on)  # noqa: E731
+            return named(state, "machine", m[3], note) if m[3] else note(None)
+    m = re.fullmatch(r"(?:the )?(.+?) (?:was|is|has been) put right|(?:draw|start) (?:the )?limits (?:of|for) (?:the )?(.+?) (?:anew|again|over)", s)
+    if m and compact(m[1] or m[2]) in gauges:
+        return change("renew_measure", measure=gauges[compact(m[1] or m[2])])
+
+
+def promise(s, state):
+    """Can we promise 12 star trackers by Friday? The planner works it out as soon as all three are known."""
+    m = re.fullmatch(r"can (?:we|i) (promise|deliver|make|finish)(?: (.+?))?(?: (?:by|until|on|for) (.+)| (in \w+ (?:day|week)s?))?", s)
+    if not m or not m[2]:
+        return show("planning", "promise") if m and m[1] == "promise" else None
+    from .pointing import when
+    words = m[2].split()
+    n, used = count(words)
+    found, day = matches(state, "product", " ".join(words[used:])), when(spoken(m[3] or m[4])) if m[3] or m[4] else None
+    if len(found) == 1:
+        return dict(show("planning", "promise"), given=dict(product=found[0], quantity=n, day=day and day.isoformat()))
+    return show("planning", "promise") if m[1] == "promise" else None
+
+
+def running(s):
+    """Where the plan, the lost time and the faults are shown. No model is needed for these."""
+    s = re.sub(r"^(?:open|show(?: me)?|go to|bring up) (?:the )?", "", s)
+    if re.fullmatch(r"what (?:runs|comes|is) next(?: on the machines)?|what (?:should|do) (?:we|i) (?:run|make|start) next", s):
+        return show("production", "next")
+    if re.fullmatch(r"(?:which|what) (?:work orders?|jobs?|orders?)? ?will be late|what will be late|(?:are we|will we be) (?:on time|late)", s):
+        return show("planning", "jobs")
+    if re.fullmatch(r"(?:what|which machine) (?:holds|is holding) (?:it|us|everything|the plan) up|(?:where is )?(?:the|our) bottleneck", s):
+        return show("planning", "machines")
+    if re.fullmatch(r"what goes wrong(?: most)?|what (?:is|keeps) (?:going|breaking) wrong", s):
+        return show("quality", "wrong")
+    if re.fullmatch(r"where (?:does|did) (?:the|our) time go|(?:the )?lost time|oee", s):
+        return show("production", "time")
+
+
+def spoken(words):
+    """A date whose numbers may be words: december twenty fifth."""
+    parts = words.split()
+    return " ".join([parts[0], str(n)]) if len(parts) > 1 and (n := number(" ".join(parts[1:]))) else words
+
+
+def decimal(words):
+    """299.95, twelve, or 12 point 5."""
+    words = words.strip()
+    if re.fullmatch(r"\d{1,9}(?:\.\d{1,6})?", words):
+        return float(words) if "." in words else int(words)
+    whole, dot, part = words.partition(" point ")
+    n, digits = number(whole), [number(d) for d in part.split()] if dot else []
+    if n is None or dot and (not digits or any(d is None or d > 9 and len(digits) > 1 for d in digits)):
+        return None
+    return float(f"{n}.{''.join(map(str, digits))}") if dot else n
+
+
 def buying(s, state):
     """What the supply plan answers without a model: what to order, what is on its way, and when one thing comes."""
     s = re.sub(r"^(?:open|show(?: me)?|go to|bring up|list)(?: the)? ", "", s)
@@ -661,7 +802,7 @@ def interpret(text, state, context):
         if None in pair or pair[0] == pair[1]:
             return repeat()
         return reply("pair", "Opening both windows.", apps=pair)
-    known = deciding(s, state) or buying(s, state)
+    known = deciding(s, state) or buying(s, state) or promise(s, state) or running(s)
     if known:
         return known
     if re.match(r"^(?:who|what|which|when|where|why|how many|how much|do we|is|are|did|has|have we|ask)\b", s) or (
@@ -670,7 +811,7 @@ def interpret(text, state, context):
     if re.search(r"\b(?:then|also|and (?:ship|cancel|stop|restart|add|turn|mark|open|set|create))\b", s):
         return repeat()
     app = context.get("app")
-    action = desktop(s) or business(s, state, text) or navigate(s, state, app)
+    action = desktop(s) or floor(s, state, text) or business(s, state, text) or navigate(s, state, app)
     if action:
         return action
     if s.startswith(("stock ", "ship ", "mark ", "cancel ", "new ", "add ")):

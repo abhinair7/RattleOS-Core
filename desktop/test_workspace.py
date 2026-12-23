@@ -57,6 +57,10 @@ def check():
             request("/api/desk/builder", 403, problem, token="")
             request("/api/desk/report", 200, {"report": "ai", "days": 7})
             request("/api/desk/supply", 200)
+            assert json.loads(request("/api/desk/planned", 200))["jobs"]
+            assert json.loads(request("/api/desk/quality", 200))["measures"]
+            request("/api/desk/time", 200, {"days": 28})
+            request("/api/desk/planned", 403, token="")
             request("/api/desk/catalog", 200)
             request("/api/desk/catalog", 403, token="")
             request("/api/desk/document", 403, {})

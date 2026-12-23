@@ -12,6 +12,7 @@ import urllib.request
 import zipfile
 
 from .bases import ENGINE
+from .model_queue import models as inference
 
 BLOCKS = {
     "temperature": ("Temperature sensors", "tells how hot or cold it is around the board, such as in a room or a cabinet", 4),
@@ -123,7 +124,7 @@ def words(desk, body):
     turns = [{"role": who, "content": said} for asked, form in SHOWN for who, said in (("user", asked), ("assistant", json.dumps(form)))]
     request = {"model": chosen["id"], "stream": False, "think": False, "format": FORM, "options": {"temperature": 0, "num_ctx": 4096, "num_predict": 300}, "messages": [{"role": "system", "content": RULES}, *turns, {"role": "user", "content": text.strip()}]}
     try:
-        with urllib.request.urlopen(urllib.request.Request(f"{desk.agents.ollama}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
+        with inference.use("Pcb draft", timeout=15), urllib.request.urlopen(urllib.request.Request(f"{desk.agents.ollama}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
             said = json.loads(json.loads(answer.read(1_000_000))["message"]["content"])
         wish = {**{k: min(max(int(said[k]), 0), most) for k, (_, _, most) in BLOCKS.items()}, "bus": said["bus"] is True, "ambient": min(max(int(said["ambient"]), 20), 70)}
         return {"name": str(said["name"])[:60], "missing": [str(m)[:60] for m in said["missing"]][:6], "model": chosen["label"], "wish": wish, "doubts": doubts(text, wish)}

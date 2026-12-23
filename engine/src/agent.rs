@@ -330,7 +330,14 @@ impl<'a> Run<'a> {
                     return Ok(Done::Text(json!({"columns": columns, "rows": said["rows"], "total": said["total"]}).to_string()));
                 }
                 let said = base.change(&given)?;
-                tell(json!({"changed": {"base": base_id, "table": table}}));
+                if said["unchanged"] == true {
+                    return Ok(Done::Text("The row already had those values. Nothing changed.".into()));
+                }
+                let row = if what == "add" { &said["id"] } else { &given["id"] };
+                // Never retry a committed write when the independent read fails.
+                let verified = row.as_i64().is_some_and(|n| Base::open(Path::new(&file))
+                    .and_then(|fresh| fresh.matches_write(&given, n)).unwrap_or(false));
+                tell(json!({"changed": {"base": base_id, "table": table, "row": row, "verified": verified}}));
                 Ok(Done::Text(if what == "add" { format!("Added row {}.", said["id"]) } else { "Changed.".into() }))
             }
             _ => Err("There is no such tool.".into()),

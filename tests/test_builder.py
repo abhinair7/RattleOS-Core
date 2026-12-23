@@ -71,6 +71,20 @@ class Builder(unittest.TestCase):
             self.assertEqual(run["end"], "done", (r["id"], run["said"]))
             self.assertTrue(json.dumps(run["result"]), r["id"])
 
+    def test_a_table_that_is_not_what_was_agreed_is_said_so(self):
+        said = self.do("say", text="Our suppliers are always late and we find out too late")
+        make = self.desk.bases.do
+
+        def loses(body):
+            """A copy that loses the last line of a file."""
+            return make({**body, "csv": body["csv"].rsplit("\n", 2)[0] + "\n"} if body["do"] == "create" else body)
+
+        with patch.object(self.desk.bases, "do", loses):
+            made = self.do("build", talk=said["talk"], csv=LATE)
+        self.assertIn("Check the import", made["issue"])
+        odd = LATE.replace("\n", "\r\n") + "\r\n\r\n"  # Another program's line ends, and empty lines at the end.
+        self.assertEqual(self.do("build", talk=said["talk"], csv=odd)["issue"], "")
+
     def test_nothing_is_made_before_it_can_be(self):
         before = len(self.desk.bases.view()["bases"])
         said = self.do("say", text="suppliers deliver late")

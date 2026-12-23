@@ -16,6 +16,7 @@ import time
 
 from apps import business
 from infra.decoys import Decoys
+from .model_queue import models as inference
 from . import evals, gateway
 
 DATABASE = "evals.sqlite"
@@ -235,6 +236,8 @@ class Trials:
             later.callback(route.unlink, missing_ok=True)
             if held:
                 later.callback(lambda: desk.spend.settle(held, said.get("cost")))
+            if not chosen["remote"]:
+                later.enter_context(inference.use("Evaluation", background=True, cancelled=self._stopped))
             config = Path(folder) / "mcp.json"
             gate, *args = desk.gate(route, ["--run", run])
             config.write_text(json.dumps({"mcpServers": {"business": {"command": gate, "args": args}}}))

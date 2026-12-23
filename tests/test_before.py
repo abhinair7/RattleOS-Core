@@ -55,6 +55,9 @@ class BeforeTests(unittest.TestCase):
             "set_level": {"material": material["id"], "reorder_at": 12345}, "set_offer": {"supplier": offer["id"], "material": material["id"], "price": 3.21, "days": 9}, "set_recipe": {"product": 1, "material": material["id"], "quantity": 41},
             "create_purchase": {"supplier": price["supplier"], "lines": [{"material": price["material"], "quantity": price["least"] * price["pack"]}]}, "receive": {"purchase": coming["id"], "material": line["material"], "good": 1, "bad": 1},
             "cancel_purchase": {"purchase": coming["id"]}, "set_planning": {"service": 90}, "write_decision": {"title": "T", "why": "W", "weeks": 4, "figure": "on_time", "low": 80}, "check_decision": {"decision": 2, "verdict": "keep"}, "keep_here": {"customer": 1, "stays": True},
+            "set_step": {"product": 1, "name": "Paint it", "machine": going["id"], "each": 2.5, "setup": 10}, "remove_step": {"product": 1, "step": "2"}, "start_step": {"work_order": 5}, "finish_step": {"machine": 1, "good": 1, "scrap": 1, "fault": "Too thin"},
+            "note_fault": {"product": 1, "kind": "Lens scratched", "pieces": 2}, "set_hours": {"name": "Night", "days": "Mon to Thu", "began": "22:00", "ended": "06:00"}, "remove_hours": {"name": "Late"}, "set_closed": {"name": "Summer", "first": "2030-08-01", "last": "2030-08-14"},
+            "remove_closed": {"name": self.read("closed")[0]["name"]}, "set_rate": {"machine": 1, "rate": 99}, "add_measure": {"product": 1, "step": "1", "name": "Width", "low": 1, "high": 2}, "note_measure": {"measure": "Ring diameter", "found": [300.01, 300.02]}, "renew_measure": {"measure": "Ring diameter"},
         }
 
     def test_every_change_shows_all_it_does_and_goes_back(self):

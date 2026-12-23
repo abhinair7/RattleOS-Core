@@ -17,6 +17,7 @@ import time
 import urllib.request
 
 from apps import store
+from .model_queue import models as inference
 from .policy import PROJECT
 from .servers import Servers, name as server_name
 from .workbench import replace
@@ -275,7 +276,7 @@ class Bases:
              "Kinds: text, number, whole (whole number), date, yes (yes or no), choice (list its choices). Don't add an ID column. Use one table unless more are clearly needed."},
             {"role": "user", "content": words.strip()}]}
         try:
-            with urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
+            with inference.use("Bases draft", timeout=15), urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
                 said = json.loads(json.loads(answer.read(4_000_000))["message"]["content"])
         except (OSError, ValueError, KeyError) as error:
             raise ValueError(f"The model on this computer gave no usable answer ({type(error).__name__}). Describe the columns yourself, or start from a file.") from None

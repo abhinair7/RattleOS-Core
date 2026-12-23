@@ -12,7 +12,7 @@
 use crate::base::days;
 use crate::fair::{Kind, apart, best, compare};
 use crate::signals::{Target, weigh};
-use crate::stats::{Units, beyond, wilson};
+use crate::stats::{Units, normal, wilson};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -47,13 +47,6 @@ fn at(v: &Value, k: &str) -> Result<i64, String> { v[k].as_str().and_then(days).
 
 /// The value that `share` of the sorted draws stay at or under.
 fn quantile(sorted: &[f64], share: f64) -> f64 { sorted[((sorted.len() as f64 * share).ceil() as usize).clamp(1, sorted.len()) - 1] }
-
-/// The normal distribution's one-sided limit, only to show the textbook's answer beside ours.
-fn normal(share: f64) -> f64 {
-    let (mut low, mut high) = (0.0, 8.0);
-    for _ in 0..60 { let m = (low + high) / 2.0; if beyond(m, 1e9) / 2.0 > 1.0 - share { low = m } else { high = m } }
-    (low + high) / 2.0
-}
 
 struct Line { id: i64, purchase: i64, supplier: i64, material: i64, quantity: f64, price: f64, day: i64, due: i64, good: f64, bad: f64, came: Option<i64>, open: bool }
 

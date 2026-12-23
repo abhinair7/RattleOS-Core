@@ -251,13 +251,15 @@ Most departments need the same few. This order opens the most windows with the f
 
 | Step | Records | Opens |
 |---|---|---|
-| 1 | Job steps with times, inspections and faults | Production, planning, quality, improvement, product cost |
+| 1, done 2026-12-23 | Job steps with times, inspections and faults (`apps/making.py`) | Production, planning, quality, improvement, product cost |
 | 2 | Service jobs, spares, meter readings | Maintenance, energy, field service, warranty |
 | 3 | Contacts, deals, quotes, requests | Sales, quoting, marketing, order desk, customer success, IT |
 | 4 | Bills, payments, budget, contracts | Cash, closing, purchasing, legal |
 | 5 | People, skills, certificates, incidents (locked) | People, training, safety |
 | 6 | Part revisions, changes, projects | Engineering, projects |
 | 7 | Classifications, screening list, findings, decisions | Trade, audit, leadership |
+
+Production, Planning and Quality pass the first three of the tests below. The published examples are in the tests of `engine/src/shop.rs` (OEE), `quality.rs` (control limits, Cpk) and `schedule.rs` (job shops with a known best plan). Nobody who does these jobs has tried them yet.
 
 A department is done when its KPIs match a published example, its main decision works with the network and all models off, it says what is missing on an empty company, and someone from that job, or the closest review we can get, finds it useful.
 

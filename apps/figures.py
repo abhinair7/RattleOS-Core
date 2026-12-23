@@ -35,6 +35,8 @@ FIGURES = {
     "lost": Figure("Time lost to stops", "minutes", "down", "machine", "SELECT min(substr(began,1,10)) FROM stops", None),
     "scrap": Figure("Scrap", "percent", "down", "product", "SELECT min(day) FROM made",
                     "SELECT m.day, m.scrap, m.good+m.scrap FROM made m WHERE m.day>=? AND m.day<? {who:m.product}", True),
+    "right": Figure("Right the first time", "percent", "up", "machine", "SELECT min(substr(ended,1,10)) FROM runs",
+                    "SELECT substr(r.ended,1,10), r.good, r.good+r.rework+r.scrap FROM runs r WHERE r.ended>=? AND r.ended<? {who:r.machine}", True),
     "on_time": Figure("Deliveries on time and complete", "percent", "up", "supplier", "SELECT min(due) FROM purchase_lines",
                       """SELECT l.due, min((SELECT coalesce(sum(r.good), 0) FROM receipts r WHERE r.line=l.id AND r.day<=l.due) >= l.quantity), 1
                       FROM purchase_lines l JOIN purchases p ON p.id=l.purchase WHERE p.status!='cancelled' AND l.due>=? AND l.due<? {who:p.supplier} GROUP BY l.purchase, l.due""", True),

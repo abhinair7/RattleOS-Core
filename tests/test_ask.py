@@ -134,6 +134,9 @@ class Ask(unittest.TestCase):
             ("which materials are below the reorder level", one("SELECT count(*) FROM materials WHERE stock<=reorder")),
             ("how many different products do we sell", one("SELECT count(*) FROM products")),
             ("how many decisions did we write down", one("SELECT count(*) FROM decisions")),
+            ("how many faults did we have this month", one("SELECT count(*) FROM faults WHERE day>=?", month)),
+            ("how many pieces came back", one("SELECT sum(pieces) FROM faults WHERE outcome='customer'")),
+            ("how many steps does the star tracker have", one("SELECT count(*) FROM steps s JOIN products p ON p.id=s.product WHERE p.name='Star tracker'")),
         ):
             said = ask.ask(db, question)
             self.assertTrue(said["answers"], f"{question} {said['missed']}")
@@ -155,6 +158,16 @@ class Ask(unittest.TestCase):
                 question = f"how many invoices {words} ${amount / 100:.2f}"
                 said = ask.ask(db, question)["answers"][0]
                 self.assertEqual(said["of"], right, f"{question}: {said['text']}")
+
+    def test_steps_come_in_order_and_faults_with_their_machine(self):
+        db = self.company()
+        steps = [r[0] for r in db.execute("SELECT s.name FROM steps s JOIN products p ON p.id=s.product WHERE p.name='Star tracker' ORDER BY s.place")]
+        text = ask.ask(db, "how is the star tracker made")["answers"][0]["text"]
+        self.assertEqual(sorted(steps, key=text.index), steps)
+        most = db.execute("SELECT m.name, count(*) n FROM faults f JOIN runs r ON r.id=f.run JOIN machines m ON m.id=r.machine GROUP BY 1 ORDER BY 2 DESC").fetchone()
+        self.assertIn(f"{most[0]} with {most[1]} faults", ask.ask(db, "which machine causes the most faults")["answers"][0]["text"])
+        # Only some faults have a cost written down, so a sum of them would mislead.
+        self.assertFalse(ask.ask(db, "what do faults cost")["answers"])
 
     def test_one_field_of_each_record(self):
         db = self.company()

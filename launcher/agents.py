@@ -21,6 +21,7 @@ from infra.decoys import STOP
 
 from .bases import ENGINE, ask as engine
 from .connections import APPS
+from .model_queue import models as inference
 from .placement import OLLAMA
 from .policy import HOST
 from .tower import claims
@@ -97,7 +98,6 @@ class Agents:
         self.room = None  # Copies of pages for searching. They go when RattleOS ends or a rule of a document changes.
         self.kinds = {}
         self.pins = {}
-        self.model_slot = threading.Lock()
 
     # What there is to choose from
 
@@ -125,7 +125,7 @@ class Agents:
         if best and best.get("documents") != self.desk.tune.mark(self.desk.documents.readable(APP, False)):
             best = None
         return {
-            "pins": self.bookmarks(),
+            "pins": self.bookmarks(), "queue": inference.status(),
             "embedders": self.embedders(), "best": best, "cases": [shown(c) for c in CASES], "run": self.run, "stopped": self.desk.halted(), "follows": bool(self.turns),
             "models": [{k: m[k] for k in ("id", "label", "place", "remote")} for m in self.models()],
             "documents": [{"id": d["id"], "name": d["name"], "stays": bool(d["stays"]), "apps": d["apps"], "may": APP in d["apps"]} for d in self.desk.documents.view()["rows"]],
@@ -133,13 +133,51 @@ class Agents:
             "connections": [c["name"] for c in self.desk.links.view()["connections"] if c["says"][APP] == 1],
         }
 
+    def memory(self, allowed, now, action=None, source=None, note=""):
+        """Personal annotations stay on this computer. Only the original document can be selected for inference."""
+        docs = self.desk.documents
+        if not docs.file.exists() and not action:
+            return []
+        with docs.lock, closing(docs.open()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute("DELETE FROM agent_memory WHERE expires<=?", (now,))
+            if action:
+                ident, page = source
+                if action == "unpin":
+                    db.execute("DELETE FROM agent_memory WHERE document=? AND page=?", source)
+                else:
+                    if not isinstance(note, str) or len(note) > 1000:
+                        raise ValueError("Use at most 1,000 characters for your note.")
+                    current = db.execute("SELECT apps FROM documents JOIN pages ON document=id WHERE id=? AND page=?", source).fetchone()
+                    if ident not in allowed or not current or APP not in json.loads(current["apps"]):
+                        raise ValueError("That source is unavailable.")
+                    if action == "remember":
+                        if db.execute("SELECT count(*) FROM agent_memory").fetchone()[0] >= 100:
+                            raise ValueError("Remove an older note first. You can keep 100.")
+                        db.execute("INSERT INTO agent_memory VALUES(?,?,?,?,?) ON CONFLICT(document,page) DO NOTHING",
+                                   (ident, page, note.strip(), now, now + 30 * 86400))
+                    elif not db.execute("UPDATE agent_memory SET note=? WHERE document=? AND page=?", (note.strip(), ident, page)).rowcount:
+                        raise ValueError("The note expired or was removed.")
+            rows = db.execute("SELECT m.*, d.name, d.apps FROM agent_memory m JOIN documents d ON d.id=m.document ORDER BY saved DESC").fetchall()
+            db.commit()
+        return [dict(id=f'kept-{r["document"]}-{r["page"]}', durable=True,
+                     **{k: r[k] for k in ("document", "name", "page", "note", "saved", "expires")})
+                for r in rows if r["document"] in allowed and APP in json.loads(r["apps"])]
+
     def bookmarks(self, body=None):
-        """Keep only references to cited pages until this session ends or one hour passes."""
+        """Save a cited page only when a person requests it."""
         allowed = set(self.desk.documents.readable(APP, False))
         now = time.time()
+        action = body and body["do"]
+        key = body and body.get("id")
+        if action in ("annotate", "unpin") and isinstance(key, str) and re.fullmatch(r"kept-[0-9]{1,18}-[0-9]{1,18}", key):
+            source = tuple(map(int, key.split("-")[1:]))
+            durable = self.memory(allowed, now, action, source, body.get("note", ""))
+        else:
+            durable = self.memory(allowed, now)
         with self.lock:
             self.pins = {k: v for k, v in self.pins.items() if v["expires"] > now and v["document"] in allowed}
-            if body and body["do"] == "pin":
+            if action in ("pin", "remember"):
                 run = self.run
                 if not run or run["busy"] or run.get("failed") or run["id"] != body.get("run"):
                     raise ValueError("Choose a source from the latest finished answer.")
@@ -147,18 +185,26 @@ class Agents:
                 if not source or source["document"] not in allowed:
                     raise ValueError("That source is unavailable.")
                 key = f'{source["document"]}-{source["page"]}'
+                if action == "remember":
+                    durable = self.memory(allowed, now, action, (source["document"], source["page"]), body.get("note", ""))
+                    self.pins.pop(key, None)
+                    return durable + list(self.pins.values())
                 if key not in self.pins and len(self.pins) >= 20:
                     raise ValueError("Remove a saved page first. You can keep 20 at a time.")
                 self.pins[key] = dict(id=key, saved=now, expires=now + 3600,
                                       **{k: source[k] for k in ("document", "name", "page")})
-            elif body:
-                self.pins.pop(body.get("id"), None)
-            return list(self.pins.values())
+            elif action == "unpin" and isinstance(key, str):
+                self.pins.pop(key, None)
+            elif action == "annotate" and not any(p["id"] == key for p in durable):
+                raise ValueError("That note is unavailable.")
+            return durable + list(self.pins.values())
 
     @staticmethod
     def inspect(check, run):
         if run.get("failed") or run.get("stopped") or not run.get("answer"):
             return "The run did not finish."
+        if any(r["verified"] is not True for r in run.get("receipts", [])):
+            return "A write completed but could not be verified. Review the row before retrying."
         if check == "write" and not run.get("confirmed_rows"):
             return "The database confirmed no row changes. Check the steps above."
         if any(step["state"] in ("failed", "refused") for step in run["steps"]):
@@ -174,7 +220,7 @@ class Agents:
 
     def do(self, body):
         what = body.get("do")
-        if what in ("pin", "unpin"):
+        if what in ("pin", "unpin", "remember", "annotate"):
             return {"pins": self.bookmarks(body)}
         if what == "suggest":
             return suggest(body.get("text"))
@@ -217,6 +263,11 @@ class Agents:
         readable = set(self.desk.documents.readable(APP, chosen["remote"]))
         if not isinstance(wanted, list) or not set(wanted) <= readable:
             raise ValueError("A document that you picked may not be read by agents with this model. Pick again.")
+        pages = body.get("pages", [])
+        if not isinstance(pages, list) or not all(isinstance(k, str) for k in pages):
+            raise ValueError("Choose saved pages from the list.")
+        if pages:
+            self.selected_pages(pages, wanted)
         check = body.get("check", "")
         if check not in ("", "quote", "write"):
             raise ValueError("Choose an available check.")
@@ -227,7 +278,7 @@ class Agents:
         if check == "write" and not any({"edit", "add"} & set(a) for b in job["bases"] for a in b["allow"].values()):
             raise ValueError("Choose a table that allows changes first.")
         # A follow-up is told what was said before only if nothing else about the agent changed.
-        same = hashlib.sha256(json.dumps([{k: v for k, v in job.items() if k != "ask"}, sorted(wanted), body.get("connections") is True], sort_keys=True).encode()).hexdigest()
+        same = hashlib.sha256(json.dumps([{k: v for k, v in job.items() if k != "ask"}, sorted(wanted), sorted(pages), body.get("connections") is True], sort_keys=True).encode()).hexdigest()
         with self.lock:
             if self.run and self.run["busy"]:
                 raise ValueError("An agent is still working. Stop it first.")
@@ -268,6 +319,18 @@ class Agents:
                 raise ValueError(f"{host[:80] or 'That'} isn't the name of a web site. Write it like example.com.")
         return hosts
 
+    def selected_pages(self, keys, wanted):
+        if not keys:
+            return {}
+        available = {p["id"]: p for p in self.bookmarks()}
+        selected = {}
+        for key in keys:
+            pin = available.get(key)
+            if not pin or pin["document"] not in wanted:
+                raise ValueError("A saved page expired or is no longer available. Select the sources again.")
+            selected.setdefault(pin["document"], []).append(pin["page"])
+        return selected
+
     def index(self, wanted, body, run):
         """Read the documents in for searching. The same choice is read in only once."""
         embed = body.get("embed")
@@ -277,7 +340,13 @@ class Agents:
         with closing(self.desk.documents.open()) as db:
             documents = [{"id": d["id"], "name": d["name"], "sha": d["sha"], "pages": [{"page": p["page"], "text": p["text"]} for p in db.execute("SELECT page, text FROM pages WHERE document=? ORDER BY page", (d["id"],))]}
                          for d in db.execute(f"SELECT id, name, sha FROM documents WHERE id IN ({','.join('?' * len(wanted))}) ORDER BY id", wanted)]
-        key = hashlib.sha256(json.dumps([[d["id"], d["sha"], d["name"]] for d in documents] + [size, embed]).encode()).hexdigest()[:24]
+        selected = self.selected_pages(body.get("pages"), wanted)
+        for doc in documents:
+            if doc["id"] in selected:
+                doc["pages"] = [p for p in doc["pages"] if p["page"] in selected[doc["id"]]]
+                if not doc["pages"]:
+                    raise ValueError("The saved page is no longer available.")
+        key = hashlib.sha256(json.dumps([[d["id"], d["sha"], d["name"]] for d in documents] + [size, embed, selected]).encode()).hexdigest()[:24]
         if key not in self.indexes:
             step = {"id": "read", "label": f"Reading in {len(documents)} document{'s' * (len(documents) != 1)}", "state": "running"}
             run["steps"].append(step)
@@ -297,14 +366,10 @@ class Agents:
 
     def work(self, job, run, body, chosen, wanted):
         kept = self.desk.tower.begin("agents", run["ask"], run["model"], wanted)
-        acquired = False
-        check = run["check"]
+        check, turn = run["check"], inference.turn("Agent", not chosen["remote"], cancelled=lambda: bool(self.why), state=run)
+        self.turn = turn
         try:
-            while not acquired:
-                if self.why:
-                    raise RuntimeError(self.why)
-                acquired = self.model_slot.acquire(timeout=.15)
-                run["queued"] = not acquired
+            turn.take()
             if wanted:
                 job["knowledge"] = self.index(wanted, body, run)
             if body.get("connections") is True:
@@ -327,6 +392,8 @@ class Agents:
                 if self.desk.security.stopped(run["id"], "engine", {"name": asked["tool"], "arguments": asked["input"]} if asked else None):
                     self.stop(STOP)
                     break
+                if asked:
+                    turn.rest()
                 self.see(event, run, job, wanted)
             child.wait()
             if self.why:
@@ -336,8 +403,7 @@ class Agents:
         except Exception as error:  # Whatever went wrong, the page has to say so.
             run.update(answer=self.why or str(error)[-400:], failed=True)
         finally:
-            if acquired:
-                self.model_slot.release()
+            turn.over()
             with self.lock:
                 child, self.child = self.child, None
                 if child:
@@ -366,18 +432,18 @@ class Agents:
             values = asked["input"].get("values") if asked["tool"] in ("add_row", "change_row") else asked["input"]
             details = [[k, v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)] for k, v in (values if isinstance(values, dict) else {}).items()]
             run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row"), "at": time.time()}
-            if run["waiting"]["changes"]:
-                step["write"] = True
             if tool:
                 run["card"] = {"name": tool, "arguments": asked["input"], "server": server, "app": APP, "from": wanted}
+        elif "changed" in event:
+            receipt = event["changed"]
+            run.setdefault("receipts", []).append({k: receipt.get(k) for k in ("table", "row", "verified")})
+            run["changed"] = run.get("changed", 0) + 1
+            if receipt.get("verified") is True:
+                run["confirmed_rows"] = run.get("confirmed_rows", 0) + 1
         elif "done" in event:
             done = event["done"]
             step = next(s for s in reversed(run["steps"]) if s["id"] == done["id"])
             step.update(state=done.get("state") or ("done" if done.get("ok") else "failed"), said=done["said"])
-            # Approval permits a write. Only the engine can confirm that it succeeded.
-            if step.pop("write", False) and step["state"] == "done":
-                run["confirmed_rows"] = run.get("confirmed_rows", 0) + 1
-                run["changed"] = run.get("changed", 0) + 1
         elif "room" in event:
             run["room"] = event["room"]
         elif "note" in event or "say" in event:
@@ -414,6 +480,11 @@ class Agents:
                 said = {"failed": True, "said": str(error)[-300:]}
         if yes and card and not said.get("failed"):
             run["changed"] = run.get("changed", 0) + 1
+        try:
+            self.turn.take()
+        except ValueError as error:
+            self.stop(str(error))
+            raise
         try:
             child.stdin.write(json.dumps({"id": body["id"], "yes": yes, **said}) + "\n")
             child.stdin.flush()
