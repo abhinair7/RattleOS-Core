@@ -476,8 +476,8 @@ def operations(items):
 
 
 class Connections:
-    def __init__(self, home, name, policy, changed=lambda: None):
-        self.home, self.policy, self.changed = home, policy, changed
+    def __init__(self, home, name, policy, changed=lambda: None, sealed=lambda: False):
+        self.home, self.policy, self.changed, self.sealed = home, policy, changed, sealed
         self.file = home / "connections.json"
         self.tag = name  # Another folder's company has its own keys.
         self.profile = gateway.Profile(name, policy.projection)
@@ -642,7 +642,11 @@ class Connections:
         return place
 
     def cell(self, c):
-        """What this connection's program can reach on this computer. Its own system enforces that, whatever the program does."""
+        """What this connection's program can reach. The computer's own system enforces that, whatever the program does."""
+        held = self.room(c)
+        return {**held, "net": "here"} if held["net"] and self.sealed() else held
+
+    def room(self, c):
         hide = gateway.hidden(self.home)
         if c["kind"] == "program":  # A person's own. Nobody here knows what it needs, so only what it can never need is closed.
             return {"loose": True, "net": True, "hide": hide}
@@ -700,7 +704,7 @@ class Connections:
         return {
             "error": error, "file": str(self.file), "keeper": vault.keeper(), "connections": shown,
             "ready": [{**r, "missing": missing(r["id"]) if r.get("needs") else None} for r in READY if r["id"] not in have],
-            "apps": {app: self.rule(app, held) for app in APPS},
+            "apps": {app: self.own(app, held) for app in APPS}, "sealed": self.sealed(),
             "servers": [{**{k: v for k, v in s.items() if k != "secrets"}, "key": bool(s.get("secrets"))} for s in held["servers"]],
             "removed": [r["what"]["name"] for r in held["removed"][-1:] if time.time() - r["when"] < KEEP],
         }
@@ -794,6 +798,7 @@ class Connections:
                     if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name) or name in ("PATH", "HOME") or OBEYED.match(name) or SETTING.match(name):
                         raise ValueError("Name the variable that the program reads its key from, such as API_KEY.")
                 self.key(c, name, body["key"], body.get("days", 90))
+            self.stays(c)
             c["state"], c["said"] = "new", ""
             if old:
                 held["connections"][held["connections"].index(old)] = c
@@ -807,7 +812,7 @@ class Connections:
         """Start the server and ask what it offers. The page follows along."""
         ident = body.get("id")
         with self.lock:
-            self.one(self.load(), ident)
+            self.stays(self.one(self.load(), ident))
             if ident in self.checking:
                 return self.view()
             job = self.checking[ident] = threading.Thread(target=self.look, args=(ident,), daemon=True)
@@ -866,6 +871,7 @@ class Connections:
                 if app not in APPS:
                     raise ValueError("Unknown app")
                 if body.get("on") is True:
+                    self.stays(c)
                     if self.remote(c) and body.get("consent") is not True:
                         raise ValueError(f"Agree that {app.capitalize()} may send records to {c['name']} first.")
                     if self.remote(c) and self.rule(app, held)["private"]:
@@ -881,8 +887,20 @@ class Connections:
             self.write(held)
         return self.view()
 
-    def rule(self, app, held=None):
+    def own(self, app, held=None):
+        """What a person set for this app itself."""
         return {**RULE, **(held or self.load())["apps"].get(app, {})}
+
+    def rule(self, app, held=None):
+        """The rule that holds now. While nothing may leave this computer, the data of every app is private, and what is proven about private
+        data does the rest."""
+        rule = self.own(app, held)
+        return {**rule, "private": True} if self.sealed() else rule
+
+    def stays(self, c=None):
+        """Refuse a connection that goes elsewhere while nothing may leave this computer."""
+        if self.sealed() and (c is None or self.remote(c)):
+            raise ValueError(f"AI sends nothing out of this computer, and {c['name'] if c else 'that'} {'may go elsewhere' if c else 'is elsewhere'}. Change that in Permissions first.")
 
     def govern(self, body):
         """Where an app's model runs, and whether its data may leave this computer."""
@@ -891,7 +909,7 @@ class Connections:
             raise ValueError("Unknown app")
         with self.lock:
             held = self.load()
-            rule = {**self.rule(app, held), **{k: body[k] for k in RULE if k in body}}
+            rule = {**self.own(app, held), **{k: body[k] for k in RULE if k in body}}
             if rule["place"] not in (None, *PLACES) or any(type(rule[k]) is not bool for k in ("private", "consent")) or any(rule[k] is not None and not isinstance(rule[k], str) for k in ("model", "fallback")):
                 raise ValueError("That isn't a rule.")
             held["apps"][app] = rule
@@ -922,6 +940,7 @@ class Connections:
 
     def serve(self, body):
         """Add a server that people run themselves, such as vLLM on rented GPUs."""
+        self.stays()
         with self.lock:
             held = self.load()
             url = re.sub(r"/v1/?$", "", text(body.get("url"), "An address", 1000).rstrip("/"))

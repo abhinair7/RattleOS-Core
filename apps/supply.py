@@ -461,8 +461,9 @@ FILES = {
 }
 
 
-def load(path, kind, content, connect):
-    """Add what a CSV file holds, all of it or nothing. Purchases bring suppliers and materials along if they are new.
+def load(path, kind, content, connect, keep=True, wrong=None):
+    """Add what a CSV file holds, all of it or nothing. Purchases bring suppliers and materials along if they are new. With a list for
+    `wrong`, a row that says something impossible stays out and is named there.
 
     A file may be brought in again, with more in it than last time. What is there already stays as it is.
     """
@@ -475,28 +476,36 @@ def load(path, kind, content, connect):
             read = {"suppliers": lambda v: add_supplier(db, **v), "materials": lambda v: add_material(db, **v), "uses": lambda v: before.used(db, v), "purchases": lambda v: understood(db, v)}[kind]
             made = []
             for n, v in found:
-                with row(n):
-                    absent = [key for key in needed if key not in v]
-                    if absent:
-                        raise Refused(f"{absent[0].capitalize()} is missing.")
-                    made.append((n, read(v)))
+                db.execute("SAVEPOINT one")
+                try:
+                    with row(n):
+                        absent = [key for key in needed if key not in v]
+                        if absent:
+                            raise Refused(f"{absent[0].capitalize()} is missing.")
+                        made.append((n, read(v)))
+                except Refused as error:
+                    if wrong is None:
+                        raise
+                    db.execute("ROLLBACK TO one")
+                    wrong.append({"row": n, "why": str(error).partition(": ")[2].removesuffix(" Nothing was added.")})
+                db.execute("RELEASE one")
             if kind == "purchases":
                 unpriced = any(v["price"] is None for _, v in made)
                 before.settle(db, made)
             for ident in before.touched:
                 rest = db.execute("SELECT count(*) FROM purchase_lines l WHERE purchase=? AND quantity > coalesce((SELECT sum(good) FROM receipts WHERE line=l.id), 0)", (ident,)).fetchone()[0]
                 db.execute("UPDATE purchases SET status=? WHERE id=?", ("open" if rest else "received", ident))
-            new = len(found) - before.same - before.more
+            new = len(found) - before.same - before.more - len(wrong or ())
             if kind in ("uses", "purchases"):
                 recall.gap(db)
             store.note(db, "person", f"import_{kind}", {"rows": len(found), "new": new, "updated": before.more}, f"Added {new} rows of {kind}.")
         except BaseException:
             db.execute("ROLLBACK")
             raise
-        db.execute("COMMIT")
+        db.execute("COMMIT" if keep else "ROLLBACK")
     said = f"Added {new:,} {'rows of use' if kind == 'uses' else 'deliveries and orders' if kind == 'purchases' else kind}."
     if before.more:
-        said += f" More has arrived on {before.more:,} that were here, and is in stock now."
+        said += f" More has arrived on {before.more:,} that were here, which goes into stock."
     if before.same:
         said += f" {before.same:,} were here already."
     return {"done": said + (" Some rows have no price. Enter what the supplier asks before you plan with it." if unpriced else "")}

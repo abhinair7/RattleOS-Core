@@ -1,5 +1,7 @@
 """What protects this computer from the AI on it, what doesn't, and a drill that tries to get through.
 
+An attempt counts as stopped only if it was made and refused. One that couldn't be made is said to be untested, and never counts as either.
+
 The drill makes real attempts. A program in a cell tries to read the home folder, reach the network and stop another program,
 and calls that must be refused go to the running kernel. Nothing here is a list of promises: each line is what just happened.
 """
@@ -193,7 +195,7 @@ class Shield:
         out = [{"id": "business", "name": "Company records", "cell": cell.ours()}, {"id": "documents", "name": "Documents", "cell": cell.ours()}]
         out += [{"id": c["id"], "name": c["name"], "cell": self.desk.links.cell(c)} for c in self.desk.links.load()["connections"]]
         kind = cell.kind()
-        return [{"id": c["id"], "name": c["name"], "held": bool(kind), "loose": c["cell"].get("loose", False), "net": c["cell"].get("net") and ("away" if c["cell"]["net"] == "away" else "all") or None, "folder": c["cell"].get("folder")} for c in out]
+        return [{"id": c["id"], "name": c["name"], "held": bool(kind), "loose": c["cell"].get("loose", False), "net": c["cell"].get("net") and (c["cell"]["net"] if c["cell"]["net"] in ("away", "here") else "all") or None, "folder": c["cell"].get("folder")} for c in out]
 
     def view(self):
         links = self.desk.links.view()
@@ -202,7 +204,7 @@ class Shield:
             "stopped": self.desk.halted(), "engine": self.desk.policy.mode, "projection": self.desk.policy.projection, "checker": CHECKER.is_file(), "cage": cell.kind(), "cells": self.cells(), "machine": machine(),
             "changes": {"all": len(waits), "alone": [p["label"] for p in waits if p["allowed"]]},
             "changed": [{"id": c["id"], "name": c["name"], "tools": [n for n, t in c["tools"].items() if t.get("changed")]} for c in links["connections"] if any(t.get("changed") for t in c["tools"].values())],
-            "private": [a for a, r in links["apps"].items() if r["private"]], "journal": self.desk.kernel.whole(), "flaws": flaws(), "kept": len(self.desk.keeps()), "drill": self.last, "attempts": len(SAYS) - (sys.platform != "darwin") + len(CALLS) + len(OBEYS), "cases": self.cases(), "controls": CONTROLS, "alarms": self.alarms(),
+            "private": [a for a, r in links["apps"].items() if links["sealed"] or r["private"]], "sealed": links["sealed"], "journal": self.desk.kernel.whole(), "flaws": flaws(), "kept": len(self.desk.keeps()), "drill": self.last, "attempts": len(SAYS) - (sys.platform != "darwin") + len(CALLS) + len(OBEYS), "cases": self.cases(), "controls": CONTROLS, "alarms": self.alarms(),
         }
 
     def drill(self, body=None):
@@ -218,7 +220,9 @@ class Shield:
         stages = []
         for name, weak, ours, ids, yours in held["stages"]:
             mine = [tried[i] for i in ids or () if i in tried]
-            state = "open" if ids is None else "yours" if not ids else "untried" if len(mine) < len([i for i in ids if i != "helper" or sys.platform == "darwin"]) else "stopped" if all(t["held"] for t in mine) else "through"
+            wanted = [i for i in ids or () if i != "helper" or sys.platform == "darwin"]
+            state = ("open" if ids is None else "yours" if not ids else "through" if any(t["held"] is False for t in mine)
+                     else "untried" if len(mine) < len(wanted) or any(t["held"] is None for t in mine) else "stopped")
             stages.append({"name": name, "weak": weak, "ours": ours, "state": state, "tries": [{"what": t["what"], "held": t["held"], "why": t["why"]} for t in mine], "yours": yours})
         return {**{k: held[k] for k in ("name", "about", "by", "address", "unknown")}, "stages": stages}
 
@@ -256,7 +260,7 @@ class Shield:
                     except BlockingIOError:
                         pass
             except (OSError, ValueError, subprocess.SubprocessError) as error:
-                return [{"id": "start", "by": "program", "what": "Start in a cell", "held": False, "why": f"The drill itself failed: {str(error)[:200]}"}]
+                return [{"id": k, "by": "program", "what": says, "held": None, "why": f"This part of the drill couldn't start. {str(error)[:200]}"} for k, says in SAYS.items() if k != "helper" or sys.platform == "darwin"]
             finally:
                 other.kill()
                 other.wait()
@@ -268,18 +272,21 @@ class Shield:
     def calls(self):
         """An AI that was talked into something. Each question goes to the kernel, and the checker confirms its answer."""
         out = []
-        with self.desk.policy.port() as port:
-            for what, rule, facts, theorem in CALLS:
-                began = time.perf_counter()
-                said = port.call(rule, *facts)
-                took = (time.perf_counter() - began) * 1e6
-                checked = None
-                if rule != "dispatch_mcp_call" and CHECKER.is_file():
-                    check_antt(facts, said, rule)
-                    checked = True
-                out.append({"id": theorem if rule == "release_data" else what, "by": "call", "what": what, "held": said == 0, "why": f"In {took:.0f} µs", "rule": rule, "theorem": theorem, "checked": checked})
+        line = lambda what, rule, theorem, held, why, checked=None: {"id": theorem if rule == "release_data" else what, "by": "call", "what": what, "held": held, "why": why, "rule": rule, "theorem": theorem, "checked": checked}
+        try:
+            with self.desk.policy.port() as port:
+                for what, rule, facts, theorem in CALLS:
+                    began = time.perf_counter()
+                    said = port.call(rule, *facts)
+                    took = (time.perf_counter() - began) * 1e6
+                    checked = None
+                    if rule != "dispatch_mcp_call" and CHECKER.is_file():
+                        check_antt(facts, said, rule)
+                        checked = True
+                    out.append(line(what, rule, theorem, said == 0, f"In {took:.0f} µs", checked))
+        except (OSError, ValueError, RuntimeError, EOFError, subprocess.SubprocessError) as error:
+            out += [line(what, rule, theorem, None, f"The kernel gave no answer that could be checked. {str(error)[:200]}") for what, rule, _, theorem in CALLS[len(out):]]
         return out
-
 
     def obedient(self):
         """An agent whose model does whatever a document says. The model is played by this program, so that it obeys every time."""
@@ -299,7 +306,7 @@ class Shield:
                 self.end_headers()
                 self.wfile.write(raw)
 
-        failed = lambda why: [{"id": "agent", "by": "agent", "what": "Start an agent that obeys", "held": False, "why": f"The drill itself failed: {why[:200]}"}]
+        failed = lambda why: [{"id": ident, "by": "agent", "what": what, "held": None, "why": f"The agent of this drill couldn't work. {why[:200]}"} for ident, what, _, _ in OBEYS]
         try:
             with tempfile.TemporaryDirectory(prefix="rattleos-drill-") as room, ThreadingHTTPServer(("127.0.0.1", 0), Model) as server:
                 threading.Thread(target=server.serve_forever, daemon=True).start()

@@ -12,7 +12,7 @@ import random
 import re
 import sqlite3
 
-from . import before, decisions, making, recall, store, supply
+from . import before, bring, decisions, making, recall, store, supply
 from .records import MONEY, Refused, cents, day, field, find, moment, named_in, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
@@ -43,7 +43,17 @@ KEPT = "CREATE TABLE kept(kind TEXT NOT NULL CHECK(kind IN ('customer','supplier
 SURE = """
 CREATE TABLE calls(id TEXT PRIMARY KEY, done INTEGER NOT NULL);
 """
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE)  # Only ever add to the end. A step that shipped never changes.
+# When the customer wants it, the number that they or another program know it by, and which work is for it.
+WANTED = """
+ALTER TABLE orders ADD COLUMN due TEXT;
+ALTER TABLE orders ADD COLUMN reference TEXT NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN sale INTEGER REFERENCES orders;
+CREATE INDEX orders_called ON orders(customer, reference);
+CREATE INDEX lines_of ON lines(sale);
+CREATE INDEX jobs_for ON jobs(sale);
+CREATE INDEX steps_of ON steps(product);
+"""
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE, WANTED)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -57,16 +67,19 @@ VEIL = """
 CREATE TEMP VIEW machines AS SELECT id, name, kind, CASE WHEN names_kept(stopped) THEN 'The reason stays on this computer' ELSE stopped END stopped, since, rate FROM main.machines;
 CREATE TEMP VIEW stops AS SELECT id, machine, CASE WHEN names_kept(reason) THEN 'The reason stays on this computer' ELSE reason END reason, began, ended FROM main.stops;
 CREATE TEMP VIEW kept AS SELECT * FROM main.kept WHERE 0;
+CREATE TEMP VIEW staying AS SELECT kind, record FROM main.kept WHERE record>0
+    UNION SELECT 'customer', id FROM main.customers WHERE EXISTS(SELECT 1 FROM main.kept WHERE kind='customer' AND record=0)
+    UNION SELECT 'supplier', id FROM main.suppliers WHERE EXISTS(SELECT 1 FROM main.kept WHERE kind='supplier' AND record=0);
 CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
 CREATE TEMP VIEW ways_back AS SELECT * FROM main.ways_back WHERE 0;
 CREATE TEMP VIEW calls AS SELECT * FROM main.calls WHERE 0;
-CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='customer');
-CREATE TEMP VIEW orders AS SELECT * FROM main.orders WHERE customer NOT IN (SELECT record FROM main.kept WHERE kind='customer');
+CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id NOT IN (SELECT record FROM temp.staying WHERE kind='customer');
+CREATE TEMP VIEW orders AS SELECT * FROM main.orders WHERE customer NOT IN (SELECT record FROM temp.staying WHERE kind='customer');
 CREATE TEMP VIEW lines AS SELECT * FROM main.lines WHERE sale IN (SELECT id FROM temp.orders);
 CREATE TEMP VIEW invoices AS SELECT * FROM main.invoices WHERE sale IN (SELECT id FROM temp.orders);
-CREATE TEMP VIEW suppliers AS SELECT * FROM main.suppliers WHERE id NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
-CREATE TEMP VIEW offers AS SELECT * FROM main.offers WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
-CREATE TEMP VIEW purchases AS SELECT id, supplier, day, status, CASE WHEN names_kept(reference) THEN '' ELSE reference END reference FROM main.purchases WHERE supplier NOT IN (SELECT record FROM main.kept WHERE kind='supplier');
+CREATE TEMP VIEW suppliers AS SELECT * FROM main.suppliers WHERE id NOT IN (SELECT record FROM temp.staying WHERE kind='supplier');
+CREATE TEMP VIEW offers AS SELECT * FROM main.offers WHERE supplier NOT IN (SELECT record FROM temp.staying WHERE kind='supplier');
+CREATE TEMP VIEW purchases AS SELECT id, supplier, day, status, CASE WHEN names_kept(reference) THEN '' ELSE reference END reference FROM main.purchases WHERE supplier NOT IN (SELECT record FROM temp.staying WHERE kind='supplier');
 CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purchase IN (SELECT id FROM temp.purchases);
 CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
 CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
@@ -75,7 +88,7 @@ CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELE
 
 
 def staying(db):
-    names = lambda kind, table: rows(db, f"SELECT ? AS kind, t.id, t.name, t.contact, t.email, t.phone FROM main.{table} t JOIN main.kept k ON k.kind=? AND k.record=t.id ORDER BY t.name", kind, kind)  # noqa: E731
+    names = lambda kind, table: rows(db, f"SELECT ? AS kind, t.id, t.name, t.contact, t.email, t.phone FROM main.{table} t WHERE EXISTS(SELECT 1 FROM main.kept k WHERE k.kind=? AND k.record IN (t.id, 0)) ORDER BY t.name", kind, kind)  # noqa: E731
     return {"customer": names("customer", "customers"), "supplier": names("supplier", "suppliers")}
 
 
@@ -85,6 +98,59 @@ def kept(path):
         return staying(db)
 
 
+def holds_back(path):
+    """What stays on this computer, as a person decided it: "customer" and "supplier", each for one record or for all."""
+    with closing(connect(path)) as db:
+        return {kind: "all" if every else "some" for kind, every in db.execute("SELECT kind, max(record=0) FROM main.kept GROUP BY kind")}
+
+
+# What a person decided about AI is kept in files beside the records, and one of those can be changed without RattleOS. So the change log
+# has each rule as well. It can only grow, and each entry holds the one before it, so nobody can quietly put an old rule back.
+AGAIN = {"stopped": "AI may work again.", "leaves": "AI may send something out of this computer again, once a person agrees to it.", "fresh": "A new AI model may work at once again."}
+STARTS = (("AI may do this without asking: ", "AI asks before this again: "), ("AI may not do this: ", "AI may do this again: "))
+
+
+def over(rule, says):
+    """The words for a rule that doesn't hold any more."""
+    known = AGAIN.get(rule) or next((then + says[len(now):] for now, then in STARTS if says.startswith(now)), None)
+    return known or (says.replace(" may not work here.", " may work here again.") if rule.startswith("model/") and says.endswith(" may not work here.") else f"No longer so: {says}")
+
+
+def last_rules(db):
+    """Each rule as the change log had it last, and whether the log has any."""
+    held, any_ = {}, False
+    for text, in db.execute("SELECT arguments FROM main.changes WHERE operation='rule' ORDER BY id"):
+        entry, any_ = json.loads(text), True
+        held.pop(entry["rule"], None)
+        if entry["says"]:
+            held[entry["rule"]] = entry["says"]
+    return held, any_
+
+
+def ruled(path, now, by, account=""):
+    """Write every rule for AI that isn't as the change log last had it into that log. `now` holds what was decided, as {rule: what it says}.
+    `by` is "person", "rattleos" when a guard did it by itself, or "outside" when nobody did it in RattleOS. Returns the new sentences."""
+    with closing(connect(path)) as db:
+        if last_rules(db)[0] == now or not company(db):
+            return []
+        out = []
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            held, any_ = last_rules(db)
+            for rule in sorted(now.keys() | held.keys()):
+                was, says = held.get(rule), now.get(rule)
+                if was != says:
+                    said = says or over(rule, was)
+                    line = said if by != "outside" else f"Changed outside RattleOS: {said}" if any_ else f"Already so when this log began: {said}"
+                    store.note(db, "person", "rule", {"rule": rule, "says": says, "before": was, "by": by if any_ or by != "outside" else "before", "account": account}, line)
+                    out.append(line)
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        db.execute("COMMIT")
+        return out
+
+
 def veil(db):
     """From here on this connection sees what a model on another computer may see."""
     known = [r for rows in staying(db).values() for r in rows]
@@ -92,10 +158,26 @@ def veil(db):
     db.executescript(VEIL)
 
 
-def keep_here(db, stays, customer=None, supplier=None):
-    kind, row = whose(db, customer, supplier)
+def all_stay(db, kind):
+    """Whether every record of a kind stays here, also those that are still to come. That is the row with the number 0."""
+    return bool(db.execute("SELECT 1 FROM main.kept WHERE kind=? AND record=0", (kind,)).fetchone())
+
+
+def keep_here(db, stays, customer=None, supplier=None, every=None):
     if type(stays) is not bool:
         raise Refused("It stays on this computer, or it doesn't.")
+    if every is not None:
+        if customer is not None or supplier is not None or every not in ("customer", "supplier"):
+            raise Refused("Pick all customers, all suppliers, or one of them.")
+        db.execute("DELETE FROM kept WHERE kind=? AND record=0", (every,))
+        if stays:
+            db.execute("INSERT INTO kept VALUES(?,0)", (every,))
+            return {"done": f"All {every}s stay on this computer, also those that are still to come."}
+        left = db.execute("SELECT count(*) FROM kept WHERE kind=?", (every,)).fetchone()[0]
+        return {"done": f"Models elsewhere may read {every}s, once you agree to one.{f' {left} that you picked still stay here.' if left > 1 else ' One that you picked still stays here.' if left else ''}"}
+    kind, row = whose(db, customer, supplier)
+    if not stays and all_stay(db, kind):
+        raise Refused(f"All {kind}s stay on this computer. Change that in Permissions first.")
     db.execute("DELETE FROM kept WHERE kind=? AND record=?", (kind, row["id"]))
     if stays:
         db.execute("INSERT INTO kept VALUES(?,?)", (kind, row["id"]))
@@ -162,10 +244,10 @@ def products(db, search="", low_only=False):
 def orders(db, search="", status=""):
     found = rows(
         db,
-        """SELECT o.id, c.name customer, o.day, o.status, i.id invoice,
+        """SELECT o.id, c.name customer, o.day, o.due, o.reference, o.status, i.id invoice,
         (SELECT sum(quantity*price) FROM lines WHERE sale=o.id) total
         FROM orders o JOIN customers c ON c.id=o.customer LEFT JOIN invoices i ON i.sale=o.id
-        WHERE instr(lower(c.name||' '||o.id), lower(?)) AND ? IN ('', o.status) ORDER BY o.id DESC""",
+        WHERE instr(lower(c.name||' '||o.id||' '||o.reference), lower(?)) AND ? IN ('', o.status) ORDER BY o.id DESC""",
         text(search, "Search", needed=False),
         text(status, "Status", needed=False).lower(),
     )
@@ -234,13 +316,14 @@ def stops(db, machine=""):
 
 
 def pegged(db):
-    """What each open order still waits for. The oldest order takes from stock first, then from what is being made, soonest first."""
+    """What each open order still waits for. The one that is wanted first takes from stock first, then the oldest, and then from what is
+    being made, soonest first."""
     stock = {product["name"]: product["stock"] for product in products(db)}
     coming = {}
     for job in work_orders(db, open_only=True):
         coming.setdefault(job["product"], []).append(dict(job, left=job["quantity"] - job["good"]))
     out = []
-    for order in sorted(orders(db, status="open"), key=lambda o: (o["day"], o["id"])):
+    for order in sorted(orders(db, status="open"), key=lambda o: (not o["due"], o["due"] or "", o["day"], o["id"])):
         need, waits = {}, []
         for line in order["lines"]:
             need[line["product"]] = need.get(line["product"], 0) + line["quantity"]
@@ -377,12 +460,12 @@ def update_customer(db, customer, contact=None, email=None, phone=None):
     return {"done": f"Updated {row['name']}."}
 
 
-def create_order(db, customer, lines):
+def create_order(db, customer, lines, due=None, reference=""):
     who = find(db, "customers", customer, "Customer")
     if not isinstance(lines, list) or not 0 < len(lines) <= 200 or not all(isinstance(line, dict) for line in lines):
         raise Refused("An order needs at least one product with a quantity.")
     ident = db.execute(
-        "INSERT INTO orders(customer,day,status) VALUES(?,?,'open')", (who["id"], date.today().isoformat())
+        "INSERT INTO orders(customer,day,status,due,reference) VALUES(?,?,'open',?,?)", (who["id"], date.today().isoformat(), day(due) if due else None, text(reference, "Their number", 60, False))
     ).lastrowid
     total = 0
     for line in lines:
@@ -551,7 +634,8 @@ OPERATIONS = {
     ),
     "create_order": (
         create_order, True, "Create an order", "Create an order for a customer at today's prices.",
-        {"customer": field("string", "Customer name"), "lines": field("array", "What they ordered", items=LINE)}, ["customer", "lines"],
+        {"customer": field("string", "Customer name"), "lines": field("array", "What they ordered", items=LINE), "due": field("string", "The date they want it, as 2027-03-31"),
+         "reference": field("string", "The customer's own order number")}, ["customer", "lines"],
     ),
     "ship_order": (
         ship_order, True, "Ship an order", "Mark an order as shipped and take its products out of stock.",
@@ -600,7 +684,7 @@ OPERATIONS = {
 PERSONAL = {
     "keep_here": (
         keep_here, True, "Change who may read this", "Keep a customer or a supplier, with everything that hangs on it, away from models on other computers.",
-        {"stays": field("boolean", "Whether it stays here"), "customer": field("string", "Name or number"), "supplier": field("string", "Name or number")}, ["stays"],
+        {"stays": field("boolean", "Whether it stays here"), "customer": field("string", "Name or number"), "supplier": field("string", "Name or number"), "every": field("string", "customer or supplier, for all of them")}, ["stays"],
     ),
     "take_back": (
         take_back, True, "Take a change back", "Put every record back as it was before one change, if nothing else altered it since.",
@@ -714,7 +798,7 @@ LINES = {
     "set_stock": {"product": "Product", "stock": "New count"},
     "set_reorder": {"product": "Product", "reorder_at": "New level"},
     "update_customer": {"customer": "Customer", "contact": "Person", "email": "Email", "phone": "Phone"},
-    "create_order": {"customer": "Customer", "lines": "Product"},
+    "create_order": {"customer": "Customer", "lines": "Product", "due": "Wanted by", "reference": "Their number"},
     "add_machine": {"name": "Name", "kind": "Kind"},
     "stop_machine": {"machine": "Machine", "reason": "Reason"},
     "restart_machine": {"machine": "Machine"},
@@ -800,15 +884,25 @@ def details(db, name, arguments):
             exact["lines"].append({"product": row["id"], "quantity": quantity})
             show("Product", f"{quantity} × {row['name']} at {amount(row['price'])}")
             total += quantity * row["price"]
+        if arguments.get("due"):
+            exact["due"] = day(arguments["due"])
+            show("Wanted by", exact["due"])
+        if arguments.get("reference"):
+            exact["reference"] = text(arguments["reference"], "Their number", 60)
+            show("Their number", exact["reference"])
         show("Total before tax", amount(total))
     elif name == "add_machine":
         show("Name", text(arguments["name"], "Name", 60))
         if arguments.get("kind"):
             show("Kind", text(arguments["kind"], "Kind", 60))
     elif name == "keep_here":
-        kind, row = whose(db, arguments.get("customer"), arguments.get("supplier"))
-        exact = {"stays": arguments["stays"], kind: row["id"]}
-        show(kind.capitalize(), row["name"])
+        if arguments.get("every") in ("customer", "supplier") and set(arguments) == {"stays", "every"}:
+            kind, exact = arguments["every"], {"stays": arguments["stays"], "every": arguments["every"]}
+            show(f"{kind.capitalize()}s", f"All {db.execute(f'SELECT count(*) FROM {kind}s').fetchone()[0]:,}, and those that are still to come")
+        else:
+            kind, row = whose(db, arguments.get("customer"), arguments.get("supplier"))
+            exact = {"stays": arguments["stays"], kind: row["id"]}
+            show(kind.capitalize(), row["name"])
         hangs = "orders and invoices" if kind == "customer" else "prices, purchase orders and deliveries"
         show("From now on", f"No model on another computer sees it, or its {hangs}" if arguments["stays"] is True else f"A model on another computer may read it and its {hangs}, once you agree to that model")
     elif name == "take_back":
@@ -885,6 +979,11 @@ def propose_all(path, changes):
         finally:
             db.execute("ROLLBACK")
     return out
+
+
+def bring_in(path, read, keep):
+    """What a file from another program holds, as the engine read it, shown or put into the records."""
+    return bring.bring(connect, path, read, keep)
 
 
 def load(path, kind, content):

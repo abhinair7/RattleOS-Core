@@ -66,6 +66,19 @@ def twice(_):
                 if name in seen:
                     found.append(f"{file.relative_to(ROOT)}:{line}: {name!r} is there twice")
                 seen.add(name)
+    # The page has one style sheet. Two windows that call their layout by one name spoil each other.
+    page = re.sub(r"/\*.*?\*/", "", "".join(re.findall(r"<style[^>]*>(.*?)</style>", (ROOT / "launcher/desk.html").read_text(), re.S)), flags=re.S)
+    depth, last, laid = 0, 0, set()
+    for m in re.finditer(r"[{}]", page):
+        depth += 1 if m[0] == "{" else -1
+        if m[0] == "{" and depth == 1:
+            names, start = page[last:m.start()].strip(), m.end()
+        elif depth == 0:
+            last = m.end()
+            if re.fullmatch(r"\.[\w-]+", names) and "display:" in page[start:m.start()]:
+                if names in laid:
+                    found.append(f"launcher/desk.html: {names} is laid out twice")
+                laid.add(names)
     return not found, f"{len(files)} files", "\n".join(found)
 
 

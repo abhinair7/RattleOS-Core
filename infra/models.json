@@ -1,0 +1,9 @@
+{
+  "about": "Open models that came out lately, with what their makers say about them, read on the day below. Nothing is asked over the network and nothing is downloaded. The score is the Artificial Analysis Intelligence Index as the maker gives it, so nobody independent of the maker is quoted here.",
+  "read": "2026-12-23",
+  "models": [
+    {"name": "Muse Glimmer 1.5", "by": "Meta", "out": "2026-12-18", "size": "30 billion", "id": "meta-models/Muse-Glimmer-1.5-30B", "score": 34, "gb": 15.7, "bits": 4, "mac": 32, "runs": "One GPU with 24 GB, or a Mac with 32 GB", "licence": "Apache 2.0, with a usage policy", "for": "Work that has to stay on a desk", "source": "https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B"},
+    {"name": "Mistral 5 Nano", "by": "Mistral", "out": "2026-12", "size": "95.2 billion, 6.7 at work for each word", "id": "mistralai/NemoChonk-Nano-95B-A7B-Preview", "score": 35.6, "runs": "One H100 or H200", "licence": "Modified MIT. A separate contract above $1 billion in sales, or to host it for others", "for": "One server for a whole company", "source": "https://huggingface.co/mistralai/NemoChonk-Nano-95B-A7B-Preview"},
+    {"name": "Mistral 5 Flash", "by": "Mistral", "out": "2026-12", "size": "422.1 billion, 24.1 at work for each word", "id": "mistralai/NemoChonk-Flash-422B-A24B-Preview", "score": 40.4, "runs": "Eight H100 or four H200", "licence": "Modified MIT. A separate contract above $1 billion in sales, or to host it for others", "for": "The hardest work, on a server of its own", "source": "https://huggingface.co/mistralai/NemoChonk-Flash-422B-A24B-Preview"}
+  ]
+}

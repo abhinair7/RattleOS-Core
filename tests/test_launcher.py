@@ -31,7 +31,7 @@ class SetupTests(TestCase):
             patch.object(ui, "POLICY", self.policy),
             patch.object(gateway, "PROFILES", self.home / "profiles"),
             patch.object(ui.shutil, "which", return_value="/test/tool"),
-            patch.object(ui.Handler, "desk", SimpleNamespace(spend=Spend(self.home / "company", self.policy, {"setup"}))),
+            patch.object(ui.Handler, "desk", SimpleNamespace(spend=Spend(self.home / "company", self.policy, {"setup"}), alone=lambda what: None)),
         ]:
             p.start()
             self.addCleanup(p.stop)
@@ -256,6 +256,16 @@ class SetupTests(TestCase):
             with self.assertRaisesRegex(ValueError, "is used up"):
                 ui.open_terminal("erp")
             programs.Popen.assert_called_once()
+
+    def test_no_setup_opens_while_nothing_may_leave(self):
+        job = ui.Job(ui.checked(self.body))
+        job.run()
+        shut = Mock(side_effect=ValueError("AI sends nothing out of this computer"))
+        with patch.object(ui.Handler, "job", job), patch.object(ui.Handler.desk, "alone", shut), patch.object(ui.subprocess, "Popen") as opened:
+            with self.assertRaisesRegex(ValueError, "nothing out of this computer"):
+                ui.open_terminal("erp")
+        opened.assert_not_called()
+        self.assertEqual(shut.call_args.args, ("a setup",))
 
     def test_login_check_drops_the_parent_session(self):
         good = CompletedProcess([], 0, '{"is_error":false,"result":"OK"}', "")

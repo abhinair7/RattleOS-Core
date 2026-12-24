@@ -1,7 +1,7 @@
 'use strict';
 /* The start: one field that everything can be said to, typed or spoken. What comes of it happens right here. An answer from the records
    stands there at once, a change waits for a yes, and an agent reads what the job needs while you watch. */
-const VERBS = [['Set up an agent', () => launch('agents')], ['Train a model', () => launch('bases', { at: 'train' })], ['Make an app', () => launch('bases', { at: 'app' })], ['Open a database', () => launch('bases', { at: 'new' })]];
+const VERBS = [['Bring in a file', () => launch('bring')], ['Set up an agent', () => launch('agents')], ['Train a model', () => launch('bases', { at: 'train' })], ['Make an app', () => launch('bases', { at: 'app' })], ['Open a database', () => launch('bases', { at: 'new' })]];
 const talk = { turns: null, before: null, options: null, into: null, pending: null, run: null, timer: 0, last: '', at: -1 };
 // What fits a company that has only just begun, and one that has records.
 const tries = () => S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', ...(S.machines.some(m => m.stopped) ? [`Why does ${S.machines.find(m => m.stopped).name} keep stopping?`] : ['Which machine stops most?'])] : ['Where does AI pay for us?', 'We retype orders from emails', 'Keep track of service calls'];
@@ -11,18 +11,21 @@ const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-la
   else if (e.key === 'ArrowUp' && !need.value && talk.last) { e.preventDefault(); need.value = talk.last; }
   else if (e.key === 'Escape') { e.stopPropagation(); if (need.value) { need.value = ''; under(); } else if (talk.turns?.children.length) settle(); }
 } });
+// What this person wants to know each time, answered now.
+const pins = { all: [], async load() { try { this.all = (await api('/api/desk/pins')).pins; under(); } catch { /* The rest of the start works without them. */ } }, async drop(p) { this.all = (await api('/api/desk/pins', { remove: p.id })).pins; under(); } };
 const near4 = () => { const text = need.value.trim(); if (!text) return []; const known = instantly(text); return [known, ...find(text).filter(r => !/^(Solve|Ask): /.test(r.name))].filter(Boolean).slice(0, 4); };
 function under() {
   const near = near4(), line = (label, all) => h('p', {}, h('span', {}, label), all.map(([name, go]) => h('button', { type: 'button', onclick: go }, name)));
   $('under').replaceChildren(...need.value.trim() ? near.map((r, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === talk.at), onclick: () => { need.value = ''; under(); r.go(); } }, h('b', {}, r.name), h('small', {}, r.note)))
-    : [line('Ask', tries().map(t => [t, () => tell(t)])), line('Make', VERBS), talk.was?.length > 0 && line('Go on', [[`With ${list3(talk.was.map(id => APPS[id].name))}`, () => { const all = talk.was; talk.was = null; under(); all.forEach(id => launch(id)); }]])].filter(Boolean));
+    : [pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
+      line('Ask', tries().map(t => [t, () => tell(t)])), line('Make', VERBS), talk.was?.length > 0 && line('Go on', [[`With ${list3(talk.was.map(id => APPS[id].name))}`, () => { const all = talk.was; talk.was = null; under(); all.forEach(id => launch(id)); }]])].filter(Boolean));
 }
 function home() {
-  if ($('front').children.length) { under(); return index(); }
+  pins.load(); if ($('front').children.length) { under(); return index(); }
   talk.turns = h('div', { class: 'turns', 'aria-live': 'polite' });
   const speak_ = h('button', { type: 'button', class: 'speak', 'aria-label': 'Speak', title: 'Speak, or hold the space bar', onpointerdown: e => e.preventDefault(), onclick: () => { need.focus(); if (hear.why) return toast(hear.why, true); hear.on ? finish() : listen(); } }, icon('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21'));
   $('front').replaceChildren(talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, speak_), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }));
-  under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) index(); }, 30000);
+  under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
 async function index() {
@@ -35,7 +38,7 @@ function settle() { clearInterval(talk.timer); if (talk.run?.busy) api('/api/des
 /* One thing that was said, and what came of it */
 async function tell(text, aloud_) {
   need.value = ''; talk.last = text; talk.at = -1; under(); document.body.classList.add('talking');
-  const out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: 'end' }); }, told = words => { if (aloud_) speak(words); };
+  const out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' }); }, told = words => { if (aloud_) speak(words); };
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus();
   try {
     if (/^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text)) { const last = undoable; undoable = []; if (!last.length) return show(h('p', {}, 'There is nothing to take back.')); await takeBack(last); return show(h('p', {}, 'Taken back.')); }

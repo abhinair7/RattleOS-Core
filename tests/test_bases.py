@@ -75,9 +75,32 @@ class BasesTest(unittest.TestCase):
             store.verify(file)
 
     def test_a_bad_line_adds_nothing(self):
-        with self.assertRaisesRegex(ValueError, "Line 3: Count has to be a whole number. Nothing was added"):
-            self.do("import", csv="Part;Count\nOne;1\nTwo;x\n")
+        with self.assertRaisesRegex(ValueError, "Row 3, Count: “x”. It isn't a number. Row 5, Due: “soon”. It isn't a date. Nothing was added"):
+            self.do("import", csv="Part;Count;Due\nOne;1;\nTwo;x;\nThree;3;1/2/2027\nFour;4;soon\n")
         self.assertEqual(self.rows(), [])
+
+    def test_a_column_is_read_as_one_hand_wrote_it(self):
+        said = self.do("import", csv="Part,Weight (kg),Count,Due,Checked,Grade,Shelf\nA,\"1,250.5\",$3,25/12/2026,x,A,7\nB,12,4,3/1/2027,,B's,8\n")
+        self.assertEqual((said["added"], said["unused"]), (2, ["Shelf"]))
+        self.assertEqual(self.rows(), [[1, "A", 1250.5, 3, "2026-12-25", True, "A"], [2, "B", 12, 4, "2027-01-03", None, "B's"]], "25/12 settles that 3/1 is January 3")
+        said = self.do("import", csv="Part,Due\nC,3/4/2027\n")
+        self.assertEqual([(n["value"], n["date"]) for n in said["notes"]], [("3/4/2027", "2027-03-04")], "nothing settles it here, so it is said")
+
+    def test_conditions_and_questions_find_the_same_rows(self):
+        self.do("import", csv="Part,Weight (kg),Count,Due,Checked,Grade\nBolt M8,1.5,10,2027-01-10,yes,A\nBolt M10,2.5,,2027-02-10,no,B's\nNut,0.5,30,,,A\n")
+        ids = lambda **how: [r[0] for r in self.rows(**how)]  # noqa: E731
+        for where, found in (([{"column": "Due", "is": "between", "from": "2027-01-01", "to": "2027-01-31"}], [1]), ([{"column": "Due", "is": "empty"}], [3]), ([{"column": "Due", "is": "filled"}], [1, 2]), ([{"column": "Count", "is": "over", "value": 10}], [3]),
+                             ([{"column": "Count", "is": "least", "value": 10}], [1, 3]), ([{"column": "Weight (kg)", "is": "under", "value": 1}], [3]), ([{"column": "Weight (kg)", "is": "most", "value": 1.5}], [1, 3]), ([{"column": "Checked", "is": "yes"}], [1]),
+                             ([{"column": "Checked", "is": "not yes"}], [2, 3]), ([{"column": "Grade", "is": "equals", "values": ["A"]}], [1, 3]), ([{"column": "Grade", "is": "not", "values": ["A"]}], [2]), ([{"column": "Part", "is": "has", "value": "bolt"}], [1, 2])):
+            self.assertEqual(ids(where=where), found, where)
+        self.assertEqual(ids(search="bolt feb"), [2], "each word has to be in the row, and a day is found as people write it")
+        self.assertEqual(ids(search="bolt", where=[{"column": "Checked", "is": "yes"}]), [1])
+        for bad in ([{"column": "Nope", "is": "empty"}], [{"column": "Part", "is": "like", "value": "x"}], [{"column": "Due", "is": "between", "from": "soon"}], "x", [7]):
+            with self.assertRaises(ValueError, msg=bad):
+                self.rows(where=bad)
+        [said] = self.do("asked", question="parts due in january 2027")["answers"]
+        self.assertEqual((said["where"], said["count"], said["of"], said["blind"][0]["count"]), ([{"column": "Due", "is": "between", "from": "2027-01-01", "to": "2027-01-31"}], 1, 3, 1))
+        self.assertEqual(self.do("asked", question="parts from Mars")["answers"][0]["unknown"], ["mars"])
 
     def test_a_removed_database_and_an_old_copy_come_back(self):
         self.do("add", values=FULL)

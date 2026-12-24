@@ -29,9 +29,9 @@ def ours(net=False, write=()):
 
 
 def reach(cell):
-    """What a cell may reach: nothing, everything, only other computers ("away"), or one port of this computer. All else is refused."""
+    """What a cell may reach: nothing, everything, only other computers ("away"), only this one ("here"), or one of its ports. All else is refused."""
     net = cell.get("net") if cell.get("net") is not None else False
-    if type(net) is bool or type(net) is str and net == "away" or type(net) is int and 0 < net < 65536:
+    if type(net) is bool or type(net) is str and net in ("away", "here") or type(net) is int and 0 < net < 65536:
         return net
     raise ValueError("What this cell may reach can't be read, so nothing starts in it.")
 
@@ -95,10 +95,10 @@ def seatbelt(cell, argv, own):
                   *[f"(allow file-read* (literal {quoted(p)}))" for p in real(cell.get("list", ()))],
                   f"(allow file-read* {under([*reads, *writes])})", f"(allow file-write* {under(writes)} (literal \"/dev/null\") (literal \"/dev/tty\"))"]
     net = reach(cell)
-    if type(net) is int or not net:
-        rules.append("(deny network*)")
-        if net:  # One port of this computer, and nothing else.
-            rules.append(f'(allow network-outbound (remote ip "localhost:{net}"))')
+    if type(net) is int or not net or net == "here":
+        rules.append("(deny network*)")  # Also the one that looks up names, since a name can carry something out.
+        if net:  # One port of this computer or all of them, and nothing else.
+            rules.append(f'(allow network-outbound (remote ip "localhost:{"*" if net == "here" else net}"))')
     elif net == "away":  # It works with another computer, so nothing that listens on this one is its business.
         rules.append('(deny network-outbound (remote ip "localhost:*"))')
         rules.append("(deny network-bind network-inbound)")
@@ -117,7 +117,7 @@ def bubblewrap(cell, argv, own):
     net = reach(cell)
     if type(net) is int:
         raise ValueError("A cell on Linux has the whole network or none. It can't be held to one port.")
-    words += [] if net else ["--unshare-net"]
+    words += [] if net and net != "here" else ["--unshare-net"]  # Then not even this computer's own programs, which is the safe side.
     if cell.get("loose"):
         words += ["--bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
         for path in there(real([*(home / s for s in SECRETS), *cell.get("hide", ())])):

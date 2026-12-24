@@ -71,6 +71,15 @@ function compute(w) {
       if (kept.speed == null) built(); if (!inputs.price.value) put('price', 0); if (inputs.speed.value) go(); else out.replaceChildren(h('p', { class: 'none' }, 'Enter how many tokens a second a group writes. Time a real server shows it.'));
     })(); return [form, out];
   }
+  /* Open models that came out lately, as their makers describe them, and whether this computer could run them */
+  function newest() {
+    const out = h('div', { class: 'scroll' }); (async () => {
+      let d, here; try { [{ newest: d }, { here }] = await Promise.all([api('/api/desk/ways'), api('/api/desk/nodes')]); } catch (e) { return out.replaceChildren(h('p', { class: 'none bad' }, e.message)); }
+      const gb = here.memory / 2 ** 30, fits = m => m.mac && here.metal?.length ? gb >= m.mac ? 'Yes' : `No, it has ${n(gb, 0)} GB` : 'No';
+      out.replaceChildren(h('div', { class: 'lean' }, d.models.map(m => part(m.name, `${m.by}, ${m.score} points`, h('dl', { class: 'case' }, [['Good for', m.for], ['Runs on', m.runs], ['On this computer', fits(m)], ['Parameters', m.size], ['Licence', m.licence]].flatMap(([k, v]) => [h('dt', {}, k), h('dd', {}, h('b', {}, v))])), h('p', { class: 'acts' }, button('Plan hardware for it', () => { localStorage.setItem('plan', JSON.stringify({ ...saved('plan'), model: m.id })); front.open('plan'); }), ' ', h('a', { href: m.source, target: '_blank', rel: 'noreferrer noopener' }, 'Its page')))),
+        h('p', { class: 'dim' }, `Read on ${day(d.read)} on the pages of the makers. The points are the Artificial Analysis Intelligence Index as the maker gives it. Nothing is downloaded from here.`)));
+    })(); return [out];
+  }
   // One pair of axes, both in steps of ten. Each line is named at its end, so nobody has to match colours.
   function curve_(r, write, usd, million) {
     const W = 720, H = 270, L = 62, R = 150, T = 14, B = 34, xs = r.line.map(p => p[0]), top = Math.log10(Math.max(...r.line.at(-1).slice(1))), low = Math.max(-1, Math.log10(Math.max(.1, Math.min(...r.line.flatMap(p => p.slice(1).filter(v => v > 0)))))), x = s => L + (Math.log10(s) + 2) / 4 * (W - L - R), y = v => T + (top - Math.log10(Math.max(v, 10 ** low))) / (top - low || 1) * (H - T - B);
@@ -91,7 +100,7 @@ function compute(w) {
   }
   // The answer first: the fitting hardware that draws the least power, for the load that was last planned.
   const START = { model: 'Qwen/Qwen3-32B', prompt: 4096, output: 512, concurrency: 32, ttft_ms: 500, itl_ms: 25, weights: 'published', kv: 'bf16', utilization: .9, reserve_gb: 2, watts: 1200 };
-  const chapters = here => front.chapters([['plan', 'Plan hardware', 'Any model, any load', '', planner, true, true], ['ways', 'Tokens, rent or buy', 'What a month costs in each way', '', ways, true, true], ['test', 'Time a real server', 'Every token, from a server that runs', '', tester, true, true], ['machines', 'Machines', here ? [here.chip || here.system, here.memory && `${n(here.memory / 2 ** 30, 0)} GiB`].filter(Boolean).join(', ') : 'This computer and your servers', '', fleet, true]]);
+  const chapters = here => front.chapters([['plan', 'Plan hardware', 'Any model, any load', '', planner, true, true], ['ways', 'Tokens, rent or buy', 'What a month costs in each way', '', ways, true, true], ['newest', 'New open models', 'Three from December', '', newest, true, true], ['test', 'Time a real server', 'Every token, from a server that runs', '', tester, true, true], ['machines', 'Machines', here ? [here.chip || here.system, here.memory && `${n(here.memory / 2 ** 30, 0)} GiB`].filter(Boolean).join(', ') : 'This computer and your servers', '', fleet, true]]);
   async function answer() {
     const ask = { ...START, ...saved('plan') }, name = ask.model.split('/').pop();
     try { const { rows } = await api('/api/desk/capacity', ask); planned = rows; const fits = rows.filter(r => r.ok && r.watts && r.spare >= 0).sort((a, b) => a.watts - b.watts), best = fits[0]; if (!best) throw Error(`Nothing we know holds ${name} for ${ask.concurrency} at once with these targets.`);

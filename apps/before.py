@@ -53,10 +53,14 @@ def touched(db):
 
 def told(db, seen, money):
     """The same for a person: {what, id, name, field, before, after}. `before` is None for something new, `after` for something gone."""
+    gone = {}
+    for table, was, _ in seen:
+        if was and "id" in was:
+            gone.setdefault((table, was["id"]), was)
+
     def of(table, ident, column="name"):
         row = db.execute(f"SELECT {quoted(column)} FROM main.{quoted(table)} WHERE id=?", (ident,)).fetchone()
-        gone = next((was[column] for t, was, _ in seen if t == table and was and was["id"] == ident), "?")
-        return row[0] if row else gone
+        return row[0] if row else gone.get((table, ident), {}).get(column, "?")
 
     count = lambda v: f"{v:,}"  # noqa: E731
     same = str
@@ -70,7 +74,7 @@ def told(db, seen, money):
         "products": ("product", lambda r: r["name"], [("stock", "In stock", count), ("reorder", "Warns at", count), ("price", "Price", money), ("sku", "Code", same)]),
         "materials": ("material", lambda r: r["name"], [("stock", "In stock", count), ("reorder", "Warns at", count), ("cost", "Cost", money), ("unit", "Counted in", same), ("code", "Code", same)]),
         "machines": ("machine", lambda r: r["name"], [("stopped", "State", lambda v: f"Stopped: {v}" if v else "Not stopped"), ("kind", "Kind", same), ("rate", "An hour costs", lambda v: money(v) if v is not None else "Not said")]),
-        "orders": ("order", lambda r: f"Order {r['id']}", [("status", "State", order), ("customer", "Customer", lambda v: of("customers", v)), ("day", "Ordered", same), ("shipped", "Left on", lambda v: v or "Not yet")]),
+        "orders": ("order", lambda r: f"Order {r['id']}", [("status", "State", order), ("customer", "Customer", lambda v: of("customers", v)), ("day", "Ordered", same), ("due", "Wanted by", lambda v: v or "Not said"), ("reference", "Their number", same), ("shipped", "Left on", lambda v: v or "Not yet")]),
         "lines": ("order", lambda r: f"Order {r['sale']}, {of('products', r['product'])}", [("quantity", "Quantity", count), ("price", "Price each", money)]),
         "invoices": ("invoice", lambda r: f"Invoice {r['id']}", [("paid", "State", lambda v: f"Paid {v}" if v else "Not paid"), ("sale", "Order", same), ("total", "Total", money), ("tax", "Tax", money), ("due", "Due", same)]),
         "jobs": ("job", lambda r: f"Work order {r['id']}", [("product", "Product", lambda v: of("products", v)), ("machine", "Machine", lambda v: of("machines", v)), ("quantity", "Planned", count), ("good", "Good parts", count), ("scrap", "Scrap", count), ("due", "Needed by", same), ("finished", "State", lambda v: "Finished" if v else "In work")]),
@@ -88,7 +92,7 @@ def told(db, seen, money):
         "faults": ("fault", lambda r: f"{r['kind']}, {of('products', r['product'])}", [("pieces", "Pieces", count), ("outcome", "What became of them", states(rework="Reworked", scrap="Scrapped", customer="Came back from a customer")), ("cost", "Cost", lambda v: money(v) if v is not None else "Not said")]),
         "measures": ("measure", lambda r: r["name"], [("low", "The least", lambda v: "No limit" if v is None else f"{v:g}"), ("high", "The most", lambda v: "No limit" if v is None else f"{v:g}"), ("unit", "Unit", same), ("since", "Limits drawn from", lambda v: v.replace("T", " ") or "The first readings")]),
         "readings": ("measure", lambda r: of("measures", r["measure"]), [("found", "Readings", lambda v: ", ".join(f"{x:g}" for x in json.loads(v)))]),
-        "kept": ("customer", lambda r: of("customers" if r["kind"] == "customer" else "suppliers", r["record"]), []),
+        "kept": ("customer", lambda r: of("customers" if r["kind"] == "customer" else "suppliers", r["record"]) if r["record"] else f"All {r['kind']}s", []),
     }
     out = []
     for table, was, now in seen:

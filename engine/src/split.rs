@@ -1115,8 +1115,8 @@ mod tests {
                     let mut n = 0;
                     while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                         // Two rows at a time that cancel each other, spread over many pages.
-                        db.whole(|| { for sign in [1, -1] { db.run("INSERT INTO t VALUES(?, ?)", &[Cell::Int(sign * n), Cell::Text("x".repeat(3000))])?; } Ok(()) }).unwrap();
-                        n += 1;
+                        db.whole(|| { for sign in [1, -1] { db.run("INSERT INTO t VALUES(?, ?)", &[Cell::Int(sign * n), Cell::Text("x".repeat(3000))])?; } if n % 300 == 299 { db.run("DELETE FROM t", &[])?; } Ok(()) }).unwrap();
+                        n += 1; // Emptied now and then, or a slow disk would never catch up with a file that only grows.
                         std::thread::sleep(std::time::Duration::from_millis(1));
                     }
                 });

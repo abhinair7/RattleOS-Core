@@ -10,6 +10,8 @@
 //! `rattleos-engine attack` reads what a scanner's attacks on a model did. See attack.rs.
 //! `rattleos-engine agent KERNEL` runs one agent. See agent.rs.
 //! `rattleos-engine split` keeps a company's files over three places, any two of which open them. See split.rs.
+//! `rattleos-engine intake` reads a file from another program and says what it holds for the company's records. See intake.rs.
+//! `rattleos-engine wire` reads building and factory equipment over the network, and can't write to it. See wire.rs.
 //! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
 
 mod agent;
@@ -27,6 +29,7 @@ mod find;
 mod firmware;
 mod front;
 mod iceberg;
+mod intake;
 mod flow;
 mod kernel;
 mod learn;
@@ -34,6 +37,7 @@ mod memo;
 mod model;
 mod moving;
 mod orientation;
+mod own;
 mod net;
 mod parquet;
 mod pick;
@@ -56,6 +60,7 @@ mod supply;
 mod tune;
 mod upkeep;
 mod web;
+mod wire;
 mod words;
 
 use base::{Base, word};
@@ -76,7 +81,7 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     }
     let what = word(&given, "do")?.to_string();
     if what == "look" {
-        return base::guess(word(&given, "csv")?);
+        return intake::look(word(&given, "csv")?, given["dates"].as_str().unwrap_or("month"));
     }
     if what == "index" {
         return find::index(path, &given);
@@ -98,6 +103,7 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     match what.as_str() {
         "view" => base.view(),
         "rows" => base.rows(&given),
+        "asked" => base.asked(&given),
         "daily" => base.daily(&given),
         "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?), given["location"].as_str()),
         "code" => export::code(&base, word(&given, "language")?),
@@ -126,6 +132,8 @@ fn main() -> ExitCode {
         [one] if one == "upkeep" => input().and_then(|given| upkeep::run(&given)),
         [one] if one == "front" => input().and_then(|given| front::run(&given)),
         [one] if one == "reach" => input().and_then(|given| if given["share"].is_number() { reach::trial(&given) } else if given["hear"].is_string() { reach::hear(&given) } else { reach::run(&given) }),
+        [one] if one == "intake" => input().and_then(|given| intake::run(&given)),
+        [one] if one == "wire" => input().and_then(|given| wire::run(&given)),
         [one] if one == "meter" => input().and_then(|given| meter::run(&given)),
         [one] if one == "memo" => input().and_then(|given| memo::run(&given)),
         [one] if one == "ask" => input().and_then(|given| ask::run(&given)),

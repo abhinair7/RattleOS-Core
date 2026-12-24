@@ -1,6 +1,6 @@
 # Handoff
 
-For whoever goes on from here, a person or an AI with an empty memory. Read this first, then [AGENTS.md](../AGENTS.md) for who has which files, and [PLAN.md](PLAN.md) for the design. Rewrite it whenever a piece of work ends. Last written on 23 December 2026.
+For whoever goes on from here, a person or an AI with an empty memory. Read this first, then [AGENTS.md](../AGENTS.md) for who has which files, and [PLAN.md](PLAN.md) for the design. Rewrite it whenever a piece of work ends. Last written on 24 December 2026.
 
 ## The goal
 A company downloads RattleOS, opens it, says what it needs, and it happens. Every call that an AI makes is decided by a kernel written in Rattle, whose rules are proven. It works without internet and without any AI model, for every trade and for its IT team. It will be open source, easy enough for anybody, and good enough for the engineers who will judge it.
@@ -17,9 +17,17 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 | The start and the Assistant | `launcher/page/home.js`, `launcher/page/assistant.js`, `launcher/page/answer.js`, `launcher/front.py`, `launcher/desk.py` (`say`, `ask`) |
 | Who gets in | `launcher/browsers.py`, `launcher/__main__.py`, `tests/test_browsers.py` |
 | The Mac app | `desktop/`, tested by `desktop/test_workspace.py` |
+| What AI may do at all | `launcher/bounds.py`, `launcher/page/permissions.js`, `tests/test_bounds.py` |
+| Files from other programs | `launcher/bring.py`, `launcher/sheets.py`, `apps/bring.py`, `engine/src/intake.rs`, `launcher/page/bring.js` |
+| Questions to any table | `engine/src/own.rs`, `launcher/watch.py`, `launcher/page/bases.js` |
+| Equipment over the network | `engine/src/wire.rs`. Only the engine's part with simulated devices. No window yet |
 | Industries | `trades/`, `launcher/industry.py`, `engine/src/reach.rs`, `launcher/page/industry.js` |
 
 ## What changed last
+- Four agents played real users for a first time: an HVAC owner, a dental office, a machine shop's planner and a bank's security lead. None would have paid. The shop couldn't bring in its files, questions to own tables needed a model, and the bank missed a trace of changed rules, a switch for single models and one for everything that leaves. All of that is built now.
+- `engine/src/intake.rs` reads the files that other programs give. `engine/src/own.rs` answers questions to any table without a model, and says which word it doesn't know instead of guessing.
+- Permissions has a switch that keeps everything AI does on this computer. The proven rule for private data does the refusing. Each change to a rule is in the change log, also one that was made in the files.
+- The break-in drill says "not tested" where an attempt couldn't be made. Before, that counted as one that got through.
 - A plan is chosen by what it brings in the team's first year. Before, only what fit into half a year of hours counted, and an idea worth $136,000 a month waited because it took eight months. The numbers are ranges by judgement until a company gives its own.
 - Before each backup the records are held against the last clean copy (`apps/clean.py`). Changes that the log doesn't know, many rows gone and text that looks encrypted are named, a person decides, and the last clean copy stays. About 1,170 ordinary operations of the tests gave no false alarm.
 - A browser no longer sends a lasting key. Both sides prove themselves at each start (`launcher/browsers.py`). An agent picks its model before it is decided what may leave this computer.
@@ -35,10 +43,11 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 - A list of everything that was tested, on the start. Only what needs a person belongs there.
 
 ## What comes next
-1. Agents that each play one real user, from an HVAC owner to a bank's IT lead, with a real job and no hints. Few at a time. Fix what stops them, then send them in again.
-2. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
-3. Records for installed equipment, and the window Maintenance.
-4. The other notes in PLAN.md, then the public release: README, a contributor guide, the name, a fresh Linux proof run.
+1. The seven abilities in [PLAN.md](PLAN.md#seven-things-that-ai-engineers-are-asked-to-build-24-december-2026): one meter for every model call, search by meaning over notes, pictures and sound, questions across linked tables, a memory that a person can edit, and a test bench for any prompt.
+2. The rest of what the first four users found, then the next four: a GPU cloud engineer, a farm owner, a trucking dispatcher and a law firm. Later the first four again.
+3. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
+4. Records for installed equipment, and the window Maintenance.
+5. The other notes in PLAN.md, then the public release: README, a contributor guide, the name, a fresh Linux proof run.
 
 ## Rules that were learned the hard way
 - Nothing may stand between opening RattleOS and using it.

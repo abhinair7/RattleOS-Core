@@ -29,6 +29,7 @@ def tool(id, name, about, jobs, command, install, page, run, sign_in=None, check
             "run": run, "sign_in": sign_in, "check": check, "words": words, "only": only}
 
 
+AGENTS = {"claude", "codex", "cursor"}  # These ask a model at their maker's, with everything that they read.
 # `run` maps a button's words to a command. {records} is the company's records file. `check` tells if someone is signed in:
 # it has to succeed and print something.
 TOOLS = [
@@ -128,8 +129,8 @@ def terminal(words, folder=None, stay=False):
 
 
 class Toolbox:
-    def __init__(self, records, terminal=terminal):
-        self.records, self.terminal = Path(records), terminal
+    def __init__(self, records, terminal=terminal, alone=lambda what: None):
+        self.records, self.terminal, self.alone = Path(records), terminal, alone
         self.lock, self.seen = threading.Lock(), {}
 
     def look(self, t):
@@ -165,6 +166,8 @@ class Toolbox:
             return self.ask()
         if not t or t["only"] not in (None, sys.platform):
             raise ValueError("There is no such tool here.")
+        if t["id"] in AGENTS and action != "install":
+            self.alone(t["name"])
         if action == "install":
             if not t["install"] or not find(t["install"][0]):
                 raise ValueError(f"Get it from {t['page']}.")

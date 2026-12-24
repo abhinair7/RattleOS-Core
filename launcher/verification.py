@@ -44,11 +44,9 @@ def linux_receipt():
                 return None
         counts = report["tests"]
         return (
-            f"Linux x86-64 · run {int(report['run'])} passed · 26 source and contract hashes match. "
-            f"{int(counts['bazel'])} Bazel targets, {int(counts['python'])} Python and "
-            f"{int(counts['rust'])} Rust tests passed. "
-            f"{int(report['upstream_exclusions'])} upstream library exclusions. "
-            "The Mac projection is outside this verdict."
+            f"Run {int(report['run'])} passed there, with {int(counts['bazel'])} Bazel targets, {int(counts['python'])} Python tests "
+            f"and {int(counts['rust'])} Rust tests. {int(report['upstream_exclusions'])} modules of Rattle's own library stood outside "
+            "its library theorem, and so does the version for the Mac."
         )
     except (KeyError, ValueError, TypeError, OSError, RuntimeError, RecursionError):
         return None

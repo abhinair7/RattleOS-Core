@@ -18,7 +18,7 @@ def gather(db):
     from . import business  # Machines and their state are defined there.
     table = lambda name, columns: rows(db, f"SELECT {columns} FROM {name}")  # noqa: E731
     return {
-        "customers": table("customers", "id,name,contact,email,phone"), "products": table("products", "id,sku,name,price,stock,reorder"), "orders": table("orders", "id,customer,day,status,shipped"),
+        "customers": table("customers", "id,name,contact,email,phone"), "products": table("products", "id,sku,name,price,stock,reorder"), "orders": table("orders", "id,customer,day,status,shipped,due,reference"),
         "lines": table("lines", "id,sale,product,quantity,price"), "invoices": table("invoices", "id,sale,day,due,tax,total,paid"), "machines": business.OPERATIONS["machines"][0](db), "jobs": table("jobs", "id,product,machine,quantity,good,scrap,due,finished"),
         "stops": table("stops", "id,machine,reason,began,ended"), "made": table("made", "id,product,day,good,scrap"), "suppliers": table("suppliers", "id,name,contact,email,phone"), "materials": table("materials", "id,code,name,unit,cost,stock,reorder"),
         "offers": table("offers", "supplier,material,price,days,least,pack"), "recipes": table("recipes", "product,material,quantity"), "purchases": table("purchases", "id,supplier,day,status"), "purchase_lines": table("purchase_lines", "id,purchase,material,quantity,price,due"),
@@ -42,9 +42,10 @@ def ask(db, question):
 QUESTION = re.compile(r"(who|whom|whose|what|which|when|where|why|how|is|are|was|were|do|does|did|has|have|can|may|must|should)\b|.*\?$", re.I)
 
 
-def everywhere(file, near, question):
-    """What the records and the documents say. The question picks the way: the records answer if they know every word of it, the
-    documents show the places that come closest, and if neither has anything, that is said. `near` finds those places."""
+def everywhere(file, near, question, tables=lambda text: []):
+    """What the records and the documents say. The question picks the way: the records answer if they know every word of it, then the
+    tables that people made, the documents show the places that come closest, and if none has anything, that is said. `near` finds those
+    places, and `tables` asks the tables."""
     from . import business
     if not isinstance(question, str) or not question.strip() or len(question) > 1000:
         raise ValueError("Ask a question of at most 1,000 characters.")
@@ -52,6 +53,7 @@ def everywhere(file, near, question):
     with closing(business.connect(file)) as db:
         said = ask(db, question)
     places = near(question) if " " in question else []
+    said["answers"] = said["answers"] or tables(question)
     if said["answers"]:  # Then the documents only add what has all of the question, and two words are too few to tell.
         places = [p for p in places if not p["missing"] and p["of"] > 2]
     return {"text": question, "records": said["answers"], "read": said.get("read", []), "unknown": said["missed"], "documents": places, "question": bool(QUESTION.match(question))}

@@ -175,7 +175,7 @@ class Flow(test_agents.Stage, test_documents.Case):
     def test_every_change_to_the_records_says_which_line_shows_what(self):
         soon = (date.today() + timedelta(days=9)).isoformat()
         given = {"add_customer": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_product": {"name": "N", "price": 1, "sku": "S", "stock": 1, "reorder_at": 1}, "set_stock": {"product": 1, "stock": 1},
-                 "set_reorder": {"product": 1, "reorder_at": 1}, "update_customer": {"customer": 1, "contact": "C", "email": "a@b.co", "phone": "1"}, "create_order": {"customer": 1, "lines": [{"product": 1, "quantity": 1}]},
+                 "set_reorder": {"product": 1, "reorder_at": 1}, "update_customer": {"customer": 1, "contact": "C", "email": "a@b.co", "phone": "1"}, "create_order": {"customer": 1, "lines": [{"product": 1, "quantity": 1}], "due": "2027-02-01", "reference": "PO 7"},
                  "add_machine": {"name": "N", "kind": "K"}, "stop_machine": {"machine": 1, "reason": "R"}, "restart_machine": {"machine": 1}, "create_work_order": {"product": 1, "quantity": 1, "machine": 1, "due": soon},
                  "report_output": {"work_order": 1, "good": 1, "scrap": 1}, "ship_order": {"order": 1}, "cancel_order": {"order": 1}, "create_invoice": {"order": 1, "due_in_days": 1}, "mark_paid": {"invoice": 1},
                  "add_supplier": {"name": "N", "contact": "C", "email": "a@b.co", "phone": "1"}, "add_material": {"name": "N", "code": "C", "unit": "kg", "cost": 1, "stock": 1, "reorder_at": 1}, "count_material": {"material": 1, "stock": 1},

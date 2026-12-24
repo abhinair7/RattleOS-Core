@@ -280,6 +280,7 @@ def start_script(plan, config, home):
         return "\n".join(
             lines + [f"exec claude --model {shlex.quote(plan['model'])} {tools}", ""]
         )
+    lines += [f"(cd {shlex.quote(str(HERE.parent))} && {shlex.quote(sys.executable)} -m launcher.bounds {shlex.quote(str(home))})", ""]
     if plan["accelerator"].startswith("cuda:"):
         # A server of its own, since one that is already running keeps the GPUs that it started with.
         lines += [
@@ -677,6 +678,7 @@ def open_terminal(name):
     job = Handler.job
     if not job or not job.done or name != job.plan["name"]:
         raise ValueError("Only a setup created in this session can be opened")
+    Handler.desk.alone("a setup")
     POLICY.check(
         job.plan,
         LOCAL if job.plan["provider"] == "cloud" else local_models(),
@@ -1009,6 +1011,7 @@ class Handler(BaseHTTPRequestHandler):
                     self.stick.save()  # What a person did counts once it is on the stick too.
                 return self.reply(200, said)
             if self.path == "/api/setup":
+                self.desk.alone("a setup")
                 with Handler.lock:
                     running = Handler.job and not (
                         Handler.job.done or Handler.job.failed

@@ -43,7 +43,7 @@ function planning(w) {
   function promise() {
     const product = h('select', {}, S.products.map(p => h('option', { value: p.name, selected: p.name === asked?.product }, p.name))), many_ = h('input', { type: 'number', min: 1, required: true, value: asked?.quantity || '' }), by = h('input', { type: 'date', required: true, min: nowDay(), value: asked?.day || '' });
     const go = async e => { e.preventDefault(); const b = e.submitter; b.disabled = true; asked = { product: product.value, quantity: +many_.value, day: by.value }; await work(); b.disabled = false; };
-    return [h('form', { class: 'asks', onsubmit: go }, h('label', {}, 'Product', product), h('label', {}, 'How many', many_), h('label', {}, 'By', by), h('button', { class: 'do main' }, 'Can we?')), answer && reply()];
+    return [h('form', { class: 'wanted', onsubmit: go }, h('label', {}, 'Product', product), h('label', {}, 'How many', many_), h('label', {}, 'By', by), h('button', { class: 'do main' }, 'Can we?')), answer && reply()];
   }
   function reply() {
     const a = answer.asked, lost = x => x.others.filter(o => o.is < o.was - .1), ways = answer.ask, fine = ways.filter(x => x.chance == null ? !x.late : x.chance >= .9), best = fine.find(x => !lost(x).length) || fine[0], soon = [...ways].sort((x, y) => lost(x).length - lost(y).length || (x.safe || x.end).localeCompare(y.safe || y.end))[0];

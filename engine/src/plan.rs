@@ -159,27 +159,38 @@ fn flow(r: &Value, names: &Map<String, Value>) -> Value {
     let mut rule = text(f, "rule").to_string();
     let mut roles: Vec<&String> = names.keys().collect();
     roles.sort_by_key(|k| std::cmp::Reverse(k.len()));
+    // A date that is empty can't be compared. Such a row isn't in the list, and the answer says so.
+    let dated: Vec<&Value> = r["table"]["columns"].as_array().into_iter().flatten().filter(|c| text(c, "kind") == "date" && rule.contains(&format!("item.@{}", text(c, "role"))) && !rule.contains(&format!("has(item.@{})", text(c, "role")))).collect();
+    let mut blind = String::new();
+    for c in dated.iter().rev() {
+        let role = text(c, "role");
+        rule = format!("has(item.@{role}) and ({rule})");
+        let without = format!("count(where({}, not has(item.{})))", if r["company"].is_object() { "all.items" } else { "all.rows" }, slug(&real(role)));
+        blind += &format!(" + if({without} > 0, \" \" + {without} + \" more without {}.\", \"\")", real(role).replace(['"', '\\'], ""));
+    }
     for role in roles { rule = rule.replace(&format!("@{role}"), &slug(&real(role))) }
     let (one, many) = (f["words"][0].as_str().unwrap_or("found"), f["words"][1].as_str().unwrap_or("found"));
     let company = r["company"].is_object();
     let all = if company { "all.items" } else { "all.rows" };
     let first = if company { json!({"id": "all", "name": format!("Look in {}", text(&r["company"], "place")), "kind": "tool", "tool": r["company"]["tool"], "after": [], "with": r["company"]["with"]}) }
         else { json!({"id": "all", "name": format!("Read {}", text(&r["table"], "name")), "kind": "rows", "base": "$BASE", "after": [], "with": {"table": text(&r["table"], "name")}}) };
-    let mut said = vec![json!({"name": "text", "kind": "text", "sum": format!("count(pick.found) + if(count(pick.found) = 1, \" {one}\", \" {many}\") + \", out of \" + count({all}) + \".\"")})];
-    if let Some(total) = f["sum"][0].as_str() { said.push(json!({"name": "worth", "kind": "number", "sum": format!("sum(pick.found.{})", slug(&real(total)))})) }
-    if let Some(by) = f["by"].as_str() { said.push(json!({"name": format!("by_{}", slug(&real(by))), "kind": "text", "sum": format!("tally(pick.found.{})", slug(&real(by)))})) }
+    let mut said = vec![json!({"name": "text", "kind": "text", "sum": format!("count(pick.found) + if(count(pick.found) = 1, \" {one}\", \" {many}\") + \", out of \" + count({all}) + \".\"{blind}")})];
+    let there = |role: &str| company || names.contains_key(role);
+    if let Some(total) = f["sum"][0].as_str().filter(|t| there(t)) { said.push(json!({"name": "worth", "kind": "number", "sum": format!("sum(pick.found.{})", slug(&real(total)))})) }
+    if let Some(by) = f["by"].as_str().filter(|b| there(b)) { said.push(json!({"name": format!("by_{}", slug(&real(by))), "kind": "text", "sum": format!("tally(pick.found.{})", slug(&real(by)))})) }
     said.push(json!({"name": "rows", "kind": "list", "sum": "pick.found"}));
     json!({"name": text(f, "name"), "about": format!("Made by the Builder for: {}. Uses no AI", text(r, "issue")), "input": [], "steps": [
         first,
         {"id": "pick", "name": "Pick the ones that count", "kind": "sum", "after": [{"step": "all"}], "fields": [{"name": "found", "kind": "list", "sum": format!("where({all}, {rule})")}]},
         {"id": "any", "name": "Is there any?", "kind": "check", "after": [{"step": "pick"}], "sum": "count(pick.found) > 0"},
         {"id": "say", "name": "Say what was found", "kind": "sum", "after": [{"step": "any", "when": "yes"}], "fields": said},
-        {"id": "fine", "name": "Nothing to do", "kind": "sum", "after": [{"step": "any", "when": "no"}], "fields": [{"name": "text", "kind": "text", "sum": format!("\"{}\"", text(f, "none"))}]}
+        {"id": "fine", "name": "Nothing to do", "kind": "sum", "after": [{"step": "any", "when": "no"}], "fields": [{"name": "text", "kind": "text", "sum": format!("\"{}\"{blind}", text(f, "none"))}]}
     ], "result": "{{either(say, fine.text)}}"})
 }
 
-/// Which column of a person's file is which. `Err` says in words what is missing.
-fn fit(r: &Value, given: &[Value]) -> Result<Map<String, Value>, String> {
+/// Which column of a person's file is which, and what the table gets on top of it: a column that says when something was done starts
+/// out empty, so a file doesn't have to bring it. `Err` says in words everything that is missing.
+fn fit(r: &Value, given: &[Value]) -> Result<(Map<String, Value>, Vec<Value>), String> {
     let dated = |c: &Value| text(c, "kind") == "date" || c["empty"] == json!(true); // An empty column can still become one of dates.
     let mut free: Vec<(&str, String, &str)> = given.iter().map(|c| (text(c, "name"), plain(text(c, "name")), if dated(c) { "date" } else { text(c, "kind") })).collect();
     let wanted: Vec<&Value> = r["table"]["columns"].as_array().into_iter().flatten().collect();
@@ -195,13 +206,23 @@ fn fit(r: &Value, given: &[Value]) -> Result<Map<String, Value>, String> {
         });
         if let Some(i) = hit { out.insert(role.into(), json!(free.remove(i).0)); }
     } }
+    // The one amount of a file is what the recipe adds up, however it is called.
+    if let Some(c) = wanted.iter().find(|c| text(c, "kind") == "number" && !out.contains_key(text(c, "role")) && r["find"]["sum"][0] == c["role"]) {
+        let sums: Vec<usize> = free.iter().enumerate().filter(|(_, (_, p, kind))| (*kind == "number" || *kind == "whole") && p.split(' ').any(|w| ["amount", "amt", "price", "value", "worth", "total", "cost", "fee", "sum", "revenue"].contains(&w))).map(|(i, _)| i).collect();
+        if let [one] = sums[..] { out.insert(text(c, "role").into(), json!(free.remove(one).0)); }
+    }
     let rule = text(&r["find"], "rule");
     let lacks: Vec<String> = wanted.iter().filter(|c| rule.contains(&format!("@{}", text(c, "role"))) && !out.contains_key(text(c, "role"))).map(|c| format!("“{}”", text(c, "name"))).collect();
+    // "Renewed on" may be missing: a place that only says that something is done is empty at first. The day that the work goes by can't be.
+    let mut adds = vec![];
+    let later = |role: &str| { let open = format!("not has(item.@{role})"); rule.contains(&open) && !rule.replace(&open, "").contains(&format!("@{role}")) };
+    for c in &wanted { let role = text(c, "role"); if !out.contains_key(role) && later(role) && text(c, "kind") == "date" { out.insert(role.into(), c["name"].clone()); adds.push(json!({"name": c["name"], "kind": "date"})) } }
+    let lacks: Vec<String> = lacks.into_iter().filter(|l| !adds.iter().any(|a| *l == format!("“{}”", text(a, "name")))).collect();
     if !lacks.is_empty() { return Err(format!("Your file has no column that I recognise as {}. It has: {}. Rename one, or add it.", joined(&lacks), given.iter().map(|c| text(c, "name")).collect::<Vec<_>>().join(", "))) }
     if let Some(c) = wanted.iter().find(|c| text(c, "kind") == "date" && rule.contains(&format!("@{}", text(c, "role"))) && given.iter().any(|g| Some(text(g, "name")) == out[text(c, "role")].as_str() && !dated(g))) {
-        return Err(format!("“{}” has to hold dates such as 2026-12-22 or be empty. In your file it is read as text.", out[text(c, "role")].as_str().unwrap_or("")));
+        return Err(format!("“{}” has to hold dates or be empty. Most of what your file has there isn't a date.", out[text(c, "role")].as_str().unwrap_or("")));
     }
-    Ok(out)
+    Ok((out, adds))
 }
 
 /// One turn of the conversation. The page keeps `talk` and gives it back.
@@ -354,15 +375,15 @@ pub fn run(given: &Value) -> Result<Value, String> {
     } else if fresh && want.is_some() && want == Some(best) { say.push("Then we agree.".into()) }
 
     // What will be made.
-    let mut names = Map::new();
+    let (mut names, mut adds) = (Map::new(), vec![]);
     let empty = vec![];
     let cols = r["table"]["columns"].as_array().unwrap_or(&empty);
     for c in cols { names.insert(text(c, "role").into(), c["name"].clone()); }
-    if let Some(file) = given["columns"].as_array() { if !company { names = fit(&r, file)?; } }
+    if let Some(file) = given["columns"].as_array() { if !company { (names, adds) = fit(&r, file)?; } }
     let make = WAYS[chosen].0;
     let mut table = json!({"name": r["table"]["name"], "columns": cols.iter().map(|c| { let mut c = c.clone(); if let Some(o) = c.as_object_mut() { for k in ["role", "also", "spare"] { o.remove(k); } } c }).collect::<Vec<_>>()});
     if company || make == "none" { table = Value::Null }
-    let plan = json!({"way": make, "name": r["name"], "table": table, "kinds": cols.iter().filter_map(|c| Some((names.get(text(c, "role"))?.as_str()?.to_string(), c["kind"].clone()))).collect::<Map<_, _>>(), "columns": names, "flow": if make == "flow" { flow(&r, &names) } else { Value::Null }, "agent": if make == "agent" { r["agent"].clone() } else { Value::Null }, "source": if company { Value::Null } else { r["source"].clone() }, "app": r["company"]["app"]});
+    let plan = json!({"way": make, "name": r["name"], "table": table, "kinds": cols.iter().filter_map(|c| Some((names.get(text(c, "role"))?.as_str()?.to_string(), c["kind"].clone()))).collect::<Map<_, _>>(), "columns": names, "adds": adds, "flow": if make == "flow" { flow(&r, &names) } else { Value::Null }, "agent": if make == "agent" { r["agent"].clone() } else { Value::Null }, "source": if company { Value::Null } else { r["source"].clone() }, "app": r["company"]["app"]});
     talk["last"] = ask.as_ref().map_or(Value::Null, |a| a["key"].clone());
     if go && make != "none" { say = vec![if company { "Good. Press Build and it's yours.".into() } else { format!("Good. Give me {} if you have it, or start with an empty table. Then press Build.", text(&r, "source")) }] }
     let count = |k: &str| known[k].is_number();
@@ -465,11 +486,20 @@ mod tests {
     fn a_file_is_fitted_by_its_column_names() {
         let r = &recipes()[0];
         let c = |n: &str, k: &str| json!({"name": n, "kind": k});
-        let names = fit(r, &[c("Vendor", "text"), c("PO", "text"), c("Promised", "date"), c("Arrived", "date"), c("Material", "text")]).unwrap();
+        let (names, adds) = fit(r, &[c("Vendor", "text"), c("PO", "text"), c("Promised", "date"), c("Arrived", "date"), c("Material", "text")]).unwrap();
         assert_eq!((names["supplier"].as_str(), names["due"].as_str(), names["came"].as_str()), (Some("Vendor"), Some("Promised"), Some("Arrived")));
         assert!(flow(r, &names).to_string().contains("item.promised < today()"));
-        assert!(fit(r, &[c("Vendor", "text"), c("Promised", "date")]).unwrap_err().contains("Received"));
+        assert!(adds.is_empty());
         assert!(fit(r, &[c("Vendor", "text"), c("Promised", "text"), c("Arrived", "date")]).unwrap_err().contains("dates"));
+        // What was received isn't in the file yet, so that column starts out empty.
+        let (names, adds) = fit(r, &[c("Vendor", "text"), c("Promised", "date")]).unwrap();
+        assert_eq!((names["came"].as_str(), adds), (Some("Received"), vec![json!({"name": "Received", "kind": "date"})]));
+        // A contract without an end date isn't compared, and it is told.
+        let all = recipes();
+        let r = all.iter().find(|r| r["id"] == "contracts").unwrap();
+        let (names, _) = fit(r, &[c("Customer", "text"), c("Yearly Amt", "number"), c("End Date", "date")]).unwrap();
+        let made = flow(r, &names).to_string();
+        assert!(made.contains("has(item.end_date) and (not has(item.renewed_on)") && made.contains("more without End Date.") && made.contains("sum(pick.found.yearly_amt)"), "{made}");
     }
     #[test]
     fn something_unknown_still_gets_a_table() {

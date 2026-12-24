@@ -648,6 +648,15 @@ class Voice(unittest.TestCase):
         self.assertEqual(sale["arguments"]["customer"], name)
         self.assertNotIn(name, sale["say"])
 
+    def test_a_file_is_brought_in_and_not_built(self):
+        for phrase, app, kind in [("import my machines and orders", "bring", None), ("Import orders", "bring", "orders"), ("upload our customer list", "bring", "customers"), ("bring in a file", "bring", None), ("I want to import my open orders from a csv", "bring", "orders"),
+                                  ("load an excel file", "bring", None), ("how do I import purchase orders?", "bring", "purchases"), ("put our parts in from a file", "bring", "products"), ("add a list of suppliers", "bring", "suppliers"), ("upload the pump manual", "documents", None),
+                                  ("open orders", "orders", None), ("bring up stock", "stock", None), ("late orders", "orders", "late")]:
+            said = understand(phrase, self.state)
+            self.assertEqual((said["kind"], said.get("app"), said.get("find")), ("open", app, kind), phrase)
+        self.assertEqual(understand("add a customer named Valley Tools", self.state)["name"], "add_customer")
+        self.assertEqual(understand("import a model", self.state)["kind"], "solve")
+
     def test_close_names(self):
         for names, phrase in [
             (["North Star", "Northstar"], "north star"),

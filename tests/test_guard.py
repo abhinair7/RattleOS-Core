@@ -118,6 +118,21 @@ class GuardTest(unittest.TestCase):
             stages = self.desk.shield.drill()["cases"][0]["stages"]
         self.assertNotIn("stopped", [s["state"] for s in stages])
 
+    def test_what_could_not_be_tried_is_never_counted_as_stopped_or_through(self):
+        shield, broken = self.desk.shield, OSError("Operation not permitted")
+        whole = shield.view()["attempts"]
+        with mock.patch("launcher.shield.cell.kind", return_value="seatbelt"), mock.patch("launcher.shield.cell.wrap", side_effect=broken), mock.patch("launcher.shield.ThreadingHTTPServer", side_effect=broken):
+            seen = shield.drill()
+        tries = seen["drill"]["tries"]
+        self.assertEqual(len(tries), whole)  # As many as the door has bolts, whatever failed.
+        self.assertEqual({t["by"]: {t["held"] for t in tries if t["by"] == by} for t in tries for by in [t["by"]]}, {"program": {None}, "call": {True}, "agent": {None}})
+        self.assertEqual([s["state"] for s in seen["cases"][0]["stages"]], ["yours"] + ["untried"] * 5)
+        with mock.patch.object(self.desk.policy, "port", side_effect=OSError("gone")):
+            self.assertEqual([t["held"] for t in shield.calls()], [None] * 7)
+        # One that got through is said, even if another one of the same stage couldn't be tried.
+        next(t for t in shield.last["tries"] if t["id"] == "network")["held"] = False
+        self.assertEqual([s["state"] for s in shield.cases()[0]["stages"]], ["yours", "through", "untried", "untried", "untried", "through"])
+
     def test_many_refusals_in_a_minute_stand_out(self):
         def rows(where, values, limit):
             return [(str(i), 1_000_000 + i * gap, "business", "x", 0, 0, "app", None) for i in range(9)][::-1]

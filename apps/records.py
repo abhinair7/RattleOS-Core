@@ -3,6 +3,7 @@
 import csv
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+import functools
 import io
 import re
 import unicodedata
@@ -192,27 +193,62 @@ def field(kind, about, **more):
     return dict(type=kind, description=about, **more)
 
 
+def simple(text):
+    """The same letters however they are written, without accents and those that nobody sees, and with one kind of dash."""
+    text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKD", str(text)) if unicodedata.category(c) not in ("Cf", "Mn"))
+    return " ".join(text.casefold().split())
+
+
+def bare(text):
+    """"Kestrel Drones", "kestrel_drones" and "KestrelDrones" are one name."""
+    return re.sub(r"[\W_]", "", text)
+
+
+class Names:
+    """What to look for in a text, worked out once for all records. Then thousands of them cost a text little more than one."""
+
+    def __init__(self, records):
+        self.records, self.long, self.short, self.phones, self.numbers = records, {}, [], {}, {}
+        for n, (kind, ident, *words, phone) in enumerate(records):
+            for word in {simple(w) for w in words if w.strip()}:
+                solid = bare(word)
+                if len(solid) > 4:
+                    self.long.setdefault(solid, []).append(n)
+                else:  # A short one has to stand by itself, or it would be found inside of other words.
+                    self.short.append((re.compile(rf"(?<![^\W_]){re.escape(word)}(?:'?s)?(?![^\W_])"), n))
+            digits = re.sub(r"\D", "", phone)
+            if len(digits) > 5:  # However it is written, with or without the code of its country.
+                self.phones.setdefault(digits[-7:], []).append(n)
+            self.numbers.setdefault((kind, str(ident)), []).append(n)
+        self.sizes, self.kinds = sorted({len(w) for w in self.long}), "|".join(sorted({re.escape(r[0]) for r in records}))
+
+    def find(self, text):
+        text = simple(text)
+        solid, found = bare(text), set()
+        if len(self.long) < 100:
+            found.update(n for word, all_ in self.long.items() if word in solid for n in all_)
+        else:  # Each piece of the text is looked up, instead of each name in the text.
+            found.update(n for size in self.sizes for at in range(len(solid) - size + 1) for n in self.long.get(solid[at:at + size], ()))
+        found.update(n for pattern, n in self.short if pattern.search(text))
+        if self.kinds:
+            for said in re.finditer(rf"({self.kinds})s?[\W_]*(?:(?:no|nr|number|id)[\W_]+|no|nr|id)?(\d+)", text):
+                found.update(self.numbers.get((said[1], said[2]), ()))
+        if self.phones:
+            for run in re.finditer(r"[0-9](?:[^0-9a-z]{0,3}[0-9])*", text):
+                digits = [(m[0], m.end()) for m in re.finditer(r"[0-9]", run[0])]
+                for end in range(6, len(digits) + 1):
+                    if end == len(digits) or not run[0][digits[end - 1][1]].isdigit():  # Nothing of a longer number follows.
+                        for size in (6, 7):
+                            found.update(self.phones.get("".join(d for d, _ in digits[max(0, end - size):end]), ()))
+        return [self.records[n][2] for n in sorted(found)]
+
+
+@functools.lru_cache(maxsize=4)
+def names(records):
+    return Names(records)
+
+
 def named_in(text, records):
     """Which of these records a text names: by name, person, email address, phone number, or as "customer 4".
     It would rather find one too many. What it finds stays on this computer."""
-    def simple(text):  # The same letters however they are written, without accents and those that nobody sees, and with one kind of dash.
-        text = "".join("-" if unicodedata.category(c) == "Pd" else c for c in unicodedata.normalize("NFKD", str(text)) if unicodedata.category(c) not in ("Cf", "Mn"))
-        return " ".join(text.casefold().split())
-
-    def bare(text):  # "Kestrel Drones", "kestrel_drones" and "KestrelDrones" are one name.
-        return re.sub(r"[\W_]", "", text)
-
-    text = simple(text)
-    solid = bare(text)
-
-    def says(word):
-        short = bare(word)
-        return short in solid if len(short) > 4 else bool(re.search(rf"(?<![^\W_]){re.escape(word)}(?:'?s)?(?![^\W_])", text))
-
-    def about(r):
-        words = [simple(w) for w in (r["name"], r["contact"], r["email"]) if w.strip()]
-        phone = re.sub(r"\D", "", r["phone"])
-        return (any(says(w) for w in words)
-                or re.search(rf"{r['kind']}s?[\W_]*(?:(?:no|nr|number|id)[\W_]+|no|nr|id)?{r['id']}(?!\d)", text)
-                or len(phone) > 5 and re.search(r"[^0-9a-z]{0,3}".join(phone[-7:]) + r"(?!\d)", text))  # However it is written, with or without the code of its country.
-    return [r["name"] for r in records if about(r)]
+    return names(tuple((r["kind"], r["id"], r["name"], r["contact"], r["email"], r["phone"]) for r in records)).find(text) if records else []

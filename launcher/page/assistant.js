@@ -31,23 +31,5 @@ function assistant(w) {
   watch(); return { update, go: text => { if (text.take) return hold(text.take); box.value = text; box.focus(); if (text && (!models().find(m => m.id === model.value)?.remote || agree.checked)) ask(text); }, show: [chat, holds, h('form', { class: 'ask', onsubmit: e => { e.preventDefault(); if (box.value.trim()) S.assistant.busy ? turn(box.value) : ask(box.value); } }, box, send, stop, h('div', { class: 'more' }, model, consent, where))] };
 }
 // Permissions: a switchboard. Up is allowed. The kernel gives the answer behind each lamp, so a lamp shows what is so and not what was asked for.
-function permissions(w) {
-  const past = h('div', { class: 'past' }), GROUPS = [['Look things up', false], ['Change your records', true]];
-  const at = standing(w, { label: 'A switchboard. Each switch is one thing an AI may do by itself.', view: [[-7.6, .2, 0], [-13, 6.6, 48], { floor: -30, reach: 22, near: 14, far: 90, fov: 30, lamps: [2.3, .3, .4, .4], room: .95, panels: [[12, 5, 2, 9, 8, 1.3]] }], aside: [[11, -.2, 0], [7, 6, 60]], build: async show => {
-    const { panel } = await import('/three/panel.js'), m = panel(show, GROUPS.map(([title, changes]) => ({ title, items: S.permissions.filter(p => p.changes === changes).map(p => ({ id: p.name, label: p.label, about: p.about })) })));
-    show.onpick = hit => { if (hit.id === 'stop') return halt(!S.assistant.stopped); const p = S.permissions.find(x => x.name === hit.id); set(p.name, !p.allowed); }; setTimeout(() => lay(m), calm ? 0 : 350); return m; } });
-  const lay = m => { if (!m) return; for (const p of S.permissions) m.set(p.name, p.allowed, !S.assistant.stopped); m.stop(S.assistant.stopped); };
-  async function set(name, on) { try { S.permissions = await api('/api/desk/allow', { tools: S.permissions.filter(p => p.name === name ? on : p.allowed).map(p => p.name) }); } catch (e) { toast(e.message, true); } update(); }
-  const row = p => h('label', { class: 'perm' }, h('input', { type: 'checkbox', class: 'switch', checked: p.allowed, onchange: e => set(p.name, e.target.checked) }), h('span', {}, h('b', {}, p.label), h('small', {}, p.about)), p.allowed ? mark('ok', 'Allowed') : mark('dim', p.changes ? 'Asks you first' : 'Blocked'));
-  async function history() { try { const calls = await api('/api/desk/history'); past.replaceChildren(...calls.length ? calls.map(c => h('div', { class: 'todo' }, h('div', {}, c.label, h('small', {}, new Date(c.when).toLocaleString())), mark(...{ done: ['ok', 'Allowed'], blocked: ['bad', 'Blocked'], failed: ['warn', 'Allowed, but failed'], unsure: ['warn', 'No answer came'] }[c.outcome]))) : [h('p', { class: 'dim' }, 'The assistant hasn\'t done anything yet.')]); } catch (e) { past.textContent = e.message; } }
-  function update() {
-    const on = S.permissions.filter(p => p.allowed), ask = S.permissions.filter(p => !p.allowed && p.changes), changes = on.filter(p => p.changes).length;
-    if (S.assistant.stopped) at.say('All AI is stopped.', 'Every call is refused, also after a restart.', button('Let AI work again', () => halt(false), 'main'));
-    else at.say(on.length ? `AI may do ${many(on.length, 'thing')} by itself here.` : 'AI may do nothing by itself here.', `${changes ? `${changes === 1 ? 'One of them changes' : `${changes} of them change`} your records.` : 'It can look, and changes nothing.'} ${ask.length ? `It asks you before the other ${ask.length}. ` : ''}Flip a switch to change that.`, button('Stop all AI', () => halt(true), ''));
-    lay(at.model); at.chapters([['list', 'As a list', `${on.length} of ${S.permissions.length} allowed`, '', () => [h('p', {}, 'The Rattle kernel decides about every call, and the words on the right are its answers. People who use this desktop aren\'t limited by it.'), ...GROUPS.flatMap(([title, c]) => [h('h3', { class: 'part' }, title), ...S.permissions.filter(p => p.changes === c).map(row)])]],
-      ['past', 'What it did', 'Every call, with the answer', '', () => { history(); return past; }]]);
-  }
-  return { show: at.root, update };
-}
 
 // What another window, a teammate or an AI changed shows up here by itself.

@@ -419,6 +419,7 @@ APPS.update({"where ai pays": "industry", "ai plan": "industry", "industry": "in
 APPS.update({"usb stick": "stick", "stick": "stick", "spare": "stick", "usb": "stick"})
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
+APPS.update({"import": "bring", "imports": "bring", "bring in a file": "bring", "bring in files": "bring"})
 SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",
             "battery": "battery", "wifi": "wifi", "sound": "sound", "bluetooth": "bluetooth", "volume": "sound"}
 
@@ -685,6 +686,27 @@ def running(s):
         return show("production", "time")
 
 
+LISTS = (("purchases", r"purchase orders?|purchases|deliveries"), ("orders", r"orders?|jobs|backlog"), ("products", r"products?|parts?|items|stock|inventory|price list"),
+         ("customers", r"customers?|clients?|accounts"), ("machines", r"machines?|equipment"), ("steps", r"steps|routings?|operations"), ("suppliers", r"suppliers?|vendors?"))
+
+
+def bringing(s):
+    """"Import my machines and orders" opens the window that reads files, for that kind of list if a single one is named."""
+    m = re.fullmatch(r"(?:(?:i|we) (?:want|need|would like|have) to |let (?:me|us) |how (?:do|can) (?:i|we) |where (?:do|can) (?:i|we) )?(?:(import|upload|bring in|read in)|load|open|add|use|get|put|bring)(?: in)?(?: (.+))?", s)
+    said = m and m[2] or ""
+    if m and m[1] in ("import", "upload") and re.search(r"\b(?:documents?|manuals?|pdfs?|contracts?|instructions)\b", said):
+        return show("documents")
+    if not m or re.search(r"\b(?:documents?|manuals?|pdfs?|contract|photos?|pictures?|images?|models?|skills?|plugins?|repos?|repository|agents?|apps?|workflows?|recordings?|videos?|audio|keys?|database)\b", said):
+        return None
+    if not m[1] and not re.search(r"\b(?:excel|csv|xlsx|spreadsheets?|worksheets?|export)\b|\b(?:list|file) of\b|\b(?:from|with|in) (?:a |an |the |my |our )?(?:files?|sheets?|lists?)$", said):
+        return None
+    kinds = []
+    for kind, words in LISTS:
+        said, hits = re.subn(rf"\b(?:{words})\b", " ", said)
+        kinds += [kind] if hits else []
+    return show("bring", kinds[0] if len(kinds) == 1 else None)
+
+
 def spoken(words):
     """A date whose numbers may be words: december twenty fifth."""
     parts = words.split()
@@ -806,7 +828,7 @@ def interpret(text, state, context):
         if None in pair or pair[0] == pair[1]:
             return repeat()
         return reply("pair", "Opening both windows.", apps=pair)
-    known = deciding(s, state) or buying(s, state) or promise(s, state) or running(s)
+    known = bringing(s) or deciding(s, state) or buying(s, state) or promise(s, state) or running(s)
     if known:
         return known
     if re.match(r"^(?:who|what|which|when|where|why|how many|how much|do we|is|are|did|has|have we|ask)\b", s) or (

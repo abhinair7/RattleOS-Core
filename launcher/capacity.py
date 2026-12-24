@@ -185,7 +185,7 @@ def plan(m, body, port):
     return {"model": m, "want": want, "each": cache(m, want["prompt"] + want["output"], KV[want["kv"]]), "rows": rows}
 
 
-PRICES = Path(__file__).resolve().parent.parent / "infra/prices.json"
+PRICES, NEWEST = (Path(__file__).resolve().parent.parent / "infra" / name for name in ("prices.json", "models.json"))
 
 
 def ways(body=None):
@@ -194,7 +194,7 @@ def ways(body=None):
 
     prices = json.loads(PRICES.read_text())
     if body is None:
-        return {"prices": prices, "hardware": [{"id": c["id"], "name": c["name"], "watts": c["watts"]} for c in HARDWARE if c["id"] in prices["rent"]]}
+        return {"prices": prices, "newest": json.loads(NEWEST.read_text()), "hardware": [{"id": c["id"], "name": c["name"], "watts": c["watts"]} for c in HARDWARE if c["id"] in prices["rent"]]}
     keys = ("read", "write", "speed", "busy", "gpus", "read_price", "write_price", "rent", "price", "years", "watts", "power", "care")
     if any(type(body.get(k)) not in (int, float) for k in keys):
         raise ValueError("Every field needs a number.")

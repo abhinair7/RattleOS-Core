@@ -14,6 +14,7 @@ import sys
 import time
 
 from infra.core import Port
+from .bounds import alone
 
 UNIT = 1_000_000  # Everything is kept in millionths of a dollar.
 LEAST = UNIT // 100  # With less than a cent left, no answer starts.
@@ -107,7 +108,8 @@ class Spend:
 
 
 def room(home, policy):
-    """For a session that a person starts in a terminal: whether the limit for everything leaves any room."""
+    """For a session that a person starts in a terminal: whether it may ask a model elsewhere at all, and the limit for everything leaves any room."""
+    alone(home)
     spend = Spend(home, policy, ())
     row = next(r for r in spend.view()["rows"] if r["app"] == EVERYTHING)
     if row["limit"] is None:

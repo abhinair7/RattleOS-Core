@@ -76,6 +76,19 @@ class CellTest(unittest.TestCase):
         self.assertFalse(self.attempt(net="away")["local"])
         self.assertTrue(self.attempt(net=True)["local"])
 
+    @unittest.skipUnless(sys.platform == "darwin", "Linux gives such a cell no network at all")
+    def test_one_that_may_only_use_this_computer_reaches_nothing_else(self):
+        self.assertTrue(self.attempt(net="here")["local"])
+        code = """
+import socket, sys
+for name, work in (("elsewhere", lambda: socket.create_connection(("192.0.2.1", 9), 2)), ("message", lambda: socket.socket(socket.AF_INET, socket.SOCK_DGRAM).sendto(b"x", ("192.0.2.1", 9))), ("name", lambda: socket.getaddrinfo("example.com", 80))):
+    try: work(); print(name, "through")
+    except OSError as error: print(name, "stopped" if error.errno != 60 else "tried")
+"""
+        own = tempfile.mkdtemp(dir=self.root)
+        done = subprocess.run(cell.wrap({"net": "here"}, [sys.executable, "-c", code], own), cwd=own, capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.stdout.split(), ["elsewhere", "stopped", "message", "stopped", "name", "stopped"], done.stderr)
+
     def test_a_persons_own_program_still_cannot_read_the_rules(self):
         said = self.attempt(loose=True, net=True, hide=[str(self.root / "hidden")])
         self.assertTrue(said["read open/note"] and said["write open/new"])
@@ -103,7 +116,7 @@ class ReachTest(unittest.TestCase):
     def test_only_a_setting_that_is_known_opens_the_network(self):
         own = Path(tempfile.gettempdir()).resolve()
         with patch.object(shutil, "which", lambda name: f"/usr/bin/{name}"):
-            for net, shut in ((False, True), (None, True), (True, False), ("away", False)):
+            for net, shut in ((False, True), (None, True), (True, False), ("away", False), ("here", True)):
                 self.assertEqual("--unshare-net" in cell.bubblewrap({"net": net}, ["/bin/true"], own), shut, net)
             self.assertIn("--unshare-net", cell.bubblewrap({}, ["/bin/true"], own))
             with self.assertRaisesRegex(ValueError, "one port"):
@@ -115,6 +128,7 @@ class ReachTest(unittest.TestCase):
         rules = cell.seatbelt({"net": 8080}, ["/bin/true"], own)[2]
         self.assertIn('(deny network*)\n(allow network-outbound (remote ip "localhost:8080"))', rules)
         self.assertNotIn("allow network", cell.seatbelt({}, ["/bin/true"], own)[2])
+        self.assertIn('(deny network*)\n(allow network-outbound (remote ip "localhost:*"))', cell.seatbelt({"net": "here"}, ["/bin/true"], own)[2])
 
 
 if __name__ == "__main__":

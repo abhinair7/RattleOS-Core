@@ -30,7 +30,7 @@ MODEL = re.compile(r"\d{8}-\d{6}-[0-9a-f]{4}")
 # What the engine may be asked for a database that exists.
 # What it may be asked about where a database lives.
 HOMES = {"where", "speed", "copy", "move", "copy back", "move back", "forget"}
-ASKS = {"rows", "daily", "add", "edit", "remove", "import", "undo", "table", "column", "code", "keys"}
+ASKS = {"rows", "asked", "daily", "add", "edit", "remove", "import", "undo", "table", "column", "code", "keys"}
 PLAN = {"type": "object", "required": ["name", "tables"], "properties": {"name": {"type": "string"}, "tables": {"type": "array", "minItems": 1, "maxItems": 5, "items": {
     "type": "object", "required": ["name", "columns"], "properties": {"name": {"type": "string"}, "columns": {"type": "array", "minItems": 1, "maxItems": 14, "items": {
         "type": "object", "required": ["name", "kind"], "properties": {"name": {"type": "string"}, "kind": {"enum": ["text", "number", "whole", "date", "yes", "choice"]},
@@ -84,7 +84,8 @@ VERSION = re.compile(r"\d{8}-\d{6}")
 
 
 class Bases:
-    def __init__(self, home, kernel):
+    def __init__(self, home, kernel, barred=lambda name: None):
+        self.barred = barred  # Why a model on this computer may not work here, or None.
         self.home, self.folder, self.removed, self.exports, self.kernel = home, home / "bases", home / "bases-removed", home.parent / "Exports", kernel
         self.lock, self.api, self.trouble, self.servers, self.down = threading.RLock(), None, None, Servers(home), {}
         atexit.register(self.stop)
@@ -291,10 +292,12 @@ class Bases:
         try:
             with urllib.request.urlopen(f"{placement.OLLAMA}/api/tags", timeout=3) as answer:
                 held = [m for m in json.loads(answer.read(4_000_000))["models"] if self.stays(m) and "embed" not in m["name"]]
+                off = [why for m in held if (why := self.barred(m["name"]))]
+                held = [m for m in held if not self.barred(m["name"])]
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             raise ValueError("No model runs on this computer. Start Ollama, or describe the columns yourself.") from None
         if not held:
-            raise ValueError("Download a model first, or describe the columns yourself.")
+            raise ValueError(off[0] if off else "Download a model first, or describe the columns yourself.")
         return held
 
     def local(self, wanted=None):

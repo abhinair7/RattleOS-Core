@@ -297,7 +297,7 @@ Norrholm;Titanium bar;78;50;15.04.2026;14.05.2026;;;220,00
         self.assertEqual((said, self.do("purchases")), ("Added 0 deliveries and orders. 3 were here already.", held))
         # The same file a month later: what was missing has come, and there is one more order.
         later = self.PAST.replace("24.02.2026;480", "20.03.2026;500").replace("14.05.2026;;", "14.05.2026;18.05.2026;50") + "Norrholm;Titanium bar;79;20;01.06.2026;30.06.2026;;;220,00\n"
-        self.assertEqual(self.load("purchases", later)["done"], "Added 1 deliveries and orders. More has arrived on 2 that were here, and is in stock now. 1 were here already.")
+        self.assertEqual(self.load("purchases", later)["done"], "Added 1 deliveries and orders. More has arrived on 2 that were here, which goes into stock. 1 were here already.")
         self.assertEqual({m["name"]: (m["stock"], m["on_order"]) for m in self.do("materials")}, {"Titanium bar": (50, 20), "Titanium screw": (20, 0)})
         orders = {o["reference"]: o for o in self.do("purchases")}
         self.assertEqual({k: (o["status"], [(l["good"], l["bad"]) for l in o["lines"]]) for k, o in orders.items()}, {"77": ("received", [(100, 0), (500, 0)]), "78": ("received", [(50, 0)]), "79": ("open", [(0, 0)])})

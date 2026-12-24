@@ -60,7 +60,7 @@ async function onSticks(box) {
   const at = h('div', { class: 'onsticks', hidden: true }); box.querySelector('form').prepend(at); let told;
   while (at.isConnected && !box.hidden) {
     const d = await api('/api/desk/stick').catch(() => null), held = d?.sticks?.filter(s => s.holds) || [], now = `${d?.two} ${held.length}`;
-    if (now !== told) { told = now; at.hidden = !held.length; at.replaceChildren(h('h1', {}, d?.two ? 'Your company is on these two sticks.' : 'This stick has one half of a company.'), h('p', { class: 'dim' }, d?.two ? `${held.map(s => s.name).join(' and ')}. This computer gets a half of its own, so either of them opens it here from then on.` : 'Plug the spare in too, and it opens here.'), d?.two && button('Open it here', async () => { await api('/api/desk/stick', { do: 'adopt' }).catch(e => toast(e.message, true)); const then = await api('/api/desk'); then.locked ? door(then) : location.reload(); }, 'main')); }
+    if (now !== told) { told = now; at.hidden = !held.length; at.replaceChildren(h('h1', {}, d?.two ? held.length > 2 ? 'There are companies on these sticks.' : 'Your company is on these two sticks.' : 'This stick has one half of a company.'), h('p', { class: 'dim' }, d?.two ? `${list3(held.map(s => s.name))}. This computer gets a half of its own, so either of them opens it here from then on.` : 'Plug the spare in too, and it opens here.'), d?.two && button('Open it here', async () => { await api('/api/desk/stick', { do: 'adopt' }).catch(e => toast(e.message, true)); const then = await api('/api/desk'); then.locked ? door(then) : location.reload(); }, 'main')); }
     await new Promise(r => setTimeout(r, 1500));
   }
 }

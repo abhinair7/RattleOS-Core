@@ -48,7 +48,7 @@ class BeforeTests(unittest.TestCase):
             price = db.execute("SELECT * FROM offers LIMIT 1").fetchone()
         return {
             "add_customer": {"name": "New Customer", "email": "a@example.com"}, "add_product": {"name": "New Product", "price": 5}, "set_stock": {"product": 1, "stock": 77},
-            "set_reorder": {"product": 1, "reorder_at": 99}, "update_customer": {"customer": 1, "phone": "555 0000"}, "create_order": {"customer": 1, "lines": [{"product": 1, "quantity": 2}, {"product": 2, "quantity": 1}]},
+            "set_reorder": {"product": 1, "reorder_at": 99}, "update_customer": {"customer": 1, "phone": "555 0000"}, "create_order": {"customer": 1, "lines": [{"product": 1, "quantity": 2}, {"product": 2, "quantity": 1}], "due": "2027-02-01", "reference": "PO 7"},
             "ship_order": {"order": ship["id"]}, "cancel_order": {"order": waits["id"]}, "create_invoice": {"order": bare["id"]}, "mark_paid": {"invoice": bill["id"]}, "add_machine": {"name": "Mill 77"},
             "stop_machine": {"machine": going["id"], "reason": "Belt torn"}, "restart_machine": {"machine": stopped["id"]}, "create_work_order": {"product": 1, "quantity": 5, "machine": going["id"], "due": "2030-01-02"},
             "report_output": {"work_order": job["id"], "good": 1, "scrap": 0}, "add_supplier": {"name": "New Supplier"}, "add_material": {"name": "New Material"}, "count_material": {"material": material["id"], "stock": material["stock"] + 3},

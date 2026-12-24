@@ -27,7 +27,7 @@ CREATE TEMP VIEW decisions AS SELECT id, day, title, why, instead, expects, figu
     CASE WHEN secret THEN NULL ELSE usual_low END usual_low, CASE WHEN secret THEN NULL ELSE usual_high END usual_high, weeks, check_on, verdict, checked,
     CASE WHEN secret THEN NULL ELSE came END came, CASE WHEN secret THEN NULL ELSE others END others, CASE WHEN secret THEN NULL ELSE as_far END as_far, learned
     FROM (SELECT d.*, EXISTS(SELECT 1 FROM main.kept) secret FROM main.decisions d) d
-    WHERE NOT EXISTS (SELECT 1 FROM main.kept k WHERE d.about=k.record AND (k.kind='customer' AND d.figure IN ('ordered','invoiced','received','wait') OR k.kind='supplier' AND d.figure IN ('on_time','rejected','spent')))
+    WHERE NOT EXISTS (SELECT 1 FROM temp.staying k WHERE d.about=k.record AND (k.kind='customer' AND d.figure IN ('ordered','invoiced','received','wait') OR k.kind='supplier' AND d.figure IN ('on_time','rejected','spent')))
     AND NOT names_kept(d.title || char(10) || d.why || char(10) || d.instead || char(10) || d.expects || char(10) || d.unit || char(10) || d.learned);
 """
 VERDICTS = OrderedDict(keep="Keep it", change="Change it", drop="Drop it")

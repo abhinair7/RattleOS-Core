@@ -39,7 +39,7 @@ class HealthTest(unittest.TestCase):
                    "INSERT INTO invoices VALUES(1,4,'2026-09-01','2026-10-01',0,100,NULL)",
                    "INSERT INTO machines(id,name,kind,stopped,since) VALUES(1,'Mill','mill','Too hot','2026-12-20T09:00')",
                    "INSERT INTO stops VALUES(1,1,'Too hot','2026-12-20T09:00',NULL)",
-                   "INSERT INTO jobs VALUES(1,2,1,5,0,0,'2026-12-20',NULL)")
+                   "INSERT INTO jobs VALUES(1,2,1,5,0,0,'2026-12-20',NULL,NULL)")
         self.assertEqual(self.names(), {
             "Shipped without an invoice": 1, "Orders open for over 30 days": 1, "Invoices over 30 days late": 1, "Stops that began over a day ago": 1, "Late jobs": 1,
             "Jobs that wait for a stopped machine": 1, "Products that cost nothing": 1, "Customers without an email address": 1, "Customers that look the same": 1})

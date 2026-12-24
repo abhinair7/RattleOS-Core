@@ -163,6 +163,7 @@ class Flows:
         if "search" in kinds and (not wanted or not set(wanted) <= set(readable)):
             raise ValueError("Pick documents that agents may read. Documents has a rule for each one.")
         if "page" in kinds:
+            self.desk.pages(APP)
             job["web"] = {"hosts": self.desk.agents.sites(flow.get("sites") or [])}
         with self.lock:
             if self.run and self.run["busy"]:

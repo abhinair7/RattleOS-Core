@@ -9,7 +9,7 @@ function find(text) {
   }
   const words = text.toLowerCase().trim(), all = []; if (!words) return all; const has = s => words.split(/\s+/).every(w => s.toLowerCase().includes(w));
   const add = (sign, name, note, go) => all.push({ sign, name, note, go });
-  for (const [id, app] of Object.entries(APPS)) if (has(app.name)) add(id, app.name, 'App', () => launch(id));
+  for (const [id, app] of Object.entries(APPS)) if (has(`${app.name} ${app.words || ''}`)) add(id, app.name, 'App', () => launch(id));
   for (const t of Object.values(TOOLS)) if (has(`${t.name} ${t.about} ${t.words}`) || GROUPS.some(([g, l]) => l.includes(t) && has(`${g} engineer tools`))) add(t, t.name, t.about, t.go);
   for (const [name, app, act] of [['New order', 'orders', () => orderForm(open.get('orders'))], ['Report parts made', 'production'], ['Record a machine stop', 'production'], ['Write down a decision', 'reports', () => decisionForm(open.get('reports'))], ['Add a customer', 'customers'], ['Add a product', 'stock']]) if (has(name)) add(app, name, 'Action', () => { launch(app); act?.(); });
   for (const [name, id] of [['Wi-Fi settings wifi internet network', 'wifi'], ['Bluetooth settings headphones', 'bluetooth'], ['Sound settings volume speaker', 'sound'], ['Display settings screen brightness', 'display'], ['Battery settings power', 'battery'], ['Printer settings print scanner', 'printers']]) if (has(name)) add(SIGNS.plug, name.split(' settings')[0] + ' settings', 'This computer', () => control({ what: 'settings', value: id }));

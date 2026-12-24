@@ -49,7 +49,7 @@ function industry(w) {
     return root;
   }
 
-  const bar = i => { const x = h('i', { class: 'reach', 'aria-hidden': 'true' }), top = Math.max(1, ...d.plan.ideas.map(k => k.high || 0)); x.style.setProperty('--a', `${Math.max(0, i.low) / top * 100}%`); x.style.setProperty('--b', `${Math.max(0, i.high) / top * 100}%`); x.style.setProperty('--m', `${Math.max(0, i.brings) / top * 100}%`); return x; };
+  const bar = i => { const x = h('i', { class: 'until', 'aria-hidden': 'true' }), top = Math.max(1, ...d.plan.ideas.map(k => k.high || 0)); x.style.setProperty('--a', `${Math.max(0, i.low) / top * 100}%`); x.style.setProperty('--b', `${Math.max(0, i.high) / top * 100}%`); x.style.setProperty('--m', `${Math.max(0, i.brings) / top * 100}%`); return x; };
   const starts = i => i.first.say ? ['Build it', () => solveFor(i.first.say)] : [`Open ${APPS[i.first.app].name}`, () => launch(i.first.app)];
   const pick = i => { one = i.id; at.at === 'first' ? paint() : at.open('first'); }, months = v => v < 1 ? 'Within a month' : `After ${v < 2 ? 'a month' : `${Math.round(v)} months`}`;
   function detail(i) {

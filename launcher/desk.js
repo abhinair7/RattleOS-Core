@@ -26,6 +26,7 @@ const APPS = {
   machine: { name: 'Machining', size: [1240, 800], icon: 'M4 20h16M6 20V8h12v12M9 4h6v7h-6zM12 11v5', make: w => machining(w) },
   pcb: { name: 'Board designer', size: [1240, 800], icon: 'M4 5h16v14H4zM8 9h5v5H8zM13 11h4M8 17h9M17 8v3', make: w => pcbDesk(w) },
   boards: { name: 'Boards', size: [1000, 760], icon: 'M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4', make: w => boards(w) },
+  bring: { name: 'Bring in a file', words: 'import csv excel xlsx spreadsheet sheet upload load export erp orders parts products customers machines suppliers list', size: [1180, 760], full: true, icon: 'M12 3v11M7.500 9.500l4.500 4.500 4.500-4.500M4 15v5h16v-5', make: w => bring(w) },
   data: { name: 'Company data', size: [1000, 660], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: records },
   bases: { name: 'Databases', size: [1180, 760], icon: 'M5 6c0-1.700 3.100-3 7-3s7 1.300 7 3-3.100 3-7 3-7-1.300-7-3zM5 6v12c0 1.700 3.100 3 7 3s7-1.300 7-3V6', make: w => bases(w) },
   flows: { name: 'Workflows', size: [1320, 820], icon: 'M4 5h6v5H4zM14 14h6v5h-6zM10 7.500h4a3 3 0 0 1 3 3V14', make: w => flows(w) },
@@ -90,7 +91,7 @@ const TOOLS = Object.fromEntries([
 // The desktop holds what people open every day. Start and search have everything.
 const DESKTOP = ['industry', 'builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
 const GROUPS = [
-  ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'customers', 'orders', 'stock', 'invoices']],
+  ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'customers', 'orders', 'stock', 'invoices', 'bring']],
   ['Look and ask', ['assistant', 'work', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
@@ -103,14 +104,21 @@ function dock() { $('dock').replaceChildren(...[...open.values()].filter(w => w.
 function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; document.title = n ? `${n} waiting, RattleOS` : 'RattleOS'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 function menu() {
   const box = $('menu'), on = box.hidden; box.hidden = !on; $('start').setAttribute('aria-expanded', on); if (!on) return;
-  const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? APPS[x].name : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));
+  const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? `${APPS[x].name} ${APPS[x].words || ''}` : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));
   const fill = words => grid.replaceChildren(...(S.company ? GROUPS : [['', ['setup']]]).map(([name, all]) => [name, name.toLowerCase().includes(words.trim().toLowerCase()) ? all : all.filter(x => fits(x, words.trim()))]).filter(([, all]) => all.length).map(group)), find = h('input', { type: 'search', placeholder: 'Find an app or tool', 'aria-label': 'Find an app or tool', style: 'width:100%', oninput: () => fill(find.value), onkeydown: e => e.key === 'Enter' && grid.querySelector('button')?.click() });
   fill(''); box.replaceChildren(find, grid, h('footer', {}, h('span', { class: 'dim' }, S.company?.name || 'RattleOS'), h('button', { class: 'plain', onclick: () => { menu(); film(); } }, 'Play the film'))); find.focus();
 }
+// The first question is what the company does, in its own words. The answer opens the plan that fits it, and nothing else is needed.
 function hello() {
-  const name = h('input', { required: true, maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', {}, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), role = h('select', {}, Object.entries(ROLES).map(([v, [t]]) => h('option', { value: v }, t))), error = h('p', { class: 'error', role: 'alert' }); let sample = true;
-  const go = async e => { e.preventDefault(); const body = { name: name.value, currency: currency.value, tax: tax.value || '0', sample }; try { S = await api('/api/desk/start', body); await setLook({ overview: ROLES[role.value][1] }).catch(() => {}); $('hello').hidden = true; ready(); } catch (x) { error.textContent = x.message; } };
-  $('hello').replaceChildren(h('form', { onsubmit: go }, h('h1', {}, 'Welcome. What\'s your company called?'), h('label', {}, 'Company name', name), h('label', {}, 'What will you use it for first?', role), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax)), error, h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: e => { sample = false; e.target.form.requestSubmit(); sample = true; } }, 'Start empty'), h('button', { class: 'do main' }, 'Start with example records')), h('p', { class: 'dim' }, 'Example records are made up, so you can try everything. Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) name.focus(); onSticks($('hello'));
+  const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean), euro = /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '');
+  const does = h('input', { maxLength: 400, placeholder: 'We service rooftop units, 40 technicians', autocomplete: 'off' }), name = h('input', { maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', { selected: c === (euro ? 'EUR' : away[here] || 'USD') }, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), error = h('p', { class: 'error', role: 'alert' });
+  const setUp = async sample => {
+    error.textContent = ''; if (!sample && !name.value.trim()) { error.textContent = 'Give your company a name first.'; return name.focus(); }
+    try { S = await api('/api/desk/start', { name: name.value.trim() || 'Example company', currency: currency.value, tax: tax.value || '0', sample }); } catch (x) { return error.textContent = x.message; }
+    const plan = does.value.trim() && await api('/api/desk/industry', { do: 'say', text: does.value }).then(d => d.plan).catch(() => null); $('hello').hidden = true; ready(); if (plan) launch('industry');
+  };
+  $('hello').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); setUp(false); } }, h('h1', {}, 'What does your company do?'), h('label', {}, 'In your own words', does), h('label', {}, 'Company name', name), h('details', {}, h('summary', {}, 'Currency and sales tax'), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax))), error,
+    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: () => setUp(true) }, 'Try it with a made-up factory'), h('button', { class: 'do main' }, 'Start')), h('p', { class: 'dim' }, 'Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) does.focus(); onSticks($('hello'));
 }
 // A browser that was never signed in takes one click. The signed-in page then opens the way it does at every start, and this one follows it.
 function locked() {

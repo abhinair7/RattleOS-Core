@@ -30,8 +30,8 @@ function rulePick(app, more) {
     h('label', { class: 'tick' }, h('input', { type: 'checkbox', class: 'switch', checked: r.private, onchange: e => tried(() => links('govern', { app, private: e.target.checked, ...(e.target.checked ? { consent: false, ...(far ? { place: null, model: null, fallback: null } : {}) } : {}) })).then(() => { for (const f of seers) f(); }) }), h('span', {}, 'Keep this app’s data on this computer'))];
 }
 function cell(w, c, app) {
-  const said = c.says[app], on = c.apps.includes(app), kept = L.apps[app].private && c.remote;
-  return h('input', { type: 'checkbox', checked: on, disabled: kept && !on, 'aria-label': `${nameOf(app)} may use ${c.name}`, title: said === 1 ? 'Rattle allows it' : said === 'private' ? 'Rattle blocks it: this app’s data stays here' : 'Rattle blocks it: not let in', onclick: e => { e.preventDefault(); letIn(w, c, app, !on); } });
+  const said = c.says[app], on = c.apps.includes(app), kept = (L.sealed || L.apps[app].private) && c.remote;
+  return h('input', { type: 'checkbox', checked: on, disabled: kept && !on, 'aria-label': `${nameOf(app)} may use ${c.name}`, title: said === 1 ? 'Rattle allows it' : said === 'private' ? L.sealed ? 'Rattle blocks it: nothing leaves this computer' : 'Rattle blocks it: this app’s data stays here' : 'Rattle blocks it: not let in', onclick: e => { e.preventDefault(); letIn(w, c, app, !on); } });
 }
 
 // Models invent names of packages, and attackers register them. So a person looks a new name up, once.
@@ -46,6 +46,7 @@ function connections(w) {
     return [h('div', { class: 'tools' }, h('h1', {}, 'Which app uses what'), h('span', { class: 'gap' }), button('Add a connection', () => go('add'), 'main')),
       h('div', { class: 'body' }, h('table', { class: 'matrix' }, h('thead', {}, h('tr', {}, h('th', { scope: 'col' }, 'App'), h('th', { scope: 'col' }, 'Its model runs on'), h('th', { scope: 'col', class: 'mid' }, 'Data stays here'), L.connections.map(c => h('th', { scope: 'col', class: 'mid' }, h('button', { class: 'see', onclick: () => go(c.id) }, c.name))))),
         h('tbody', {}, TOLD.map(app => h('tr', {}, h('td', { class: 'who' }, tile(APPS[app]), nameOf(app)), h('td', {}, rulePick(app)), h('td', { class: 'mid' }, rulePick(app, true).at(-1).querySelector('input')), L.connections.map(c => h('td', { class: 'mid' }, cell(w, c, app))))))),
+        L.sealed && h('p', { class: 'intro' }, 'AI sends nothing out of this computer, so no app can use a connection that goes elsewhere. ', button('Change that', () => launch('permissions', { at: 'leaves' }), 'plain')),
         L.connections.length ? h('p', { class: 'intro' }, 'Rattle decides again for every single call. Point at a box to see its answer.') : h('div', { class: 'empty' }, h('h3', {}, 'Nothing is connected yet'), h('p', { class: 'dim' }, 'Connect a tool your company uses, such as GitHub, a folder or your own API. Then tick the apps that may use it.'), button('Add a connection', () => go('add'), 'main')))];
   }
   function one(c) {

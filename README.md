@@ -22,7 +22,8 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 |---|---|
 | **Where AI pays** | From what your company does and its size: which ideas pay, which few connections they share, in which order, and how long a trial needs. Your own numbers replace the guesses. Uses no AI model |
 | **Reports** | What cost the most time, money or failed answers, with the evidence under it |
-| **Ask** | Type or say "how much is overdue?" and the records answer, or the closest place in your documents. Uses no AI model |
+| **Ask** | Type or say "how much is overdue?" and the records answer, then any table you made or brought, then the closest place in your documents. Keep a question on the start screen and it is answered anew each day. Uses no AI model |
+| **Bring in a file** | Orders, parts, customers, suppliers or machines from Excel or CSV, in whatever columns your old program gives them. You see what each column means and every row that is unclear before anything is saved, and can take all of it back |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Answers with sources from PDF, Word and scans, limited to what each person may read |
 | **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
@@ -36,6 +37,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Predict** | Trains decision trees and a neural network on a table, with intervals, significance tests and calibrated chances |
 | **Connections** | Which app may use which API, MCP server or model. Factory machines (OPC UA) and Grafana are read-only |
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
+| **Permissions** | What AI may do by itself, which models may work here at all, whether anything may leave this computer, and whether customers or suppliers do. Every change to these rules is in the log, also one made behind RattleOS's back |
 | **Health** | What works, what doesn't, and which records need someone |
 | **USB stick** | Splits the records between this computer and a stick. Pull it out and everything closes; plug it in and everything opens where you left it. Whoever has only one of the two has noise, and [a proof](kernel/proofs/Split.antt) says why |
 | **Data** | SQL on the records, a log that shows tampering, and encrypted backups that are opened, and compared with the last clean one, before they count |

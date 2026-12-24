@@ -68,11 +68,12 @@ const SPECS: [Spec; 18] = [
         show: &[("In stock", "stock"), ("Reorder at", "reorder"), ("Price", "price")], window: "stock" },
     Spec { id: "orders", one: "order", many: "orders", topic: "order|sale order", kin: &[("customers", "of"), ("products", "with")], who: "customers", what: "orders", unit: "", sum: "total", day: "day",
         phrases: &[("open|pending|waiting|unshipped|not ship|to ship|unfulfilled|backlog|undelivered|not deliver|not go out|not gone out|not sent|not leave|not left|in progress|still to go|order book|unfinished|not close|not closed|not complete|not completed|not finish|not finished|not done|unprocessed|outstanding", "+open"),
+            ("late|overdue|behind|behind schedule|delayed|past due|past due date|past deadline|miss deadline|missed deadline", "+late"), ("due|wanted by|wanted|needed by|promised|deadline|due date", "@due +open"),
             ("shipped|sent|sent out|delivered|gone out|go out|fulfilled|dispatched|completed|went out|left", "+shipped @shipped"), ("backlog|order book", "+open ."), ("cancel|cancelled|canceled|called off", "+cancelled"),
             ("without invoice|no invoice|not invoice|not invoiced|uninvoiced|not bill|not billed|without bill|unbilled|not have invoice|no invoice be issue|not have invoice attach|not have invoice issue|no invoice attach|no invoice yet", "+uninvoiced"), ("=invoiced|=billed|with invoice", "+invoiced"),
             ("place|placed|come in|came in|take|taken|receive|received|new|make|made|dated|start|started", "@day"), ("worth|value|total|amount|revenue|turnover|spend|spent|big|large|sum|cost", "#total"), ("status|state", "~state"), ("order date|date of order", "@day ^ ."), ("ship date|shipping date", "@shipped ^"), ("in order|inside order|on order|being made|being built|being produced", "!"),
             ("how long wait|how long open|age|old|how old", "#age +open")],
-        show: &[("Customer", ">customers"), ("Placed", "day"), ("", "state"), ("Total", "total")], window: "orders" },
+        show: &[("Customer", ">customers"), ("Placed", "day"), ("Wanted by", "due"), ("", "state"), ("Total", "total")], window: "orders" },
     Spec { id: "invoices", one: "invoice", many: "invoices", topic: "invoice|bill|billing", kin: &[("customers", "to"), ("orders", "for")], who: "customers", what: "invoices", unit: "", sum: "total", day: "day",
         phrases: &[("due for payment|due to be paid|payment due|due payment|payment be due", "@due ."), ("overdue payment|late payment|payment overdue|payment late", "+overdue ."), ("unpaid balance|remaining balance|remaining amount|remaining amount due|outstanding balance|unpaid amount|open balance|left to be paid|left to pay|outstanding amount|open amount|amount outstanding|amount due|amount open", "+unpaid #total ."), ("outstanding payment|open payment|payment outstanding|not make payment|not make their payment|missing payment|payment missing", "+unpaid ."), ("we have to pay|we need to pay|we must pay", "!"), ("unpaid|open|outstanding|not pay|not paid|owe|owe money|pending|unsettled|not settled|waiting for payment|to be paid|await payment|receivable|account receivable|in receivable", "+unpaid"), ("owe|owe money|receivable|account receivable|not paid", "+unpaid ."),
             ("overdue|late|past due|past due date|past their due date|behind|behind on payment|late with payment", "+overdue"), ("overdue|behind on payment|past due", "+overdue ."),
@@ -141,20 +142,20 @@ const SPECS: [Spec; 18] = [
 /// Where every kind of record can be asked about the people behind it.
 const PEOPLE: [&str; 2] = ["customers", "suppliers"];
 const MONEY: [&str; 7] = ["total", "price", "cost", "owes", "amount", "value", "tax"];
-const FILLER: &str = "being current suppose get got detail information info data overview different various distinct anything something everything nothing usually normally of on in at to for from by with and our we us you me my i it its their they them there that which this be do have so far what kind about any all total altogether together together's dollar usd money euro eur \
+pub(crate) const FILLER: &str = "being current suppose get got detail information info data overview different various distinct anything something everything nothing usually normally of on in at to for from by with and our we us you me my i it its their they them there that which this be do have so far what kind about any all total altogether together together's dollar usd money euro eur \
     record system company business overall each one ones number other than who are";
 /// What people say before and after a question. The longer ones come first.
-const LEADS: &str = "can you tell me|could you tell me|can you show me|could you show me|can you give me|could you give me|can you provide me with|could you provide me with|can you provide|could you provide|provide me with|provide|can you check if|could you check if|can you check|could you check|check if|check whether|check|can you list|could you list|can you find|could you find|can you explain|could you explain|explain|look up|look for|looking for|i be looking for|be it the case that|can you|could you|tell me|i want to know|i need to know|need to know|i need|need|do you know if|do you know|i would like to know|i wonder|i be wondering|wondering|let me know|remind me|any idea|a list of|list of|hey|hi|hello|ok|so|and";
+pub(crate) const LEADS: &str = "can you tell me|could you tell me|can you show me|could you show me|can you give me|could you give me|can you provide me with|could you provide me with|can you provide|could you provide|provide me with|provide|can you check if|could you check if|can you check|could you check|check if|check whether|check|can you list|could you list|can you find|could you find|can you explain|could you explain|explain|look up|look for|looking for|i be looking for|be it the case that|can you|could you|tell me|i want to know|i need to know|need to know|i need|need|do you know if|do you know|i would like to know|i wonder|i be wondering|wondering|let me know|remind me|any idea|a list of|list of|hey|hi|hello|ok|so|and";
 const TAILS: &str = "need detail|need the detail|need more detail|need info|need more info|can you list them|could you list them|can you tell me why|could you tell me why|can you tell me about it|can you tell me|could you tell me|can you give me that|is what i need to know|is what i want to know|got it|any idea|anyway|do you know|please list|can you list|please|thanks|thank you|in total";
 const DOING: &str = "ship send cancel delete remove pay buy add create make write restart start set change update edit move mark close reopen approve reject receive deliver reserve print export import rename";
-const SOFT: &str = "entire whole exact our its their your my his her the a an yet already been still currently now please just ever actually really right also most_ moment present currently exactly so_ then here well";
+pub(crate) const SOFT: &str = "entire whole exact our its their your my his her the a an yet already been still currently now please just ever actually really right also most_ moment present currently exactly so_ then here well";
 const WEEK: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const NUMBERS: [&str; 21] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
 
 /// One word of the question: as it was written, and its stem.
 #[derive(Clone, Debug, PartialEq)]
-struct Word { raw: String, stem: String, money: bool, sign: bool }
+pub(crate) struct Word { pub raw: String, pub stem: String, pub money: bool, pub sign: bool }
 
 /// Verbs whose forms differ too much for a rule.
 fn form(word: &str) -> String {
@@ -172,7 +173,7 @@ fn form(word: &str) -> String {
     same.into()
 }
 
-fn split(text: &str) -> Vec<Word> {
+pub(crate) fn split(text: &str) -> Vec<Word> {
     let mut text = text.to_lowercase().replace(['’', '‘'], "'").replace("won't", "not").replace("can't", "can not").replace("cannot", "can not").replace("e-mail", "email");
     for (short, long) in [("n't", " not"), ("what's", "what is"), ("who's", "who is"), ("where's", "where is"), ("how's", "how is"), ("when's", "when is"), ("that's", "that is"), ("it's", "it is"), ("there's", "there is"), ("'s", ""), ("s'", "s"), ("we've", "we have"), ("'ve", " have"), ("'re", " are"), ("'ll", " will")] {
         text = text.replace(short, long);
@@ -194,7 +195,7 @@ fn split(text: &str) -> Vec<Word> {
     out
 }
 
-fn stems(text: &str) -> Vec<String> { split(text).into_iter().map(|w| w.stem).collect() }
+pub(crate) fn stems(text: &str) -> Vec<String> { split(text).into_iter().map(|w| w.stem).collect() }
 /// The same for words of this file, which never change.
 fn phrase(text: &'static str) -> Rc<Vec<String>> {
     thread_local! { static KNOWN: RefCell<HashMap<&'static str, Rc<Vec<String>>>> = RefCell::default(); }
@@ -202,7 +203,7 @@ fn phrase(text: &'static str) -> Rc<Vec<String>> {
 }
 
 /// A number, with "10k", "2 million" and small ones in words. Returns how many words it took.
-fn number(w: &[Word]) -> Option<(f64, usize)> {
+pub(crate) fn number(w: &[Word]) -> Option<(f64, usize)> {
     let first = w.first()?;
     let (n, scale) = if let Some(i) = NUMBERS.iter().position(|n| *n == first.raw) { (i as f64, 1.0) }
         else if let Ok(n) = first.raw.parse::<f64>() { (n, 1.0) }
@@ -215,9 +216,9 @@ fn number(w: &[Word]) -> Option<(f64, usize)> {
 
 /// Days from one to another, both of them included. `ahead` is what it means for a date that lies ahead: "due in January".
 #[derive(Clone, Debug, PartialEq)]
-struct Span { from: i64, to: i64, ahead: Option<(i64, i64)>, words: String }
+pub(crate) struct Span { pub from: i64, pub to: i64, pub ahead: Option<(i64, i64)>, pub words: String }
 
-fn civil(day: i64) -> (i64, i64, i64) {
+pub(crate) fn civil(day: i64) -> (i64, i64, i64) {
     let d = crate::supply::date(day);
     (d[..4].parse().unwrap(), d[5..7].parse().unwrap(), d[8..].parse().unwrap())
 }
@@ -225,7 +226,7 @@ fn first(year: i64, month: i64) -> i64 {
     let (y, m) = (year + (month - 1).div_euclid(12), (month - 1).rem_euclid(12) + 1);
     base::days(&format!("{y:04}-{m:02}-01")).unwrap_or(0)
 }
-fn say(day: i64, today: i64) -> String {
+pub(crate) fn say(day: i64, today: i64) -> String {
     let (y, m, d) = civil(day);
     let name = &MONTHS[m as usize - 1][..3];
     let name = name[..1].to_uppercase() + &name[1..];
@@ -271,7 +272,7 @@ fn date(w: &[Word], today: i64) -> Option<(Span, usize)> {
 }
 
 /// A stretch of time in words. A week starts on Monday.
-fn span(w: &[Word], today: i64) -> Option<(Span, usize)> {
+pub(crate) fn span(w: &[Word], today: i64) -> Option<(Span, usize)> {
     let raw = |i: usize| w.get(i).map_or("", |w| w.raw.as_str());
     let make = |from: i64, to: i64, words: String, n: usize| Some((Span { from, to, ahead: None, words }, n));
     let lead = usize::from(matches!(raw(0), "in" | "during" | "over" | "within" | "for" | "on" | "at" | "from" | "of"));
@@ -372,9 +373,9 @@ fn load(v: &Value, today: i64, now: i64) -> Known {
         let (id, who, status) = (int(o, "id"), int(o, "customer"), words(o, "status"));
         let mut links = vec![("customers", who)];
         links.extend(inside.get(&id).into_iter().flatten().map(|p| ("products", *p)));
-        let state = match (status.as_str(), on(o, "shipped")) { ("shipped", Some(d)) => format!("shipped on {}", say(d, today)), (s, _) => s.into() };
-        Row { id, name: format!("Order {id} for {}", called(&customers, who)), links, days: some(vec![("day", on(o, "day")), ("shipped", on(o, "shipped"))]),
-            flags: flags(&[("open", status == "open"), ("shipped", status == "shipped"), ("cancelled", status == "cancelled"), ("uninvoiced", status != "cancelled" && !billed.contains(&id)), ("invoiced", billed.contains(&id))]),
+        let state = match (status.as_str(), on(o, "shipped")) { ("shipped", Some(d)) => format!("shipped on {}", say(d, today)), ("open", _) if on(o, "due").is_some_and(|d| d < today) => "late".into(), (s, _) => s.into() };
+        Row { id, name: format!("Order {} for {}", match o["reference"].as_str() { Some(r) if !r.is_empty() => r.to_string(), _ => id.to_string() }, called(&customers, who)), links, days: some(vec![("day", on(o, "day")), ("shipped", on(o, "shipped")), ("due", on(o, "due"))]),
+            flags: flags(&[("open", status == "open"), ("late", status == "open" && on(o, "due").is_some_and(|d| d < today)), ("shipped", status == "shipped"), ("cancelled", status == "cancelled"), ("uninvoiced", status != "cancelled" && !billed.contains(&id)), ("invoiced", billed.contains(&id))]),
             nums: vec![("total", totals.get(&id).copied().unwrap_or(0.0)), ("age", on(o, "day").filter(|_| status == "open").map_or(0, |d| today - d) as f64)], text: vec![("state", state)] }
     }).collect());
     all.insert("sold", list(v, "lines").iter().filter_map(|l| {
@@ -1241,7 +1242,7 @@ fn dated(column: &str, day: i64, today: i64) -> String {
 }
 
 /// How many letters have to change to get from one word to the other, two that changed places counted once.
-fn apart(a: &str, b: &str) -> usize {
+pub(crate) fn apart(a: &str, b: &str) -> usize {
     let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
     let mut d = vec![vec![0usize; b.len() + 1]; a.len() + 1];
     for (i, row) in d.iter_mut().enumerate() { row[0] = i }

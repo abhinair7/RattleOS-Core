@@ -27,6 +27,14 @@ Each connection's program runs in a cell of its own (`infra/cell.py`): Seatbelt 
 
 System programs and libraries stay readable. A cell doesn't limit processor time or memory, and doesn't protect against a fault in the operating system itself.
 
+## What may leave at all
+
+`launcher/bounds.py` holds what no AI may do here, whatever the rules of single apps say. While nothing may leave, `Connections.rule` gives every app private data, so the kernel's own theorem `private_stays` refuses every model and connection elsewhere, for the assistant, agents, workflows, drafts and tests alike. A connection that stays here gets a cell whose network ends at this computer, where it can't even ask for a name. Coding agents, setups and sessions in a terminal don't start, since they would talk to others without any gate.
+
+It binds AI and what AI uses. It doesn't bind a person, who can still download a model or copy a backup elsewhere, and it is no firewall for other programs on this computer. If its file is damaged, it counts as shut and no model works until a person has looked.
+
+The company's change log holds the state of each rule as it was last seen. RattleOS compares when it starts, before a person changes a rule, and after. A difference that nobody made through RattleOS is written down as such. Someone with this account's rights could change the rule and write the log anew, which the fingerprints on another computer would show. One who changes a rule and changes it back between two looks isn't seen.
+
 ## Decisions that can be asked again
 
 The gate's journal keeps the numbers of every call to `sys_mcp_call` and `release_data`, but not the text of the request. The Rattle kernel window puts them to the kernel again, and the proof checker compares the answer with the specification. This shows that the rule was applied rightly to those numbers. That the numbers were right, such as who called, rests on the gate, which is tested and not proven. The journal is a file of the person who runs RattleOS, so someone with that person's rights could change it.
