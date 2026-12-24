@@ -2,7 +2,9 @@
 
 import os
 from pathlib import Path
+import sqlite3
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -68,6 +70,21 @@ class Real(unittest.TestCase):
         copy, = two.do({"do": "list"})["copies"]
         two.do({"do": "restore", "id": copy["id"]})
         self.assertEqual([c["name"] for c in business.run(two.records, "customers", {})], ["Ada Secret"])
+
+    def test_a_copy_that_is_not_clean_is_sent_and_labelled(self):
+        """Nothing in the other place is ever replaced, so sending it loses nothing, and the clean one there stays."""
+        one = self.computer("one")
+        business.start(one.records, "Orion", sample=True)
+        one.do({"do": "set", "kind": "folder", "address": str(self.base / "drive")})
+        store.backup(one.records)
+        one.due()
+        with sqlite3.connect(one.records) as db:
+            db.execute("UPDATE customers SET name='x' || id")
+        db.close()
+        time.sleep(1.1)  # Copies are named by the second.
+        store.backup(one.records)
+        one.due()
+        self.assertEqual([c["odd"] for c in one.do({"do": "list"})["copies"]], [True, False])
 
     def test_a_damaged_copy_is_noticed_and_shown(self):
         one = self.computer("one")

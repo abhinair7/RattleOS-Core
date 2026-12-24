@@ -39,6 +39,7 @@ mod parquet;
 mod pick;
 mod quality;
 mod queue;
+mod meter;
 mod reach;
 mod recall;
 mod room;
@@ -125,6 +126,7 @@ fn main() -> ExitCode {
         [one] if one == "upkeep" => input().and_then(|given| upkeep::run(&given)),
         [one] if one == "front" => input().and_then(|given| front::run(&given)),
         [one] if one == "reach" => input().and_then(|given| if given["share"].is_number() { reach::trial(&given) } else if given["hear"].is_string() { reach::hear(&given) } else { reach::run(&given) }),
+        [one] if one == "meter" => input().and_then(|given| meter::run(&given)),
         [one] if one == "memo" => input().and_then(|given| memo::run(&given)),
         [one] if one == "ask" => input().and_then(|given| ask::run(&given)),
         [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" => {

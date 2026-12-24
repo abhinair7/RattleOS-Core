@@ -283,6 +283,8 @@ class Agents:
         facts, others = body.get("facts") or "", body.get("others") or []
         if not isinstance(facts, str) or len(facts) > 20_000 or not isinstance(others, list):
             raise ValueError("Give it a task of at most 20,000 characters.")
+        if facts and body.get("veil") is not True and self.desk.veiled(chosen["remote"]):
+            raise ValueError("What the records say was put together for a model on this computer. Use a model here.")
         if facts and chosen["remote"] and (names := self.desk.names(facts)):
             raise ValueError(f"What the records say about this names {names[0]}, which stays on this computer. Use a model here.")
         holds = bool(self.desk.carried(body, chosen["remote"], text, rules)) or bool(facts)

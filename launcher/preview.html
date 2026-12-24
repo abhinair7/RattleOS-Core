@@ -451,7 +451,7 @@ function setup(data){
   }
   write('engine',engine+' · AnTT checked all four setup outcomes. See Proofs for Linux results.');
 }
-api('preview').then(setup).catch(()=>write('profile',token?'Setup unavailable · Reload to retry':'Open the link that the launcher printed when it started'));
+api('preview').then(setup).catch(()=>write('profile',token?'Setup unavailable · Reload to retry':'This page is part of RattleOS. Open RattleOS first.'));
 let latestEvidence;
 const sampled=report=>new Date(report.sampled*1000).toLocaleString();
 async function verification(){

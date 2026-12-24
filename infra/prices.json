@@ -1,0 +1,22 @@
+{
+  "about": "Prices that sellers show on their own pages, in US dollars, read on the day below. They are where the form in Compute begins, and a person can change each. Nothing is asked over the network.",
+  "read": "2026-12-23",
+  "rent": {
+    "h100": {"hour": 4.39, "from": "Runpod", "source": "https://www.runpod.io/pricing"},
+    "h200": {"hour": 5.29, "from": "Runpod", "source": "https://www.runpod.io/pricing"},
+    "b200": {"hour": 7.69, "from": "Lambda, eight at a time", "source": "https://lambda.com/pricing"},
+    "l40s": {"hour": 1.09, "from": "Runpod", "source": "https://www.runpod.io/pricing"},
+    "rtxpro6000": {"hour": 2.69, "from": "Runpod", "source": "https://www.runpod.io/pricing"}
+  },
+  "buy": {
+    "h200": {"each": 49725, "from": "Lenovo, an eighth of a server with eight", "source": "https://lenovopress.lenovo.com/lp2368-on-premise-vs-cloud-generative-ai-total-cost-of-ownership-2026-edition"},
+    "b200": {"each": 68809, "from": "Lenovo, an eighth of a server with eight", "source": "https://lenovopress.lenovo.com/lp2368-on-premise-vs-cloud-generative-ai-total-cost-of-ownership-2026-edition"}
+  },
+  "power": {"kwh": 0.3, "from": "Lenovo: $0.12 for the power and $0.18 for cooling with air", "source": "https://lenovopress.lenovo.com/lp2368-on-premise-vs-cloud-generative-ai-total-cost-of-ownership-2026-edition"},
+  "token": [
+    {"model": "Qwen3-32B", "like": "qwen3-32b", "read": 0.08, "write": 0.28, "from": "DeepInfra", "source": "https://deepinfra.com/pricing"},
+    {"model": "Llama 3.3 70B Turbo", "like": "llama-3.3-70b", "read": 0.10, "write": 0.32, "from": "DeepInfra", "source": "https://deepinfra.com/pricing"},
+    {"model": "gpt-oss-120b", "like": "gpt-oss-120b", "read": 0.15, "write": 0.60, "from": "Fireworks", "source": "https://fireworks.ai/pricing"},
+    {"model": "Muse Glimmer 30B", "like": "glimmer", "read": 0.35, "write": 1.50, "from": "Together AI", "source": "https://www.together.ai/pricing"}
+  ]
+}

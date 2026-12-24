@@ -98,12 +98,19 @@ class FrontTests(test_agents.Stage, test_documents.Case):
         server = {"id": "server", "name": "big", "label": "Our server", "remote": True}
         with patch.object(self.desk.agents, "models", return_value=[server]), patch.object(self.desk.agents, "start", side_effect=lambda body: body):
             sent = front.spawn(self.desk, {"text": "Which customers owe us the most, and why?", "model": "server"})
-            own = front.spawn(self.desk, {"text": "Which customers owe us the most, and why?"})
+            # An answer from before may rest on records that stay here, so only the question goes along.
+            on = front.spawn(self.desk, {"text": "and why is that?", "model": "server", "before": {"ask": "Who owes us the most?", "answer": "8 customers, $1,265,929.50 in all."}})
+            # With no model on this computer, nothing goes to the one elsewhere unless a person picks it.
+            with self.assertRaisesRegex(ValueError, "No model answers on this computer"):
+                front.spawn(self.desk, {"text": "Which customers owe us the most, and why?"})
         self.assertNotIn(row["name"], sent["facts"])
-        self.assertIn("facts", own)
+        self.assertIn("Who owes us the most?", on["ask"])
+        self.assertNotIn("1,265,929", on["ask"])
         # Even if facts with that name got as far as the agent, it wouldn't start.
-        with patch.object(self.desk, "chosen", return_value={**server, "place": "server"}), self.assertRaisesRegex(ValueError, "stays on this computer"):
-            self.desk.agents.start({"ask": "Who owes us?", "rules": "Answer.", "facts": f"{row['name']}: 3 invoices", "model": "server", "steps": 3, "seconds": 60, "context": 4096})
+        job = {"ask": "Who owes us?", "rules": "Answer.", "facts": f"{row['name']}: 3 invoices", "model": "server", "steps": 3, "seconds": 60, "context": 4096}
+        for more, why in (({"veil": True}, "stays on this computer"), ({}, "put together for a model on this computer"), ({"facts": "8 customers, 1,265,929.50 in all"}, "put together for a model on this computer")):
+            with patch.object(self.desk, "chosen", return_value={**server, "place": "server"}), self.assertRaisesRegex(ValueError, why):
+                self.desk.agents.start({**job, **more})
 
     def test_the_index_tells_what_was_tested_just_now(self):
         seen = front.view(self.desk, self.desk.health)

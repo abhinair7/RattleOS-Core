@@ -81,6 +81,18 @@ class WorkbenchTest(unittest.TestCase):
 
     # Load tests
 
+    def test_tokens_rent_or_buy_starts_from_dated_prices_and_needs_no_network(self):
+        known = self.bench.pages()["ways"]()
+        self.assertRegex(known["prices"]["read"], r"^20\d\d-\d\d-\d\d$")
+        for kind in ("rent", "buy"):
+            self.assertTrue(all(p["source"].startswith("https://") and p["from"] for p in known["prices"][kind].values()))
+        ask = {"read": 0, "write": 100, "speed": 1111.111, "busy": 1, "gpus": 1, "read_price": 0, "write_price": 2, "rent": 4.5, "price": 36000, "years": 3, "watts": 1000, "power": .1, "care": 0}
+        said = self.bench.actions()["ways"](ask)
+        self.assertEqual((said["best"], round(said["even"]["rent"], 2)), ("token", .56))
+        for wrong in ({"write": "x"}, {"speed": 0}, {"years": None}, {"rent": True}):
+            with self.assertRaises(ValueError):
+                self.bench.actions()["ways"]({**ask, **wrong})
+
     def test_a_load_test_counts_and_times_every_request(self):
         for mode in ("closed", "open"):
             load = bench.Load({"url": self.url, "model": "m", "requests": 6, "concurrency": 3, "mode": mode, "rate": 50})

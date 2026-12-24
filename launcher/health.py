@@ -105,13 +105,16 @@ class Health:
             bad = [s for s in seen if s["trouble"]]
             if bad:
                 return "bad", "; ".join(f"{s['name']}: {s['trouble']}" for s in bad)[:300]
+            odd = [s for s in seen if s["odd"]]
+            if odd:
+                return "bad", "; ".join(f"{s['name']}: {s['odd'][0]}" for s in odd)[:300]
             broken = sum(len(s["broken"]) for s in seen)
             if broken:
                 return "warn", f"{broken} of the copies don't open any more"
             waiting = sum(not s["checked"] for s in seen)
             return "ok", f"{len(seen) - waiting} of {len(seen)} files were checked" if waiting else f"All {len(seen)} files are whole"
 
-        check("Records", "Your data", whole)
+        check("Records", "Your data", whole, "data", "backups")
         check("AI", "Local models", models, "connections", {"at": "here"})
         check("AI", "Connections", connections, "connections")
         check("AI", "Assistant answers", answers, "traces")

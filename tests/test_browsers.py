@@ -23,21 +23,52 @@ class Keys(TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
 
-    def test_a_browser_stays_in_after_a_restart_and_only_a_fingerprint_is_kept(self):
-        key = browsers.Browsers(self.root).let("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/140 Safari/537")
+    @staticmethod
+    def back(held, mine, port=4180):
+        """What the page does with the key that it kept. Returns its pass."""
+        first = held.hello(port, mine["id"], "ab" * 16)
+        if not first or first["proof"] != browsers.shown(mine["secret"], "rattleos", port, "ab" * 16, first["nonce"]):
+            return None
+        said = held.enter(port, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", port, "ab" * 16, first["nonce"]))
+        return said and said["key"]
+
+    def test_a_browser_stays_in_after_a_restart_and_its_pass_does_not(self):
+        mine = browsers.Browsers(self.root).let("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/140 Safari/537")
         again = browsers.Browsers(self.root)
+        self.assertFalse(again.knows(mine["key"]))  # The pass of the last start opens nothing now.
+        key = self.back(again, mine)
         self.assertTrue(again.knows(key))
-        self.assertEqual(again.let("anything", key), key)  # It keeps the key that it has.
         self.assertEqual([(b["name"], b["this"]) for b in again.view(key)], [("Chrome on Mac", True)])
-        file = self.root / "browsers.json"
-        self.assertNotIn(key, file.read_text())
-        self.assertEqual(file.stat().st_mode & 0o777, 0o600)
-        for wrong in ("", key[:-1], key + "a", None):
+        self.assertNotIn(mine["secret"], json.dumps(again.view(key)))
+        self.assertEqual((self.root / "browsers.json").stat().st_mode & 0o777, 0o600)
+        for wrong in ("", key[:-1], key + "a", None, mine["secret"], mine["id"]):
             self.assertFalse(again.knows(wrong), wrong)
+
+    def test_another_program_at_this_address_learns_nothing_that_opens_anything(self):
+        held = browsers.Browsers(self.root)
+        mine = held.let("Chrome/1 Linux")
+        # One that only passes words on between the page and the real RattleOS has another port, and that is part of what is shown.
+        first = held.hello(5000, mine["id"], "ab" * 16)
+        self.assertNotEqual(first["proof"], browsers.shown(mine["secret"], "rattleos", 4180, "ab" * 16, first["nonce"]))
+        self.assertIsNone(held.enter(5000, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])))
+        # What RattleOS showed can't be handed back, a number counts once, and it doesn't last.
+        first = held.hello(4180, mine["id"], "ab" * 16)
+        self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], first["proof"]))
+        right = browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])
+        self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], right))
+        first, now = held.hello(4180, mine["id"], "ab" * 16), time.time()
+        right = browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])
+        with patch.object(browsers.time, "time", return_value=now + 31):
+            self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], right))
+        for ident, number in (("0" * 16, "ab" * 16), (mine["id"], "short"), (None, None), ([], {})):
+            self.assertIsNone(held.hello(4180, ident, number))
+        for _ in range(200):
+            held.hello(4180, mine["id"], "ab" * 16)
+        self.assertLessEqual(len(held.asked), 64)
 
     def test_signing_out(self):
         held = browsers.Browsers(self.root)
-        one, two, three = (held.let(a) for a in ("Firefox/1 Windows", "Edg/1 Windows", "Safari/1 iPhone Mac OS"))
+        one, two, three = (held.let(a)["key"] for a in ("Firefox/1 Windows", "Edg/1 Windows", "Safari/1 iPhone Mac OS"))
         held.out(one, next(b["id"] for b in held.view(one) if b["name"] == "Edge on Windows"))
         self.assertEqual([held.knows(k) for k in (one, two, three)], [True, False, True])
         self.assertEqual([b["name"] for b in held.out(one, "others")], ["Firefox on Windows"])
@@ -45,16 +76,18 @@ class Keys(TestCase):
 
     def test_one_that_nobody_uses_is_forgotten_and_a_broken_file_lets_nobody_in(self):
         held = browsers.Browsers(self.root)
-        key, now = held.let("Chrome/1 Linux"), time.time()
+        mine, now = held.let("Chrome/1 Linux"), time.time()
         with patch.object(browsers.time, "time", return_value=now + 89 * 86400):
-            self.assertTrue(held.knows(key))  # Using it counts, so it lasts from now on.
+            self.assertTrue(held.knows(mine["key"]))  # Using it counts, so it lasts from now on.
         with patch.object(browsers.time, "time", return_value=now + 170 * 86400):
-            self.assertTrue(held.knows(key))
+            self.assertTrue(self.back(held, mine))
         with patch.object(browsers.time, "time", return_value=now + 270 * 86400):
-            self.assertFalse(held.knows(key))
-        for broken in ("", "{", "[1]", '[{"mark": 3}]', '{"mark": "a"}'):
+            self.assertFalse(held.knows(mine["key"]))
+            self.assertIsNone(self.back(held, mine))
+        for broken in ("", "{", "[1]", '[{"id": 3}]', '{"id": "a"}', '[{"id": "0123456789abcdef", "secret": "short", "since": 1, "seen": 9e9}]'):
             (self.root / "browsers.json").write_text(broken)
-            self.assertFalse(held.knows(key), broken)
+            self.assertFalse(held.knows(mine["key"]), broken)
+            self.assertIsNone(held.hello(4180, "0123456789abcdef", "ab" * 16), broken)
 
 
 class Door(TestCase):
@@ -85,15 +118,27 @@ class Door(TestCase):
     def test_it_opens_goes_on_and_keeps_others_out(self):
         first, port, key = self.start("--app")
         status, said = self.ask(port, "/api/browser", key, {"do": "let"}, User_Agent="Chrome/1 Mac OS")
-        mine = json.loads(said)["key"]
-        self.assertEqual((status, self.ask(port, "/api/desk", mine)[0]), (200, 200))
+        kept = json.loads(said)
+        self.assertEqual((status, self.ask(port, "/api/desk", kept["key"])[0]), (200, 200))
+        origin = {"Origin": f"http://127.0.0.1:{port}"}
+
+        def enter():
+            """What the page does at each start with the key that it kept."""
+            first = json.loads(self.ask(port, "/api/enter", "", {"id": kept["id"], "mine": "ab" * 16}, **origin)[1])
+            self.assertEqual(first["proof"], browsers.shown(kept["secret"], "rattleos", port, "ab" * 16, first["nonce"]))
+            return json.loads(self.ask(port, "/api/enter", "", {"id": kept["id"], "nonce": first["nonce"], "proof": browsers.shown(kept["secret"], "browser", port, "ab" * 16, first["nonce"])}, **origin)[1])["key"]
+        mine = enter()
+        self.assertEqual(self.ask(port, "/api/desk", mine)[0], 200)
+        # Without the right place and the right words, the door says nothing more than no.
+        self.assertEqual([self.ask(port, "/api/enter", "", body, **more)[0] for body, more in (({"id": kept["id"], "mine": "ab" * 16}, {}), ({"id": kept["id"], "mine": "ab" * 16}, {"Origin": "https://evil.example"}),
+                          ({"id": "0" * 16, "mine": "ab" * 16}, origin), ({"id": kept["id"], "nonce": "a", "proof": "b"}, origin), ({"id": "a" * 2000}, origin))], [403, 403, 401, 401, 403])
         # A lasting key opens the desktop. It can't make further keys.
         self.assertEqual(self.ask(port, "/api/browser", mine, {"do": "let"})[0], 400)
         self.assertEqual([self.ask(port, "/api/desk", wrong)[0] for wrong in ("", "x" * 32)], [401, 401])
         self.assertEqual(self.ask(port, "/api/desk", mine, Host="evil.example")[0], 403)
         # The one request that needs no key tells nothing, and no other website can send it.
-        for origin in ({}, {"Origin": "https://evil.example"}, {"Origin": "null"}):
-            self.assertEqual(self.ask(port, "/api/page", "", {}, **origin)[0], 403)
+        for other in ({}, {"Origin": "https://evil.example"}, {"Origin": "null"}):
+            self.assertEqual(self.ask(port, "/api/page", "", {}, **other)[0], 403)
         # A second start is the first one, and goes on alone once that has ended.
         second, same, link = self.start("--app")
         self.assertEqual((same, link), (port, key))
@@ -102,8 +147,8 @@ class Door(TestCase):
         until = time.time() + 20
         while time.time() < until:
             try:
-                if self.ask(port, "/api/desk", mine)[0] == 200:
-                    break
+                if self.ask(port, "/api/desk", mine)[0] == 401 and self.ask(port, "/api/desk", enter())[0] == 200:
+                    break  # The pass of the first one ended with it, and the browser got a new one without a click.
             except OSError:
                 time.sleep(0.1)
         else:

@@ -108,15 +108,17 @@ class Workbench:
                     "more": len(rows) > ROWS, "ms": (time.perf_counter() - began) * 1000}
 
     def backups(self, body=None):
-        """List the copies. `make` adds one, and `restore` puts one back after keeping what is there now."""
+        """List the copies. `make` adds one, `restore` puts one back after keeping what is there now, and `ours` takes the records as clean."""
         said = {}
         if body and body.get("make") is True:
             if not self.records.is_file():
                 raise ValueError("Set up the company first.")
             said, self.trouble = {"made": store.backup(self.records).name}, None
+        elif body and body.get("ours") is True:  # A person says that what stood out was the company itself.
+            store.clean.agree(store.folder(self.records), store.backup(self.records).name)
         elif body:
             said = store.restore(self.records, body.get("restore"))
-        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), "trouble": self.trouble}
+        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), "odd": store.odd(self.records), "trouble": self.trouble}
 
     def changes(self):
         """The newest entries of the change log."""
@@ -189,7 +191,7 @@ class Workbench:
              "context": live[m["name"]].get("context_length") if m["name"] in live else None} for m in sorted(held, key=lambda m: (m["name"] not in live, m["name"]))]}
 
     def pages(self):
-        return {"look": self.look, "schema": self.schema, "offsite": self.offsite.do, "backups": self.backups, "changes": self.changes, "bench": self.bench, "nodes": self.nodes, "served": self.served, "health": lambda: proofs.health(self.policy, self.records), "assurance": lambda: proofs.assurance(self.policy, self.records)}
+        return {"look": self.look, "schema": self.schema, "offsite": self.offsite.do, "backups": self.backups, "changes": self.changes, "bench": self.bench, "nodes": self.nodes, "ways": capacity.ways, "served": self.served, "health": lambda: proofs.health(self.policy, self.records), "assurance": lambda: proofs.assurance(self.policy, self.records)}
 
     def actions(self):
-        return {"look": self.look, "sql": self.sql, "report": self.reports.view, "offsite": self.offsite.do, "backups": self.backups, "capacity": self.plan, "emit": self.emit, "bench": self.bench, "nodes": self.nodes}
+        return {"look": self.look, "sql": self.sql, "report": self.reports.view, "offsite": self.offsite.do, "backups": self.backups, "capacity": self.plan, "emit": self.emit, "ways": capacity.ways, "bench": self.bench, "nodes": self.nodes}

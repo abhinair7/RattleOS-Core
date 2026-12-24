@@ -1,10 +1,14 @@
 """Who may open the desktop: the browsers in which a person opened RattleOS before, and a RattleOS that is already running.
 
 Each browser gets a lasting key of its own the first time, so its pages, tabs and bookmarks go on working after a restart and nobody has to
-look for a link. Only a fingerprint of each key is kept here. Security lists the browsers, and a person can sign any of them out.
+look for a link. The key is never sent again. Each start, RattleOS first shows that it has it, and then the browser does, both with a number
+that is used once and with the port in it. Only then the page gets a pass, which ends when this RattleOS does. So a program that takes this
+address while RattleOS is closed is recognized, and what a page sends it opens nothing. Security lists the browsers, and a person can sign
+any of them out.
 """
 
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -16,10 +20,13 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 MOST, DAYS = 24, 90  # A browser that nobody used for this long is forgotten.
 DAY = 86400
+SOON, PASSES = 30, 400  # Seconds that a number which is used once lasts, and how many passes are out at most.
+IDENT, SECRET = re.compile(r"[0-9a-f]{16}"), re.compile(r"[0-9a-f]{64}")
 
 
-def fingerprint(key):
-    return hashlib.sha256(key.encode()).hexdigest()
+def shown(secret, side, port, mine, nonce):
+    """What only somebody with the key can write. `side` is who writes it, so neither can hand the other's words back."""
+    return hmac.new(bytes.fromhex(secret), f"{side} {port} {mine} {nonce}".encode(), hashlib.sha256).hexdigest()
 
 
 def called(agent):
@@ -41,6 +48,7 @@ def write(file, held):
 class Browsers:
     def __init__(self, root):
         self.file, self.lock, self.read, self.held = Path(root) / "browsers.json", threading.RLock(), None, []
+        self.asked, self.passes = {}, {}  # Numbers that wait for an answer, and who holds a pass of this start.
 
     def load(self):
         """Another RattleOS may have written it, so this looks whether the file is a new one."""
@@ -49,7 +57,7 @@ class Browsers:
             stamp = facts.st_mtime_ns, facts.st_size, facts.st_ino
             if stamp != self.read:
                 held = json.loads(self.file.read_text())
-                self.held = [b for b in held if isinstance(b, dict) and re.fullmatch(r"[0-9a-f]{64}", str(b.get("mark"))) and all(isinstance(b.get(k), (int, float)) for k in ("since", "seen"))]
+                self.held = [b for b in held if isinstance(b, dict) and IDENT.fullmatch(str(b.get("id"))) and SECRET.fullmatch(str(b.get("secret"))) and all(isinstance(b.get(k), (int, float)) for k in ("since", "seen"))]
                 self.read = stamp
         except (OSError, ValueError, TypeError):
             self.held, self.read = [], None  # Without the file nobody is known, which is the safe side.
@@ -58,38 +66,67 @@ class Browsers:
     def save(self, held):
         write(self.file, sorted(held, key=lambda b: -b["seen"])[:MOST])
 
-    def find(self, key):
-        if not isinstance(key, str) or not key:
-            return None
-        mark = fingerprint(key)
-        return next((b for b in self.load() if secrets.compare_digest(b["mark"], mark)), None)
+    def named(self, ident):
+        return next((b for b in self.load() if b["id"] == ident), None)
+
+    def give(self, ident):
+        """A pass for one page. It is kept nowhere but in memory, so it ends with this RattleOS."""
+        key = secrets.token_urlsafe(24)
+        self.passes[hashlib.sha256(key.encode()).digest()] = ident
+        while len(self.passes) > PASSES:
+            self.passes.pop(next(iter(self.passes)))
+        return key
+
+    def holder(self, key):
+        """The browser that holds this pass and is still signed in."""
+        return self.named(self.passes.get(hashlib.sha256(key.encode()).digest())) if isinstance(key, str) and key else None
 
     def knows(self, key):
         with self.lock:
-            found = self.find(key)
+            found = self.holder(key)
             if found and time.time() - found["seen"] > DAY / 2:
                 self.save([{**b, "seen": time.time()} if b is found else b for b in self.load()])
             return bool(found)
 
-    def let(self, agent, had=""):
-        """The lasting key of a browser that was opened with this start's own link. One that has a key keeps it."""
+    def let(self, agent):
+        """The lasting key of a browser that was opened with this start's own link, and its first pass."""
         with self.lock:
-            if isinstance(had, str) and self.find(had):
-                return had
-            key, now = secrets.token_urlsafe(24), time.time()
-            self.save([{"mark": fingerprint(key), "name": called(agent), "since": now, "seen": now}, *self.load()])
-            return key
+            now, new = time.time(), {"id": secrets.token_hex(8), "secret": secrets.token_hex(32)}
+            self.save([{**new, "name": called(agent), "since": now, "seen": now}, *self.load()])
+            return {**new, "key": self.give(new["id"])}
+
+    def hello(self, port, ident, mine):
+        """RattleOS shows first that it is the one that gave the key. Says nothing about a browser that it doesn't know."""
+        with self.lock:
+            found, now = self.named(ident) if isinstance(ident, str) else None, time.time()
+            if not found or not isinstance(mine, str) or not re.fullmatch(r"[0-9a-f]{32}", mine):
+                return None
+            self.asked = {n: a for n, a in self.asked.items() if now - a[2] < SOON}
+            while len(self.asked) >= 64:
+                self.asked.pop(next(iter(self.asked)))
+            nonce = secrets.token_hex(16)
+            self.asked[nonce] = ident, mine, now
+            return {"nonce": nonce, "proof": shown(found["secret"], "rattleos", port, mine, nonce)}
+
+    def enter(self, port, ident, nonce, proof):
+        """The browser's turn. Each number counts once, whatever comes with it."""
+        with self.lock:
+            asked = self.asked.pop(nonce, None) if isinstance(nonce, str) else None
+            found = self.named(ident) if asked and asked[0] == ident and time.time() - asked[2] < SOON else None
+            if not found or not isinstance(proof, str) or not hmac.compare_digest(proof.encode(), shown(found["secret"], "browser", port, asked[1], nonce).encode()):
+                return None
+            return {"key": self.give(ident)}
 
     def view(self, key=""):
         with self.lock:
-            own = self.find(key)
-            return [{"id": b["mark"][:16], "name": str(b.get("name", ""))[:60], "since": b["since"], "seen": b["seen"], "this": b is own} for b in sorted(self.load(), key=lambda b: -b["seen"])]
+            own = self.holder(key)
+            return [{"id": b["id"], "name": str(b.get("name", ""))[:60], "since": b["since"], "seen": b["seen"], "this": b is own} for b in sorted(self.load(), key=lambda b: -b["seen"])]
 
     def out(self, key, which):
         """Sign one browser out, or every one but the one that asks."""
         with self.lock:
-            own = self.find(key)
-            self.save([b for b in self.load() if (b is own if which == "others" else b["mark"][:16] != which)])
+            own = self.holder(key)
+            self.save([b for b in self.load() if (b is own if which == "others" else b["id"] != which)])
             return self.view(key)
 
 

@@ -6,8 +6,9 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 
 ## What protects what
 
-- The desktop listens only on this computer. A request without a key is refused before its contents are read. Opening RattleOS gives the browser a key of its own, which lasts until it goes 90 days unused or you sign it out in Security. RattleOS keeps only a fingerprint of it.
+- The desktop listens only on this computer. A request without a key is refused before its contents are read. Opening RattleOS gives the browser a key of its own, which lasts until it goes 90 days unused or you sign it out in Security. The key is never sent after that, and scripts can't read it. RattleOS and the browser show each other that they have it, and the browser gets a pass that ends with this start. A program that takes RattleOS's address while it is closed learns nothing that opens anything.
 - Keys are in the operating system's key store, never in a file.
+- Each backup is opened and compared with the last clean one before it counts, and the records themselves within minutes of a change. Changes that the log has no entry for, a log that was swapped, rows that are gone or changed all at once, and text that looks encrypted wait for a person. The clean copy stays until then.
 - Your records can be split between this computer and a USB stick, so that whoever has only one of them has noise. A checked proof covers the rule, for good random numbers. [What it rests on](docs/THREAT_MODEL.md#records-on-two-places).
 - A call that changes something and gets no answer is never sent again by itself, so nothing is paid twice. The records say if it happened, or a person who looked. A checked proof covers the rule.
 - A run counts as done only if every call was answered, every saved row reads back as it was meant, and its answer claims nothing that didn't happen.
@@ -25,4 +26,4 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 
 ## Known gaps
 
-A connected program runs with your rights. **Tools** run as you, outside the gate. There is no company sign-in, no OAuth for connections and no signed update. Reading a skill finds known tricks, not every trick. Once a database lives on a server, whoever manages that server can read and change it, and the gate can't see that. Each backup checks the chain of the change log. That shows a careless change, but not a reader, and not someone who rewrites the whole log. Nobody outside this project has tried to break in yet. Only the newest version gets fixes.
+A connected program runs with your rights. **Tools** run as you, outside the gate. There is no company sign-in, no OAuth for connections and no signed update. Reading a skill finds known tricks, not every trick. Once a database lives on a server, whoever manages that server can read and change it, and the gate can't see that. The checks of a backup don't show who only read the records, and someone who controls this computer can change the records and the copies beside them alike. Keep copies in another place that refuses deletions. A browser page that such a program shows at RattleOS's address could use the key while it is open, but not take it along. Nobody outside this project has tried to break in yet. Only the newest version gets fixes.

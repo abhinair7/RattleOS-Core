@@ -46,7 +46,7 @@ PUBLIC = {
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/webp" if file.suffix == ".webp" else "image/jpeg") for file in (HERE.parent / "art").rglob("*") if file.suffix in (".jpg", ".webp")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
-FRACTIONS = {"/api/desk/spend", "/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench"}
+FRACTIONS = {"/api/desk/spend", "/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench", "/api/desk/ways"}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
@@ -845,7 +845,7 @@ class Handler(BaseHTTPRequestHandler):
         """Why this caller stays out, if it does: 403 for another address, 401 for no key.
 
         Other websites and users of this computer can reach this port too. They can't know a key. This start's own is in the link that we
-        open, and a browser that was opened with one keeps a lasting key of its own.
+        open. A browser that was opened with one has a lasting key, and shows it without sending it to get a pass (browsers.py).
         """
         port = self.server.server_address[1]
         if self.headers.get("Host") not in (f"localhost:{port}", f"127.0.0.1:{port}"):
@@ -866,6 +866,15 @@ class Handler(BaseHTTPRequestHandler):
             soon, Handler.shown = time.monotonic() - Handler.shown < 3, time.monotonic()
         return self.reply(200, {"opened": soon or open_page(self.link)})
 
+    def enter(self):
+        """A browser that was here before gets in without a click. Both sides show that they have its key, RattleOS first."""
+        size = self.headers.get("Content-Length", "")
+        if self.headers.get("Origin") != f"http://{self.headers.get('Host')}" or not self.browsers or not size.isdigit() or not 0 < int(size) <= 1000:
+            return self.reply(403, {"error": "Not allowed."})
+        body, port = decode(self.rfile.read(int(size)), 1000), self.server.server_address[1]
+        said = self.browsers.enter(port, body.get("id"), body.get("nonce"), body["proof"]) if "proof" in body else self.browsers.hello(port, body.get("id"), body.get("mine"))
+        return self.reply(200, said) if said else self.reply(401, {"error": "Not allowed."})
+
     def browser(self, body=None):
         """Which browsers are signed in. A person can sign one out, or all others."""
         key = self.headers.get("X-Token", "")
@@ -876,7 +885,7 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("do") == "let":  # Only this start's own link gives a key.
             if not secrets.compare_digest(key.encode(), TOKEN.encode()):
                 raise ValueError("Open RattleOS again to sign a browser in.")
-            return self.reply(200, {"key": self.browsers.let(self.headers.get("User-Agent", ""), body.get("had"))})
+            return self.reply(200, self.browsers.let(self.headers.get("User-Agent", "")))
         if body.get("do") != "out" or not isinstance(body.get("which"), str):
             raise ValueError("Unknown request")
         return self.reply(200, {"browsers": self.browsers.out(key, body["which"])})
@@ -942,6 +951,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(405, {"error": "Read-only preview"})
         if self.path == "/api/page" and not self.barred(False):
             return self.let_in()
+        if self.path == "/api/enter" and not self.barred(False):
+            try:
+                return self.enter()
+            except ValueError:
+                return self.reply(400, {"error": "Not allowed."})
         if barred := self.barred(True):
             return self.reply(barred, {"error": "Not allowed."})
         try:

@@ -1,15 +1,27 @@
 // The RattleOS desktop: windows, and the business apps in them. Records reach the page only as text, never as HTML.
 'use strict';
-// The link that RattleOS opens by itself signs this browser in for good. From then on this page works after every restart, and nobody needs a
-// link. The Mac app gets a new one each time and keeps none.
-let token = localStorage.getItem('token') || '';
+// The link that RattleOS opens by itself signs this browser in for good. It then has a key that scripts can use and can't read, and that is never
+// sent. At each start RattleOS shows first that it has the same key, and then this page does. What the page gets for it ends with that start, so
+// another program at this address learns nothing that opens anything. The Mac app gets a link of its own each time and keeps nothing.
+let token = '', entering;
+const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
+const shelf = go => new Promise((yes, no) => { const r = indexedDB.open('rattle', 1); r.onupgradeneeded = () => r.result.createObjectStore('keys'); r.onerror = () => no(r.error); r.onsuccess = () => { const db = r.result, t = db.transaction('keys', 'readwrite'), q = go(t.objectStore('keys')); t.oncomplete = () => { db.close(); yes(q.result); }; t.onerror = t.onabort = () => { db.close(); no(t.error); }; }; });
+const pass = key => { token = key; sessionStorage.setItem('token', key); return true; }; // AI setup and the monitor read it there.
+async function comeBack() {
+  const own = await shelf(s => s.get('own')).catch(() => null); if (!own || !crypto.subtle) return false;
+  const send = body => fetch('/api/enter', { method: 'POST', body: JSON.stringify({ id: own.id, ...body }) }).then(r => r.ok ? r.json() : null), mine = hex(crypto.getRandomValues(new Uint8Array(16)));
+  const first = await send({ mine }); if (!first) return false; const words = side => new TextEncoder().encode(`${side} ${location.port} ${mine} ${first.nonce}`);
+  if (!await crypto.subtle.verify('HMAC', own.key, unhex(String(first.proof)), words('rattleos'))) throw Object.assign(Error('Another program answers at RattleOS’s address. Open RattleOS again, and it takes a new one.'), { stranger: true });
+  const said = await send({ nonce: first.nonce, proof: hex(await crypto.subtle.sign('HMAC', own.key, words('browser'))) }); return !!said && pass(said.key);
+}
+const again = () => entering ||= comeBack().finally(() => entering = null);
 const signed = (async () => {
-  const given = location.hash.slice(1); if (given) {
-    history.replaceState(null, '', location.pathname); const r = !window.rattleApp && await fetch('/api/browser', { method: 'POST', headers: { 'X-Token': given }, body: JSON.stringify({ do: 'let', had: token }) }).catch(() => null);
-    if (r?.ok) token = (await r.json()).key; else if (!token || window.rattleApp) token = given;
-    if (!window.rattleApp) localStorage.setItem('token', token);
-  }
-  sessionStorage.setItem('token', token); // AI setup and the monitor read it there.
+  const given = location.hash.slice(1); localStorage.removeItem('token'); if (given) history.replaceState(null, '', location.pathname);
+  if (given && window.rattleApp) return pass(given);
+  if (await again().catch(() => false) || !given) return;
+  const r = await fetch('/api/browser', { method: 'POST', headers: { 'X-Token': given }, body: JSON.stringify({ do: 'let' }) }).catch(() => null); if (!r?.ok) return; const made = await r.json(); pass(made.key);
+  // A private window may refuse to keep it. Then the next start takes one click.
+  try { const key = await crypto.subtle.importKey('raw', unhex(made.secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']); await shelf(s => s.put({ id: made.id, key }, 'own')); localStorage.setItem('signed', Date.now()); } catch { /* As above. */ }
 })();
 const $ = id => document.getElementById(id), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 let S = {}, layer = 10, room = 1;
@@ -30,9 +42,9 @@ const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe
   ['materials', 'screws', /screw|bolt|\bnuts?\b|fasten|rivet|washer/i], ['materials', 'magnetwire', /magnet wire|copper|winding/i], ['materials', 'wire', /wire|cable/i], ['materials', 'solar', /solar/i], ['materials', 'glass', /glass|lens|optic/i], ['materials', 'sensor', /sensor|cmos/i], ['materials', 'processor', /process|chip|fpga|controller|memory/i], ['materials', 'plug', /connector|plug|pin\b/i], ['materials', 'cell', /cell|batter/i],
   ['materials', 'fiber', /fib(er|re)|prepreg|cloth|fabric/i], ['materials', 'film', /film|foil|tape/i], ['materials', 'amplifier', /amplifier|module/i], ['materials', 'spring', /spring/i], ['materials', 'bearing', /bearing/i], ['materials', 'plate', /plate|sheet|slab/i], ['materials', 'bar', /\bbars?\b|\brods?\b|billet|tube|titanium|steel|alumin/i], ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
 const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.${folder === 'machines' ? 'jpg' : 'webp'}` : null; };
-async function api(path, body) {
+async function api(path, body, twice) {
   await signed; const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Object.assign(Error('RattleOS is closed. Open it again and this page goes on by itself.'), { closed: true }); });
-  if (r.status === 401) { locked(); throw Error('This browser isn’t signed in to RattleOS yet.'); }
+  if (r.status === 401) { if (!twice && !window.rattleApp && await again()) return api(path, body, true); locked(); throw Error('This browser isn’t signed in to RattleOS yet.'); }
   const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
 }
 let toastTimer;

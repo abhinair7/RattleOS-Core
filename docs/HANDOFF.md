@@ -6,7 +6,7 @@ For whoever goes on from here, a person or an AI with an empty memory. Read this
 A company downloads RattleOS, opens it, says what it needs, and it happens. Every call that an AI makes is decided by a kernel written in Rattle, whose rules are proven. It works without internet and without any AI model, for every trade and for its IT team. It will be open source, easy enough for anybody, and good enough for the engineers who will judge it.
 
 ## Where it is
-- Opening RattleOS is enough. There is no link and no setup before it. A browser that was let in once stays in.
+- Opening RattleOS is enough. There is no link and no setup before it. A browser that was let in once proves itself at each start, without anybody noticing.
 - The desktop begins with one field, "What do you need?". The records answer at once, a change waits for a yes, and what takes reading starts an agent that can read and can't change anything.
 - Supply chain, production, planning, quality, records, workflows, agents, the Builder, security and records on a USB stick are built and tested.
 - "Where AI pays" knows 113 industries by their official code. That sorting is too old for what companies do in 2026.
@@ -20,6 +20,9 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 | Industries | `trades/`, `launcher/industry.py`, `engine/src/reach.rs`, `launcher/page/industry.js` |
 
 ## What changed last
+- Before each backup the records are held against the last clean copy (`apps/clean.py`). Changes that the log doesn't know, many rows gone and text that looks encrypted are named, a person decides, and the last clean copy stays. About 1,170 ordinary operations of the tests gave no false alarm.
+- A browser no longer sends a lasting key. Both sides prove themselves at each start (`launcher/browsers.py`). An agent picks its model before it is decided what may leave this computer.
+- Compute compares a month by the token, rented and bought, with dated prices (`engine/src/meter.rs`, `infra/prices.json`).
 - The page that asked for a private link is gone. The Mac app ran with all models off and answered 403, and the page took every 403 for an expired link. Now 401 means no key, 403 means a wrong address, and the app has everything that the browser has.
 - An agent on a slow computer read the same facts twice. It now gets them once, and an answer that took minutes takes about 25 seconds.
 - Four findings of a security review are fixed: records that stay here also stay out of the sums that a model elsewhere is told, a connected program can't see where a stick's files came from, a restored room has to belong to this person, and restored folders are closed to others.

@@ -38,7 +38,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
 | **Health** | What works, what doesn't, and which records need someone |
 | **USB stick** | Splits the records between this computer and a stick. Pull it out and everything closes; plug it in and everything opens where you left it. Whoever has only one of the two has noise, and [a proof](kernel/proofs/Split.antt) says why |
-| **Data** | SQL on the records, a log that shows tampering, and encrypted backups that are opened before they count |
+| **Data** | SQL on the records, a log that shows tampering, and encrypted backups that are opened, and compared with the last clean one, before they count |
 | **Compute** | How many GPUs a model needs, with vLLM, Slurm, Kubernetes and Terraform files, and a timer for every token |
 
 The same from a terminal:

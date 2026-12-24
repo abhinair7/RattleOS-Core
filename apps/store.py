@@ -1,7 +1,8 @@
 """The file that holds a company's records: how it is opened, upgraded, logged, backed up and restored.
 
 A change is on the disk, and in the log, before anyone is told that it happened. The log is a chain: each entry's hash covers
-the one before it, so an entry that is edited, removed or moved shows. A backup counts only after its copy was opened and checked.
+the one before it, so an entry that is edited, removed or moved shows. A backup counts only after its copy was opened and checked,
+and it is compared with the last clean one (apps/clean.py).
 """
 
 from contextlib import closing
@@ -13,6 +14,8 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+
+from . import clean
 
 LOG = """
 CREATE TABLE changes(id INTEGER PRIMARY KEY, at TEXT NOT NULL, who TEXT NOT NULL CHECK(who IN ('person','assistant')),
@@ -130,8 +133,10 @@ def backup(path, source=None):
         with closing(sqlite3.connect(Path(source or path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as live, closing(sqlite3.connect(draft)) as copy:
             live.backup(copy)
         verify(draft)
+        findings = clean.judge(place, draft)
         flush(draft)
         os.replace(draft, final)
+        clean.mark(place, final.name, findings)
         flush(place)
     finally:
         draft.unlink(missing_ok=True)
@@ -140,11 +145,12 @@ def backup(path, source=None):
 
 
 def thin(place):
-    """Keep the newest copies, and the last one of each day for a month."""
+    """Keep the newest copies, the last one of each day for a month, and the last clean one for as long as it takes."""
+    last = clean.held(place).get("last")
     held, days, cut = sorted((p for p in place.iterdir() if NAME.fullmatch(p.name)), reverse=True), set(), f"{datetime.now() - timedelta(days=DAYS):%Y%m%d}"
     for number, file in enumerate(held):
         day = file.name[:8]
-        if number >= RECENT and (day in days or day < cut):
+        if number >= RECENT and (day in days or day < cut) and file.name != last:
             file.unlink()
         days.add(day)
 
@@ -153,8 +159,17 @@ def backups(path):
     place = folder(path)
     if not place.is_dir():
         return []
-    return [{"name": p.name, "at": datetime.strptime(p.name[:15], "%Y%m%d-%H%M%S").isoformat(), "size": p.stat().st_size}
+    now = clean.held(place)
+    return [{"name": p.name, "at": datetime.strptime(p.name[:15], "%Y%m%d-%H%M%S").isoformat(), "size": p.stat().st_size, "odd": now.get("odd", {}).get(p.name), "clean": p.name == now.get("last")}
             for p in sorted(place.iterdir(), reverse=True) if NAME.fullmatch(p.name)]
+
+
+def odd(path):
+    """What stands out in the records as they are now, against the last clean copy."""
+    try:
+        return clean.judge(folder(path), path) if Path(path).is_file() else []
+    except sqlite3.Error:
+        return []  # A file that can't be read is damaged, and that is told elsewhere.
 
 
 def due(path):
@@ -188,4 +203,5 @@ def restore(path, name):
             held.backup(live)  # One transaction, so others see the old records or the new ones.
     os.chmod(path, 0o600)
     verify(path)
+    clean.start(folder(path), name if chosen.is_file() else backup(path).name)
     return {"kept": kept}

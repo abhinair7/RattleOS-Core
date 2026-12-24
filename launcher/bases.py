@@ -16,7 +16,7 @@ import threading
 import time
 import urllib.request
 
-from apps import store
+from apps import clean, store
 from . import placement
 from .model_queue import models as inference
 from .policy import PROJECT
@@ -256,6 +256,7 @@ class Bases:
         try:
             kept = self.copy(file).name
             self.ask(file, {"do": "refill", "from": str(chosen)})
+            clean.start(store.folder(file), wanted if (store.folder(file) / wanted).is_file() else self.copy(file).name)
         finally:
             chosen.unlink(missing_ok=True)
         return {"kept": kept}
@@ -343,9 +344,12 @@ class Bases:
             said = {}
             if body.get("make") is True:
                 said = {"made": self.copy(file).name}
+            elif body.get("ours") is True:  # A person says that what stood out was the company itself.
+                clean.agree(store.folder(file), self.copy(file).name)
             elif body.get("restore"):
                 said = self.restore(file, body["restore"])
-            return {**said, "copies": store.backups(file), "folder": str(store.folder(file))}
+            copies = store.backups(file)
+            return {**said, "copies": copies, "odd": store.odd(file) if not self.away(file) else copies and copies[0]["odd"] or [], "folder": str(store.folder(file))}
         if what == "delete":
             self.removed.mkdir(mode=0o700, exist_ok=True)
             file.parent.rename(self.removed / f"{file.parent.name}-{int(time.time())}")

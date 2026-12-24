@@ -120,7 +120,7 @@ function locked() {
   const go = h('button', { class: 'do main', type: 'button', onclick: async () => { go.disabled = true; const r = await fetch('/api/page', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r?.opened) said.textContent = 'RattleOS is open in your usual browser. You can close this page.'; else { row.remove(); byHand(); } } }, 'Open RattleOS'), row = h('div', { class: 'ends' }, go);
   form.append(row); $('hello').replaceChildren(form); $('hello').hidden = false; go.focus();
 }
-addEventListener('storage', e => { if (e.key === 'token' && e.newValue && e.newValue !== token && $('lock')) location.reload(); });
+addEventListener('storage', e => { if (e.key === 'signed' && e.newValue && $('lock')) location.reload(); });
 // The desktop and Start hold the same groups. A tool opens its own page of an app.
 const group = ([name, all]) => h('section', { 'aria-label': name }, h('h3', {}, name), all.map(x => typeof x === 'string' ? entry(x) : tool(x)));
 const tool = t => h('button', { title: t.about, 'data-tool': t.id, onclick: t.go }, h('img', { class: 'thing', src: `/art/icons/${t.id}.webp`, alt: '', draggable: false }), h('span', {}, t.name));

@@ -161,9 +161,16 @@ def spawn(desk, body):
         raise ValueError("Say what you need in at most 4,000 characters.")
     full, earlier = whole(text, body.get("before")), before(body.get("before"))
     said = engine("front", {"text": f"check {full}", "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, full))[1]})
-    picked = body.get("model")
-    remote = next((m["remote"] for m in desk.agents.models() if m["id"] == picked), True) if picked else False
-    ready = plan(desk, full, said["reads"], known[0], desk.veiled(remote))
+    # Which model it is comes first, since that decides what it may be told. One that nobody knows counts as one somewhere else.
+    all_ = desk.agents.models()
+    here = desk.agents.awake([m for m in all_ if not m["remote"]])
+    picked = body.get("model") or (here[0]["id"] if here else None)
+    if not picked:
+        raise ValueError("No model answers on this computer. Start one, or pick one in Connections.")
+    remote = next((m["remote"] for m in all_ if m["id"] == picked), True)
+    veil = desk.veiled(remote)
+    ready = plan(desk, full, said["reads"], known[0], veil)
+    earlier = earlier and (f"Asked just before: {earlier[0]}\n" + ("" if veil else f"The answer was: {earlier[1]}\n") + f"\nNow: {text}")  # The answer may rest on records that stay here.
     without = body.get("without") or []
     if not isinstance(without, list):
         raise ValueError("Say what it may not read as a list.")
@@ -174,8 +181,8 @@ def spawn(desk, body):
     held = set() if remote else {f["name"] for f in found}
     records = [r["name"] for r in ready["reads"] if r["name"] not in without and r["name"] not in held]
     return desk.agents.start({
-        **settings, "ask": text if full == text else f"Asked just before: {earlier[0]}\nThe answer was: {earlier[1]}\n\nNow: {text}", "rules": f"{case['rules']}\n{works(desk, records)}", "model": picked or (ready["models"][0]["id"] if ready["models"] else None),
-        "facts": told(found, ready["about"], desk.ready()["currency"]), "others": [] if picked else [m["id"] for m in ready["models"][1:]],
+        **settings, "ask": text if full == text else earlier, "rules": f"{case['rules']}\n{works(desk, records)}", "model": picked, "veil": veil,
+        "facts": told(found, ready["about"], desk.ready()["currency"]), "others": [] if body.get("model") else [m["id"] for m in here[1:]],
         "records": records,
         "documents": [d["id"] for d in ready["documents"] if d["id"] not in without],
     })

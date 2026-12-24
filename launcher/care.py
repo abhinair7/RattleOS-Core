@@ -1,6 +1,7 @@
 """Look after the data without being asked: is every file still whole, is it still fresh, and does every copy still open?
 
-A damaged file is found within a day, and a changed one within minutes. Nothing is repaired without a person, since a repair
+A damaged file is found within a day, and a changed one within minutes. Records that are whole but no longer look like the company's
+own are found in the same round, before the next copy is made (apps/clean.py). Nothing is repaired without a person, since a repair
 puts back an earlier copy. The newest copy that still opens is found first, and what it would lose is listed.
 """
 
@@ -13,7 +14,7 @@ import statistics
 import threading
 import time
 
-from apps import store
+from apps import clean, store
 from .workbench import replace
 
 SOON, DAY, WEEK = 600, 86400, 7 * 86400
@@ -80,7 +81,7 @@ class Care:
                 seen = self.held.get(ident, {})
                 passed = now - seen.get("checked", 0)
                 if everything or passed > DAY or (passed > max(SOON, SHARE * seen.get("seconds", 0)) and seen.get("stamp") != self.stamp(file)):
-                    self.check(ident, file)
+                    self.check(ident, file, copied)
                 if not copied:
                     continue
                 opened = self.held.get(ident, {}).get("copies", {})
@@ -96,13 +97,14 @@ class Care:
             self.held[ident] = {**self.held.get(ident, {}), **more}
             replace(self.file, self.held)
 
-    def check(self, ident, file):
-        began, stamp = time.perf_counter(), self.stamp(file)
+    def check(self, ident, file, copied):
+        began, stamp, odd = time.perf_counter(), self.stamp(file), []
         try:
             counts, trouble = store.verify(file), None
+            odd = clean.judge(store.folder(file), file) if copied else []  # The others have no copies of their own to be compared with.
         except (store.Damaged, sqlite3.Error, OSError) as error:
             counts, trouble = {}, str(error)
-        self.note(ident, checked=time.time(), seconds=time.perf_counter() - began, stamp=stamp, trouble=trouble, **({} if trouble else {"rows": sum(counts.values()), "whole": time.time()}))
+        self.note(ident, checked=time.time(), seconds=time.perf_counter() - began, stamp=stamp, trouble=trouble, odd=odd, **({} if trouble else {"rows": sum(counts.values()), "whole": time.time()}))
 
     def open_copy(self, ident, file, name):
         try:
@@ -118,7 +120,7 @@ class Care:
             seen, copies = self.held.get(ident, {}), store.backups(file) if copied else []
             opened = seen.get("copies", {})
             out.append({
-                "id": ident, "name": name, "size": file.stat().st_size, "changed": self.stamp(file), "checked": seen.get("checked"), "rows": seen.get("rows"), "trouble": seen.get("trouble"), "whole": seen.get("whole"),
+                "id": ident, "name": name, "size": file.stat().st_size, "changed": self.stamp(file), "checked": seen.get("checked"), "rows": seen.get("rows"), "trouble": seen.get("trouble"), "odd": seen.get("odd") or [], "clean": next((c["at"] for c in copies if c["clean"]), None), "whole": seen.get("whole"),
                 "copied": copied, "copies": len(copies), "newest": copies[0]["at"] if copies else None, "opened": sum(c["name"] in opened and not opened[c["name"]]["trouble"] for c in copies),
                 "broken": [c["name"] for c in copies if opened.get(c["name"], {}).get("trouble")],
             })
@@ -160,7 +162,7 @@ class Care:
             if not plan["copy"] or plan["copy"] != body.get("copy"):
                 raise ValueError("The copies changed. Look at the repair again.")
             said = store.restore(file, plan["copy"])
-            self.check(ident, file)
+            self.check(ident, file, copied)
             return {**self.view(), "kept": said["kept"]}
         raise ValueError("Unknown action")
 

@@ -11,6 +11,7 @@ Whether something fits is not decided here. The Rattle kernel decides it: `admit
 import http.client
 import json
 import re
+from pathlib import Path
 import shlex
 
 GB = 10**9
@@ -147,6 +148,8 @@ def one(m, want, card, count, port):
     usable = int(card["gb"] * GB * want["utilization"])
     reserve = int(want["reserve_gb"] * GB)
     room = usable * count - weights - reserve * count
+    # One request keeps a group busy while its prompt is read, and for its share of every step after. A real server does less.
+    flow = want["output"] / (first + want["output"] * step / batch) if first else None
     per_weights, per_cache = -(-weights // count), -(-int(batch * each) // count) + reserve
     memory = port.call("admit_setup", 0, 0, 0, 0, per_weights, per_cache, usable) == 1
     floor = int(read / count / (want["itl_ms"] / 1000))
@@ -164,7 +167,7 @@ def one(m, want, card, count, port):
         why = "TTFT"
     return dict(
         count=count, weights=per_weights, cache=int(batch * each) // count, usable=usable, spare=usable - per_weights - per_cache,
-        most=max(0, int(room // each)) if each else None, itl_ms=step * 1000, ttft_ms=None if first is None else first * 1000, rate=batch / step,
+        most=max(0, int(room // each)) if each else None, itl_ms=step * 1000, ttft_ms=None if first is None else first * 1000, rate=batch / step, flow=flow,
         watts=card["watts"] and card["watts"] * count, bound="memory" if not rate or read / speed >= batch * working / rate else "compute",
         memory=memory, kernel=whole, ok=why is None, why=why,
     )
@@ -180,6 +183,22 @@ def plan(m, body, port):
         chosen = next((r for r in tried if r["ok"]), None) or next((r for r in reversed(tried) if r["memory"]), tried[-1])
         rows.append({**{k: card[k] for k in ("id", "name", "gb", "bandwidth", "flops", "source")}, **chosen, "tried": tried})
     return {"model": m, "want": want, "each": cache(m, want["prompt"] + want["output"], KV[want["kv"]]), "rows": rows}
+
+
+PRICES = Path(__file__).resolve().parent.parent / "infra/prices.json"
+
+
+def ways(body=None):
+    """Paid by the token, rented or bought: what a month costs, and how busy a GPU has to be before it pays."""
+    from .bases import ask as engine  # Here, since that module needs this one's neighbours first.
+
+    prices = json.loads(PRICES.read_text())
+    if body is None:
+        return {"prices": prices, "hardware": [{"id": c["id"], "name": c["name"], "watts": c["watts"]} for c in HARDWARE if c["id"] in prices["rent"]]}
+    keys = ("read", "write", "speed", "busy", "gpus", "read_price", "write_price", "rent", "price", "years", "watts", "power", "care")
+    if any(type(body.get(k)) not in (int, float) for k in keys):
+        raise ValueError("Every field needs a number.")
+    return engine("meter", {k: body[k] for k in keys})
 
 
 def emit(m, body, hardware, count, port):

@@ -16,12 +16,13 @@ import subprocess
 import tempfile
 import threading
 
-from apps import store
+from apps import clean, store
 from infra import install, vault
 from .workbench import replace
 
 KINDS = {"folder": "A drive or shared folder", "sftp": "Another computer over SSH", "rest": "A restic server", "s3": "S3 storage"}
 FILE = "company.sqlite"
+ODD = "not-clean"  # The label of a copy in which something stood out. It is sent all the same, since nothing there is ever replaced.
 SNAPSHOT = re.compile(r"[0-9a-f]{64}")
 LETTERS = "ABCDEFGHJKMNPQRSTVWXYZ23456789"
 
@@ -135,7 +136,7 @@ class Offsite:
                 with tempfile.TemporaryDirectory(dir=self.records.parent) as folder:
                     same = Path(folder) / FILE
                     shutil.copyfile(newest, same)
-                    said = self.run(place, ["backup", "--json", "--tag", "rattleos", "--host", "rattleos", "--time", datetime.fromtimestamp(newest.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"), str(same)])
+                    said = self.run(place, ["backup", "--json", "--tag", "rattleos", *(["--tag", ODD] if newest.name in clean.held(newest.parent).get("odd", {}) else []), "--host", "rattleos", "--time", datetime.fromtimestamp(newest.stat().st_mtime).strftime("%Y-%m-%d %H:%M:%S"), str(same)])
                     ident = next(json.loads(line)["snapshot_id"] for line in reversed(said.splitlines()) if b"snapshot_id" in line)
                     self.busy = "Checking the copy"
                     back = Path(folder) / "back.sqlite"
@@ -164,7 +165,7 @@ class Offsite:
         if not held:
             return []
         rows = json.loads(self.run(self.place(held), ["snapshots", "--json", "--tag", "rattleos"], seconds=60)) or []
-        return [{"id": r["id"], "at": r["time"][:19]} for r in sorted(rows, key=lambda r: r["time"], reverse=True)]
+        return [{"id": r["id"], "at": r["time"][:19], "odd": ODD in (r.get("tags") or [])} for r in sorted(rows, key=lambda r: r["time"], reverse=True)]
 
     def back(self, ident):
         """Bring a copy back to this computer and put it in place. What was there before is kept."""
