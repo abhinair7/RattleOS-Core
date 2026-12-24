@@ -889,14 +889,15 @@ class Handler(BaseHTTPRequestHandler):
         if body is None:
             return self.reply(200, {"browsers": self.browsers.view(key)})
         if body.get("do") in ("let", "window"):  # Only this start's own link gives a key.
-            if not secrets.compare_digest(key.encode(), TOKEN.encode()):
-                raise ValueError("Open RattleOS again to sign a browser in.")
-            if body["do"] == "window":  # A second window of the Mac app, whose program could read the link in this person's folder.
-                new = secrets.token_urlsafe(24)
-                with self.lock:
-                    self.windows[new] = False
-                return self.reply(200, {"key": new})
-            return self.reply(200, self.browsers.let(self.headers.get("User-Agent", ""), self.server.server_address[1], TOKEN))
+            with self.lock:  # Nothing is given for a link while `leave` is making it worthless.
+                if not secrets.compare_digest(key.encode(), TOKEN.encode()):
+                    raise ValueError("Open RattleOS again to sign a browser in.")
+                if body["do"] == "window":  # A second window of the Mac app, whose program could read the link in this person's folder.
+                    new = {"key": secrets.token_urlsafe(24)}
+                    self.windows[new["key"]] = False
+                else:
+                    new = self.browsers.let(self.headers.get("User-Agent", ""), self.server.server_address[1], key)
+            return self.reply(200, new)
         if body.get("do") != "out" or not isinstance(body.get("which"), str):
             raise ValueError("Unknown request")
         return self.reply(200, {"browsers": self.browsers.out(key, body["which"])})
@@ -1124,12 +1125,15 @@ if __name__ == "__main__":
                     print(f"http://127.0.0.1:{options.port}/#{own}", flush=True)
                 except (OSError, ValueError, KeyError):
                     pass
+        if own == key:  # An older RattleOS gave no key of its own to a window, and its link may have been in a browser.
+            Handler.windows = {}
     try:
         server = ThreadingHTTPServer(("127.0.0.1", options.port or 4180), Handler)
     except OSError:
         if options.port and not options.app:
             sys.exit(f"Another program uses port {options.port}. Close it, or start RattleOS without --port.")
-        TOKEN, server = secrets.token_urlsafe(24), ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        # Whatever has the old address now may have heard the keys that were used there.
+        TOKEN, Handler.windows, server = secrets.token_urlsafe(24), {}, ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     if Handler.preview is None:
         Handler.browsers = Browsers(ROOT)
 
