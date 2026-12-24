@@ -80,6 +80,12 @@ class CleanTests(unittest.TestCase):
         with closing(store.open_file(old, business.MIGRATIONS)):
             pass
         self.assertEqual(clean.judge(store.folder(old), old), [])
+        # An update is no cover for anything else, and neither is a number that somebody wrote into the file.
+        with closing(sqlite3.connect(old)) as db:
+            db.executescript("CREATE TRIGGER quiet AFTER INSERT ON orders BEGIN DELETE FROM lines; END; CREATE TABLE sqlite5(a);")
+        self.assertEqual(clean.judge(store.folder(old), old), ["New in the file: the trigger quiet, the table sqlite5. RattleOS didn't do that."])
+        self.straight("PRAGMA user_version=99")
+        self.assertEqual(clean.judge(store.folder(self.file), self.file), ["Changed in the file itself: the version number. RattleOS didn't do that."])
         own = bases.Bases(self.file.parent / "own", None)
         made = own.do({"do": "create", "name": "Tools", "tables": [{"name": "Tools", "columns": [{"name": "Name", "kind": "text"}]}]})
         file = own.file(made["id"])

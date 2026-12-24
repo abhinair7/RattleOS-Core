@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 from launcher import browsers
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT, LINK = Path(__file__).resolve().parents[1], "the link of this start"
 
 
 class Keys(TestCase):
@@ -33,7 +33,7 @@ class Keys(TestCase):
         return said and said["key"]
 
     def test_a_browser_stays_in_after_a_restart_and_its_pass_does_not(self):
-        mine = browsers.Browsers(self.root).let("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/140 Safari/537", 4180)
+        mine = browsers.Browsers(self.root).let("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/140 Safari/537", 4180, LINK)
         again = browsers.Browsers(self.root)
         self.assertFalse(again.knows(mine["key"]))  # The pass of the last start opens nothing now.
         key = self.back(again, mine)
@@ -46,7 +46,7 @@ class Keys(TestCase):
 
     def test_another_program_at_this_address_learns_nothing_that_opens_anything(self):
         held = browsers.Browsers(self.root)
-        mine = held.let("Chrome/1 Linux", 4180)
+        mine = held.let("Chrome/1 Linux", 4180, LINK)
         # RattleOS had to take another port, and a program at the first one lets the page there write whatever it needs. It counts only there.
         self.assertIsNone(held.hello(5000, mine["id"], "ab" * 16))
         first = held.hello(4180, mine["id"], "ab" * 16)
@@ -69,17 +69,19 @@ class Keys(TestCase):
 
     def test_a_script_that_another_program_left_ends_what_was_given_there(self):
         held = browsers.Browsers(self.root)
-        mine, other = held.let("Chrome/1 Linux", 4180), held.let("Firefox/1 Linux", 5000)
+        old = held.let("Safari/1 Mac OS", 4180, "the link of the last start")
+        mine, other = held.let("Chrome/1 Linux", 4180, LINK), held.let("Firefox/1 Linux", 5000, "another link")
         first = held.hello(4180, mine["id"], "ab" * 16)
-        held.strange(4180)
-        self.assertEqual([held.knows(k["key"]) for k in (mine, other)], [False, False])
+        held.strange(LINK)
+        self.assertEqual([held.knows(k["key"]) for k in (old, mine, other)], [False] * 3)
         self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])))
         self.assertIsNone(self.back(held, mine))
         self.assertTrue(held.knows(self.back(held, other, 5000)))
+        self.assertTrue(held.knows(self.back(held, old)))  # Its key was never sent, so nobody who asks can take it from its browser.
 
     def test_signing_out(self):
         held = browsers.Browsers(self.root)
-        one, two, three = (held.let(a, 4180)["key"] for a in ("Firefox/1 Windows", "Edg/1 Windows", "Safari/1 iPhone Mac OS"))
+        one, two, three = (held.let(a, 4180, LINK)["key"] for a in ("Firefox/1 Windows", "Edg/1 Windows", "Safari/1 iPhone Mac OS"))
         held.out(one, next(b["id"] for b in held.view(one) if b["name"] == "Edge on Windows"))
         self.assertEqual([held.knows(k) for k in (one, two, three)], [True, False, True])
         self.assertEqual([b["name"] for b in held.out(one, "others")], ["Firefox on Windows"])
@@ -87,7 +89,7 @@ class Keys(TestCase):
 
     def test_one_that_nobody_uses_is_forgotten_and_a_broken_file_lets_nobody_in(self):
         held = browsers.Browsers(self.root)
-        mine, now = held.let("Chrome/1 Linux", 4180), time.time()
+        mine, now = held.let("Chrome/1 Linux", 4180, LINK), time.time()
         with patch.object(browsers.time, "time", return_value=now + 89 * 86400):
             self.assertTrue(held.knows(mine["key"]))  # Using it counts, so it lasts from now on.
         with patch.object(browsers.time, "time", return_value=now + 170 * 86400):
@@ -128,7 +130,11 @@ class Door(TestCase):
 
     def test_it_opens_goes_on_and_keeps_others_out(self):
         first, port, key = self.start("--app")
-        status, said = self.ask(port, "/api/browser", key, {"do": "let"}, User_Agent="Chrome/1 Mac OS")
+        # The app's window has a key that no browser ever gets, and that signs none in. The link for browsers is another one.
+        self.assertEqual((self.ask(port, "/api/desk", key)[0], self.ask(port, "/api/browser", key, {"do": "let"})[0], self.ask(port, "/api/browser", key, {"do": "window"})[0]), (200, 400, 400))
+        link = json.loads((self.root / "running.json").read_text())["key"]
+        self.assertNotEqual(link, key)
+        status, said = self.ask(port, "/api/browser", link, {"do": "let"}, User_Agent="Chrome/1 Mac OS")
         kept = json.loads(said)
         self.assertEqual((status, self.ask(port, "/api/desk", kept["key"])[0]), (200, 200))
         origin = {"Origin": f"http://127.0.0.1:{port}"}
@@ -151,14 +157,20 @@ class Door(TestCase):
         for other in ({}, {"Origin": "https://evil.example"}, {"Origin": "null"}):
             self.assertEqual(self.ask(port, "/api/page", "", {}, **other)[0], 403)
         # A second start is the first one, and goes on alone once that has ended.
-        second, same, link = self.start("--app")
-        self.assertEqual((same, link), (port, key))
+        second, same, other = self.start("--app")
+        self.assertEqual((same, self.ask(port, "/api/desk", other)[0], other in (key, link)), (port, 200, False))
+        # A script that was found makes the link new. The first window goes on, and the second gets another key by itself.
+        self.assertEqual(self.ask(port, "/any/worker.js", Service_Worker="script")[0], 200)
+        self.assertEqual([self.ask(port, "/api/desk", k)[0] for k in (key, link, other)], [200, 401, 401])
+        other = second.stdout.readline().strip().split("/#")[1]
+        self.assertEqual(self.ask(port, "/api/desk", other)[0], 200)
+        kept = json.loads(self.ask(port, "/api/browser", json.loads((self.root / "running.json").read_text())["key"], {"do": "let"}, User_Agent="Chrome/1 Mac OS")[1])
         first.stdin.close()
         self.assertEqual(first.wait(20), 0)
         until = time.time() + 20
         while time.time() < until:
             try:
-                if self.ask(port, "/api/desk", mine)[0] == 401 and self.ask(port, "/api/desk", enter())[0] == 200:
+                if self.ask(port, "/api/desk", mine)[0] == 401 and self.ask(port, "/api/desk", enter())[0] == self.ask(port, "/api/desk", other)[0] == 200:
                     break  # The pass of the first one ended with it, and the browser got a new one without a click.
             except OSError:
                 time.sleep(0.1)

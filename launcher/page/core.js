@@ -17,7 +17,9 @@ async function comeBack() {
 const again = () => entering ||= comeBack().finally(() => entering = null);
 const signed = (async () => {
   // RattleOS leaves no script of its own between its pages. One that is there came from another program that had this address before.
-  const left = await navigator.serviceWorker?.getRegistrations().catch(() => []) || []; if (left.length) { await Promise.all(left.map(r => r.unregister())); location.reload(); await new Promise(() => {}); }
+  const left = await navigator.serviceWorker?.getRegistrations().catch(() => []) || []; if (left.length) { // Asking for its newer one tells RattleOS, which makes the link and all that was given with it worthless.
+    await Promise.all(left.map(r => r.update().catch(() => {}).then(() => r.unregister()))); history.replaceState(null, '', location.pathname); location.reload(); await new Promise(() => {});
+  }
   const given = location.hash.slice(1); localStorage.removeItem('token'); if (given) history.replaceState(null, '', location.pathname);
   if (given && window.rattleApp) return pass(given);
   if (await again().catch(() => false) || !given) return;

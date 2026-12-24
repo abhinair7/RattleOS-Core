@@ -79,7 +79,7 @@ class Workbench:
 
     def schema(self):
         with closing(self.open_records()) as db:
-            tables = db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name").fetchall()
+            tables = db.execute("SELECT name, sql FROM sqlite_master WHERE type='table' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name").fetchall()
             return {"file": str(self.records), "tables": [
                 {"name": name, "sql": sql, "rows": db.execute(f'SELECT count(*) FROM "{name}"').fetchone()[0],
                  "columns": [d[0] for d in db.execute(f'SELECT * FROM "{name}" LIMIT 0').description]} for name, sql in tables]}

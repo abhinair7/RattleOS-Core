@@ -16,6 +16,7 @@ import re
 import secrets
 import threading
 import time
+from urllib.error import HTTPError
 from urllib.request import ProxyHandler, Request, build_opener
 
 MOST, DAYS = 24, 90  # A browser that nobody used for this long is forgotten.
@@ -27,6 +28,11 @@ IDENT, SECRET = re.compile(r"[0-9a-f]{16}"), re.compile(r"[0-9a-f]{64}")
 def shown(secret, side, port, mine, nonce):
     """What only somebody with the key can write. `side` is who writes it, so neither can hand the other's words back."""
     return hmac.new(bytes.fromhex(secret), f"{side} {port} {mine} {nonce}".encode(), hashlib.sha256).hexdigest()
+
+
+def sign(link):
+    """Which link a key was given for, without the link itself."""
+    return hashlib.sha256(link.encode()).hexdigest()[:16]
 
 
 def called(agent):
@@ -88,11 +94,11 @@ class Browsers:
                 self.save([{**b, "seen": time.time()} if b is found else b for b in self.load()])
             return bool(found)
 
-    def let(self, agent, port):
+    def let(self, agent, port, link):
         """The lasting key of a browser that was opened with this start's own link, and its first pass."""
         with self.lock:
             now, new = time.time(), {"id": secrets.token_hex(8), "secret": secrets.token_hex(32)}
-            self.save([{**new, "port": port, "name": called(agent), "since": now, "seen": now}, *self.load()])
+            self.save([{**new, "port": port, "link": sign(link), "name": called(agent), "since": now, "seen": now}, *self.load()])
             return {**new, "key": self.give(new["id"])}
 
     def hello(self, port, ident, mine):
@@ -117,12 +123,13 @@ class Browsers:
                 return None
             return {"key": self.give(ident)}
 
-    def strange(self, port):
-        """Another program left a script in a browser at this address. Whatever a page got there may be known to it, so none of it counts."""
+    def strange(self, link):
+        """Another program left a script in a browser at this address. It may have read the link and what a page got since, so none of that
+        counts. A key from before was only shown, never sent, and its browser gets in again by itself."""
         with self.lock:
             self.passes.clear()
             self.asked.clear()
-            self.save([b for b in self.load() if b["port"] != port])
+            self.save([b for b in self.load() if b.get("link") != sign(link)])
 
     def view(self, key=""):
         with self.lock:
@@ -147,18 +154,40 @@ def alive(process):
         return False
 
 
-def there(root):
-    """The RattleOS that already has this folder open: where it listens, its key and its process. The key is only sent while that process lives."""
+def noted(root):
+    """Where a RattleOS for this folder listens, its key and its process, from its file."""
     try:
         said = json.loads((Path(root) / "running.json").read_text())
-        port, key, process = int(said["port"]), str(said["key"]), int(said["process"])
-        if process == os.getpid() or not alive(process):
-            return None
-        with build_opener(ProxyHandler({})).open(Request(f"http://127.0.0.1:{port}/api/browser", headers={"X-Token": key}), timeout=2) as answer:
-            json.load(answer)["browsers"]
-        return port, key, process
+        return int(said["port"]), str(said["key"]), int(said["process"])
     except (OSError, ValueError, KeyError, TypeError):
         return None
+
+
+def ask(port, key, body=None):
+    with build_opener(ProxyHandler({})).open(Request(f"http://127.0.0.1:{port}/api/browser", None if body is None else json.dumps(body).encode(), {"X-Token": key}), timeout=2) as answer:
+        return json.load(answer)
+
+
+def there(root):
+    """The RattleOS that already has this folder open. The key is only sent while that process lives."""
+    found = noted(root)
+    try:
+        if not found or found[2] == os.getpid() or not alive(found[2]):
+            return None
+        ask(*found[:2])["browsers"]
+        return found
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def window(port, key):
+    """A key of its own for another window of the Mac app, from the RattleOS that runs."""
+    try:
+        return ask(port, key, {"do": "window"})["key"]
+    except HTTPError as error:
+        if error.code != 400:
+            raise
+        return key  # One from before windows had their own.
 
 
 def here(root, port, key):

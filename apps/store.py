@@ -94,7 +94,7 @@ def verify(path):
                 raise Damaged(f"Damaged: {said}")
             if db.execute("PRAGMA foreign_key_check").fetchone():
                 raise Damaged("Damaged: a record points to one that is gone.")
-            tables = [t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name")]
+            tables = [t for t, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name")]
             if "changes" in tables:
                 before = ""
                 for number, (ident, *entry, held) in enumerate(db.execute("SELECT id, at, who, operation, arguments, result, hash FROM changes ORDER BY id"), 1):

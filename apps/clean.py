@@ -20,6 +20,7 @@ from pathlib import Path
 import sqlite3
 
 FILE = "clean.json"
+OWN = "substr(name, 1, 7) <> 'sqlite_'"  # Names that SQLite keeps for itself. In LIKE, the _ would stand for any letter.
 QUIET = {"changes", "ways_back", "calls", "about"}  # They follow the log, or keep what RattleOS needs: to undo, to not do a thing twice, and where a database lives.
 FEW, SHARE = 10, 0.3  # Fewer rows than this, or a smaller share of a table, is a normal day.
 ENTRIES = 3  # One logged change touches a few rows: an order and its lines, a job and what it used.
@@ -52,28 +53,53 @@ def surprise(counts, text):
     return sum(-math.log2((counts[c] + .5) / total) for c in text) / len(text)
 
 
+def grown(db, first, last):
+    """An empty file as the clean one would be after RattleOS's own steps from one version to the next. The number in a file only says which
+    steps to take. It is never a reason to look away."""
+    from . import business, store  # They use this file.
+
+    if not first < last <= len(business.MIGRATIONS):
+        raise ValueError("RattleOS has no such version.")
+    out = sqlite3.connect(":memory:", isolation_level=None)
+    for (sql,) in db.execute(f"SELECT sql FROM old.sqlite_master WHERE sql IS NOT NULL AND {OWN} ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid"):
+        out.execute(sql)
+    for step in business.MIGRATIONS[first:last]:
+        for statement in store.statements(step):
+            out.execute(statement)
+    return out
+
+
 def shape(db):
-    """What is different in the file itself: its tables, columns, triggers and indexes. RattleOS adds some when it is updated, and when a
-    person adds a table or a column, which the log then says."""
-    held = lambda where: {(k, n): s for k, n, s in db.execute(f"SELECT type, name, sql FROM {where}.sqlite_master WHERE name NOT LIKE 'sqlite_%'")}
-    columns = lambda where, t: [r[1] for r in db.execute(f"PRAGMA {where}.table_info({quoted(t)})")]
-    was, now = held("old"), held("main")
+    """What is different in the file itself: its tables, columns, triggers and indexes. RattleOS adds some when it is updated, which is done
+    again here to compare, and when a person adds a table or a column, which the log then says."""
+    held = lambda file, where: {(k, n): s for k, n, s in file.execute(f"SELECT type, name, sql FROM {where}.sqlite_master WHERE {OWN}")}
+    columns = lambda file, where, t: [r[1] for r in file.execute(f"PRAGMA {where}.table_info({quoted(t)})")]
+    before, was, now = (db, "old"), held(db, "old"), held(db, "main")
+    first, last = (db.execute(f"PRAGMA {w}.user_version").fetchone()[0] for w in ("old", "main"))
+    ours, other = ("table", "about") not in was, []  # Whose tables these are: RattleOS's, or a person's own.
+    if first != last:
+        try:
+            if not ours:
+                raise ValueError("A person's own database has none.")
+            before = grown(db, first, last), "main"
+            was = held(*before)
+        except (sqlite3.Error, ValueError):
+            other.append("the version number")
     call = lambda k, n: f"the {k} {NAMES.get(n, n)}" if k == "table" else f"the {k} {n}"
     lost, fresh = [call(*x) for x in sorted(was.keys() - now.keys())], sorted(now.keys() - was.keys())
-    updated = db.execute("PRAGMA main.user_version").fetchone()[0] > db.execute("PRAGMA old.user_version").fetchone()[0]
-    added, other = [], []
+    added = []
     for kind, name in sorted(was.keys() & now.keys()):
-        a, b = (columns(w, name) if kind == "table" else [] for w in ("old", "main"))
+        a, b = (columns(*w, name) if kind == "table" else [] for w in (before, (db, "main")))
         lost += [f"the column {c} of {NAMES.get(name, name)}" for c in a if c not in b]
         added += [f"the column {c} of {NAMES.get(name, name)}" for c in b if c not in a]
         # A database that moved to a server and back is written down in other words, and means the same.
-        if was[kind, name] != now[kind, name] and set(a) == set(b) and (kind != "table" or ("table", "about") not in now):
+        if was[kind, name] != now[kind, name] and set(a) == set(b) and (kind != "table" or ours):
             other.append(call(kind, name))
     # What a person added to a database of their own is in the log, one entry for each.
-    logged = dict(db.execute("SELECT operation, count(*) FROM main.changes WHERE id>(SELECT coalesce(max(id), 0) FROM old.changes) GROUP BY operation")) if ("table", "about") in now and {("table", "changes")} <= was.keys() & now.keys() else {}
+    logged = dict(db.execute("SELECT operation, count(*) FROM main.changes WHERE id>(SELECT coalesce(max(id), 0) FROM old.changes) GROUP BY operation")) if not ours and ("table", "changes") in was.keys() & now.keys() else {}
     tables = [x for x in fresh if x[0] == "table"]
     new = [call(*x) for x in fresh if x[0] != "table"] + ([call(*x) for x in tables] if len(tables) > logged.get("table", 0) else []) + (added if len(added) > logged.get("column", 0) else [])
-    return {"lost": lost, "new": [] if updated else new, "other": [] if updated else other}
+    return {"lost": lost, "new": new, "other": other}
 
 
 def compare(old, new):
@@ -81,7 +107,7 @@ def compare(old, new):
     out = {"log": "same", "entries": 0, "by": {}, "tables": []}
     with closing(sqlite3.connect(Path(new).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
         db.execute("ATTACH DATABASE ? AS old", (Path(old).resolve().as_uri() + "?mode=ro",))
-        tables = lambda where: {t for t, in db.execute(f"SELECT name FROM {where}.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
+        tables = lambda where: {t for t, in db.execute(f"SELECT name FROM {where}.sqlite_master WHERE type='table' AND {OWN}")}
         both, out["shape"] = tables("old") & tables("main"), shape(db)
         if "changes" in tables("old"):
             last = db.execute("SELECT id, hash FROM old.changes ORDER BY id DESC LIMIT 1").fetchone() or (0, None)

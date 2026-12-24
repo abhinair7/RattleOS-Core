@@ -20,7 +20,7 @@ def quoted(name):
 
 
 def tables(db):
-    names = [t for t, in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name") if t not in APART]
+    names = [t for t, in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND substr(name, 1, 7) <> 'sqlite_' ORDER BY name") if t not in APART]
     return {t: [(c["name"], c["pk"]) for c in db.execute(f'PRAGMA main.table_info("{t}")')] for t in names}
 
 

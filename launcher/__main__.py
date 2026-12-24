@@ -5,7 +5,7 @@ from .activity import activity
 from .advice import GUIDE
 from . import gateway, placement
 from .bases import ENGINE
-from .browsers import Browsers, alive, gone, here, there
+from .browsers import Browsers, alive, gone, here, noted, there, window
 from .stick import Stick
 from .connections import vouched
 from .desk import NAME as COMPANY, Desk, named
@@ -772,7 +772,8 @@ class Handler(BaseHTTPRequestHandler):
     stick = None
     preview = None
     browsers = None
-    link, shown, app = "", 0.0, False
+    link, shown = "", 0.0
+    windows = {}  # The keys of the Mac app's windows, each with whether it is this program's own. They are never in a browser.
 
     protocol_version = "HTTP/1.1"
     timeout = 75  # An idle connection closes after this many seconds.
@@ -856,7 +857,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in (f"localhost:{port}", f"127.0.0.1:{port}"):
             return 403
         given = self.headers.get("X-Token", "")
-        if not needs_key or secrets.compare_digest(given.encode(), TOKEN.encode()) or self.browsers and self.browsers.knows(given):
+        if not needs_key or any(secrets.compare_digest(given.encode(), k.encode()) for k in (TOKEN, *self.windows)) or self.browsers and self.browsers.knows(given):
             return 0
         if self.desk:
             self.desk.knocked(f"{given} {self.headers.get('Authorization', '')}"[:1000])
@@ -887,10 +888,15 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, {})
         if body is None:
             return self.reply(200, {"browsers": self.browsers.view(key)})
-        if body.get("do") == "let":  # Only this start's own link gives a key.
+        if body.get("do") in ("let", "window"):  # Only this start's own link gives a key.
             if not secrets.compare_digest(key.encode(), TOKEN.encode()):
                 raise ValueError("Open RattleOS again to sign a browser in.")
-            return self.reply(200, self.browsers.let(self.headers.get("User-Agent", ""), self.server.server_address[1]))
+            if body["do"] == "window":  # A second window of the Mac app, whose program could read the link in this person's folder.
+                new = secrets.token_urlsafe(24)
+                with self.lock:
+                    self.windows[new] = False
+                return self.reply(200, {"key": new})
+            return self.reply(200, self.browsers.let(self.headers.get("User-Agent", ""), self.server.server_address[1], TOKEN))
         if body.get("do") != "out" or not isinstance(body.get("which"), str):
             raise ValueError("Unknown request")
         return self.reply(200, {"browsers": self.browsers.out(key, body["which"])})
@@ -898,16 +904,16 @@ class Handler(BaseHTTPRequestHandler):
     def leave(self):
         """RattleOS never leaves a script in a browser that goes on between its pages, a service worker. If a browser asks for a newer one of
         those, another program had this address before and left its own, which could read along. The answer is one that takes itself away,
-        and nothing that a page got here until now counts any more."""
+        and nothing that a page got here since this start counts any more. Keys from earlier go on, because they were never sent, so whoever
+        else asks for this costs nobody more than a click."""
         global TOKEN
         if self.browsers and self.headers.get("Host") == f"127.0.0.1:{self.server.server_address[1]}":
             with self.lock:
-                self.browsers.strange(self.server.server_address[1])
-                if not self.app:  # The Mac app keeps no scripts, so its own key goes on.
-                    gone(ROOT, TOKEN)
-                    TOKEN = secrets.token_urlsafe(24)
-                    Handler.link = f"http://127.0.0.1:{self.server.server_address[1]}/#{TOKEN}"
-                    here(ROOT, self.server.server_address[1], TOKEN)
+                self.browsers.strange(TOKEN)
+                Handler.windows = {k: own for k, own in self.windows.items() if own}
+                TOKEN = secrets.token_urlsafe(24)
+                Handler.link = f"http://127.0.0.1:{self.server.server_address[1]}/#{TOKEN}"
+                here(ROOT, self.server.server_address[1], TOKEN)
         return self.reply(200, LEAVE, "text/javascript")
 
     def do_GET(self):
@@ -1042,13 +1048,13 @@ def handed():
     if pipe.isdigit():
         with os.fdopen(int(pipe)) as source:
             HANDED.update(json.load(source))
-        TOKEN = HANDED.pop("token")
+        TOKEN, Handler.windows = HANDED.pop("token"), HANDED.pop("windows", {})
 
 
 def anew(given, port):
     """Start again in the same process, so that nothing of what was open is left in its memory. The page finds it at the same address."""
     ours, theirs = os.pipe()
-    os.write(theirs, json.dumps({**given, "token": TOKEN}).encode())
+    os.write(theirs, json.dumps({**given, "token": TOKEN, "windows": Handler.windows}).encode())
     os.close(theirs)
     os.set_inheritable(ours, True)
     os.environ["RATTLEOS_HANDED"] = str(ours)
@@ -1100,15 +1106,24 @@ if __name__ == "__main__":
     handed()
     # One RattleOS for one folder. A second start opens the one that runs, and an app window goes on with it if that one ends.
     if Handler.preview is None and not HANDED and (found := there(ROOT)):
-        options.port, TOKEN, other = found
-        link = f"http://127.0.0.1:{options.port}/#{TOKEN}"
+        options.port, key, other = found
         if not options.app:
+            link = f"http://127.0.0.1:{options.port}/#{key}"
             print("RattleOS is already open." if not options.no_open and open_page(link) else f"RattleOS is at {link}", flush=True)
             sys.exit(0)
-        print(link, flush=True)
+        own = window(options.port, key)
+        Handler.windows = {own: True}
+        print(f"http://127.0.0.1:{options.port}/#{own}", flush=True)
         while alive(other):
             if select.select([sys.stdin], [], [], 1)[0]:
                 sys.exit(0)
+            if (now := noted(ROOT)) and now[1] != key and now[2] == other:  # Its link was made new, and with it what this window has.
+                try:
+                    key, own = now[1], window(options.port, now[1])
+                    Handler.windows = {own: True}
+                    print(f"http://127.0.0.1:{options.port}/#{own}", flush=True)
+                except (OSError, ValueError, KeyError):
+                    pass
     try:
         server = ThreadingHTTPServer(("127.0.0.1", options.port or 4180), Handler)
     except OSError:
@@ -1146,9 +1161,10 @@ if __name__ == "__main__":
     link = Handler.link = f"http://127.0.0.1:{server.server_port}/#{TOKEN}"
     if Handler.preview is None:
         here(ROOT, server.server_port, TOKEN)
-    Handler.app = options.app
     if options.app:
-        print(link, flush=True)
+        if True not in Handler.windows.values():
+            Handler.windows = {**Handler.windows, secrets.token_urlsafe(24): True}
+        print(f"http://127.0.0.1:{server.server_port}/#{next(k for k, own in Handler.windows.items() if own)}", flush=True)
         threading.Thread(target=lambda: (sys.stdin.buffer.read(1), server.shutdown()), daemon=True).start()
     else:
         print(f"RattleOS is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
