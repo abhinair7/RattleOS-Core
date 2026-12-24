@@ -33,7 +33,7 @@ class Keys(TestCase):
         return said and said["key"]
 
     def test_a_browser_stays_in_after_a_restart_and_its_pass_does_not(self):
-        mine = browsers.Browsers(self.root).let("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/140 Safari/537")
+        mine = browsers.Browsers(self.root).let("Mozilla/5.0 (Macintosh; Intel Mac OS X) Chrome/140 Safari/537", 4180)
         again = browsers.Browsers(self.root)
         self.assertFalse(again.knows(mine["key"]))  # The pass of the last start opens nothing now.
         key = self.back(again, mine)
@@ -46,11 +46,12 @@ class Keys(TestCase):
 
     def test_another_program_at_this_address_learns_nothing_that_opens_anything(self):
         held = browsers.Browsers(self.root)
-        mine = held.let("Chrome/1 Linux")
-        # One that only passes words on between the page and the real RattleOS has another port, and that is part of what is shown.
-        first = held.hello(5000, mine["id"], "ab" * 16)
-        self.assertNotEqual(first["proof"], browsers.shown(mine["secret"], "rattleos", 4180, "ab" * 16, first["nonce"]))
-        self.assertIsNone(held.enter(5000, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])))
+        mine = held.let("Chrome/1 Linux", 4180)
+        # RattleOS had to take another port, and a program at the first one lets the page there write whatever it needs. It counts only there.
+        self.assertIsNone(held.hello(5000, mine["id"], "ab" * 16))
+        first = held.hello(4180, mine["id"], "ab" * 16)
+        for port in (4180, 5000):
+            self.assertIsNone(held.enter(5000, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", port, "ab" * 16, first["nonce"])))
         # What RattleOS showed can't be handed back, a number counts once, and it doesn't last.
         first = held.hello(4180, mine["id"], "ab" * 16)
         self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], first["proof"]))
@@ -66,9 +67,19 @@ class Keys(TestCase):
             held.hello(4180, mine["id"], "ab" * 16)
         self.assertLessEqual(len(held.asked), 64)
 
+    def test_a_script_that_another_program_left_ends_what_was_given_there(self):
+        held = browsers.Browsers(self.root)
+        mine, other = held.let("Chrome/1 Linux", 4180), held.let("Firefox/1 Linux", 5000)
+        first = held.hello(4180, mine["id"], "ab" * 16)
+        held.strange(4180)
+        self.assertEqual([held.knows(k["key"]) for k in (mine, other)], [False, False])
+        self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])))
+        self.assertIsNone(self.back(held, mine))
+        self.assertTrue(held.knows(self.back(held, other, 5000)))
+
     def test_signing_out(self):
         held = browsers.Browsers(self.root)
-        one, two, three = (held.let(a)["key"] for a in ("Firefox/1 Windows", "Edg/1 Windows", "Safari/1 iPhone Mac OS"))
+        one, two, three = (held.let(a, 4180)["key"] for a in ("Firefox/1 Windows", "Edg/1 Windows", "Safari/1 iPhone Mac OS"))
         held.out(one, next(b["id"] for b in held.view(one) if b["name"] == "Edge on Windows"))
         self.assertEqual([held.knows(k) for k in (one, two, three)], [True, False, True])
         self.assertEqual([b["name"] for b in held.out(one, "others")], ["Firefox on Windows"])
@@ -76,7 +87,7 @@ class Keys(TestCase):
 
     def test_one_that_nobody_uses_is_forgotten_and_a_broken_file_lets_nobody_in(self):
         held = browsers.Browsers(self.root)
-        mine, now = held.let("Chrome/1 Linux"), time.time()
+        mine, now = held.let("Chrome/1 Linux", 4180), time.time()
         with patch.object(browsers.time, "time", return_value=now + 89 * 86400):
             self.assertTrue(held.knows(mine["key"]))  # Using it counts, so it lasts from now on.
         with patch.object(browsers.time, "time", return_value=now + 170 * 86400):
@@ -156,6 +167,16 @@ class Door(TestCase):
         second.stdin.close()
         self.assertEqual(second.wait(20), 0)
         self.assertFalse((self.root / "running.json").exists())
+
+    def test_a_script_left_in_the_browser_is_told_to_leave(self):
+        child, port, key = self.start("--no-open")
+        for host in ("evil.example", f"127.0.0.1:{port}"):
+            self.assertEqual(self.ask(port, "/api/desk", key)[0], 200)
+            status, said = self.ask(port, "/any/worker.js", Service_Worker="script", Host=host)
+            self.assertEqual((status, b"registration.unregister()" in said), (200, True))
+        self.assertEqual(self.ask(port, "/api/desk", key)[0], 401)  # The link of this start may have been read, so there is a new one.
+        now = json.loads((self.root / "running.json").read_text())
+        self.assertEqual(self.ask(port, "/api/desk", now["key"])[0], 200)
 
     def test_a_request_without_a_key_is_refused_before_it_is_read(self):
         """A hole such as CVE-2026-142748 in IIS needs a server that works on a request from anybody. Here the door comes first."""

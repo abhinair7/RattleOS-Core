@@ -115,10 +115,10 @@ class Workbench:
                 raise ValueError("Set up the company first.")
             said, self.trouble = {"made": store.backup(self.records).name}, None
         elif body and body.get("ours") is True:  # A person says that what stood out was the company itself.
-            store.clean.agree(store.folder(self.records), store.backup(self.records).name)
+            store.clean.agree(store.folder(self.records), store.backup(self.records).name, body.get("seen"))
         elif body:
             said = store.restore(self.records, body.get("restore"))
-        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), "odd": store.odd(self.records), "trouble": self.trouble}
+        return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), **store.seen(store.odd(self.records)), "trouble": self.trouble}
 
     def changes(self):
         """The newest entries of the change log."""

@@ -3,8 +3,8 @@
 Each browser gets a lasting key of its own the first time, so its pages, tabs and bookmarks go on working after a restart and nobody has to
 look for a link. The key is never sent again. Each start, RattleOS first shows that it has it, and then the browser does, both with a number
 that is used once and with the port in it. Only then the page gets a pass, which ends when this RattleOS does. So a program that takes this
-address while RattleOS is closed is recognized, and what a page sends it opens nothing. Security lists the browsers, and a person can sign
-any of them out.
+address while RattleOS is closed is recognized, and what a page sends it opens nothing. A key counts only at the address where it was made,
+so nobody can use the page of one address to get in at another. Security lists the browsers, and a person can sign any of them out.
 """
 
 import hashlib
@@ -57,7 +57,7 @@ class Browsers:
             stamp = facts.st_mtime_ns, facts.st_size, facts.st_ino
             if stamp != self.read:
                 held = json.loads(self.file.read_text())
-                self.held = [b for b in held if isinstance(b, dict) and IDENT.fullmatch(str(b.get("id"))) and SECRET.fullmatch(str(b.get("secret"))) and all(isinstance(b.get(k), (int, float)) for k in ("since", "seen"))]
+                self.held = [b for b in held if isinstance(b, dict) and IDENT.fullmatch(str(b.get("id"))) and SECRET.fullmatch(str(b.get("secret"))) and all(isinstance(b.get(k), (int, float)) for k in ("port", "since", "seen"))]
                 self.read = stamp
         except (OSError, ValueError, TypeError):
             self.held, self.read = [], None  # Without the file nobody is known, which is the safe side.
@@ -88,18 +88,18 @@ class Browsers:
                 self.save([{**b, "seen": time.time()} if b is found else b for b in self.load()])
             return bool(found)
 
-    def let(self, agent):
+    def let(self, agent, port):
         """The lasting key of a browser that was opened with this start's own link, and its first pass."""
         with self.lock:
             now, new = time.time(), {"id": secrets.token_hex(8), "secret": secrets.token_hex(32)}
-            self.save([{**new, "name": called(agent), "since": now, "seen": now}, *self.load()])
+            self.save([{**new, "port": port, "name": called(agent), "since": now, "seen": now}, *self.load()])
             return {**new, "key": self.give(new["id"])}
 
     def hello(self, port, ident, mine):
         """RattleOS shows first that it is the one that gave the key. Says nothing about a browser that it doesn't know."""
         with self.lock:
             found, now = self.named(ident) if isinstance(ident, str) else None, time.time()
-            if not found or not isinstance(mine, str) or not re.fullmatch(r"[0-9a-f]{32}", mine):
+            if not found or found["port"] != port or not isinstance(mine, str) or not re.fullmatch(r"[0-9a-f]{32}", mine):
                 return None
             self.asked = {n: a for n, a in self.asked.items() if now - a[2] < SOON}
             while len(self.asked) >= 64:
@@ -113,9 +113,16 @@ class Browsers:
         with self.lock:
             asked = self.asked.pop(nonce, None) if isinstance(nonce, str) else None
             found = self.named(ident) if asked and asked[0] == ident and time.time() - asked[2] < SOON else None
-            if not found or not isinstance(proof, str) or not hmac.compare_digest(proof.encode(), shown(found["secret"], "browser", port, asked[1], nonce).encode()):
+            if not found or found["port"] != port or not isinstance(proof, str) or not hmac.compare_digest(proof.encode(), shown(found["secret"], "browser", port, asked[1], nonce).encode()):
                 return None
             return {"key": self.give(ident)}
+
+    def strange(self, port):
+        """Another program left a script in a browser at this address. Whatever a page got there may be known to it, so none of it counts."""
+        with self.lock:
+            self.passes.clear()
+            self.asked.clear()
+            self.save([b for b in self.load() if b["port"] != port])
 
     def view(self, key=""):
         with self.lock:

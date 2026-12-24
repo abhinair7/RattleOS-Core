@@ -36,6 +36,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+LEAVE = b"""oninstall = () => skipWaiting();
+onactivate = e => e.waitUntil(registration.unregister().then(() => clients.matchAll({ type: 'window' })).then(all => Promise.all(all.map(c => c.navigate(c.url)))));
+"""
 TOKEN, HANDED, BORN = secrets.token_urlsafe(24), {}, secrets.token_hex(6)
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
@@ -769,7 +772,7 @@ class Handler(BaseHTTPRequestHandler):
     stick = None
     preview = None
     browsers = None
-    link, shown = "", 0.0
+    link, shown, app = "", 0.0, False
 
     protocol_version = "HTTP/1.1"
     timeout = 75  # An idle connection closes after this many seconds.
@@ -788,6 +791,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", kind + "; charset=utf-8")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        if body is LEAVE:
+            self.send_header("Service-Worker-Allowed", "/")
         self.send_header("X-Frame-Options", "SAMEORIGIN")  # The desktop shows the setup page in a window.
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
@@ -885,13 +890,30 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("do") == "let":  # Only this start's own link gives a key.
             if not secrets.compare_digest(key.encode(), TOKEN.encode()):
                 raise ValueError("Open RattleOS again to sign a browser in.")
-            return self.reply(200, self.browsers.let(self.headers.get("User-Agent", "")))
+            return self.reply(200, self.browsers.let(self.headers.get("User-Agent", ""), self.server.server_address[1]))
         if body.get("do") != "out" or not isinstance(body.get("which"), str):
             raise ValueError("Unknown request")
         return self.reply(200, {"browsers": self.browsers.out(key, body["which"])})
 
+    def leave(self):
+        """RattleOS never leaves a script in a browser that goes on between its pages, a service worker. If a browser asks for a newer one of
+        those, another program had this address before and left its own, which could read along. The answer is one that takes itself away,
+        and nothing that a page got here until now counts any more."""
+        global TOKEN
+        if self.browsers and self.headers.get("Host") == f"127.0.0.1:{self.server.server_address[1]}":
+            with self.lock:
+                self.browsers.strange(self.server.server_address[1])
+                if not self.app:  # The Mac app keeps no scripts, so its own key goes on.
+                    gone(ROOT, TOKEN)
+                    TOKEN = secrets.token_urlsafe(24)
+                    Handler.link = f"http://127.0.0.1:{self.server.server_address[1]}/#{TOKEN}"
+                    here(ROOT, self.server.server_address[1], TOKEN)
+        return self.reply(200, LEAVE, "text/javascript")
+
     def do_GET(self):
         path = self.path.split("?")[0]
+        if self.headers.get("Service-Worker"):
+            return self.leave()
         if barred := self.barred(path.startswith("/api/")):
             return self.reply(barred, {"error": "Not allowed."})
         if path == "/" and self.headers.get("Host", "").startswith("localhost"):  # Browsers keep keys by address, so there is one address.
@@ -1124,6 +1146,7 @@ if __name__ == "__main__":
     link = Handler.link = f"http://127.0.0.1:{server.server_port}/#{TOKEN}"
     if Handler.preview is None:
         here(ROOT, server.server_port, TOKEN)
+    Handler.app = options.app
     if options.app:
         print(link, flush=True)
         threading.Thread(target=lambda: (sys.stdin.buffer.read(1), server.shutdown()), daemon=True).start()

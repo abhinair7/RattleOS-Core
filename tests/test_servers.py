@@ -217,6 +217,12 @@ class Both:
         self.assertEqual([r[1] for r in self.rows()], [FULL["Part"], "Two"])
         self.assertIn(kept, [c["name"] for c in self.do("backups")["copies"]])
         self.assertIsNotNone(self.bases.view()["bases"][0]["server"])
+        # Moving there and back isn't damage: every copy on the way is clean, and so is the first change after it.
+        self.assertTrue(self.do("copy back")["fine"])
+        self.do("move back")
+        self.do("add", values={"Part": "Three"})
+        now = self.do("backups", make=True)
+        self.assertEqual(([c["odd"] for c in now["copies"] if c["odd"]], now["odd"]), ([], []))
 
     def test_exports_and_the_api_come_from_the_server(self):
         self.fill()

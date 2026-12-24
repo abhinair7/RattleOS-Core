@@ -1,8 +1,9 @@
 """Is what goes into a backup still the company's own data?
 
 A copy that opens can still hold encrypted or emptied records, and a copy that nobody can change then keeps the damage for good. So
-each copy, and the records themselves within minutes of a change, are compared with the last copy that was clean. Two findings are
-exact: the records changed and the log has no entry for it, and the log isn't the one that the clean copy had. Three are signs: many
+each copy, and the records themselves within minutes of a change, are compared with the last copy that was clean. Three findings are
+exact: the records changed and the log has no entry for it, the log isn't the one that the clean copy had, and a table, a column or a
+rule of the file is gone or new without RattleOS having done it, which never takes one away. Three are signs: many
 rows gone, many rows changed by few entries, and text that no longer reads like the company's own. A copy with a finding is kept and
 marked. The clean one is never thinned out, and only a person can say that a finding is all right.
 
@@ -11,6 +12,7 @@ Whoever controls this computer can also change what is written here. The copies 
 
 from collections import Counter
 from contextlib import closing
+import hashlib
 import json
 import math
 import os
@@ -50,13 +52,37 @@ def surprise(counts, text):
     return sum(-math.log2((counts[c] + .5) / total) for c in text) / len(text)
 
 
+def shape(db):
+    """What is different in the file itself: its tables, columns, triggers and indexes. RattleOS adds some when it is updated, and when a
+    person adds a table or a column, which the log then says."""
+    held = lambda where: {(k, n): s for k, n, s in db.execute(f"SELECT type, name, sql FROM {where}.sqlite_master WHERE name NOT LIKE 'sqlite_%'")}
+    columns = lambda where, t: [r[1] for r in db.execute(f"PRAGMA {where}.table_info({quoted(t)})")]
+    was, now = held("old"), held("main")
+    call = lambda k, n: f"the {k} {NAMES.get(n, n)}" if k == "table" else f"the {k} {n}"
+    lost, fresh = [call(*x) for x in sorted(was.keys() - now.keys())], sorted(now.keys() - was.keys())
+    updated = db.execute("PRAGMA main.user_version").fetchone()[0] > db.execute("PRAGMA old.user_version").fetchone()[0]
+    added, other = [], []
+    for kind, name in sorted(was.keys() & now.keys()):
+        a, b = (columns(w, name) if kind == "table" else [] for w in ("old", "main"))
+        lost += [f"the column {c} of {NAMES.get(name, name)}" for c in a if c not in b]
+        added += [f"the column {c} of {NAMES.get(name, name)}" for c in b if c not in a]
+        # A database that moved to a server and back is written down in other words, and means the same.
+        if was[kind, name] != now[kind, name] and set(a) == set(b) and (kind != "table" or ("table", "about") not in now):
+            other.append(call(kind, name))
+    # What a person added to a database of their own is in the log, one entry for each.
+    logged = dict(db.execute("SELECT operation, count(*) FROM main.changes WHERE id>(SELECT coalesce(max(id), 0) FROM old.changes) GROUP BY operation")) if ("table", "about") in now and {("table", "changes")} <= was.keys() & now.keys() else {}
+    tables = [x for x in fresh if x[0] == "table"]
+    new = [call(*x) for x in fresh if x[0] != "table"] + ([call(*x) for x in tables] if len(tables) > logged.get("table", 0) else []) + (added if len(added) > logged.get("column", 0) else [])
+    return {"lost": lost, "new": [] if updated else new, "other": [] if updated else other}
+
+
 def compare(old, new):
     """What is different between two files with the same kind of records. `old` is the clean one."""
     out = {"log": "same", "entries": 0, "by": {}, "tables": []}
     with closing(sqlite3.connect(Path(new).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
         db.execute("ATTACH DATABASE ? AS old", (Path(old).resolve().as_uri() + "?mode=ro",))
         tables = lambda where: {t for t, in db.execute(f"SELECT name FROM {where}.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
-        both = tables("old") & tables("main")
+        both, out["shape"] = tables("old") & tables("main"), shape(db)
         if "changes" in tables("old"):
             last = db.execute("SELECT id, hash FROM old.changes ORDER BY id DESC LIMIT 1").fetchone() or (0, None)
             there = db.execute("SELECT hash FROM main.changes WHERE id=?", (last[0],)).fetchone() if "changes" in both else None
@@ -106,6 +132,12 @@ def said(found, usual):
     count = lambda n, one: f"{n:,} {one}{'' if n == 1 else 's'}"
     if found["log"] == "other":
         out.append("The change log isn't the one that the last clean copy had. The file was swapped, or its log was rewritten.")
+    few = lambda names: f"{', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}"
+    for names, words in ((found["shape"]["lost"], "Gone from the file"), (found["shape"]["new"], "New in the file"), (found["shape"]["other"], "Changed in the file itself")):
+        if names:
+            out.append(f"{words}: {few(names)}. RattleOS didn't do that.")
+    if found["log"] == "other":
+        pass
     elif found["log"] == "same" and found["tables"]:
         rows = sum(t["gone"] + t["changed"] + t["added"] for t in found["tables"])
         names = [name(t) for t in sorted(found["tables"], key=lambda t: -(t["gone"] + t["changed"] + t["added"]))]
@@ -141,15 +173,23 @@ def mark(place, name, findings):
     keep(place, {**now, "odd": odd})
 
 
-def agree(place, name):
-    """A person says that a finding was the company itself. What was usual once may happen again, such as a new price list each spring."""
+def sign(findings):
+    """A short name for what a person was shown, so that a yes counts for that and for nothing that came after."""
+    return hashlib.sha256(json.dumps(findings, ensure_ascii=False).encode()).hexdigest()[:32]
+
+
+def agree(place, name, seen):
+    """A person says that a finding was the company itself. `seen` names what they were shown: if the new copy shows anything else by now,
+    nothing is taken as clean. What was usual once may happen again, such as a new price list each spring."""
     now, new = held(place), Path(place) / name
+    if not isinstance(seen, str) or seen != sign(now.get("odd", {}).get(name, [])):
+        raise ValueError("More changed since you looked. Look at it again first.")
     last = Path(place) / str(now.get("last"))
     if now.get("last") and last.is_file():
         for t in compare(last, new)["tables"]:
             if t["rows"] and t["changed"]:
                 now.setdefault("usual", {})[t["name"]] = max(now.get("usual", {}).get(t["name"], 0), round(t["changed"] / t["rows"], 3))
-    keep(place, {**now, "last": name, "odd": {}})
+    keep(place, {**now, "last": name, "odd": {n: f for n, f in now.get("odd", {}).items() if n != name}})
 
 
 def start(place, name):

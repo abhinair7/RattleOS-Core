@@ -345,11 +345,11 @@ class Bases:
             if body.get("make") is True:
                 said = {"made": self.copy(file).name}
             elif body.get("ours") is True:  # A person says that what stood out was the company itself.
-                clean.agree(store.folder(file), self.copy(file).name)
+                clean.agree(store.folder(file), self.copy(file).name, body.get("seen"))
             elif body.get("restore"):
                 said = self.restore(file, body["restore"])
             copies = store.backups(file)
-            return {**said, "copies": copies, "odd": store.odd(file) if not self.away(file) else copies and copies[0]["odd"] or [], "folder": str(store.folder(file))}
+            return {**said, "copies": copies, **store.seen(store.odd(file) if not self.away(file) else copies and copies[0]["odd"] or []), "folder": str(store.folder(file))}
         if what == "delete":
             self.removed.mkdir(mode=0o700, exist_ok=True)
             file.parent.rename(self.removed / f"{file.parent.name}-{int(time.time())}")

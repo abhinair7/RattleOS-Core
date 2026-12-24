@@ -55,6 +55,43 @@ class CleanTests(unittest.TestCase):
         business.run(self.file, "add_customer", {"name": "Ada"})
         self.assertRegex(self.copy()["odd"][0], r"rows are gone from measurements\.")
 
+    def test_a_table_a_column_or_a_rule_that_is_gone_is_certain(self):
+        for change, words in (("DROP TABLE readings", "Gone from the file: the index readings_of, the table measurements. RattleOS didn't do that."),
+                              ("ALTER TABLE machines DROP COLUMN rate", "Gone from the file: the column rate of machines. RattleOS didn't do that."),
+                              ("DROP TRIGGER changes_stay", "Gone from the file: the trigger changes_stay. RattleOS didn't do that."),
+                              ("CREATE TRIGGER quiet AFTER INSERT ON orders BEGIN DELETE FROM lines; END", "New in the file: the trigger quiet. RattleOS didn't do that."),
+                              ("CREATE TABLE ransom(note TEXT)", "New in the file: the table ransom. RattleOS didn't do that.")):
+            self.straight(change)
+            for more in (0, 1):  # Ordinary work beside it changes nothing about that.
+                if more:
+                    business.run(self.file, "add_customer", {"name": f"Firm {time.time_ns()}"})
+                self.assertIn(words, clean.judge(store.folder(self.file), self.file), change)
+            store.restore(self.file, self.first)
+            self.assertEqual(clean.judge(store.folder(self.file), self.file), [], change)
+
+    def test_an_update_and_a_persons_own_tables_are_no_finding(self):
+        from launcher import bases
+        old = self.file.parent / "earlier" / "company.sqlite"
+        old.parent.mkdir()
+        with closing(store.open_file(old, business.MIGRATIONS[:4])):
+            pass
+        store.backup(old)
+        clean.keep(store.folder(old), {"last": store.backups(old)[0]["name"]})
+        with closing(store.open_file(old, business.MIGRATIONS)):
+            pass
+        self.assertEqual(clean.judge(store.folder(old), old), [])
+        own = bases.Bases(self.file.parent / "own", None)
+        made = own.do({"do": "create", "name": "Tools", "tables": [{"name": "Tools", "columns": [{"name": "Name", "kind": "text"}]}]})
+        file = own.file(made["id"])
+        store.backup(file)
+        own.do({"do": "table", "id": made["id"], "table": {"name": "Loans", "columns": [{"name": "Who", "kind": "text"}]}})
+        own.do({"do": "column", "id": made["id"], "table": "Tools", "column": {"name": "Place", "kind": "text"}})
+        self.assertEqual(clean.judge(store.folder(file), file), [])
+        with closing(sqlite3.connect(file)) as db:
+            db.execute("CREATE TABLE planted(a)")
+            db.commit()
+        self.assertIn("the table planted", " ".join(clean.judge(store.folder(file), file)))
+
     def test_a_rewritten_log_is_seen(self):
         other = self.file.with_name("other.sqlite")
         business.start(other, "Test", sample=True)
@@ -80,7 +117,17 @@ class CleanTests(unittest.TestCase):
         dearer()
         now = self.copy()
         self.assertRegex(now["odd"][0], r"rows in materials changed at once, with 1 entry by people\.")
-        clean.agree(store.folder(self.file), now["name"])
+        folder = store.folder(self.file)
+        # A yes counts for what was shown. What came after it, or nothing at all, isn't taken along.
+        self.straight("DELETE FROM readings WHERE id>5")
+        later = self.copy()
+        for name, seen in ((later["name"], store.seen(now["odd"])["seen"]), (later["name"], None), (now["name"], "")):
+            with self.assertRaisesRegex(ValueError, "More changed since you looked"):
+                clean.agree(folder, name, seen)
+        self.assertEqual(clean.held(folder)["last"], self.first)
+        clean.agree(folder, now["name"], store.seen(now["odd"])["seen"])
+        self.assertTrue(next(c for c in store.backups(self.file) if c["name"] == later["name"])["odd"])
+        store.restore(self.file, now["name"])
         self.assertIsNone(next(c for c in store.backups(self.file) if c["name"] == now["name"])["odd"])
         dearer()
         self.assertIsNone(self.copy()["odd"])  # What happened once with a person's yes isn't asked again.

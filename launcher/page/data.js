@@ -21,7 +21,7 @@ function choosePlace(w, d, again) {
 function suspect(w, d, send) {
   if (!d.odd?.length) return ''; const good = d.copies.find(c => c.clean), when = good && new Date(good.at).toLocaleString();
   return h('section', { class: 'suspect' }, h('h1', {}, 'Was this you?'), h('ul', {}, d.odd.map(x => h('li', {}, x))), h('p', { class: 'dim' }, good ? `The copy from ${when} is clean, and it stays until this is settled.` : 'There is no clean copy yet.'), h('div', { class: 'ends' },
-    button('It was us', () => sheet(w, 'Take this as your own?', [], async () => { await send({ ours: true }); return { done: 'New copies are compared with how it is now.' }; }, 'It was us', { show: h('p', {}, 'Say yes only if you know who changed this. The next copies then count as clean.') })),
+    button('It was us', () => sheet(w, 'Take this as your own?', [], async () => { await send({ ours: true, seen: d.seen }).catch(async e => { await send({}); throw e; }); return { done: 'New copies are compared with how it is now.' }; }, 'It was us', { show: h('p', {}, 'Say yes only if you know who changed this. The next copies then count as clean.') })),
     good && button('Go back to the clean copy', () => sheet(w, `Go back to ${when}?`, [], async () => { await send({ restore: good.name }); return { done: 'Restored. What was there is kept as a copy too.' }; }, 'Go back', { show: h('p', { class: 'dim' }, 'What was changed after it leaves the desktop. A copy of how it is now is made first.') }), 'main')));
 }
 

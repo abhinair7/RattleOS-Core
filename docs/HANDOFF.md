@@ -22,6 +22,7 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 ## What changed last
 - Before each backup the records are held against the last clean copy (`apps/clean.py`). Changes that the log doesn't know, many rows gone and text that looks encrypted are named, a person decides, and the last clean copy stays. About 1,170 ordinary operations of the tests gave no false alarm.
 - A browser no longer sends a lasting key. Both sides prove themselves at each start (`launcher/browsers.py`). An agent picks its model before it is decided what may leave this computer.
+- A browser's key counts only at the address where it was made, a script that another program left there is removed at the first visit, and a yes to changed records counts only for what was on the screen.
 - Compute compares a month by the token, rented and bought, with dated prices (`engine/src/meter.rs`, `infra/prices.json`).
 - The page that asked for a private link is gone. The Mac app ran with all models off and answered 403, and the page took every 403 for an expired link. Now 401 means no key, 403 means a wrong address, and the app has everything that the browser has.
 - An agent on a slow computer read the same facts twice. It now gets them once, and an answer that took minutes takes about 25 seconds.

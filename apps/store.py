@@ -172,6 +172,11 @@ def odd(path):
         return []  # A file that can't be read is damaged, and that is told elsewhere.
 
 
+def seen(findings):
+    """The findings, and the name that a person's yes to exactly these has to carry."""
+    return {"odd": findings, "seen": clean.sign(findings)}
+
+
 def due(path):
     """Make a copy if the records changed since the newest one."""
     held = backups(path)
