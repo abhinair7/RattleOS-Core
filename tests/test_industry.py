@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 
 from launcher import builder
-from launcher.industry import KINDS, counted, files
+from launcher.industry import KINDS, MOST, WAYS, counted, fields, files, usual
 from tests import test_documents
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +34,21 @@ SAID = [
     ("insurance broker", "524", {}),
     ("hello there", None, {}),
 ]
+# What a company does today, as people say it, and the lines of work it belongs to. The first ones have to be in what is heard.
+DOES = [
+    ("Cooling for data centers, 60 technicians", ["hvac-datacenter"]),
+    ("We do HVAC for hospitals", ["hvac-commercial"]),
+    ("we service rooftop units for a grocery chain with 300 stores", ["hvac-commercial"]),
+    ("We install heat pumps in homes and also refrigeration for supermarkets", ["hvac-pumps"]),
+    ("We write building automation controls", ["hvac-controls"]),
+    ("We test and balance air in hospitals, 14 people", ["hvac-testing"]),
+    ("We rent out 2,000 GPUs", ["gpucloud"]),
+    ("we host inference for open models on 512 gpus", ["inference", "gpucloud"]),
+    ("We build satellites", ["satellites"]),
+    ("We run a hospital", ["hospitals"]),
+    ("Our machine shop has 40 machines", ["machining"]),
+    ("we make plastic parts", ["plastics"]),
+]
 # Whether the one field sends a sentence to this window. The others belong to somebody else.
 WAY = [
     ("We are an HVAC company, how do we start with AI?", True), ("let's say we deploy HVAC and want to make our systems agentic", True), ("Where does AI pay for a farm?", True),
@@ -50,16 +65,28 @@ class IndustryTests(test_documents.Case):
 
     def test_every_file_fits_together(self):
         industries, bases, kinds = files()
+        everywhere = fields()
         apps = set(re.findall(r"^  (\w+): \{ name:|APPS\.(\w+) = ", "".join((ROOT / "launcher" / f).read_text() for f in ("desk.js", "links.js")), re.M))
         apps = {a or b for a, b in apps}
         have = {b["id"] for b in bases}
-        ideas = [i for part in kinds.values() for i in part["ideas"]]
+        ideas = [i for part in [*kinds.values(), *everywhere] for i in part["ideas"]]
+        lines = [line for f in everywhere for line in f["lines"]]
+        self.assertEqual(len({line["id"] for line in lines}), len(lines))
+        for line in lines:
+            self.assertTrue(line["name"] and line["does"] and line["now"] and line["next"]["what"] and line["next"]["until"] and line["words"], line["id"])
+            self.assertTrue(1 <= len(line["kinds"]) <= WAYS and set(line["kinds"]) <= set(KINDS), line["id"])
+            self.assertTrue(line["ideas"] and set(line["ideas"]) <= {i["id"] for i in ideas}, line["id"])
+            self.assertIn(line["code"], {i["code"] for i in industries}, line["id"])
+            self.assertLessEqual(set(line["usual"]), {i["code"] for i in industries}, line["id"])
+        links = [line["source"] for line in lines if line.get("source")] + [i[k] for i in ideas for k in ("why", "law") if i.get(k)]
+        self.assertTrue(all(name and url.startswith("https://") for name, url in links))
+        self.assertTrue(all(i.get("law") for i in ideas if i.get("must")), "What the law asks says where it stands.")
+        self.assertEqual([i["code"] for i in industries if not usual(i["code"], everywhere)], [])
         self.assertEqual(len({i["id"] for i in ideas}), len(ideas))
         self.assertEqual(len({i["code"] for i in industries}), len(industries))
         self.assertEqual(sum(len(i["code"]) == 2 or "-" in i["code"] for i in industries), 20)
         for i in industries:
             self.assertTrue(1 <= len(i["kinds"]) <= 3 and set(i["kinds"]) <= set(KINDS) and i["words"], i)
-            self.assertTrue(not i.get("own") or i["own"] in kinds, i)
         for b in bases:
             self.assertIn(b["app"], apps)
         for i in ideas:
@@ -79,6 +106,40 @@ class IndustryTests(test_documents.Case):
             self.assertLessEqual(plan["together"], plan["apart"] + 1e-6)
             self.assertFalse(any(n["said"] for n in plan["numbers"] if n["from"] is None))
 
+    def test_every_line_of_work_has_a_plan_of_its_own(self):
+        own = {i["id"] for f in fields() for i in f["ideas"]}
+        for f in fields():
+            for line in f["lines"]:
+                plan = self.window.work_out(self.window.pick(line["code"], [line["id"]]))
+                self.assertTrue(plan["order"], line["id"])
+                self.assertEqual([x["id"] for x in plan["lines"]], [line["id"]])
+                self.assertLessEqual({i for i in line["ideas"]}, {x["id"] for x in plan["ideas"]}, line["id"])
+                if not own & {x["id"] for x in plan["ideas"]}:
+                    self.fail(f"{line['id']} has nothing that other industries don't have")
+
+    def test_a_company_picks_its_lines(self):
+        plan = self.window.do({"do": "lines", "lines": ["hvac-datacenter", "hvac-cold"]})["plan"]
+        self.assertEqual((plan["word"], plan["field"], [x["id"] for x in plan["lines"]]), ("HVAC", "hvac", ["hvac-datacenter", "hvac-cold"]))
+        self.assertFalse({"hvac-datacenter", "hvac-cold"} & {x["id"] for b in plan["beside"] for x in b["lines"]})
+        self.assertLessEqual({"flush", "slowleak", "refrigerant"}, {i["id"] for i in plan["ideas"]})
+        self.assertIn("server halls", self.window.does())
+        # What was told stays when a line comes or goes.
+        self.window.do({"do": "number", "key": "people", "value": 70})
+        plan = self.window.do({"do": "lines", "lines": ["hvac-cold"]})["plan"]
+        self.assertEqual(next(n for n in plan["numbers"] if n["key"] == "people")["value"], 70)
+        before = self.window.file.read_text()
+        for lines in ([], ["moon"], ["hvac-cold", "hvac-cold"], [line["id"] for f in fields() for line in f["lines"]][:MOST + 1], "hvac-cold", [1]):
+            with self.assertRaises(ValueError, msg=str(lines)):
+                self.window.do({"do": "lines", "lines": lines})
+        self.assertEqual(self.window.file.read_text(), before)
+        # A company that was set up before there were lines of work has the usual ones.
+        self.window.keep({"code": "238220", "kinds": ["visits"], "known": {}, "have": {}, "without": []})
+        self.assertTrue(self.window.view()["plan"]["lines"])
+
+    def test_a_line_of_work_is_heard(self):
+        for text, lines in DOES:
+            self.assertEqual(self.window.hear(text)["lines"][:len(lines)], lines, text)
+
     def test_sentences_are_heard(self):
         for text, code, numbers in SAID:
             said = self.window.hear(text)
@@ -96,7 +157,7 @@ class IndustryTests(test_documents.Case):
         # Twelve hours a month are fewer ideas than two hundred.
         few, more = (self.window.do({"do": "team", "value": v})["plan"] for v in (12, 200))
         self.assertLess(len(few["order"]), len(more["order"]))
-        self.assertLessEqual(more["hours"], 200 * 6)
+        self.assertLessEqual(more["months"], 24)
         top = more["order"][0]
         without = self.window.do({"do": "idea", "id": top, "in": False})["plan"]
         self.assertNotIn(top, without["order"])

@@ -3,7 +3,8 @@
 //! Every idea needs something first: the phone system, the visits, the readings of the machines. Several ideas share those, so an idea
 //! that looks poor alone can be cheap once another has paid for the connection. Which set of ideas is best, with everything they share
 //! paid for once, is the project selection problem, and a minimum cut in a network solves it exactly. With a limit on hours it is a
-//! knapsack on top of that, and every combination that could still win is tried. Then it says in which order.
+//! knapsack on top of that, and every combination that could still win is tried. The team's first year decides between a few of those,
+//! since an idea brings nothing before it runs. Then it says in which order.
 //!
 //! What a company hasn't told is a range. Each number is worked out from thousands of draws, and the next question is the one whose
 //! answer is worth most. No model is asked, and the same numbers always give the same plan.
@@ -18,7 +19,8 @@ const DRAWS: usize = 4000;
 const YEAR: f64 = 12.0;
 const SURE: f64 = 0.75; // How often an idea has to pay within a year before it is recommended.
 const BINS: usize = 8;
-const MOST: usize = 32;
+const MOST: usize = 80;
+const LINES: usize = 6; // Of work, that one company has.
 
 struct Ask { key: String, low: f64, high: f64, per: Option<usize>, known: Option<f64> }
 struct Way { from: f64, name: String, gain: [f64; 2], setup: [f64; 2] }
@@ -141,10 +143,13 @@ fn total(taken: &[bool], worth: &[f64], needs: &[Vec<usize>], cost: &[f64]) -> f
 
 /// The best set that fits into the hours there are. What is left out can't bring more than its own worth, which rules out most combinations.
 pub fn within(worth: &[f64], needs: &[Vec<usize>], cost: &[f64], hours: &[f64], shared: &[f64], most: f64) -> Vec<bool> {
-    struct Try<'a> { worth: &'a [f64], needs: &'a [Vec<usize>], cost: &'a [f64], hours: &'a [f64], shared: &'a [f64], most: f64, rest: Vec<f64>, order: Vec<usize>, best: (f64, Vec<bool>) }
+    struct Try<'a> { worth: &'a [f64], needs: &'a [Vec<usize>], cost: &'a [f64], hours: &'a [f64], shared: &'a [f64], most: f64, order: Vec<usize>, best: (f64, Vec<bool>) }
     fn go(t: &mut Try, k: usize, taken: &mut Vec<bool>, open: &mut Vec<bool>, spent: f64, value: f64) {
         if value > t.best.0 + 1e-9 { t.best = (value, taken.clone()) }
-        if k == t.order.len() || value + t.rest[k] <= t.best.0 + 1e-9 { return }
+        // What the rest could bring at most: by worth for each hour, the last one in part, and what they share for nothing.
+        let (mut most, mut left) = (value, t.most - spent);
+        for &i in &t.order[k..] { if t.hours[i] <= left { most += t.worth[i]; left -= t.hours[i] } else { most += t.worth[i] * left / t.hours[i]; break } }
+        if k == t.order.len() || most <= t.best.0 + 1e-9 { return }
         let i = t.order[k];
         let fresh: Vec<usize> = t.needs[i].iter().copied().filter(|b| !open[*b]).collect();
         let more = t.hours[i] + fresh.iter().map(|b| t.shared[*b]).sum::<f64>();
@@ -159,19 +164,42 @@ pub fn within(worth: &[f64], needs: &[Vec<usize>], cost: &[f64], hours: &[f64], 
         go(t, k + 1, taken, open, spent, value);
     }
     let mut order: Vec<usize> = (0..worth.len()).filter(|i| worth[*i] > 0.0).collect();
-    order.sort_by(|a, b| worth[*b].total_cmp(&worth[*a]));
-    let mut rest = vec![0.0; order.len() + 1];
-    for k in (0..order.len()).rev() { rest[k] = rest[k + 1] + worth[order[k]] }
-    let mut t = Try { worth, needs, cost, hours, shared, most, rest, order, best: (0.0, vec![false; worth.len()]) };
+    order.sort_by(|a, b| (worth[*b] / hours[*b].max(1e-9)).total_cmp(&(worth[*a] / hours[*a].max(1e-9))));
+    let mut t = Try { worth, needs, cost, hours, shared, most, order, best: (0.0, vec![false; worth.len()]) };
     go(&mut t, 0, &mut vec![false; worth.len()], &mut vec![false; cost.len()], 0.0, 0.0);
     t.best.1
 }
 
+struct Work<'a> { worth: &'a [f64], brings: &'a [f64], needs: &'a [Vec<usize>], cost: &'a [f64], hours: &'a [f64], shared: &'a [f64] }
+
+impl Work<'_> {
+    /// What a set brings until the year is over, when a team does it in the quickest order.
+    fn until(&self, taken: &[bool], team: f64) -> f64 {
+        let (mut done, mut open, mut sum) = (0.0, vec![false; self.shared.len()], 0.0);
+        for i in quick(taken, self.brings, self.needs, self.hours, self.shared) {
+            done += self.hours[i];
+            for &b in &self.needs[i] { if !open[b] { open[b] = true; done += self.shared[b]; sum -= self.cost[b] } }
+            sum += self.worth[i] - self.brings[i] * (done / team).min(YEAR);
+        }
+        sum
+    }
+}
+
+/// What a team should do in its first year. An idea brings nothing before it runs, so a great one that takes eight months competes with small
+/// ones that run after two. For spans from three months to a year the best set that fits is found exactly. The one that brings most until
+/// the year is over wins, and then every single idea is tried in it and out of it until nothing helps any more. A team with very few hours
+/// still begins with the best that it can finish within two years.
+fn first_year(w: &Work, team: f64) -> Vec<bool> {
+    let fits = |months: f64| within(w.worth, w.needs, w.cost, w.hours, w.shared, team * months);
+    let mut best = (0.0, vec![false; w.worth.len()]);
+    for months in [3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0] { let t = fits(months); let v = w.until(&t, team); if v > best.0 + 1e-9 { best = (v, t) } }
+    while let Some(better) = (0..w.worth.len()).filter(|i| best.1[*i] || w.worth[*i] > 0.0).map(|i| { let mut t = best.1.clone(); t[i] = !t[i]; (w.until(&t, team), t) }).filter(|(v, _)| *v > best.0 + 1e-6).max_by(|a, b| a.0.total_cmp(&b.0)) { best = better }
+    if best.1.contains(&true) { best.1 } else { fits(24.0) }
+}
+
 /// The order in which the chosen ideas bring money soonest: first what brings most for each hour, with what it still has to connect counted in.
 fn order(taken: &[bool], brings: &[f64], needs: &[Vec<usize>], hours: &[f64], shared: &[f64]) -> Vec<usize> {
-    let mut open = vec![false; shared.len()];
     let mut left: Vec<usize> = (0..taken.len()).filter(|i| taken[*i]).collect();
-    let mut out = vec![];
     // Up to eight are tried in every order. That is exact, and there are never more than 40,320 of them.
     if left.len() <= 8 && !left.is_empty() {
         fn all(left: &mut Vec<usize>, k: usize, f: &mut dyn FnMut(&[usize])) { if k == left.len() { return f(left) } for i in k..left.len() { left.swap(k, i); all(left, k + 1, f); left.swap(k, i) } }
@@ -183,6 +211,13 @@ fn order(taken: &[bool], brings: &[f64], needs: &[Vec<usize>], hours: &[f64], sh
         });
         return best.1;
     }
+    quick(taken, brings, needs, hours, shared)
+}
+
+fn quick(taken: &[bool], brings: &[f64], needs: &[Vec<usize>], hours: &[f64], shared: &[f64]) -> Vec<usize> {
+    let mut open = vec![false; shared.len()];
+    let mut left: Vec<usize> = (0..taken.len()).filter(|i| taken[*i]).collect();
+    let mut out = vec![];
     while !left.is_empty() {
         let rate = |i: usize| brings[i] / (hours[i] + needs[i].iter().filter(|b| !open[**b]).map(|b| shared[*b]).sum::<f64>()).max(1e-9);
         let (k, _) = left.iter().enumerate().max_by(|a, b| rate(*a.1).total_cmp(&rate(*b.1))).expect("not empty");
@@ -194,24 +229,77 @@ fn order(taken: &[bool], brings: &[f64], needs: &[Vec<usize>], hours: &[f64], sh
 }
 
 fn plain(s: &str) -> String { s.to_lowercase().replace('\u{2019}', "'").split(|c: char| !c.is_alphanumeric() && !"'$%.,".contains(c)).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ") }
+/// The same for a word of a file, where a * between two words stays.
+fn stem(s: &str) -> String { s.split('*').map(plain).collect::<Vec<_>>().join("*") }
 /// A stem of at least four letters also stands for longer words, and a shorter one has to be the word itself.
-fn stands(said: &str, stem: &str) -> Option<usize> {
+fn places(said: &str, stem: &str) -> Vec<(usize, usize)> {
+    // “install*charger” is both, one behind the other in the same clause: “we install fast chargers”.
+    if let Some((one, two)) = stem.split_once('*') {
+        return places(said, one).into_iter().filter_map(|(from, to)| {
+            let clause = said[to..].split(". ").next().and_then(|s| s.split(", ").next()).unwrap_or("");
+            places(clause, two).first().filter(|(at, _)| *at < 30).map(|(_, end)| (from, to + end))
+        }).collect();
+    }
     let said = said.replace(['.', ',', '%', '$'], " ");
-    said.match_indices(stem).find(|(i, _)| (*i == 0 || said.as_bytes()[i - 1] == b' ') && (stem.len() > 4 || said[i + stem.len()..].trim_start_matches('s').chars().next().is_none_or(|c| !c.is_alphanumeric()))).map(|(i, _)| i)
+    said.match_indices(stem).filter(|(i, _)| (*i == 0 || said.as_bytes()[i - 1] == b' ') && (stem.len() > 4 || said[i + stem.len()..].trim_start_matches('s').chars().next().is_none_or(|c| !c.is_alphanumeric()))).map(|(i, w)| (i, i + w.len())).collect()
+}
+fn stands(said: &str, stem: &str) -> Option<usize> { places(said, stem).first().map(|p| p.0) }
+
+/// A word of the sentence that names a line of work or an industry.
+struct Word<'a> { from: usize, to: usize, what: &'a Value, line: bool, much: usize, long: usize, guest: bool }
+impl Word<'_> { fn meets(&self, o: &Word) -> bool { self.from < o.to && o.from < self.to } }
+
+/// What a company does, from its own sentence: the industry of the official list, and its lines of work.
+///
+/// In “cooling for hotels” the hotel is the customer. So what stands behind such a word counts only where nothing else was said. A longer
+/// name goes before a shorter one inside it, as in “data center cooling”. Words that say little alone, such as “homes”, count once the
+/// field is known, and those of a customer only where no line of work was named. Where a company names only its industry, it gets the lines that are usual there.
+fn does<'a>(said: &str, given: &'a Value) -> (Option<&'a Value>, Vec<&'a Value>) {
+    let guest = |at: usize| said[..at].split(' ').rev().filter(|w| !w.is_empty()).take(4).take_while(|w| !w.ends_with('.') && !["we", "i", "our", "my", "run", "own", "are", "am", "is", "also", "plus"].contains(w)).any(|w| ["for", "to", "at", "in", "of", "inside", "into", "with", "insure", "serve"].contains(&w));
+    let mut all: Vec<Word> = vec![];
+    for (list_, line) in [(&given["industries"], false), (&given["lines"], true)] {
+        for what in list(list_) {
+            let code = what["code"].as_str().unwrap_or("");
+            for w in list(&what["words"]).filter_map(Value::as_str) {
+                let w = stem(w);
+                // An industry of its own counts for more than the sector around it.
+                let much = w.len() + if code.contains('-') || code.len() < 3 { 0 } else { code.len() };
+                all.extend(places(said, &w).into_iter().map(|(from, to)| Word { from, to, what, line, much, long: w.len(), guest: guest(from) }));
+            }
+        }
+    }
+    if all.iter().any(|w| !w.guest) { all.retain(|w| !w.guest) }
+    let mut lines: Vec<&Word> = vec![];
+    let mut named: Vec<&Word> = all.iter().filter(|w| w.line).collect();
+    named.sort_by(|a, b| b.long.cmp(&a.long).then(a.from.cmp(&b.from)));
+    for w in named { if !lines.iter().any(|l| l.meets(w) && l.what["id"] != w.what["id"]) { lines.push(w) } }
+    lines.sort_by_key(|w| w.from);
+    let mut best: Option<&Word> = None;
+    for w in all.iter().filter(|w| !w.line && !lines.iter().any(|l| l.meets(w) && l.long > w.long)) {
+        if best.is_none_or(|b| w.much > b.much || w.much == b.much && w.from < b.from) { best = Some(w) }
+    }
+    let wide = |i: &Value| i["code"].as_str().is_none_or(|c| c.contains('-') || c.len() < 3);
+    let of = |id: &Value| list(&given["lines"]).find(|l| l["id"] == *id);
+    let usual: Vec<&Value> = match best {
+        Some(b) if lines.is_empty() || !wide(b.what) && all.iter().any(|w| !w.line && w.what["code"] == b.what["code"] && !lines.iter().any(|l| l.meets(w))) => list(&b.what["lines"]).filter_map(of).collect(),
+        _ => vec![],
+    };
+    let fields: Vec<&Value> = lines.iter().map(|w| &w.what["field"]).chain(usual.iter().map(|l| &l["field"])).collect();
+    let near: Vec<&Value> = list(&given["lines"]).filter(|l| fields.contains(&&l["field"]) && list(&l["near"]).filter_map(Value::as_str).any(|n| { let n = stem(n); places(said, &n).iter().any(|(from, to)| (lines.is_empty() || !guest(*from)) && !lines.iter().any(|w| w.from < *to && *from < w.to)) })).collect();
+    let mut out: Vec<&Value> = vec![];
+    let mut add = |l: &'a Value| if !out.iter().any(|o| o["id"] == l["id"]) && out.len() < LINES { out.push(l) };
+    lines.iter().for_each(|w| add(w.what));
+    near.iter().for_each(|l| add(l));
+    let there: Vec<&Value> = lines.iter().map(|w| &w.what["field"]).chain(near.iter().map(|l| &l["field"])).collect();
+    usual.iter().filter(|l| !there.contains(&&l["field"])).for_each(|l| add(l));
+    let own = lines.first().and_then(|w| list(&given["industries"]).find(|i| i["code"] == w.what["code"]));
+    (match best { Some(b) if !wide(b.what) || own.is_none() => Some(b.what), _ => own }, out)
 }
 
 /// The industry that a sentence names, and the numbers in it with what they count. The longest name wins, and then the one said first.
 pub fn hear(given: &Value) -> Result<Value, String> {
     let said = plain(given["hear"].as_str().ok_or("Say what your company does.")?);
-    let mut best: Option<(usize, usize, &Value)> = None;
-    for i in list(&given["industries"]) {
-        for w in list(&i["words"]).filter_map(Value::as_str) {
-            let Some(place) = stands(&said, &plain(w)) else { continue };
-            // An industry of its own counts for more than the sector around it.
-            let much = w.len() + i["code"].as_str().map_or(0, |c| if c.contains('-') || c.len() < 3 { 0 } else { c.len() });
-            if best.is_none_or(|(m, p, _)| much > m || much == m && place < p) { best = Some((much, place, i)) }
-        }
-    }
+    let (industry, lines) = does(&said, given);
     let words: Vec<&str> = said.split(' ').collect();
     let number = |w: &str| -> Option<f64> {
         let bare = w.trim_matches(|c: char| "$%.,'".contains(c)).replace(',', "");
@@ -220,7 +308,9 @@ pub fn hear(given: &Value) -> Result<Value, String> {
         Some(v * times / if w.trim_end_matches(['.', ',']).ends_with('%') { 100.0 } else { 1.0 })
     };
     let (mut found, mut team) = (Map::new(), None);
-    let has = |of: &Value| best.is_none_or(|(_, _, i)| of == "office" || i["own"] == *of || list(&i["kinds"]).any(|k| k == of));
+    // Numbers of another kind of work aren't meant.
+    let has = |a: &Value| industry.is_none() && lines.is_empty() || a["of"] == "office" || lines.iter().any(|l| l["field"] == a["of"] && (a["for"].is_null() || list(&a["for"]).any(|f| *f == l["id"])) || list(&l["kinds"]).any(|k| *k == a["of"]))
+        || lines.is_empty() && industry.is_some_and(|i| list(&i["kinds"]).any(|k| *k == a["of"]));
     for (i, w) in words.iter().enumerate() {
         let Some(mut v) = number(w) else { continue };
         let mut from = i + 1;
@@ -233,15 +323,15 @@ pub fn hear(given: &Value) -> Result<Value, String> {
         if ["hours a month", "hours per month", "hours each month"].iter().any(|h| after.starts_with(h)) { team = Some(v); continue }
         let mut hit: Option<(usize, usize, &Value)> = None;
         for a in list(&given["asks"]) {
-            if !has(&a["of"]) || found.contains_key(a["key"].as_str().unwrap_or("")) || (a["unit"] == "share") != share { continue }
+            if !has(a) || found.contains_key(a["key"].as_str().unwrap_or("")) || (a["unit"] == "share") != share { continue }
             for n in list(&a["nouns"]).filter_map(Value::as_str) {
-                let place = stands(&after, n).or(if share { stands(&before, n).map(|p| 40 + before.len() - p) } else { None });
+                let place = stands(&after, n).or(if share || after.starts_with("of them") { stands(&before, n).map(|p| 40 + before.len() - p) } else { None });
                 if let Some(p) = place { if hit.is_none_or(|(q, l, _)| p < q || p == q && n.len() > l) { hit = Some((p, n.len(), a)) } }
             }
         }
         if let Some((_, _, a)) = hit { found.insert(a["key"].as_str().unwrap_or("").into(), json!(v)); }
     }
-    Ok(json!({"code": best.map(|(_, _, i)| &i["code"]), "numbers": found, "team": team}))
+    Ok(json!({"code": industry.map(|i| &i["code"]), "lines": lines.iter().map(|l| &l["id"]).collect::<Vec<_>>(), "numbers": found, "team": team}))
 }
 
 pub fn run(given: &Value) -> Result<Value, String> {
@@ -267,10 +357,8 @@ pub fn run(given: &Value) -> Result<Value, String> {
         let (k, [share, least, most]) = (p.asks.iter().position(|a| Some(a.key.as_str()) == given["spare"][0].as_str())?, [1, 2, 3].map(|n| given["spare"][n].as_f64().unwrap_or(0.0)));
         Some((at(&sorted(&s.facts[k]), 0.5) * share).round().clamp(least, most.max(least)))
     });
-    let half = team.map(|t| t * YEAR / 2.0); // What isn't running after half a year hardly pays in the first one.
-    // A team with few hours still begins with the best that it can finish within one year, or within two.
-    let taken = match half { Some(most) => [1.0, 2.0, 4.0].iter().map(|k| within(&worth, &needs, &cost, &hours, &shared, most * k)).find(|t| t.contains(&true)).unwrap_or(vec![false; n]), None => best.clone() };
     let brings: Vec<f64> = s.brings.iter().map(|v| mean(v)).collect();
+    let taken = match team { Some(t) => first_year(&Work { worth: &worth, brings: &brings, needs: &needs, cost: &cost, hours: &hours, shared: &shared }, t), None => best.clone() };
     let line = order(&taken, &brings, &needs, &hours, &shared);
     let open = used(&taken, &needs, m);
     // An idea brings nothing before it runs, so its first year is shorter the later it comes.
@@ -372,6 +460,32 @@ mod tests {
     }
 
     #[test]
+    fn the_first_year_decides_and_comes_close_to_every_possible_plan() {
+        let mut dice = Luck(5);
+        let (mut got, mut could) = (0.0, 0.0);
+        for round in 0..200 {
+            let (n, m) = (3 + round % 7, 1 + round % 4);
+            let brings: Vec<f64> = (0..n).map(|_| dice.next() * 3000.0).collect();
+            let hours: Vec<f64> = (0..n).map(|_| 10.0 + dice.next() * 150.0).collect();
+            let worth: Vec<f64> = (0..n).map(|i| brings[i] * YEAR - hours[i] * 60.0).collect();
+            let shared: Vec<f64> = (0..m).map(|_| dice.next() * 60.0).collect();
+            let cost: Vec<f64> = shared.iter().map(|h| h * 60.0).collect();
+            let needs: Vec<Vec<usize>> = (0..n).map(|_| (0..m).filter(|_| dice.next() < 0.4).collect()).collect();
+            let w = Work { worth: &worth, brings: &brings, needs: &needs, cost: &cost, hours: &hours, shared: &shared };
+            let value = w.until(&first_year(&w, 24.0), 24.0);
+            let best = (0..1u32 << n).map(|set| w.until(&(0..n).map(|i| set >> i & 1 == 1).collect::<Vec<_>>(), 24.0)).fold(0.0, f64::max);
+            if best == 0.0 { continue } // Nothing pays within a year, so it begins with what pays within two.
+            assert!(value >= w.until(&within(&worth, &needs, &cost, &hours, &shared, 24.0 * 6.0), 24.0) - 1e-6 && value <= best + 1e-6, "round {round}");
+            (got, could) = (got + value.max(0.0), could + best);
+        }
+        assert!(got > 0.999 * could, "{got} of {could}");
+        // A great idea that takes eight months goes before small ones that would fill the first half of the year.
+        let none = [vec![], vec![], vec![]];
+        let w = Work { worth: &[1_190_000.0, 20_000.0, 20_000.0], brings: &[100_000.0, 2_000.0, 2_000.0], needs: &none, cost: &[], hours: &[190.0, 70.0, 70.0], shared: &[] };
+        assert!(first_year(&w, 24.0)[0]);
+    }
+
+    #[test]
     fn two_ideas_pay_for_a_connection_that_neither_could_alone() {
         let (taken, value) = select(&[60.0, 60.0, -5.0], &[vec![0], vec![0], vec![]], &[100.0]);
         assert_eq!((taken, value), (vec![true, true, false], 20.0));
@@ -403,6 +517,18 @@ mod tests {
         assert_eq!(given("I run a car repair shop, four people. We can spare 20 hours a month."), ("81".into(), json!({"staff": 4.0}), Some(20.0)));
         assert_eq!(given("12 stores and 2k employees"), ("44-45".into(), json!({"sites": 12.0, "staff": 2000.0}), None));
         assert_eq!(given("We bring the workshop to life"), ("".into(), json!({}), None)); // A word inside another one isn't it.
+    }
+
+    #[test]
+    fn a_line_of_work_is_what_they_do_and_not_what_their_customers_do() {
+        let given = json!({"industries": [{"code": "238220", "words": ["hvac", "cooling"], "lines": ["commercial"]}, {"code": "622", "words": ["hospital"], "lines": ["hospital"]}, {"code": "518", "words": ["data center"], "lines": ["hall"]}],
+            "lines": [{"id": "commercial", "field": "hvac", "code": "238220", "words": ["rooftop unit"], "near": ["hospitals", "stores"]}, {"id": "server", "field": "hvac", "code": "238220", "words": ["data center cooling", "cool*data center"], "near": ["data center"]}, {"id": "hospital", "field": "care", "code": "622", "words": ["hospital"], "near": []}, {"id": "hall", "field": "compute", "code": "518", "words": ["data center"], "near": []}], "asks": []});
+        let lines = |t: &str| { let mut g = given.clone(); g["hear"] = json!(t); let v = hear(&g).unwrap(); (v["code"].as_str().unwrap_or("").to_string(), v["lines"].as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect::<Vec<_>>()) };
+        assert_eq!(lines("We do HVAC for hospitals"), ("238220".into(), vec!["commercial".into()]));
+        assert_eq!(lines("We run a hospital"), ("622".into(), vec!["hospital".into()]));
+        assert_eq!(lines("Data center cooling, and rooftop units").1, ["server", "commercial"]);
+        assert_eq!(lines("We cool data centers").1, ["server"]);
+        assert_eq!(lines("Our data center in Ohio").1, ["hall"]);
     }
 
     #[test]

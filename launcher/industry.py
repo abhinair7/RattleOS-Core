@@ -1,7 +1,8 @@
 """Where AI pays in a company, and what its IT team should do first.
 
-Industries are the official ones (NAICS 2022). How work runs in each is in the files of `trades/`, which anybody can read, correct or
-add to. The engine (engine/src/reach.rs) finds the set of ideas that brings most when what they share is connected once, and fits it
+A company has one or more lines of work, sorted by what companies do today (`trades/fields/`). The official industries (NAICS 2022) stand
+beside them, since banks, insurers and offices ask for that code. How work runs is in the files of `trades/`, which anybody can read,
+correct or add to. The engine (engine/src/reach.rs) finds the set of ideas that brings most when what they share is connected once, and fits it
 into the hours the team has. No model is asked, and nothing leaves this computer. Numbers that nobody gave are ranges, and are shown
 as that."""
 
@@ -15,6 +16,7 @@ import threading
 from .bases import ask as engine
 
 ROOT = Path(__file__).resolve().parent.parent / "trades"
+MOST, WAYS = 6, 4  # Lines of work, and kinds of work, that one company has.
 KINDS = ("visits", "makes", "moves", "sells", "grows", "books", "cases", "projects", "network")
 NAMED = re.compile(r"\b(?:agent|bot|assistant|model|app|system|workflow|tool)s? (?:that|which|to|who|for)\b|\bbuild (?:me |us )?(?:something|an?|the)\b", re.I)
 HOW = re.compile(r"\b(?:where|how)\b.{0,40}\b(?:start|begin|approach|go about|first|pay)|\b(?:start|begin) with\b", re.I)
@@ -30,6 +32,22 @@ def files():
     """Every file, checked for what the engine and the page rely on. One that somebody added counts as soon as it lies there."""
     out = {p.stem: json.loads(p.read_text()) for p in sorted(ROOT.glob("*.json"))}
     return out.pop("industries")["industries"], out.pop("bases")["bases"], out
+
+
+def fields():
+    """Every field with its lines of work, its ideas and its own numbers."""
+    return [json.loads(p.read_text()) for p in sorted((ROOT / "fields").glob("*.json"))]
+
+
+def usual(code, everywhere=None):
+    """The lines of work that an industry of the official list has as a rule."""
+    return [line["id"] for f in everywhere or fields() for line in f["lines"] if code in line["usual"]][:3]
+
+
+def keys(idea):
+    """The numbers that an idea is worked out from."""
+    parts = [*idea["loses"], idea.get("by"), *(e.get("per") for e in idea.get("each", [])), *(idea.get("model") or {}).get("asked", []), *(idea.get("proof") or {}).get("per", []), (idea.get("proof") or {}).get("share")]
+    return [p for p in parts if isinstance(p, str)]
 
 
 def counted(state):
@@ -69,8 +87,13 @@ class Industry:
     def does(self):
         """What the company does, in a few words, for an agent that works for it."""
         held = self.held()
-        found = next((i for i in files()[0] if i["code"] == held.get("code")), None)
-        return f"{found.get('short') or found['name']}. {' '.join(files()[2][k]['line'] for k in held['kinds'])}" if found else ""
+        return " ".join(f"{line['name']}: {line['does']}" for _, line in self.lines(held)) if held.get("code") else ""
+
+    @staticmethod
+    def lines(held):
+        """The chosen lines of work, each with its field. A company that was set up before there were any gets the usual ones."""
+        known = {line["id"]: (f, line) for f in fields() for line in f["lines"]}
+        return [known[i] for i in held.get("lines") or usual(held["code"]) if i in known]
 
     # What applies to this company
 
@@ -80,19 +103,47 @@ class Industry:
         found = next((i for i in industries if i["code"] == held["code"]), None)
         if not found:
             raise ValueError("That industry isn't in the list.")
-        parts = [kinds["office"], *(kinds[k] for k in held["kinds"]), *([kinds[found["own"]]] if found.get("own") else [])]
-        asks, ideas = {}, []
-        for part in parts:
-            for a in part.get("asks", []):
-                # A trade's own words for a number replace the general ones. Otherwise the first kind of work says what it is.
-                if a["key"] not in asks or part["id"] == found.get("own"):
-                    asks[a["key"]] = a
-            ideas += [{**i, "of": part["id"]} for i in part["ideas"]]
+        lines, everywhere = self.lines(held), fields()
+        ours = {line["id"] for _, line in lines}
+        home = {i["id"]: (part, i) for part in [*kinds.values(), *everywhere] for i in part["ideas"]}
+        ideas = {i["id"]: {**i, "of": k} for k in ["office", *held["kinds"]] for i in kinds[k]["ideas"]}
+        for _, line in lines:
+            for i in line["ideas"]:
+                ideas.setdefault(i, {**home[i][1], "of": home[i][0]["id"]})
+                ideas[i] = {**ideas[i], "lines": [*ideas[i].get("lines", []), line["id"]]}
+        ideas = list(ideas.values())
+        asks = {}
+        for k in ["office", *held["kinds"]]:
+            for a in kinds[k].get("asks", []):
+                asks.setdefault(a["key"], a)  # The first kind of work says what a number is.
+        # A field's own words for a number replace the general ones, and those of the first line that has some go before the field's.
+        special = {}
+        for f, line in lines:
+            for a in f["asks"]:
+                if line["id"] in a.get("for", []) or not a.get("for"):
+                    if a["key"] not in special or a.get("for") and not special[a["key"]].get("for"):
+                        special[a["key"]] = a
+        asks.update({k: a for k, a in special.items() if k in asks})
+        # An idea brings the numbers it needs along, from its own field first.
+        general = {a["key"]: a for part in [*everywhere, *kinds.values()] for a in reversed(part.get("asks", [])) if not a.get("for")}
+        used = {n for i in ideas for n in i["needs"]}
+        for b in bases:
+            if b["id"] in used and b.get("ask") and b["ask"]["key"] not in special:
+                general[b["ask"]["key"]] = b["ask"]  # What a connection has to be told where the company's work has no such number.
+        wanted, needed = [(k, home[i["id"]][0]) for i in ideas for k in keys(i)] + [(b["each"]["per"], {}) for b in bases if b["id"] in used and b.get("each")], {"staff", "hour"}
+        wanted += [(k, {}) for k, a in asks.items() if a.get("of_staff")]  # How large a part is says how large the company is.
+        while wanted:
+            k, part = wanted.pop()
+            needed.add(k)
+            if k not in asks:
+                asks[k] = special.get(k) or next((a for a in part.get("asks", []) if a["key"] == k and not a.get("for")), None) or general[k]
+            if asks[k].get("per") and asks[k]["per"] not in needed:
+                wanted.append((asks[k]["per"], part))
+        asks = {k: a for k, a in asks.items() if k in needed}
         state = self.desk.state() if self.desk.ready() else {}
         documents = self.desk.documents.view()["rows"] if self.desk.documents.file.exists() else []
         there = {b["id"] for b in bases if b.get("have") and (documents if b["have"] == "documents" else state.get(b["have"]))}
         have = {b["id"]: held.get("have", {}).get(b["id"], b["id"] in there) for b in bases}
-        used = {n for i in ideas for n in i["needs"]}
         records = counted(state)
         known = {**{k: v for k, v in records.items() if k in asks}, **held.get("known", {})}
         # How large one part of a company is says how large the others are: 120 technicians aren't a company of 40 people.
@@ -106,7 +157,10 @@ class Industry:
         # A number can only rest on one that stands before it.
         line = []
         while len(line) < len(asks):
-            line += [k for k, a in asks.items() if k not in line and (not a.get("per") or a["per"] in line)]
+            more = [k for k, a in asks.items() if k not in line and (not a.get("per") or a["per"] in line)]
+            if not more:
+                raise ValueError(f"These numbers rest on each other: {', '.join(k for k in asks if k not in line)}.")
+            line += more
         return found, [asks[k] for k in line], ideas, [{**b, "have": have[b["id"]]} for b in bases if b["id"] in used], known
 
     def work_out(self, held):
@@ -118,7 +172,7 @@ class Industry:
         said = engine("reach", {**given, "team": held["team"]} if "team" in held else {**given, "spare": ["staff", 0.3, 16, 400]})
         by = {i["id"]: i for i in said["ideas"]}
         return {
-            "industry": {**{k: found.get(k) for k in ("code", "name", "short")}, **self.uses(found["code"])}, "kinds": [{"id": k, "name": self.kind(k)} for k in held["kinds"]],
+            "industry": {**{k: found.get(k) for k in ("code", "name", "short")}, **self.uses(found["code"])}, **self.work(held), "kinds": [{"id": k, "name": self.kind(k)} for k in held["kinds"]],
             **{k: said[k] for k in ("order", "year", "low", "high", "pays", "month", "all", "time", "hours", "apart", "together", "months", "cost", "ask", "team")}, "guessed": "team" not in held,
             "ideas": [{**{("what" if k == "does" else k): v for k, v in i.items() if k not in ("loses", "ways", "upkeep", "model", "each", "by")}, **by.get(i["id"], {"does": "out"})} for i in ideas],
             "bases": [{**b, **next(x for x in said["bases"] if x["id"] == b["id"])} for b in bases],
@@ -131,13 +185,24 @@ class Industry:
         sector = lambda c: int(c[:2]) <= int(code[:2]) <= int(c[-2:])
         return next(({k: i.get(k) for k in ("uses", "fewer")} for i in files()[0] if (len(i["code"]) == 2 or "-" in i["code"]) and sector(i["code"])), {})
 
+    def work(self, held):
+        """The company's lines of work with what changed in them, and what else companies in the same fields do."""
+        lines = self.lines(held)
+        ours, near = {line["id"] for _, line in lines}, {f["id"]: f for f, _ in lines}
+        return {
+            "word": lines[0][1]["name"] if len(lines) == 1 else lines[0][0]["short"] if len(near) == 1 else lines[0][1]["name"], "field": lines[0][0]["id"],
+            "lines": [{**{k: line.get(k) for k in ("id", "name", "does", "now", "source", "ideas", "next")}, "field": f["name"]} for f, line in lines],
+            "beside": [{"name": f["name"], "lines": [{k: line[k] for k in ("id", "name", "does")} for line in f["lines"] if line["id"] not in ours]} for f in near.values()],
+        }
+
     def kind(self, k):
         return read(k)["name"]
 
     def view(self):
         industries, _, kinds = files()
         held = self.held()
-        out = {"industries": [{k: i.get(k) for k in ("code", "name", "short", "kinds")} for i in industries], "all": [{"id": k, "name": kinds[k]["name"], "line": kinds[k]["line"]} for k in KINDS], "plan": None}
+        out = {"industries": [{k: i.get(k) for k in ("code", "name", "short", "kinds")} for i in industries], "all": [{"id": k, "name": kinds[k]["name"], "line": kinds[k]["line"]} for k in KINDS], "plan": None,
+               "fields": [{**{k: f[k] for k in ("id", "name", "line")}, "lines": [{k: line[k] for k in ("id", "name", "does")} for line in f["lines"]]} for f in sorted(fields(), key=lambda f: f["name"])]}
         if held.get("code"):
             out["plan"] = self.work_out(held)
         elif self.desk.ready() and self.desk.state().get("machines"):
@@ -147,8 +212,13 @@ class Industry:
     def hear(self, text):
         """The industry and the numbers in a sentence. Nothing is kept."""
         industries, _, kinds = files()
-        said = engine("reach", {"hear": text, "industries": industries, "asks": [{**a, "of": k} for k, part in kinds.items() for a in part.get("asks", [])]})
-        return said
+        everywhere = fields()
+        return engine("reach", {
+            "hear": text, "industries": [{**i, "lines": usual(i["code"], everywhere)} for i in industries],
+            "lines": [{**{k: line[k] for k in ("id", "words", "near", "code", "kinds")}, "field": f["id"]} for f in everywhere for line in f["lines"]],
+            # What a field says about a number goes before what every kind of work says.
+            "asks": [{**a, "of": part["id"]} for part in [*everywhere, *kinds.values()] for a in part.get("asks", [])],
+        })
 
     def meant(self, text):
         """Whether a sentence is about how to begin with AI in a company of some kind, and which."""
@@ -168,8 +238,8 @@ class Industry:
                 if not isinstance(text, str) or not text.strip() or len(text) > 4000:
                     raise ValueError("Say what your company does in at most 4,000 characters.")
                 said = self.hear(text)
-                if said["code"] and said["code"] != held.get("code"):
-                    held = self.pick(said["code"])
+                if said["code"] and (said["code"] != held.get("code") or said["lines"] and set(said["lines"]) - set(held.get("lines", []))):
+                    held = {**self.pick(said["code"], said["lines"] or None), **{k: held[k] for k in ("team", "have", "known") if k in held}}
                 elif not said["code"] and not held.get("code"):
                     return {**self.view(), "unknown": True}
                 allowed = {a["key"] for a in self.gather(held)[1]}
@@ -178,12 +248,17 @@ class Industry:
                     held["team"] = said["team"]
             elif what == "pick":
                 held = {**self.pick(body.get("code")), **{k: held[k] for k in ("team", "have") if k in held}}
+            elif what == "lines":
+                ids, known = body.get("lines"), {line["id"]: line for f in fields() for line in f["lines"]}
+                if not isinstance(ids, list) or not 1 <= len(ids) <= MOST or len(set(map(str, ids))) < len(ids) or any(i not in known for i in ids):
+                    raise ValueError(f"Pick between one and {MOST} lines of work.")
+                held = {**self.pick(known[ids[0]]["code"], ids), **{k: held[k] for k in ("team", "have", "known", "without") if k in held}}
             elif not held.get("code"):
                 raise ValueError("Say first what your company does.")
             elif what == "kinds":
                 kinds = body.get("kinds")
-                if not isinstance(kinds, list) or not 1 <= len(kinds) <= 3 or len(set(map(str, kinds))) < len(kinds) or any(k not in KINDS for k in kinds):
-                    raise ValueError("Pick between one and three ways of working.")
+                if not isinstance(kinds, list) or not 1 <= len(kinds) <= WAYS or len(set(map(str, kinds))) < len(kinds) or any(k not in KINDS for k in kinds):
+                    raise ValueError("Pick between one and four ways of working.")
                 held["kinds"] = kinds
             elif what == "number":
                 key, value = body.get("key"), body.get("value")
@@ -215,11 +290,12 @@ class Industry:
         return self.view()
 
     @staticmethod
-    def pick(code):
-        found = next((i for i in files()[0] if i["code"] == code), None)
-        if not found:
+    def pick(code, lines=None):
+        """A fresh start for an industry of the official list, or for lines of work that were named."""
+        if not any(i["code"] == code for i in files()[0]):
             raise ValueError("That industry isn't in the list.")
-        return {"code": code, "kinds": found["kinds"]}
+        lines, known = lines or usual(code), {line["id"]: line for f in fields() for line in f["lines"]}
+        return {"code": code, "lines": lines, "kinds": list(dict.fromkeys(k for i in lines for k in known[i]["kinds"]))[:WAYS]}
 
     @staticmethod
     def number(value):

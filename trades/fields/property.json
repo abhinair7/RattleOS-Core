@@ -1,0 +1,16 @@
+{
+  "id": "property",
+  "name": "Property",
+  "short": "Real estate",
+  "line": "Homes and rooms that others live and work in.",
+  "asks": [],
+  "ideas": [
+    {"id": "lease", "name": "What does the lease say?", "hurts": "Who pays for the roof? The answer is on page 41, in a contract from 2009.", "does": "Each lease gives its dates, its promises and its rent to one table, with the page. A person checks what the machine read.", "loses": ["units", [0.03, 0.12], "hour"], "ways": [{"from": 0, "way": "model", "gain": [0.2, 0.5], "setup": [25, 90]}], "upkeep": [3, 12], "needs": ["papers", "cases"], "first": {"app": "documents"}, "model": {"asked": ["units", [0.05, 0.2]], "seconds": [20, 90]}},
+    {"id": "vacant", "name": "Rooms that stand empty", "hurts": "Between two tenants lie six weeks, and four of them are waiting.", "does": "Each step has its day and its person: notice, painter, photos, viewing, contract. What waits longest comes first.", "loses": ["units", [0.01, 0.03], [600, 1800]], "ways": [{"from": 0, "way": "rule", "gain": [0.1, 0.3], "setup": [15, 50]}], "upkeep": [3, 10], "needs": ["jobs", "plan"], "first": {"app": "bases"}}
+  ],
+  "lines": [
+    {"id": "apartments", "name": "Homes for rent", "does": "Rents out and looks after homes.", "now": "Programs that set rents from what competitors charge have been fought in court. A rent has to come from your own numbers.", "words": ["apartment", "property manag", "landlord", "rental homes", "multifamily", "housing", "student housing", "homeowners association", "hoa"], "near": ["units", "tenants"], "code": "531", "usual": ["531", "53"], "kinds": ["network", "cases"], "ideas": ["vacant", "lease", "either"], "next": {"what": "Repairs that are ordered before the tenant writes", "until": "sensors for water and heat that tenants agree to"}},
+    {"id": "offices", "name": "Offices, shops and halls", "does": "Rents out and runs commercial buildings.", "now": "Limits on what buildings may emit cost money now: New York charges $268 for each ton above them.", "source": ["Facilities Dive", "https://www.facilitiesdive.com/news/map-tracking-building-performance-standards-across-the-us/743214/"], "words": ["office building", "commercial real estate", "commercial property", "shopping center", "industrial park", "coworking", "facility manag", "facilities manag"], "near": ["offices"], "code": "531", "usual": [], "kinds": ["network", "cases"], "ideas": ["lease", "limit", "used"], "next": {"what": "A building that rents a room for two hours by itself", "until": "locks, cleaning and insurance that work by the hour"}},
+    {"id": "agents", "name": "Real estate brokers", "does": "Helps people to buy, sell and rent.", "now": "Buyers have seen everything before they call. They pay for judgement and for the papers.", "words": ["real estate agent", "realtor", "real estate broker", "brokerage", "real estate compan", "title compan", "escrow", "appraiser"], "near": [], "code": "531", "usual": [], "kinds": ["cases", "books"], "ideas": ["missing", "missed", "estimate"], "next": {"what": "A sale in a week", "until": "titles, loans and checks that don't wait for each other"}}
+  ]
+}

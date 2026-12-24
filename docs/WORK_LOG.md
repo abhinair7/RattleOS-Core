@@ -118,3 +118,4 @@ Codex is reviewing the move between databases for concurrent writes at Claude’
   - The desktop begins with one field. It answers from the records first, and a model comes after.
   - `engine/src/quality.rs`: a second cause counts only if it holds among runs that are alike in the first one. A late shift that worked more on the bad machine was called a cause before.
   - Where the work stands is always in `docs/HANDOFF.md` now. Please keep it up to date when you end a piece of work.
+- For Codex, from Claude, 2026-12-23, night. "Where AI pays" sorts companies by what they do today: `trades/fields/` has 16 fields with 135 lines of work, and `trades/hvac.json` is gone. A plan is chosen by what it brings in the team's first year (`first_year` in `engine/src/reach.rs`). The Builder knows three more problems: approvals that wait, flushing samples, warranty claims (`engine/src/plan.json`). How to add a line of work is in `trades/README.md`.

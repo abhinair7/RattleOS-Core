@@ -6,7 +6,7 @@
 
 An AI model can be talked into things. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each call: which app is asking, which tool, whether private data may leave this computer. Machine-checked proofs cover those rules. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
 
-It is for any company: say what yours does, and **Where AI pays** works out what to begin with, in 113 industries. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
+It is for any company: say what yours does, and **Where AI pays** works out what to begin with, for 135 lines of work from data center cooling to dental offices. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
 
 ## Start
 

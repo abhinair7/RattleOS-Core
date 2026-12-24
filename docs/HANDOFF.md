@@ -9,7 +9,7 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 - Opening RattleOS is enough. There is no link and no setup before it. A browser that was let in once proves itself at each start, without anybody noticing.
 - The desktop begins with one field, "What do you need?". The records answer at once, a change waits for a yes, and what takes reading starts an agent that can read and can't change anything.
 - Supply chain, production, planning, quality, records, workflows, agents, the Builder, security and records on a USB stick are built and tested.
-- "Where AI pays" knows 113 industries by their official code. That sorting is too old for what companies do in 2026.
+- "Where AI pays" sorts companies by what they do in 2026: 16 fields, 135 lines of work. Each says what changed, what helps today, what could come next and what is missing for it. The official industry stands beside it.
 
 ## Files of the current work
 | Work | Files |
@@ -20,6 +20,7 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 | Industries | `trades/`, `launcher/industry.py`, `engine/src/reach.rs`, `launcher/page/industry.js` |
 
 ## What changed last
+- A plan is chosen by what it brings in the team's first year. Before, only what fit into half a year of hours counted, and an idea worth $136,000 a month waited because it took eight months. The numbers are ranges by judgement until a company gives its own.
 - Before each backup the records are held against the last clean copy (`apps/clean.py`). Changes that the log doesn't know, many rows gone and text that looks encrypted are named, a person decides, and the last clean copy stays. About 1,170 ordinary operations of the tests gave no false alarm.
 - A browser no longer sends a lasting key. Both sides prove themselves at each start (`launcher/browsers.py`). An agent picks its model before it is decided what may leave this computer.
 - A browser's key counts only at the address where it was made, a script that another program left there is removed at the first visit, and a yes to changed records counts only for what was on the screen.
@@ -34,11 +35,10 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 - A list of everything that was tested, on the start. Only what needs a person belongs there.
 
 ## What comes next
-1. Sort every industry by what companies do today, HVAC deepest. A company picks one or more lines of work. Each says what changed, with its source, what pays now, and what could come next and what is missing for it.
-2. Agents that each play one real user, from an HVAC owner to a bank's IT lead, with a real job and no hints. Few at a time. Fix what stops them, then send them in again.
-3. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
-4. Records for installed equipment, and the window Maintenance.
-5. The other notes in PLAN.md, then the public release: README, a contributor guide, the name, a fresh Linux proof run.
+1. Agents that each play one real user, from an HVAC owner to a bank's IT lead, with a real job and no hints. Few at a time. Fix what stops them, then send them in again.
+2. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
+3. Records for installed equipment, and the window Maintenance.
+4. The other notes in PLAN.md, then the public release: README, a contributor guide, the name, a fresh Linux proof run.
 
 ## Rules that were learned the hard way
 - Nothing may stand between opening RattleOS and using it.

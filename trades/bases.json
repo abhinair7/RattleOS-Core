@@ -7,7 +7,7 @@
     {"id": "money", "short": "Invoices and costs", "name": "Invoices and costs", "hours": [8, 40], "app": "invoices", "have": "invoices"},
     {"id": "parts", "short": "Parts and stock", "name": "Parts and stock", "hours": [10, 50], "app": "stock", "have": "products"},
     {"id": "papers", "short": "Manuals and files", "name": "Manuals, contracts and other files", "hours": [4, 20], "app": "documents", "have": "documents"},
-    {"id": "readings", "short": "Readings", "name": "Readings from the equipment, never control of it", "hours": [20, 80], "each": {"hours": [0.5, 3], "per": "units"}, "app": "connections"},
+    {"id": "readings", "short": "Readings", "name": "Readings from the equipment, never control of it", "hours": [20, 80], "each": {"hours": [0.05, 0.4], "per": "units"}, "ask": {"key": "units", "ask": "Machines and rooms that would be measured", "low": 6, "high": 80, "nouns": []}, "app": "connections"},
     {"id": "orders", "short": "Orders", "name": "Orders and deliveries", "hours": [10, 50], "app": "orders", "have": "orders"},
     {"id": "plan", "short": "Calendar", "name": "The calendar, and who can do what", "hours": [8, 30], "app": "planning"},
     {"id": "tickets", "short": "Requests", "name": "Requests to IT", "hours": [6, 25], "app": "bases"},

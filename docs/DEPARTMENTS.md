@@ -247,13 +247,13 @@ What each department of a manufacturer struggles with, decides and measures, and
 The same shape with other records: **fields and crops** (water balance, growing degree days, cost and margin per acre), **livestock** (feed cost, growth, losses), **machinery** (hours, service before harvest), **selling** (contracts against expected harvest; no trading advice), **finance** (current ratio, debt to assets, cost groups), **compliance** (treatments, lots and certificates). Formulas and tests are in PLAN_FACTS.
 
 ## In other trades
-The departments above were read for a manufacturer. `trades/` holds what other companies live from: nine kinds of work, 113 industries, 54 ideas. HVAC is the first in depth.
+The departments above were read for a manufacturer. `trades/` holds what other companies live from. It sorts them by what they do in 2026: 16 fields with 135 lines of work, from GPU clouds and data center cooling to dental offices and quarries. A company picks one or several. The 113 official industries stand beside them, for banks, insurers and offices that ask for the code. HVAC goes deepest, with 12 lines of work.
 
 ### HVAC and field service
 - **Hurts:** contracts lapse unnoticed, the van leaves without the part, calls go unanswered in the evening, reports are typed up after the last visit, old systems fail on the hottest day and the customer takes whoever comes first.
 - **Decides:** who drives where; repair or replace; which contracts to call about; what a guarantee of running hours would cost.
 - **KPIs:** fixed on the first visit, second visits within 30 days, contracts renewed, quotes won and days until the quote, billed share of paid hours, leak rate per system.
-- **RattleOS:** works out which of 22 ideas pay at this size and which connections they share. Leak rates and repair dates come out by arithmetic. An agent is suggested for one idea of 22.
+- **RattleOS:** works out which of about 25 ideas pay at this size and which connections they share. Leak rates and repair dates come out by arithmetic. An agent is suggested for one of them.
 - **The law:** since January 1, 2026, leak rules cover systems from 15 pounds of a refrigerant with an HFC or a substitute with a warming potential above 53, except home and light commercial air conditioning ([EPA](https://www.epa.gov/system/files/documents/2026-01/er-r-fact-sheet-leak-repair-2026-01-13_1.pdf)).
 - **Object:** a pressure gauge.
 - **To do:** customers' installed systems as records, dispatch, contracts, quotes, warranty.

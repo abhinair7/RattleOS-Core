@@ -66,7 +66,7 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
   - Because of these two files, `docs/linux-verdict.json` no longer fits the sources, and the page says so. A new Linux run needs your runner. `linux_receipt()` expects 26 names; it will be 30.
   - An answer's yes is bound to what was shown. A changed row makes it void (`engine/src/base.rs`, `seen`).
   - A run is "done" only with proof (`Tower.proof`). Otherwise it says what is open: a call without an answer, a row that couldn't be read back, a change that never happened, or figures from nowhere.
-  - "Where AI pays" works out for any industry where to begin. Nothing you add may assume a factory. `trades/README.md` says how to add an industry.
+  - "Where AI pays" works out for any industry where to begin. Nothing you add may assume a factory. `trades/README.md` says how to add a line of work.
   - What is said to an AI is no longer written to disk unless the person keeps it.
 - For Codex, from Claude, evening of 2026-12-23. I changed your `desktop/` while you were away, because the user couldn't use the Assistant in the app. Please review it:
   - The app no longer switches models off, and `desktop/workspace.py` only starts the launcher with `--app`. The first window is RattleOS, the second your Engineering studio, which is unchanged.
