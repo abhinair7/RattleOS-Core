@@ -51,7 +51,15 @@ def type(_):
 
 
 def twice(_):
-    """Python keeps the last of two equal keys and of two functions with one name, without a word. So a second one takes the place of something that worked."""
+    """Python keeps the last of two equal keys, of two functions or values with one name, and of two fields that an object begins with, without a
+    word. So a second one takes the place of something that worked."""
+    def given(body, kind):
+        """What a run of statements gives a new value to: names, or fields of the object itself. One that is worked out from its last value isn't new."""
+        for s in body:
+            for target in s.targets if isinstance(s, ast.Assign) else []:
+                for t in target.elts if isinstance(target, ast.Tuple) else [target]:
+                    if isinstance(t, kind) and not any(ast.dump(n) == ast.dump(t).replace("Store()", "Load()") for n in ast.walk(s.value)) and (kind is ast.Name or isinstance(t.value, ast.Name) and t.value.id == "self"):
+                        yield (t.id if kind is ast.Name else f"self.{t.attr}", t.lineno)
     found, files = [], [f for folder in ("apps", "infra", "launcher", "desktop", "ci", "tests") for f in sorted((ROOT / folder).rglob("*.py"))] + [ROOT / "rattleos", ROOT / "launch.py", ROOT / "mcp_gate.py"]
     for file in files:
         for node in ast.walk(ast.parse(file.read_text())):
@@ -59,6 +67,9 @@ def twice(_):
                 names = [(k.value, k.lineno) for k in node.keys if isinstance(k, ast.Constant)]
             elif isinstance(node, (ast.ClassDef, ast.Module)):
                 names = [(d.name, d.lineno) for d in node.body if isinstance(d, (ast.FunctionDef, ast.ClassDef)) and not d.decorator_list]
+                names = sorted([*names, *given(node.body, ast.Name)], key=lambda n: n[1]) if isinstance(node, ast.Module) else names
+            elif isinstance(node, ast.FunctionDef) and node.name == "__init__":
+                names = list(given(node.body, ast.Attribute))
             else:
                 continue
             seen = set()
@@ -79,6 +90,20 @@ def twice(_):
                 if names in laid:
                     found.append(f"launcher/desk.html: {names} is laid out twice")
                 laid.add(names)
+    return not found, f"{len(files)} files", "\n".join(found)
+
+
+ONE = [  # What one place does for all others, so that what it promises holds everywhere: the words, where they may stand, and what to do instead.
+    (r"links\.server\(", "meter", "Only the meter knows the address and key of a server."),
+    (r"/api/(?:chat|generate|embed)\b|chat/completions|v1/(?:messages|responses|embeddings)", "meter attack bench connections", "Ask a model through the meter. Then the call is allowed, counted and stopped like every other."),
+    (r"mode=ro\b", "desk kernel tower activity", "Open it with store.reading, which doesn't disturb who writes. Only the gate's journal is read the other way."),
+]
+
+
+def one(_):
+    """Models are asked in one place, and files are read in one way."""
+    files = sorted((ROOT / "launcher").glob("*.py"))
+    found = [f"launcher/{f.name}:{n}: {why}" for f in files for n, line in enumerate(f.read_text().splitlines(), 1) for words, where, why in ONE if f.stem not in where.split() and re.search(words, line)]
     return not found, f"{len(files)} files", "\n".join(found)
 
 
@@ -106,7 +131,7 @@ def main(wanted):
         import launch
         launch.install_prebuilt()
     os.environ.setdefault("RATTLEOS_TEST_BINARY", str(binary))
-    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("twice", twice), ("offline", offline), ("leaks", leaks)]
+    jobs = [(f"tests.{f.stem}", tests) for f in sorted((ROOT / "tests").glob("test_*.py"))] + [("desktop.test_workspace", tests), ("page", page), ("type", type), ("twice", twice), ("one", one), ("offline", offline), ("leaks", leaks)]
     jobs = [j for j in jobs if not wanted or j[0].split(".")[-1] in wanted]
     began, bad = time.time(), 0
     with ThreadPoolExecutor(min(5, os.cpu_count() or 1)) as pool:

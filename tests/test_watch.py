@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from apps import business
-from launcher import bases
+from launcher import bases, watch
 from launcher.desk import Desk
 from tests.test_desk import Policy
 
@@ -47,6 +47,17 @@ class Watching(unittest.TestCase):
         self.assertEqual(self.ask("Which site has the fewest contracts?")[0]["text"], "Main has the fewest, 1 of 5 in Contracts.")
         self.assertEqual(self.ask("Which site has the most contracts?")[0]["text"], "Memorial Dr and S Lewis have the most, 2 each of 5 in Contracts.")
         self.assertEqual(self.ask("What is the average yearly amt?")[0]["text"], "Yearly Amt is on average 2,660 for 5 in Contracts.")
+        self.assertEqual(self.ask("Which site brings in the most?")[0]["text"], "Memorial Dr has the highest Yearly Amt, 9,700 of 13,300, in Contracts.")
+        [said] = self.ask("top 2 customers by yearly amt")
+        self.assertEqual([r[0] for r in said["rows"]], ["Cherry Cafe", "Rudy's Diner"])
+        [said] = self.ask("most expensive contracts")
+        self.assertTrue(said["text"].endswith("Below are the 5 with the highest Yearly Amt."), said["text"])
+        [said] = self.ask("contracts per month")
+        self.assertEqual((said["columns"][0], said["rows"][-1][0], sum(r[1] for r in said["rows"])), ("Month", "Empty", 5))
+        self.assertRegex(said["rows"][0][0], r"^[A-Z][a-z]{2} 20\d\d$")
+
+    def test_a_small_number_is_not_rounded_away(self):
+        self.assertEqual([watch.number(n) for n in (0.0042, 0.889, 0.05, 1234.5, 0.0, 7)], ["0.0042", "0.89", "0.05", "1,234.5", "0", "7"])
 
     def test_a_word_that_means_nothing_there_is_not_passed_over(self):
         for question in ("Which contracts in Tulsa end in the next 60 days?", "Which contracts are profitable?", "Which contracts did Ray sign?"):

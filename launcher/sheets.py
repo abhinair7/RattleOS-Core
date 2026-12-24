@@ -16,7 +16,7 @@ import zipfile
 import zlib
 
 MOST = 40_000_000  # Bytes of one part, unpacked.
-ROWS, COLUMNS, CELLS = 50_000, 200, 1_000_000
+ROWS, COLUMNS, CELLS, CELL = 50_000, 200, 1_000_000, 32_767  # The last is Excel's own limit for the text of one cell.
 SPACE = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 LINK = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 DAYS = {*range(14, 23), *range(27, 37), *range(45, 48), *range(50, 59)}  # Excel's own number formats that show a date or a time.
@@ -92,7 +92,7 @@ def dated(box):
 
 
 def grid(box, target, words, days, early):
-    out, cells = [], 0
+    out, cells, size = [], 0, 0
     for row in part(box, target).iter(SPACE + "row"):
         line = []
         for cell in row.iter(SPACE + "c"):
@@ -115,7 +115,9 @@ def grid(box, target, words, days, early):
                 except (ValueError, OverflowError):
                     pass
             if text.strip():
-                cells += 1
+                cells, size = cells + 1, size + len(text)
+                if len(text) > CELL or size > MOST:  # Many cells can point to one long text, so a small file can become a huge one.
+                    raise ValueError("This Excel file is too large. Save the sheet as CSV.")
                 if at >= COLUMNS or cells > CELLS or len(out) >= ROWS:
                     raise ValueError(f"The sheet is too large. RattleOS takes {ROWS:,} rows and {COLUMNS} columns at a time.")
                 line += [""] * (at - len(line)) + [text.strip()]

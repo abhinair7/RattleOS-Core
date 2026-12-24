@@ -4,7 +4,7 @@
 
 use crate::base::{Base, quote};
 use crate::kernel::Kernel;
-use crate::sqlite::Cell;
+use crate::sqlite::{Cell, Db};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -18,7 +18,7 @@ pub const ACTIONS: [&str; 4] = ["find", "add", "edit", "remove"];
 const LIMIT: u64 = 1 << 20;
 const AT_ONCE: usize = 64;
 
-fn hash(text: &str) -> String {
+pub fn hash(text: &str) -> String {
     Sha256::digest(text).iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -66,15 +66,16 @@ pub fn change_keys(base: &Base, path: &Path, given: &Value) -> Result<Value, Str
     Ok(json!({"keys": shown, "made": made}))
 }
 
-struct Asked {
-    method: String,
-    path: Vec<String>,
+pub struct Asked {
+    pub method: String,
+    pub path: Vec<String>,
     query: Map<String, Value>,
-    key: String,
+    pub key: String,
     host: String,
-    origin: Option<String>,
-    body: Vec<u8>,
+    pub origin: Option<String>,
+    pub body: Vec<u8>,
     size: u64,
+    pub more: Vec<(String, String)>, // Headers that mean something to a model's server and nothing here.
 }
 
 fn unescape(text: &str) -> Option<String> {
@@ -105,9 +106,9 @@ fn own(host: &str) -> Option<&str> {
 }
 
 /// Read one request, or say why it can't be answered.
-fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
+pub fn read(stream: &TcpStream, most: u64) -> Result<Option<Asked>, (u16, String)> {
     let bad = |why: &str| (400, why.to_string());
-    let mut lines = BufReader::new(stream).take(LIMIT + 16_384);
+    let mut lines = BufReader::new(stream).take(most + 16_384);
     let mut line = String::new();
     lines.read_line(&mut line).map_err(|_| bad("The request can't be read."))?;
     if line.is_empty() {
@@ -124,7 +125,7 @@ fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
             let (k, v) = p.split_once('=').unwrap_or((p, ""));
             Some((unescape(k)?, json!(unescape(v)?)))
         }).collect::<Option<_>>().ok_or_else(|| bad("The address can't be read."))?,
-        key: String::new(), host: String::new(), origin: None, body: Vec::new(), size: 0,
+        key: String::new(), host: String::new(), origin: None, body: Vec::new(), size: 0, more: Vec::new(),
     };
     let (mut length, mut host) = (0, String::new());
     loop {
@@ -142,6 +143,8 @@ fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
             "content-length" => length = value.trim().parse::<u64>().map_err(|_| bad("The length can't be read."))?,
             "transfer-encoding" => return Err((411, "Send a Content-Length.".into())),
             "authorization" => asked.key = value.trim().strip_prefix("Bearer ").unwrap_or("").into(),
+            "x-api-key" if asked.key.is_empty() => asked.key = value.trim().into(), // Where Anthropic's own library puts it.
+            name @ ("anthropic-version" | "anthropic-beta") => asked.more.push((name.into(), value.trim().into())),
             "origin" => asked.origin = Some(value.trim().into()),
             "host" => host = value.trim().into(),
             _ => {}
@@ -151,8 +154,8 @@ fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
     if !here(&host) {
         return Err((403, "This API answers only on this computer.".into()));
     }
-    if length > LIMIT {
-        return Err((413, "That is more than 1 MB.".into()));
+    if length > most {
+        return Err((413, format!("That is more than {} MB.", most >> 20)));
     }
     asked.body.resize(length as usize, 0);
     lines.read_exact(&mut asked.body).map_err(|_| bad("The request ended early."))?;
@@ -161,11 +164,11 @@ fn read(stream: &TcpStream) -> Result<Option<Asked>, (u16, String)> {
     Ok(Some(asked))
 }
 
-fn local(origin: &str) -> bool {
+pub fn local(origin: &str) -> bool {
     origin.split_once("://").is_some_and(|(scheme, host)| ["http", "https"].contains(&scheme) && here(host))
 }
 
-fn head(status: u16, kind: &str, origin: Option<&String>) -> String {
+pub fn head(status: u16, kind: &str, origin: Option<&String>) -> String {
     let word = match status { 200 => "OK", 201 => "Created", 204 => "No Content", 401 => "Unauthorized", 403 => "Forbidden", 404 => "Not Found", 429 => "Too Many Requests", _ => "Error" };
     let mut out = format!("HTTP/1.1 {status} {word}\r\nContent-Type: {kind}\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n");
     if let Some(origin) = origin.filter(|o| local(o)) {
@@ -247,6 +250,12 @@ fn named(t: &crate::base::Table, row: &Value) -> Value {
     Value::Object(names.enumerate().map(|(i, n)| (n.to_string(), row[i].clone())).collect())
 }
 
+/// Today where the person is. The clock alone would say what day it is in Greenwich, which in the evening in America is the next one.
+pub fn today() -> String {
+    let asked = Db::open(Path::new(":memory:"), true).and_then(|db| db.all("SELECT date('now', 'localtime')", &[]));
+    if let Ok([row]) = asked.as_deref() && let [Cell::Text(day)] = &row[..] { day.clone() } else { now()[..10].into() }
+}
+
 /// The time in the form that the change log uses, in UTC.
 pub fn now() -> String {
     let t = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
@@ -318,7 +327,7 @@ fn live(path: &Path, asked: &Asked, stream: &mut TcpStream) -> Result<(), (u16, 
 /// One address for all databases in a folder: /NAME/tables/...
 pub fn serve(folder: &Path, port: u16, program: &Path) -> Result<(), String> {
     let kernel = Arc::new(Mutex::new(Kernel::start(program)?));
-    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| format!("Port {port} can't be used: {e}"))?;
+    let listener = TcpListener::bind(("127.0.0.1", port)).map_err(|e| crate::door::taken(port, &e))?;
     println!("{}", json!({"port": listener.local_addr().map_err(|e| e.to_string())?.port()}));
     // Whoever started this holds the other end. When they are gone, so is the API.
     // Until then, a line that they send holds the passwords of the servers that databases live on.
@@ -343,7 +352,7 @@ pub fn serve(folder: &Path, port: u16, program: &Path) -> Result<(), String> {
 }
 
 /// A place among the requests that are answered at once. It is given back whatever happens to the request.
-struct Place(Arc<AtomicUsize>);
+pub struct Place(pub Arc<AtomicUsize>);
 
 impl Drop for Place {
     fn drop(&mut self) {
@@ -356,7 +365,7 @@ fn one(stream: &mut TcpStream, folder: &Path, kernel: &Mutex<Kernel>, many: usiz
     let _ = stream.set_write_timeout(Some(Duration::from_secs(15)));
     let mut origin = None;
     let said = if many >= AT_ONCE { Err((429, "Too many programs ask at once.".to_string())) } else {
-        read(stream).and_then(|asked| {
+        read(stream, LIMIT).and_then(|asked| {
             let Some(mut asked) = asked else { return Ok(None) };
             origin.clone_from(&asked.origin);
             if asked.origin.as_ref().is_some_and(|o| !local(o)) {

@@ -10,6 +10,7 @@ from pathlib import Path
 import sqlite3
 
 from apps.figures import clip, midnight, minutes
+from apps.store import reading
 from .traces import rank, total
 
 DAYS = (7, 30, 90, 365)
@@ -26,7 +27,7 @@ class Reports:
         self.records, self.traces = Path(records), Path(traces)
 
     def rows(self, file, text, *values):
-        with closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+        with closing(reading(file, 5)) as db:
             db.row_factory = sqlite3.Row
             return [dict(r) for r in db.execute(text, values)]
 

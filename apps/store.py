@@ -61,6 +61,14 @@ def open_file(path, migrations):
         raise
 
 
+def reading(path, timeout=10):
+    """Open a file to read it. Not with SQLite's own read-only mode: on a Mac, another part of the same program that writes to the file
+    then fails now and then with "disk I/O error" (tests/test_store.py shows it)."""
+    db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=rw", uri=True, timeout=timeout)
+    db.execute("PRAGMA query_only=ON")
+    return db
+
+
 def statements(script):
     """One statement at a time, since executescript would commit halfway."""
     part = ""
@@ -88,7 +96,7 @@ def note(db, who, operation, arguments, result):
 def verify(path):
     """Check the whole file: SQLite's own check, links between records, and the log's chain. Returns the counts, or raises Damaged."""
     try:
-        with closing(sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
+        with closing(reading(path)) as db:
             said = db.execute("PRAGMA integrity_check(1)").fetchone()[0]
             if said != "ok":
                 raise Damaged(f"Damaged: {said}")
@@ -130,7 +138,7 @@ def backup(path, source=None):
     draft = final.with_suffix(".part")
     try:
         os.close(os.open(draft, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600))
-        with closing(sqlite3.connect(Path(source or path).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as live, closing(sqlite3.connect(draft)) as copy:
+        with closing(reading(source or path)) as live, closing(sqlite3.connect(draft)) as copy:
             live.backup(copy)
         verify(draft)
         findings = clean.judge(place, draft)
@@ -192,7 +200,7 @@ def restore(path, name):
     verify(chosen)
     # Copied first, since making room for the backup of today's records may remove the one that was chosen.
     with closing(sqlite3.connect(":memory:")) as held:
-        with closing(sqlite3.connect(chosen.resolve().as_uri() + "?mode=ro", uri=True)) as source:
+        with closing(reading(chosen)) as source:
             source.backup(held)
         kept = None
         if path.is_file():

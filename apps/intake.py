@@ -3,7 +3,8 @@ from collections import defaultdict
 from contextlib import closing
 from datetime import date
 import re
-import sqlite3
+
+from .store import reading
 
 TYPE = re.compile(r"\b(purchase order|invoice|quotation|packing (?:slip|list)|certificate of (?:analysis|conformity))\b", re.I)
 DATE = re.compile(r"(?<![\w-])(?:\d{4}-\d\d-\d\d|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})(?![\w-])")
@@ -53,7 +54,7 @@ def link(values, file, text=""):
         if 3 <= len(word) <= 64 and any(c.isdigit() for c in word):
             words.setdefault(word.upper(), hit.start())
     codes, matches = list({*words, *(r["raw"].upper() for r in parts)}), defaultdict(list)
-    with closing(sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+    with closing(reading(file)) as db:
         for table, key in (("products", "sku"), ("materials", "code")):
             for n in range(0, len(codes), 500):
                 some = codes[n:n + 500]

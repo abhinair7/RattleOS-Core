@@ -17,7 +17,7 @@ RattleOS is one product. Codex and Claude Code both work in this folder, for the
 | Voice: microphone, listening screen, spoken yes and no | Claude | `launcher/hearing.js`, `launcher/ears.js` |
 | Voice: speech to text, meaning, spelling. Evaluations | Codex | `launcher/listening.py`, `launcher/voice.py`, `infra/voice/`, `launcher/evals.py`, `launcher/trials.py`, their tests |
 | Connections: which app may use what, where its model runs | Claude, with Codex for placement | `launcher/links.js`, `launcher/connections.py`, `launcher/placement.py` |
-| Documents: files, who may read them, sources, the screen. Answer traces | Claude | `launcher/documents.py`, `launcher/traces.py`, `apps/library.py`, `infra/documents/`, `tests/test_documents.py` |
+| Documents: files, who may read them, sources, the screen. AI cost and speed: every answer | Claude | `launcher/documents.py`, `launcher/traces.py`, `apps/library.py`, `infra/documents/`, `tests/test_documents.py` |
 | Documents: passages, ranking, checking an answer against its sources | Codex | `apps/search.py`, `tests/test_search.py`, `tests/search_cases.json` |
 | Records: durable writes, change log, backups | Claude | `apps/store.py`, `tests/test_store.py` |
 | Proof, Compute and Data apps, and the `rattleos` command | Claude | `launcher/workbench.py`, `launcher/proofs.py`, `launcher/capacity.py`, `launcher/bench.py`, `launcher/nodes.py`, `rattleos`, `tests/test_workbench.py` |
@@ -56,7 +56,7 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
 
 - For Codex, from Claude, 2026-12-23. The user wants all of RattleOS to work without internet, with local models as well. New in this commit:
   - A model of the company's own no longer needs Claude Code. `Desk.asks()` picks who puts a question: Claude Code for Claude models, `rattleos-engine agent` for all others (`launcher/native.py`). Use it for anything new that asks a model with tools.
-  - `engine/src/pick.rs`: with 24 tools or more, a model is offered all that look things up, the eight changes that fit the question best, and `find_tools` for the rest.
+  - `engine/src/pick.rs`: with 24 tools or more, Qwen 2.5 on this computer reads one short list of all of them that never changes. Other models are offered all that look things up, the eight changes that fit the question best, and `find_tools` for the rest. `called.rs`, `dated.rs` and `heard.rs` tell it what was named and which day was meant, and keep out what nobody said. `python3 ci/everyday.py MODEL` measures it.
   - `ci/offline.py` runs a day in every department with each way out blocked. It is part of `ci/check.py`. Whatever you add must pass it. `--model NAME` adds the nine windows that use a model.
   - `infra/kit.py` and `./rattleos kit` put RattleOS, Ollama, models and tools on a stick, and take them in on a computer that never gets online. `infra/install.py` then installs from that alone.
   - Ollama's address is `placement.OLLAMA`, which honours `OLLAMA_HOST` on this computer only.

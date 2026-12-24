@@ -165,6 +165,14 @@ class Files(unittest.TestCase):
             with self.subTest(words), self.assertRaisesRegex(ValueError, words):
                 sheets.opened(file)
 
+    def test_a_small_file_cannot_become_a_huge_one(self):
+        # A hundred thousand cells that all point to one text of 32,000 letters: a file of a few hundred KB that would hold 3 GB.
+        row = "".join(f'<c r="{c}1" t="s"><v>0</v></c>' for c in "ABCDEFGHIJ")
+        page = '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>' + f"<row>{row}</row>" * 10_000 + "</sheetData></worksheet>"
+        for shared in ("x" * 32_000, "x" * 40_000):
+            with self.subTest(len(shared)), self.assertRaisesRegex(ValueError, "too large"):
+                sheets.opened(book(("S", "visible", page), shared=[f"<t>{shared}</t>"]))
+
     def test_a_damaged_file_never_stops_the_desktop(self):
         import random
         raw, chance = base64.b64decode(book(("S", "visible", sheet([["Order", "Qty"], ["1", 2]])))), random.Random(7)

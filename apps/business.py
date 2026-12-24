@@ -13,7 +13,7 @@ import re
 import sqlite3
 
 from . import before, bring, decisions, making, recall, store, supply
-from .records import MONEY, Refused, cents, day, field, find, moment, named_in, numbered, rows, sheet, stems, text, whole
+from .records import MONEY, Refused, cents, day, field, find, hushed, moment, named_in, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
 SCHEMA = """
@@ -74,7 +74,7 @@ CREATE TEMP VIEW changes AS SELECT * FROM main.changes WHERE 0;
 CREATE TEMP VIEW ways_back AS SELECT * FROM main.ways_back WHERE 0;
 CREATE TEMP VIEW calls AS SELECT * FROM main.calls WHERE 0;
 CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id NOT IN (SELECT record FROM temp.staying WHERE kind='customer');
-CREATE TEMP VIEW orders AS SELECT * FROM main.orders WHERE customer NOT IN (SELECT record FROM temp.staying WHERE kind='customer');
+CREATE TEMP VIEW orders AS SELECT id, customer, day, status, shipped, due, CASE WHEN names_kept(reference) THEN '' ELSE reference END reference FROM main.orders WHERE customer NOT IN (SELECT record FROM temp.staying WHERE kind='customer');
 CREATE TEMP VIEW lines AS SELECT * FROM main.lines WHERE sale IN (SELECT id FROM temp.orders);
 CREATE TEMP VIEW invoices AS SELECT * FROM main.invoices WHERE sale IN (SELECT id FROM temp.orders);
 CREATE TEMP VIEW suppliers AS SELECT * FROM main.suppliers WHERE id NOT IN (SELECT record FROM temp.staying WHERE kind='supplier');
@@ -614,7 +614,7 @@ OPERATIONS = {
          {"name": "Company name", "contact": "Person", "email": "Email address", "phone": "Phone number"}.items()}, ["name"],
     ),
     "add_product": (
-        add_product, True, "Add a product", "Add a product to stock.",
+        add_product, True, "Add a product", "Add a product that the company sells.",
         {"name": field("string", "Product name"), "price": field("number", "Price each, such as 12.5"),
          "sku": field("string", "Its code"), "stock": field("integer", "How many there are"),
          "reorder_at": field("integer", "Warn at this level")}, ["name", "price"],
@@ -624,7 +624,7 @@ OPERATIONS = {
         {"product": field("string", "Name or code"), "stock": field("integer", "The new count")}, ["product", "stock"],
     ),
     "set_reorder": (
-        set_reorder, True, "Change a reorder level", "Set the stock level at which a product counts as low.",
+        set_reorder, True, "Change a reorder level", "Warn when a product is down to this many, so that more is made in time.",
         {"product": field("string", "Name or code"), "reorder_at": field("integer", "Warn at this level")}, ["product", "reorder_at"],
     ),
     "update_customer": (
@@ -653,7 +653,7 @@ OPERATIONS = {
         {"name": field("string", "Machine name"), "kind": field("string", "What it is, such as 5-axis mill")}, ["name"],
     ),
     "stop_machine": (
-        stop_machine, True, "Record a machine stop", "Record that a machine stopped, and why. It doesn't control the machine.",
+        stop_machine, True, "Record a machine stop", "Write down that a machine went down or stopped, and why. It doesn't control the machine.",
         {"machine": field("string", "Machine name"), "reason": field("string", "Why it stopped")}, ["machine", "reason"],
     ),
     "restart_machine": (
@@ -759,7 +759,11 @@ def run_veiled(path, name, arguments):
         raise Refused("A person decides about each change.")
     with closing(connect(path)) as db:
         veil(db)
-        return OPERATIONS[name][0](db, **arguments)
+        stay = [r for some in staying(db).values() for r in some]
+        try:
+            return hushed(OPERATIONS[name][0](db, **arguments), stay)
+        except Refused as error:
+            raise Refused(hushed(str(error), stay)) from None
 
 
 def meant(path, name, arguments):

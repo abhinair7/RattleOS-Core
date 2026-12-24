@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS passages(
 );
 CREATE INDEX IF NOT EXISTS passage_document ON passages(document);
 CREATE VIRTUAL TABLE IF NOT EXISTS passage_words USING fts5(title, body);
+CREATE VIRTUAL TABLE IF NOT EXISTS passage_places USING fts5vocab(passage_words, instance);
 """
 _secure = sqlite3.sqlite_version_info >= (3, 42)
 if _secure:
@@ -162,6 +163,21 @@ for _group in (
         _related[_word] = tuple(t for t in _family if t != _word)
 
 
+# A question often asks for a number, and the unit tells which: "how hot" is answered in degrees, "how long" in hours or days.
+_measures = [(set(_terms(words)), re.compile(asks or r"(?!)", re.I), re.compile(r"(?<![\w.])" + has, re.I)) for words, asks, has in (
+    ("temperature temp hot cold warm heat degree", "", r"-?\d[\d.,]* ?(?:°|degrees?\b)"),
+    ("torque tight tighten", "", r"\d[\d.,]* ?(?:n ?[·⋅.-]? ?m|ft[·-]lbs?|lbf[·-]ft)\b"),
+    ("pressure load strength", "", r"\d[\d.,]* ?(?:bar|psi|[kmg]?pa)\b"),
+    ("weight weigh heavy", "", r"\d[\d.,]* ?(?:[km]?g|lbs?|ounces?|oz|tons?|tonnes?)\b"),
+    ("speed", "", r"\d[\d.,]* ?(?:rpm|m/min|km/h|mph|m/s)\b"),
+    ("size width length depth height thickness diameter gap distance wide deep thick tall", r"\bhow far (?!ahead)",
+     r"\d[\d.,]* ?(?:[mcµk]?m|inch(?:es)?|in|feet|ft|miles?)\b"),
+    ("price cost fee pay charge expensive", r"\bhow much\b", r"(?:[$€£¥] ?\d|\d[\d.,]* ?(?:dollars?|euros?|pounds?|cents?|usd|eur|gbp)\b)"),
+    ("deadline duration", r"\bhow (?:long|soon|fast|quickly|often|old|late|far ahead)\b|\bwhen\b|\bwhat time\b",
+     r"(?:\d[\d.,]*|one|two|three|four|five|six|seven|eight|nine|ten|twelve)[ -](?:seconds?|minutes?|min|hours?|hrs?|h|days?|weeks?|months?|years?)\b|\d?\d:\d\d\b"),
+)]
+
+
 def _code(term):
     return any(c.isdigit() for c in term) and not term.replace("decimal", "").isdigit()
 
@@ -228,8 +244,23 @@ def _contender(db, terms, documents, method):
         yield score, ident, document
 
 
-def search(db, query, documents, limit=6, method="current"):
+# What a word is worth in the whole document, where the document begins, beside its neighbour, in a heading, and as a related word.
+# Settled on 250 questions, then tried once on 400 others: docs/SEARCH.md.
+_document, _opening, _neighbour, _title, _alike = .7, .7, .3, .5, .6
 
+
+def _rare(hits, many):
+    return math.log(1 + (many - hits + .5) / (hits + .5))
+
+
+def _often(times, length=1.0):
+    """More of the same word adds less each time, and a long text has more of every word."""
+    return times * 2.2 / (times + 1.2 * (.25 + .75 * length))
+
+
+def search(db, query, documents, limit=6, method="current"):
+    """The passages that fit best. A word counts by how rare it is among what this reader may see, or a hidden document would move
+    the others. A passage alone is too short to tell what it is about, so its document counts too, above all how that begins."""
     if not documents or limit <= 0:
         return []
     terms = list(dict.fromkeys(_terms(query[:8192])))[:48]
@@ -237,49 +268,83 @@ def search(db, query, documents, limit=6, method="current"):
         return []
     if method != "current":
         return _results(db, _contender(db, terms, documents, method), limit)
+    scope = json.dumps(documents)
+    letters = {document: (many, long) for document, many, long in db.execute("""
+        SELECT document,count(*),sum(end-start) FROM passages WHERE document IN (SELECT value FROM json_each(?)) GROUP BY document""", (scope,))}
+    if not letters:
+        return []
+    passages, whole = (sum(column) for column in zip(*letters.values()))
+    # Below some 40 words, a text isn't more to the point for being shorter.
+    few = 250
+    usual, long = max(few, whole / passages), max(few, whole / len(letters))
+
+    def places(term):
+        """Each visible passage with this word: its document, how often it has it, whether it opens the document, length, quality."""
+        return {row[0]: row[1:] for row in db.execute("""
+            SELECT v.doc,p.document,count(*)-?*sum(v.col='title'),p.page=1 AND p.start<600,p.end-p.start,p.quality
+            FROM passage_places v JOIN passages p ON p.id=v.doc
+            WHERE v.term=? AND p.document IN (SELECT value FROM json_each(?)) GROUP BY v.doc""", (1 - _title, term, scope))}
+
+    def count(found, here, about, share=1.0):
+        times, opening = Counter(), Counter()
+        rare = share * _rare(len(found), passages)
+        for ident, (document, n, opens, size, quality) in found.items():
+            here[ident] += rare * _often(n, max(few, size) / usual) * quality
+            times[document] += n
+            if opens:
+                opening[document] += n
+        for part, value, length in ((times, _document, True), (opening, _opening, False)):
+            rare = share * value * _rare(len(part), len(letters))
+            for document, n in part.items():
+                about[document] += rare * _often(n, max(few, letters[document][1]) / long if length else 0)
+
+    here, about, hits, home, good = Counter(), Counter(), {}, {}, {}
+    for term in terms:
+        hits[term] = places(term)
+        count(hits[term], here, about)
+        home.update((ident, row[0]) for ident, row in hits[term].items())
+        good.update((ident, row[4]) for ident, row in hits[term].items())
+    extra = Counter()
+    for term in terms:
+        for other in _related.get(term, ()):
+            if other not in hits:
+                found = {ident: row for ident, row in places(other).items() if ident not in hits[term]}
+                count(found, extra, about, _alike)
+                home.update((ident, row[0]) for ident, row in found.items())
+                good.update((ident, row[4]) for ident, row in found.items())
+    here.update(extra)
+    ranked = sorted(((value + about[home[ident]], ident) for ident, value in here.items()), key=lambda r: (-r[0], r[1]))
+
     codes = {term for term in terms if _code(term)}
-    # A generic instruction can help, but don't substitute SP-070 for SP-007.
     prefixes = {re.match(r"[a-z]+", t)[0] for t in codes if t[0].isalpha() and t.isascii()}
-    conflicts = re.compile(r"\b(?:" + "|".join(sorted(prefixes)) + r")\d") if prefixes else None
-    related = {t: _related[t] for t in terms if t in _related}
-    needles = set(terms).union(*related.values())
-    # FTS only supplies candidates. Its built-in rank would count private rows.
-    match = " OR ".join('"' + term + '"' for term in sorted(needles))
-    rows = db.execute("""
-        SELECT p.id,p.document,p.quality,w.title,w.body FROM passage_words w
-        JOIN passages p ON p.id=w.rowid
-        WHERE passage_words MATCH ? AND p.document IN (SELECT value FROM json_each(?))
-    """, (match, json.dumps(documents)))
-    candidates = []
-    frequency = Counter()
-    for ident, document, quality, title, body in rows:
-        words = " " + title + " " + body + " "
-        hits = [t for t in terms if " " + t + " " in words]
-        code_hits = len(codes.intersection(hits))
-        if not code_hits and conflicts and conflicts.search(words):
-            continue
-        weak = sum(t not in hits and any(" " + alt + " " in words for alt in family)
-                   for t, family in related.items())
-        if not hits and not weak:
-            continue
-        frequency.update(hits)
-        candidates.append((ident, document, quality, title, body, hits, weak, code_hits))
-
-    weights = {t: 1 + math.log((1 + len(candidates)) / (1 + n)) for t, n in frequency.items()}
+    # A generic instruction can help, but don't substitute SP-070 for SP-007.
+    other = re.compile(r"\b(?:" + "|".join(sorted(prefixes)) + r")\d") if prefixes else None
     pairs = [" " + a + " " + b + " " for a, b in zip(terms, terms[1:])]
-    # More than the maximum possible heading, phrase and expansion score combined.
-    code_bonus = 1.4 * sum(weights.values()) + .6 * len(pairs) + 1
-    ranked = []
-    for ident, document, quality, title, body, hits, weak, code_hits in candidates:
-        headings = set(title.split())
-        score = sum(weights[t] * (1 + .4 * (t in headings)) for t in hits)
-        padded = " " + body + " "
-        score += .6 * sum(pair in padded for pair in pairs)
-        # All expansions together are worth less than one literal match.
-        score += min(.8, .6 * weak)
-        ranked.append((code_bonus * code_hits + score * quality, ident, document))
-
-    return _results(db, ranked, limit)
+    first = ranked[:300]
+    body = {}
+    if pairs or other:
+        body = {ident: f" {title} . {words} " for ident, title, words in db.execute(
+            "SELECT rowid,title,body FROM passage_words WHERE rowid IN (SELECT value FROM json_each(?))", (json.dumps([ident for _, ident in (ranked if other else first)]),))}
+    beside = Counter()
+    for pair in pairs:
+        have = [ident for _, ident in first if pair in body[ident]]
+        for ident in have:
+            beside[ident] += _neighbour * _rare(len(have), passages) * good[ident]
+    asked = [(words.intersection(terms), has) for words, asks, has in _measures if words.intersection(terms) or asks.search(query)]
+    if asked:
+        text = dict(db.execute("""SELECT p.id,substr(s.text,p.start+1,p.end-p.start) FROM passages p JOIN pages s ON s.document=p.document AND s.page=p.page
+            WHERE p.id IN (SELECT value FROM json_each(?))""", (json.dumps([ident for _, ident in first]),)))
+        for words, has in asked:  # A place that has the word itself needs no unit to show that it is about it.
+            have = [ident for _, ident in first if not any(ident in hits[w] for w in words) and has.search(text[ident])]
+            for ident in have:
+                beside[ident] += _alike * _rare(len(have), passages) * good[ident]
+    exact = ranked[0][0] + sum(beside.values()) + 1 if ranked else 0
+    out = []
+    for value, ident in ranked:
+        same = sum(ident in hits[code] for code in codes)
+        if same or not other or not other.search(body[ident]):
+            out.append((value + beside[ident] + same * exact, ident, home[ident]))
+    return _results(db, out, limit)
 
 
 def _results(db, ranked, limit):

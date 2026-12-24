@@ -100,7 +100,7 @@ const REPORTS = {
     part('Answers each day', '', columns(d.answers, r => day(r.day), [['Answered', 'one', r => r.answers == null ? null : r.answers - r.failed], ['Failed', 'two', r => r.answers == null ? null : r.failed]], v => v % 1 ? '' : v.toLocaleString(), r => [day(r.day), r.answers == null ? 'No records yet' : `${r.answers - r.failed} answered, ${r.failed} failed`, r.cost != null && dollars(r.cost)].filter(Boolean))),
     routeScenario(d.models),
     part('Models', 'The slowest 5% shows from 20 finished answers on', grid([['Model', r => [r.model, h('small', {}, { here: 'On this computer', cloud: 'Cloud', server: 'Your server' }[r.place] || r.place)], 'main'], ['Answers', r => r.answers, 'num'], ['Failed', r => r.failed ? mark('bad', r.failed) : 0, 'num'], ['Typical', r => secs(r.half), 'num'], ['Slowest 5%', r => secs(r.most), 'num'], ['Read', r => r.input?.toLocaleString() ?? '–', 'num hide'], ['Written', r => r.output?.toLocaleString() ?? '–', 'num hide'], ['Cost', r => r.cost == null ? '–' : dollars(r.cost), 'num'], ['Rated right', r => r.rated ? `${r.right} of ${r.rated}` : '–', 'num']], d.models, () => launch('traces'))),
-    h('p', {}, h('button', { class: 'plain', onclick: () => launch('traces') }, 'Open every answer in Answer traces'))],
+    h('p', {}, h('button', { class: 'plain', onclick: () => launch('traces', { at: 'answers' }) }, 'Open every answer in AI cost and speed'))],
     rows: d => [['model', 'place', 'answers', 'failed', 'median_ms', 'p95_ms', 'input_tokens', 'output_tokens', 'cost_usd', 'right', 'rated'], ...d.models.map(m => [m.model, m.place, m.answers, m.failed, m.half, m.most, m.input, m.output, m.cost, m.right, m.rated])] },
 };
 function reports(w) {

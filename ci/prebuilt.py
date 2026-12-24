@@ -38,16 +38,12 @@ with tempfile.TemporaryDirectory() as tmp:
 if sys.platform == "darwin":
     target = launch.PLATFORM.split("-")[1] + "-apple-macos13.0"
     swift = ["swiftc", "-O", "-target", target, "-module-cache-path", ".build/swift-cache", "-file-prefix-map", f"{ROOT}=rattleos"]
-    subprocess.run([*swift, "infra/fabric/metal.swift", "-o", folder / "metal"], cwd=ROOT, check=True)
-    subprocess.run(["strip", folder / "metal"], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", folder / "metal"], check=True)
-    # Only macOS 26 has the speech model. On an older one the program says so.
-    subprocess.run([*swift, "-parse-as-library", "infra/voice/hear.swift", "-o", folder / "hear"], cwd=ROOT, check=True)
-    subprocess.run(["strip", folder / "hear"], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", folder / "hear"], check=True)
-    subprocess.run([*swift, "infra/documents/read.swift", "-o", folder / "read"], cwd=ROOT, check=True)
-    subprocess.run(["strip", folder / "read"], check=True)
-    subprocess.run(["codesign", "--force", "--sign", "-", folder / "read"], check=True)
+    # Only macOS 26 has the speech model that "hear" and "listen" use. On an older one they say so.
+    for name, source, *more in (("metal", "infra/fabric/metal.swift"), ("hear", "infra/voice/hear.swift", "-parse-as-library"),
+                                ("read", "infra/documents/read.swift"), ("listen", "infra/documents/listen.swift", "-parse-as-library")):
+        subprocess.run([*swift, *more, source, "-o", folder / name], cwd=ROOT, check=True)
+        subprocess.run(["strip", folder / name], check=True)
+        subprocess.run(["codesign", "--force", "--sign", "-", folder / name], check=True)
 (folder / "engine").chmod(0o755)
 for path in folder.iterdir():
     if str(Path.home()).encode() in path.read_bytes():

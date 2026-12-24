@@ -5,6 +5,10 @@ import * as T from './three.module.min.js';
 import { OrbitControls } from './OrbitControls.js';
 export { T };
 
+// A glint can be a hundred times as bright as paper. If its light were averaged as it is, one that covers a tenth of a dot would paint the whole
+// dot white, and thin bright edges would look like stairs. So bright light is pressed together before the averaging and pulled apart after it.
+T.ShaderChunk.tonemapping_fragment += '\n#ifdef STANDARD\n{float m=max(gl_FragColor.r,max(gl_FragColor.g,gl_FragColor.b));if(m>1.)gl_FragColor.rgb*=(2.-1./min(m,12.))/m;}\n#endif\n';
+
 const SHOTS = 96, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 
 function room(panels = []) {
@@ -29,11 +33,11 @@ export class Studio {
     this.one = target(); this.sum = [plain(), plain()];
     this.quad = new T.Mesh(new T.PlaneGeometry(2, 2)); this.flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1); this.cover = new T.Scene(); this.cover.add(this.quad); this.quad.frustumCulled = false;
     const v = 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}';
-    this.add = new T.ShaderMaterial({ uniforms: { a: { value: null }, b: { value: null }, w: { value: 1 } }, vertexShader: v, fragmentShader: 'varying vec2 u;uniform sampler2D a,b;uniform float w;void main(){vec3 n=min(texture2D(b,u).rgb,vec3(12.));gl_FragColor=vec4(mix(texture2D(a,u).rgb,n,w),1.);}', depthTest: false, depthWrite: false });
+    this.add = new T.ShaderMaterial({ uniforms: { a: { value: null }, b: { value: null }, w: { value: 1 } }, vertexShader: v, fragmentShader: 'varying vec2 u;uniform sampler2D a,b;uniform float w;void main(){vec3 n=min(texture2D(b,u).rgb,vec3(2.));gl_FragColor=vec4(mix(texture2D(a,u).rgb,n,w),1.);}', depthTest: false, depthWrite: false });
     this.show = new T.ShaderMaterial({ uniforms: { a: { value: null }, gain: { value: 1 } }, vertexShader: v, depthTest: false, depthWrite: false, fragmentShader: `varying vec2 u;uniform sampler2D a;uniform float gain;
       vec3 curve(vec3 x){vec3 y=max(x,0.);vec3 t=(y*(2.51*y+.03))/(y*(2.43*y+.59)+.14);return mix(y,t,smoothstep(.18,.8,y));}
       float grain(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
-      void main(){vec3 c=clamp(curve(texture2D(a,u).rgb*gain),0.,1.);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c+(grain(gl_FragCoord.xy)-.5)/255.,1.);}` });
+      void main(){vec3 c=texture2D(a,u).rgb;float m=max(c.r,max(c.g,c.b));if(m>1.)c*=1./(2.-min(m,1.917))/m;c=clamp(curve(c*gain),0.,1.);c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c+(grain(gl_FragCoord.xy)-.5)/255.,1.);}` });
     this.paper(); this.see = new ResizeObserver(() => this.size()); this.see.observe(place); this.size();
     this.watch = new IntersectionObserver(e => { this.live = e[0].isIntersecting; if (this.live) this.wake(); }); this.watch.observe(place);
     this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this.live = false; this.onlost?.(); });
@@ -84,6 +88,10 @@ export class Studio {
   // What is under the pointer. Anything with a userData.id counts, with everything inside it.
   under(e) { const b = this.canvas.getBoundingClientRect(), ray = new T.Raycaster(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), this.camera); for (const hit of ray.intersectObjects(this.scene.children, true)) { if (hit.object === this.floor) continue; let o = hit.object, shown = true; for (let p = o; p; p = p.parent) shown &&= p.visible; if (!shown) continue; while (o && !o.userData.id) o = o.parent; return o ? { id: o.userData.id, name: o.userData.name, object: o, point: hit.point } : null; } return null; }
   pointing() {
+    // A part that turns under the hand, such as a dial. While it is held, `turn` hears where on the wall the pointer is, and the camera stays.
+    let holds; const on_ = e => { const b = this.canvas.getBoundingClientRect(), ray = new T.Raycaster(), spot = new T.Vector3(); ray.setFromCamera(new T.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), this.camera); return ray.ray.intersectPlane(new T.Plane(new T.Vector3(0, 0, 1), -(this.grip.deep || 0)), spot); };
+    this.place.addEventListener('pointerdown', e => { if (!this.grip || e.target !== this.canvas || this.under(e)?.id !== this.grip.id) return; holds = e.pointerId; this.controls.enabled = false; this.canvas.setPointerCapture(holds); this.grip.turn(on_(e), 'take'); }, true);
+    this.canvas.addEventListener('pointermove', e => { if (e.pointerId === holds) this.grip.turn(on_(e), 'turn'); }); for (const end of ['pointerup', 'pointercancel']) this.canvas.addEventListener(end, e => { if (e.pointerId !== holds) return; holds = null; this.controls.enabled = true; this.grip.turn(on_(e), 'leave'); });
     let down; this.tip = Object.assign(document.createElement('span'), { className: 'tip3', hidden: true }); this.place.append(this.tip);
     this.canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; this.moves.length = 0; });
     this.canvas.addEventListener('pointerup', e => { if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; const hit = this.under(e); if (hit) this.onpick?.(hit); });

@@ -3,7 +3,6 @@
 from contextlib import closing
 import json
 import os
-from pathlib import Path
 import secrets
 import sqlite3
 import threading
@@ -73,7 +72,7 @@ class Workbench:
     def open_records(self):
         if not self.records.is_file():
             raise ValueError("Set up the company first.")
-        db = sqlite3.connect(self.records.as_uri() + "?mode=ro", uri=True, timeout=5)
+        db = store.reading(self.records, 5)
         db.set_authorizer(lambda action, *_: sqlite3.SQLITE_OK if action in READS else sqlite3.SQLITE_DENY)
         return db
 
@@ -85,7 +84,7 @@ class Workbench:
                  "columns": [d[0] for d in db.execute(f'SELECT * FROM "{name}" LIMIT 0').description]} for name, sql in tables]}
 
     def sql(self, body):
-        """Run one statement that only reads. The file is opened read-only, and SQLite refuses every other action too."""
+        """Run one statement that only reads. SQLite refuses every other action, also the one that would allow it to write."""
         text = body.get("text")
         if not isinstance(text, str) or not text.strip() or len(text) > 20000:
             raise ValueError("Write one SELECT statement.")

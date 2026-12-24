@@ -13,15 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from apps import business  # noqa: E402
 from infra.once import ASK, CALL  # noqa: E402
 
-MONEY = {"price", "total", "tax", "owes", "unpaid", "overdue"}
+MONEY = {"price", "total", "tax", "owes", "unpaid", "overdue", "cost", "rate", "money", "placing"}  # Kept in cents.
+UNKNOWN = {"cost", "rate"}  # 0 stands for one that nobody entered, or that a model elsewhere isn't told. It isn't free.
+# The numbers of a figure that the company follows. What they count stands beside them, as `kind`.
+FOLLOWED = {"now", "low", "high", "before", "usual_low", "usual_high", "came", "so_far", "value"}
+WRITTEN = {"money": lambda v: f"{v / 100:.2f}", "percent": lambda v: f"{v * 100:.1f}%", "minutes": lambda v: f"{v / 60:.1f} hours", "days": lambda v: round(v, 1), "count": lambda v: round(v, 1)}
 
 
-def readable(value):
-    """Amounts as people write them, so that a model doesn't have to know about cents."""
+def readable(value, kind=None):
+    """Amounts, shares and times as people write them, so that a model doesn't have to know how they are kept."""
     if isinstance(value, list):
-        return [readable(item) for item in value]
+        return [readable(item, kind) for item in value]
     if isinstance(value, dict):
-        return {k: f"{v / 100:.2f}" if k in MONEY and type(v) is int else readable(v) for k, v in value.items()}
+        kind = value.get("kind") if "figure" in value else kind
+        return {k: None if k in UNKNOWN and v == 0 else f"{v / 100:.2f}" if k in MONEY and type(v) is int else WRITTEN[kind](v) if k in FOLLOWED and kind in WRITTEN and type(v) in (int, float) else readable(v, kind) for k, v in value.items()}
     return value
 
 

@@ -3,6 +3,7 @@
 import contextlib
 from contextlib import closing
 from datetime import date
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -56,14 +57,14 @@ def _answer(output):
     return dict(text=text, steps=steps)
 
 
-def _cost(output):
-    """What Claude Code says that an answer cost, or None."""
+def _last(output):
+    """What Claude Code says at the end about the whole answer: its cost, its tokens and its time. Empty if it never said so."""
     for line in reversed(output.splitlines()):
         with contextlib.suppress(ValueError, AttributeError):
-            cost = json.loads(line).get("total_cost_usd")
-            if type(cost) in (int, float):
-                return cost
-    return None
+            said = json.loads(line)
+            if type(said.get("total_cost_usd")) in (int, float):
+                return said
+    return {}
 
 
 class Trials:
@@ -234,13 +235,17 @@ class Trials:
         said = {}
         with contextlib.ExitStack() as later, tempfile.TemporaryDirectory() as folder:
             later.callback(route.unlink, missing_ok=True)
+            later.callback(desk.meter.over, run)
             if held:
-                later.callback(lambda: desk.spend.settle(held, said.get("cost")))
+                later.callback(lambda: desk.spend.settle(held, said.get("total_cost_usd")))
+                later.callback(lambda: said and desk.meter.result("trials", chosen, said, "Test", run))
+            began = time.monotonic()
             if not chosen["remote"]:
                 later.enter_context(inference.use("Evaluation", background=True, cancelled=self._stopped))
+            way = partial(desk.meter.way, "trials", chosen, "Test", run, time.monotonic() - began)
             config = Path(folder) / "mcp.json"
             gate, *args = desk.gate(route, ["--run", run])
-            command, given, env, reads = desk.asks(chosen, "assistant", rules, "person: " + question, {"business": {"command": gate, "args": args}}, config, share, question)
+            command, given, env, reads = desk.asks(chosen, "assistant", rules, "person: " + question, {"business": {"command": gate, "args": args}}, config, share, question, way)
             with desk.rules:
                 if self._stopped():
                     raise RuntimeError("Evaluation stopped.")
@@ -281,7 +286,7 @@ class Trials:
                     self.cancel.set()
                     break
                 if said is not None:
-                    said["cost"] = _cost(output)
+                    said.update(_last(output))
                 if child.returncode:
                     raise RuntimeError("The model stopped without an answer.")
                 return _answer("\n".join(reads(output.splitlines())))

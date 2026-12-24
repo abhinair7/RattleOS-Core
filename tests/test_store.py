@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 
@@ -55,6 +56,38 @@ class StoreTest(unittest.TestCase):
             counts = store.verify(self.file)
             self.assertEqual(counts["changes"], counts["customers"] + 1)  # Each change and its log entry came together.
             n = max(int(name.split()[1]) for name in held) + 1
+
+    def test_who_reads_never_makes_a_write_fail(self):
+        """With SQLite's read-only mode, two of a hundred of these writes failed on a Mac."""
+        with closing(sqlite3.connect(self.file)) as db, db:
+            db.execute("CREATE TABLE t(a)")
+        end, wrote, failed = time.time() + 2, [], []
+
+        def read():
+            while time.time() < end:
+                with closing(store.reading(self.file)) as db:
+                    db.execute("SELECT count(*) FROM t").fetchone()
+        readers = [threading.Thread(target=read) for _ in range(2)]
+        for r in readers:
+            r.start()
+        while time.time() < end:
+            with closing(sqlite3.connect(self.file, timeout=10)) as db:
+                try:
+                    with db:
+                        db.execute("INSERT INTO t VALUES(1)")
+                    wrote.append(1)
+                except sqlite3.Error as error:
+                    failed.append(str(error))
+        for r in readers:
+            r.join()
+        self.assertEqual(failed, [])
+        self.assertGreater(len(wrote), 50)
+        with closing(store.reading(self.file)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM t").fetchone()[0], len(wrote))
+            with self.assertRaisesRegex(sqlite3.OperationalError, "readonly"):
+                db.execute("INSERT INTO t VALUES(2)")
+        with self.assertRaises(sqlite3.OperationalError):
+            store.reading(self.file.with_name("nothing.sqlite"))  # And it never makes a file.
 
     def test_the_log_can_only_grow_and_shows_tampering(self):
         self.begin()

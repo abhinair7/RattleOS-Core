@@ -42,7 +42,7 @@ impl Room {
     pub fn reads(&self) -> bool { self.cut || !self.aside.is_empty() }
 
     pub fn tool() -> Value {
-        json!({"name": "read_again", "about": "Read an earlier result that was set aside or cut off", "input": {"type": "object", "properties": {
+        json!({"name": "read_again", "about": "Read an earlier result that was set aside or cut off", "reads": true, "input": {"type": "object", "properties": {
             "result": {"type": "integer", "description": "Its number"}, "words": {"type": "string", "description": "Only the parts around these words"},
             "from": {"type": "integer", "description": "The character to start at, for a long one"}}, "required": ["result"]}})
     }
@@ -61,8 +61,11 @@ impl Room {
     fn shown(&mut self, text: &str, number: usize, from: usize, most: usize) -> String {
         let all = text.chars().count();
         if from == 0 && all <= most { return text.into() }
-        let part: String = text.chars().skip(from).take(most).collect();
+        let mut part: String = text.chars().skip(from).take(most).collect();
         let end = from + part.chars().count();
+        // A part from the middle of a table means little without the names of its fields.
+        let at = text.char_indices().nth(from).map_or(text.len(), |c| c.0);
+        if let Some(names) = crate::lean::head(text, at) { part = format!("{names}\n…{part}") }
         if end >= all { return part }
         self.cut = true;
         format!("{part}\n(Characters {from} to {end} of {all}. For the rest: read_again with result {}, from {end}.)", number + 1)
@@ -74,6 +77,7 @@ impl Room {
         let most = self.most();
         let words: Vec<String> = input["words"].as_str().unwrap_or("").to_lowercase().split_whitespace().map(String::from).collect();
         if words.is_empty() { return Ok((number - 1, self.shown(&text, number - 1, input["from"].as_u64().unwrap_or(0) as usize, most))) }
+        if let Some(lines) = crate::lean::only(&text, &words) { return Ok((number - 1, first(&lines, most))) }
         // The parts around each place where one of the words stands.
         let (all, low): (Vec<char>, Vec<char>) = (text.chars().collect(), text.chars().map(|c| c.to_lowercase().next().unwrap_or(c)).collect());
         let mut parts: Vec<(usize, usize)> = Vec::new();
@@ -148,7 +152,7 @@ impl Room {
 struct Told { numbers: Vec<f64>, names: BTreeSet<String> }
 
 /// Each number and each name with digits in a text, with how many decimals it was written with.
-fn figures(text: &str) -> Vec<(String, Option<(f64, usize)>, bool)> {
+pub fn figures(text: &str) -> Vec<(String, Option<(f64, usize)>, bool)> {
     let c: Vec<char> = text.chars().collect();
     let (mut out, mut i) = (Vec::new(), 0);
     while i < c.len() {

@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parent
 PREBUILT = ROOT / "prebuilt"
 PLATFORM = sys.platform + "-" + platform.machine().lower()
 CHECKER = ".build/cargo/release/antt"  # The gate asks it about every tool call. The download has it.
-INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal", "engine": ".build/engine/release/rattleos-engine", "hear": ".build/hear", "read": ".build/read"}
+INSTALLED = {"policy-host": ".build/host/policy-host", "metal": ".build/metal", "engine": ".build/engine/release/rattleos-engine", "hear": ".build/hear", "read": ".build/read", "listen": ".build/listen"}
 
 
 def digest(path):
@@ -34,6 +34,7 @@ def sources_digest():
         ROOT / "infra/fabric/metal.swift",
         ROOT / "infra/voice/hear.swift",
         ROOT / "infra/documents/read.swift",
+        ROOT / "infra/documents/listen.swift",
         ROOT / "ci/host.py",
         ROOT / "ci/prebuilt.py",
         ROOT / "rust-toolchain.toml",

@@ -62,18 +62,9 @@ def needs(desk, text, meant, said=None):
 
 
 def things(desk, text):
-    """The records that the sentence calls by name, as they are written there. "The lathe" is Lathe 3 if there is one lathe."""
-    low, state = f" {re.sub(r'[^a-z0-9]+', ' ', text.lower())} ", desk.state()
-    found, kinds = [], []
-    for kind, rows in (("machine", "machines"), ("customer", "customers"), ("supplier", "suppliers"), ("material", "materials"), ("product", "products")):
-        written = {re.sub(r"[^a-z0-9]+", " ", r["name"].lower()).strip(): r["name"] for r in state.get(rows) or []}
-        here = [name for plain_, name in written.items() if plain_ and (f" {plain_} " in low or f" {plain_}s " in low)]
-        if not here:
-            here = [name for plain_, name in written.items() if (short := plain_.rstrip(" 0123456789")) != plain_ and short and f" {short} " in low]
-        if here:
-            found += here
-            kinds.append(kind)
-    return found, kinds
+    """The records that the sentence calls by name, as they are written there, and what each is. "The lathe" is Lathe 3 if there is one lathe."""
+    found = desk.called(text)
+    return [name for f in found for name in f["names"]], list(dict.fromkeys(f["kind"] for f in found))
 
 
 def due(desk):

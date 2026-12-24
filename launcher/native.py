@@ -7,20 +7,16 @@ so one reader (desk.follow, trials) sees either.
 import json
 
 
-def model(desk, chosen, context):
-    """How the engine reaches a model. The key goes to it over a pipe and is never written down."""
-    asked = {"model": chosen["id"], "temperature": 0, "max_tokens": 1500, "seconds": 300}
-    if chosen["place"] != "server":
-        return {**asked, "place": "ollama", "address": desk.agents.ollama, "context": context, "think": False}
-    address, key = desk.links.server(chosen["server"])
-    address = address.rstrip("/")
-    return {**asked, "place": "openai", "address": address if address.endswith("/v1") else f"{address}/v1", "model": chosen["model"], "key": "" if key == "none" else key}
-
-
-def job(desk, chosen, subject, rules, asked, about, servers, context, seconds):
-    """`about` is the person's own words. They decide which of the many tools the model is offered from the start."""
+def job(way, chosen, subject, rules, asked, about, servers, context, seconds, cards=False):
+    """`way` says how the model is reached, and gives the pass for it (see meter.py). The pass goes to the engine over a pipe and is never
+    written down. `about` is the person's own words. They decide which of the many tools the model is offered from the start. With `cards`
+    the agent waits after each change that the gate refused until it hears whether a person sees it now, or why it can't be done."""
+    here = {} if chosen["place"] == "server" else {"context": context, "think": False}
+    model = way(temperature=0, max_tokens=1500, seconds=300, **here)
+    if here and "qwen2.5" in chosen["id"].lower():  # Measured on this one: a short list of all tools is read twice as fast (docs/LAUNCHER.md).
+        model = {**model, "listed": True}
     return json.dumps({
-        "name": "Assistant", "subject": subject, "rules": rules, "ask": asked, "about": about, "gated": True, "limits": {"steps": 12, "seconds": seconds, "context": context}, "model": model(desk, chosen, context),
+        "name": "Assistant", "subject": subject, "rules": rules, "ask": asked, "about": about, "gated": True, "cards": cards, "limits": {"steps": 12, "seconds": seconds, "context": context}, "model": model,
         "servers": [{"id": name, "name": name, "words": [s["command"], *s["args"]]} for name, s in servers.items()]}) + "\n"
 
 
@@ -38,7 +34,9 @@ def told(lines):
             yield say({"type": "stream_event", "event": {"type": "message_start"}})
         elif "step" in event and "__" in event["step"].get("tool", ""):  # What it does for itself, such as reading a result again, uses nothing.
             step = event["step"]
-            yield say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": step["id"], "name": f"mcp__{step['tool']}", "input": step.get("input") or {}}]}})
+            # What the engine left out of a change because nobody said it, or kept though nobody did (engine/src/heard.rs).
+            unsaid = {"unsaid": {k: step.get(k) or [] for k in ("left", "doubt")}}
+            yield say({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": step["id"], "name": f"mcp__{step['tool']}", "input": step.get("input") or {}, **unsaid}]}})
         elif "done" in event:
             done = event["done"]
             yield say({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": done["id"], "is_error": done["state"] != "done", "content": done["said"]}]}})

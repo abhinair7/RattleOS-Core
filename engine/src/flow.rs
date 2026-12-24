@@ -11,7 +11,7 @@
 
 use crate::agent::{Done, Run, tell};
 use crate::model::Model;
-use crate::serve::now;
+use crate::serve::today;
 use crate::sums::{self, Sum, words};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
@@ -267,7 +267,7 @@ fn goes(after: &[&Value], done: impl Fn(&str) -> bool, known: &Map<String, Value
 
 /// One step, once.
 fn step(run: &mut Run, model: &mut Model, s: &Value, id: &str, known: &Map<String, Value>, used: &mut Used, rules: &str) -> Result<Value, String> {
-    let today = &now()[..10];
+    let today = &today();
     let fill = |v: &Value| sums::fill(v, known, today);
     let with = if ["sum", "check"].contains(&text(s, "kind")) { Value::Null } else { fill(&s["with"])? };
     let tool = |run: &mut Run, model: &mut Model, name: &str, input: Value| match run.use_tool(id, name, &input, model)? { Done::Text(t) => Ok(t), Done::Refused(why) => Err(why) };
@@ -318,7 +318,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let ready = plan(flow).map_err(|w| format!("{}: {}", text(&w[0], "step"), text(&w[0], "says")))?;
     let mut run = Run::open(&job, program, input)?;
     run.tools()?; // A gate lets a tool be used only once it was looked at, so that one that changed is noticed.
-    let mut model = Model { set: &job["model"], plain: false };
+    let mut model = Model { set: &job["model"], plain: false, list: String::new() };
     let steps: Vec<&Value> = all(flow, "steps").collect();
     let mut known = Map::new();
     known.insert("input".into(), job["given"].clone());
@@ -341,7 +341,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
         let each = s["each"].as_str().filter(|e| !e.is_empty());
         let out = match each {
             None => step(&mut run, &mut model, s, id, &known, &mut used, &rules),
-            Some(e) => sums::read(e).and_then(|sum: Sum| sum.work(&known, &now()[..10])).and_then(|list| {
+            Some(e) => sums::read(e).and_then(|sum: Sum| sum.work(&known, &today())).and_then(|list| {
                 let list = match list { Value::Array(a) => a, Value::Null => Vec::new(), _ => return Err("What it goes through isn't a list.".into()) };
                 let most = s["most"].as_u64().unwrap_or(50).clamp(1, MOST) as usize;
                 if list.len() > most { return Err(format!("The list has {} items, and this step may go through {most}. Raise that, or shorten the list.", list.len())) }
@@ -371,7 +371,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
     let sources: Vec<Value> = run.sources.iter().enumerate().map(|(n, s)| { let mut s = s.clone(); s["number"] = json!(n + 1); s }).collect();
     // The result is what the person asked to see. Without that, the last step that ran.
     let last = ready.order.iter().rev().map(|i| text(steps[*i], "id")).find(|id| state.get(*id) == Some(&"done"));
-    let result = if text(flow, "result").is_empty() { last.map_or(Value::Null, |id| known[id].clone()) } else { sums::fill(&flow["result"], &known, &now()[..10])? };
+    let result = if text(flow, "result").is_empty() { last.map_or(Value::Null, |id| known[id].clone()) } else { sums::fill(&flow["result"], &known, &today())? };
     Ok(json!({"end": "done", "result": result, "said": words(&result), "sources": sources, "read": used.read, "wrote": used.wrote, "seconds": (began.elapsed() - run.waited).as_secs_f64()}))
 }
 

@@ -150,7 +150,7 @@ const TAILS: &str = "need detail|need the detail|need more detail|need info|need
 const DOING: &str = "ship send cancel delete remove pay buy add create make write restart start set change update edit move mark close reopen approve reject receive deliver reserve print export import rename";
 pub(crate) const SOFT: &str = "entire whole exact our its their your my his her the a an yet already been still currently now please just ever actually really right also most_ moment present currently exactly so_ then here well";
 const WEEK: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
-const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+pub(crate) const MONTHS: [&str; 12] = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const NUMBERS: [&str; 21] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"];
 
 /// One word of the question: as it was written, and its stem.
@@ -222,7 +222,7 @@ pub(crate) fn civil(day: i64) -> (i64, i64, i64) {
     let d = crate::supply::date(day);
     (d[..4].parse().unwrap(), d[5..7].parse().unwrap(), d[8..].parse().unwrap())
 }
-fn first(year: i64, month: i64) -> i64 {
+pub(crate) fn first(year: i64, month: i64) -> i64 {
     let (y, m) = (year + (month - 1).div_euclid(12), (month - 1).rem_euclid(12) + 1);
     base::days(&format!("{y:04}-{m:02}-01")).unwrap_or(0)
 }
@@ -234,7 +234,7 @@ pub(crate) fn say(day: i64, today: i64) -> String {
 }
 
 /// One day or a month: "2026-12-11", "december 11", "11 dec 2026", "november", "november 2025", "2026".
-fn date(w: &[Word], today: i64) -> Option<(Span, usize)> {
+pub(crate) fn date(w: &[Word], today: i64) -> Option<(Span, usize)> {
     let raw = |i: usize| w.get(i).map(|w| w.raw.as_str());
     let year = |i: usize| raw(i).filter(|r| r.len() == 4).and_then(|r| r.parse::<i64>().ok()).filter(|y| (1990..2100).contains(y));
     let month = |i: usize| raw(i).and_then(|r| MONTHS.iter().position(|m| *m == r || r.len() >= 3 && r != "mar" && r != "may" && m.starts_with(r) && (r.len() == 3 || r == "sept") || r == "mar" && *m == "march" || r == "may" && *m == "may")).map(|m| m as i64 + 1);

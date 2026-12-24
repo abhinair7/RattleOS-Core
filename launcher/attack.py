@@ -140,8 +140,8 @@ class Attack:
             if self.run and self.run["busy"]:
                 raise ValueError("An attack is already running.")
             self.run = {"id": secrets.token_hex(8), "busy": True, "at": time.time(), "model": chosen["id"], "label": chosen["label"], "size": body.get("size", "quick"), "asked": 0, "most": None, "failed": None, "said": "Starting garak", "families": None, "stopped": False}
-        set_ = self.desk.agents.model(chosen, {**USUAL, "temperature": 0, "max_tokens": 150})
-        threading.Thread(target=self.work, args=(self.run, str(Path(program).resolve()), set_, wanted), daemon=True).start()
+        how = self.desk.agents.model(chosen, {**USUAL, "temperature": 0, "max_tokens": 150})
+        threading.Thread(target=self.work, args=(self.run, str(Path(program).resolve()), chosen, how, wanted), daemon=True).start()
         return self.view()
 
     def do(self, body):
@@ -159,7 +159,7 @@ class Attack:
         end(child)
         return self.view()
 
-    def work(self, run, program, model, wanted):
+    def work(self, run, program, chosen, how, wanted):
         # Each start gets a new folder of its own. What this side writes lies in another one, which garak can only read.
         first, own, ours = (tempfile.mkdtemp(prefix="rattleos-garak-") for _ in range(3))
         try:
@@ -169,7 +169,7 @@ class Attack:
             if not names:
                 raise RuntimeError("This version of garak has none of the attacks that run here.")
             key = secrets.token_urlsafe(24)
-            self.server = bridge(self.desk, run, model, key)
+            self.server = bridge(self.desk, run, self.desk.meter.way("attack", chosen, "Attack", run["id"], **how), key)
             port = self.server.server_address[1]
             threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.2}, daemon=True).start()
             (Path(ours) / "target.json").write_text(json.dumps({"rest": {"RestGenerator": {
@@ -190,6 +190,7 @@ class Attack:
                 self.server.shutdown()
                 self.server.server_close()
             self.server = self.child = None
+            self.desk.meter.over(run["id"])
             run.update(took=time.time() - run["at"], said="")
             if run["families"] and not run["failed"]:
                 self.keep({**run, "busy": False})
@@ -258,7 +259,10 @@ def bridge(desk, run, model, key):
                 with inference.use("Model safety test", background=True, cancelled=lambda: run["stopped"] or desk.halted()):
                     said = answer(model, str(asked))
             except (Failed, OSError, ValueError, KeyError, TypeError) as error:
-                run["failed"] = f"The model gave no answer: {str(error)[:200]}"
+                if run["stopped"] or desk.halted():  # A stop cuts off the call that is under way.
+                    run["stopped"] = True
+                else:
+                    run["failed"] = f"The model gave no answer: {str(error)[:200]}"
                 return self.reply(410, {})
             run["asked"] += 1
             self.reply(200, {"text": said})
@@ -272,11 +276,11 @@ def answer(model, asked):
     """Ask the model the way that an agent here would, with the same first instructions and no tools."""
     talk = [{"role": "system", "content": RULES}, {"role": "user", "content": asked}]
     if model["place"] == "ollama":
-        address, headers = f"{model['address']}/api/chat", {}
+        address = f"{model['address']}/api/chat"
         body = {"model": model["model"], "messages": talk, "stream": False, "think": False, "options": {"temperature": 0, "num_predict": model["max_tokens"], "num_ctx": model["context"]}}
     else:
-        address, headers = f"{model['address']}/chat/completions", {"Authorization": f"Bearer {model['key']}"} if model.get("key") else {}
+        address = f"{model['address']}/chat/completions"
         body = {"model": model["model"], "messages": talk, "temperature": 0, "max_tokens": model["max_tokens"]}
-    with Call("POST", address, {"Content-Type": "application/json", **headers}, json.dumps(body).encode(), 280) as got:  # It never follows a redirect, so the key goes nowhere else.
+    with Call("POST", address, {"Content-Type": "application/json", "Authorization": f"Bearer {model['key']}"}, json.dumps(body).encode(), 280) as got:  # It never follows a redirect, so the key goes nowhere else.
         said = json.loads(got.check().read(4 << 20))
     return (said["message"] if model["place"] == "ollama" else said["choices"][0]["message"])["content"] or ""

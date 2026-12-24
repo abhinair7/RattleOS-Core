@@ -73,6 +73,17 @@ class WorkbenchTest(unittest.TestCase):
             for row in capacity.plan({**MODEL, "params": 10**14, "stored": 2 * 10**14}, {}, port)["rows"]:
                 self.assertEqual((row["ok"], row["memory"], row["why"]), (False, False, "memory"))
 
+    def test_the_memory_of_a_request_is_what_the_makers_measured(self):
+        base = {"hidden_size": 6144, "num_attention_heads": 64, "max_position_embeddings": 2**20}
+        each = lambda config: capacity.cache(capacity.architecture("a/b", "0" * 40, {**base, **config}, {"total": 10**9}), 1, 2.0)
+        # GLM-5.2 keeps 95.23 kB for each token, of which 5.38 kB are the index that 21 of its 78 layers have: https://arxiv.org/abs/2611.07542, equation 1.
+        glm = {"num_hidden_layers": 78, "kv_lora_rank": 512, "qk_rope_head_dim": 64, "index_head_dim": 128, "indexer_types": ["full"] * 21 + ["shared"] * 57}
+        self.assertEqual(each(glm), 95_232)
+        self.assertEqual(round(each(glm) * 2**20 / 2**30), 93)  # A million tokens don't fit on one card, however few people ask.
+        self.assertEqual(each({**glm, "indexer_types": None}), (78 * 576 + 78 * 128) * 2)  # Without a word about it, every layer has its own.
+        self.assertEqual(each({"num_hidden_layers": 61, "kv_lora_rank": 512, "qk_rope_head_dim": 64}), 61 * 576 * 2)
+        self.assertEqual(each({"num_hidden_layers": 64, "num_key_value_heads": 8, "head_dim": 128}), 64 * 2 * 8 * 128 * 2)  # Qwen3-32B.
+
     def test_plans_refuse_nonsense(self):
         with self.policy.port() as port:
             for body in ({"prompt": 0}, {"itl_ms": "5"}, {"weights": "fp3"}, {"prompt": 40000, "output": 2000}):

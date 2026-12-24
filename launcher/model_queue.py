@@ -74,18 +74,24 @@ class Turn:
 
     def __init__(self, queue, name, needed, options):
         self.queue, self.name, self.needed, self.options = queue, name, needed, options
-        self.lock, self.held, self.closed = threading.Lock(), False, False
+        self.lock, self.held, self.closed, self.waited = threading.Lock(), False, False, 0.0
 
     def take(self):
         if not self.needed or self.held:
             return
-        cancelled = self.options.get("cancelled", lambda: False)
+        cancelled, began = self.options.get("cancelled", lambda: False), time.monotonic()
         self.queue.enter(self.name, **{**self.options, "cancelled": lambda: self.closed or cancelled()})
+        self.waited += time.monotonic() - began
         with self.lock:
             self.held = not self.closed
         if self.closed and not self.held:  # It ended while it waited.
             self.queue.release()
             raise ValueError("It isn't running any more.")
+
+    def stood(self):
+        """The seconds that it stood in line since somebody last asked."""
+        waited, self.waited = self.waited, 0.0
+        return waited
 
     def rest(self):
         with self.lock:

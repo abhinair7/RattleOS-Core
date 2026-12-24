@@ -155,13 +155,15 @@ class Tower:
         desk, out = self.desk, []
         for card in list(desk.cards.values()):
             if card["state"] == "waiting":
-                out.append({"kind": "assistant", "id": card["id"], "run": None, "what": card["label"], "details": card["details"], "touched": card.get("touched"), "final": card.get("final"), "since": card.get("at"), "deed": "change" if not card.get("server") else "send"})
+                out.append({"kind": "assistant", "id": card["id"], "run": None, "what": card["label"], "details": card["details"], "touched": card.get("touched"), "final": card.get("final"), "since": card.get("at"), "deed": "change" if not card.get("server") else "send",
+                            "left": card.get("left") or [], "doubt": card.get("doubt") or []})
         for kind, part in (("agents", desk.agents), ("flows", desk.flows)):
             run = part.run
             asked = run and run["waiting"]
             if asked:
                 out.append({"kind": kind, "id": asked["id"], "run": run["id"], "for": run["name" if kind == "flows" else "ask"][:200], "what": asked["label"], "details": asked["details"], "touched": asked.get("touched"), "final": asked.get("final"),
-                            "since": asked.get("at"), "deed": asked.get("kind") or ("change" if asked.get("changes") else "send")})
+                            "since": asked.get("at"), "deed": asked.get("kind") or ("change" if asked.get("changes") else "send"),
+                            "left": asked.get("left") or [], "doubt": asked.get("doubt") or []})
         return [{**w, "who": CALLED[w["kind"]]} for w in out] + self.unsure()
 
     def done(self):

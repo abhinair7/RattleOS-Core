@@ -1,11 +1,12 @@
 """What no AI may do here, whatever an app's own rules say, and the log of every change to these rules."""
 
-from contextlib import closing
+from contextlib import closing, suppress
 import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import sqlite3
 import tempfile
 import threading
@@ -178,6 +179,39 @@ class BoundsTest(Company):
             change("keep_here", customer="Later & Sons", stays=False)
         change("keep_here", every="customer", stays=False)
         self.assertEqual(len(business.run_veiled(self.desk.file, "customers", {})), len(there) + 1)
+
+    def test_a_name_that_stays_is_nowhere_in_what_a_model_elsewhere_reads(self):
+        """It is written into every text that a person can write, table by table, also into those that somebody adds later."""
+        name = next(c["name"] for c in business.run(self.desk.file, "customers", {}))
+        business.run(self.desk.file, "keep_here", {"customer": name, "stays": True})
+        fixed, tried = re.compile(r"[\d:T. -]*|[\[{].*|[A-Z]{3}|open|shipped|cancelled|received|rework|scrap|customer|start|product|material"), []
+        with closing(sqlite3.connect(self.desk.file)) as db, db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            for table, in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT IN ('changes', 'kept', 'ways_back')").fetchall():
+                for column in [c[1] for c in db.execute(f"PRAGMA table_info({table})").fetchall() if c[2] == "TEXT"]:
+                    held = [v for v, in db.execute(f"SELECT DISTINCT {column} FROM {table} WHERE {column} IS NOT NULL") if v]
+                    if held and all(fixed.fullmatch(v) for v in held):
+                        continue  # A day, a time, a state or numbers: nobody can write a name there.
+                    with suppress(sqlite3.IntegrityError):  # The database itself takes no name there.
+                        if db.execute(f"UPDATE {table} SET {column}=? WHERE rowid=(SELECT max(rowid) FROM {table})", (f"Made for {name}",)).rowcount:
+                            tried.append(f"{table}.{column}")
+        for one in ("orders.reference", "products.name", "receipts.batch", "machines.kind", "company.name"):
+            self.assertIn(one, tried)
+        for operation, held in business.OPERATIONS.items():
+            if not held[1] and not held[5]:
+                with self.subTest(operation), suppress(business.Refused):  # Some want to know more first.
+                    self.assertNotIn(name, json.dumps(business.run_veiled(self.desk.file, operation, {}), ensure_ascii=False))
+        with closing(sqlite3.connect(self.desk.file)) as db, db:
+            db.execute("UPDATE materials SET name='Made for ' || ? || ' ' || id WHERE id<3", (name,))
+        for run, hidden in ((business.run, False), (business.run_veiled, True)):  # Nor in the reason why something can't be answered.
+            with self.assertRaises(business.Refused) as said:
+                run(self.desk.file, "trace_delivery", {"material": "Made for", "batch": "any"})
+            self.assertEqual(name not in str(said.exception), hidden)
+        self.assertIn(name, json.dumps(business.run(self.desk.file, "products", {}), ensure_ascii=False))
+
+    def test_every_window_with_records_is_closed_to_the_assistant_when_some_stay(self):
+        # A new window lands in this list or in RECORDS, so somebody has to decide.
+        self.assertEqual(desk.OPEN - desk.RECORDS, {"compute", "tools", "connections", "permissions", "proof", "accounts"})
 
     def test_it_holds_before_there_is_any_customer(self):
         with closing(sqlite3.connect(self.desk.file)) as db, db:

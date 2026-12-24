@@ -8,7 +8,7 @@ import os
 import shlex
 import sys
 from pathlib import Path
-from subprocess import CompletedProcess, TimeoutExpired
+from subprocess import CompletedProcess, TimeoutExpired, run
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
@@ -25,13 +25,14 @@ class SetupTests(TestCase):
         self.addCleanup(folder.cleanup)
         self.home = Path(folder.name).resolve()
         self.policy = Policy(True)
-        self.policy.binary = Path(os.environ["RATTLEOS_TEST_BINARY"])
+        self.policy.binary, self.told = Path(os.environ["RATTLEOS_TEST_BINARY"]), []
         for p in [
             patch.object(ui, "ROOT", self.home),
             patch.object(ui, "POLICY", self.policy),
             patch.object(gateway, "PROFILES", self.home / "profiles"),
             patch.object(ui.shutil, "which", return_value="/test/tool"),
-            patch.object(ui.Handler, "desk", SimpleNamespace(spend=Spend(self.home / "company", self.policy, {"setup"}), alone=lambda what: None)),
+            patch.object(ui.Handler, "desk", SimpleNamespace(spend=Spend(self.home / "company", self.policy, {"setup"}), alone=lambda what: None,
+                                                          meter=SimpleNamespace(session=lambda name, place: f"rattleos-{name}-{place}", result=lambda *told: self.told.append(told)))),
         ]:
             p.start()
             self.addCleanup(p.stop)
@@ -252,10 +253,22 @@ class SetupTests(TestCase):
             with self.assertRaisesRegex(ValueError, "odd"):
                 ui.open_terminal("erp")
             self.assertAlmostEqual(used(), .62)
+            # The meter hears of each of these checks, whatever came of it.
+            self.assertEqual([(t[0], t[2]["total_cost_usd"], t[3]) for t in self.told], [("setup", .02, "Check"), ("setup", .5, "Check"), ("setup", .1, "Check")])
             spend.limit({"limit": .5})
             with self.assertRaisesRegex(ValueError, "is used up"):
                 ui.open_terminal("erp")
             programs.Popen.assert_called_once()
+
+    def test_a_session_tells_what_it_took_unless_that_goes_elsewhere_already(self):
+        script = dict(ui.Job(ui.checked(self.body)).files())[self.home / "erp/start.sh"]
+        begins = script.index("if [ -z")
+        part = script[begins:script.index("fi\n", begins) + 3]
+        ask = 'echo "$CLAUDE_CODE_ENABLE_TELEMETRY $OTEL_LOGS_EXPORTER $OTEL_EXPORTER_OTLP_LOGS_PROTOCOL $OTEL_EXPORTER_OTLP_LOGS_ENDPOINT $OTEL_EXPORTER_OTLP_LOGS_HEADERS"'
+        said = lambda env: run(["/bin/bash", "-uc", f"{part}\nset +u\n{ask}"], env=env, capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(said({}), "1 otlp http/json http://127.0.0.1:4181/v1/logs Authorization=Bearer rattleos-erp-cloud")
+        self.assertEqual(said({"OTEL_EXPORTER_OTLP_ENDPOINT": "https://company.example"}), "")
+        self.assertNotIn("rattleos-erp-cloud", (dict(ui.Job(ui.checked(self.body)).files())[self.home / "erp/setup.json"]))
 
     def test_no_setup_opens_while_nothing_may_leave(self):
         job = ui.Job(ui.checked(self.body))

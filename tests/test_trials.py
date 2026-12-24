@@ -8,6 +8,7 @@ import sys
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -52,6 +53,7 @@ class FakeDesk:
         self.started = threading.Event()
         self.off, self.delay = False, 0
         self.picked, self.routes, self.veils = [], [], []
+        self.meter = SimpleNamespace(way=dict, over=lambda run: None)
 
     def ready(self):
         return dict(name="Acme", currency="USD")
@@ -87,7 +89,7 @@ class FakeDesk:
     def gate(self, path, talk):
         return ["gate", str(path), *talk]
 
-    def asks(self, model, app, rules, asked, servers, config, share=None, about=None):
+    def asks(self, model, app, rules, asked, servers, config, share=None, about=None, way=None):
         config.write_text(json.dumps({"mcpServers": servers}))
         return [sys.executable, "-B", "-c", CHILD, str(config), str(self.delay), DENIED], asked, {}, iter
 

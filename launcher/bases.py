@@ -18,7 +18,6 @@ import urllib.request
 
 from apps import clean, store
 from . import placement
-from .model_queue import models as inference
 from .policy import PROJECT
 from .servers import Servers, name as server_name
 from .workbench import replace
@@ -84,8 +83,9 @@ VERSION = re.compile(r"\d{8}-\d{6}")
 
 
 class Bases:
-    def __init__(self, home, kernel, barred=lambda name: None):
-        self.barred = barred  # Why a model on this computer may not work here, or None.
+    def __init__(self, home, kernel, barred=lambda name: None, think=None):
+        """`barred` says why a model on this computer may not work here, or None. `think` puts a question to one (see meter.py)."""
+        self.barred, self.think = barred, think
         self.home, self.folder, self.removed, self.exports, self.kernel = home, home / "bases", home / "bases-removed", home.parent / "Exports", kernel
         self.lock, self.api, self.trouble, self.servers, self.down = threading.RLock(), None, None, Servers(home), {}
         atexit.register(self.stop)
@@ -101,7 +101,7 @@ class Bases:
     def about(file):
         """The name of the database in this file, and where it lives if it moved."""
         try:
-            with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
+            with closing(store.reading(file)) as db:
                 return json.loads(db.execute("SELECT held FROM about").fetchone()[0])
         except (sqlite3.Error, TypeError, ValueError):
             return {}  # The engine says what is wrong with the file.
@@ -146,7 +146,7 @@ class Bases:
             return {**base, "name": held.get("name") or file.parent.name, "tables": [], "error": str(error)}
 
     def view(self):
-        out = [self.seen(place) for place in sorted(self.folder.glob("*/data.sqlite"))]
+        out = sorted((self.seen(place) for place in sorted(self.folder.glob("*/data.sqlite"))), key=lambda b: bool(b.get("kept")))  # What RattleOS writes itself comes last.
         gone = sorted(self.removed.glob("*/data.sqlite"), key=lambda p: p.parent.name.rsplit("-", 1)[-1], reverse=True)
         return {"bases": out, "removed": [p.parent.name for p in gone[:20]], "api": self.address(), "exports": str(self.exports), "trouble": self.trouble}
 
@@ -241,7 +241,7 @@ class Bases:
             return store.due(file)
         last = self.ask(file, {"do": "last"}, seconds=60)["last"]
         for held in store.backups(file)[:3]:  # Several can be from one second.
-            with closing(sqlite3.connect((store.folder(file) / held["name"]).as_uri() + "?mode=ro", uri=True)) as db:
+            with closing(store.reading(store.folder(file) / held["name"])) as db:
                 if db.execute("SELECT hash FROM changes ORDER BY id DESC LIMIT 1").fetchone()[0] == last:
                     return None
         return self.copy(file)
@@ -274,16 +274,16 @@ class Bases:
         words = body.get("words")
         if not isinstance(words, str) or not 3 <= len(words.strip()) <= 2000:
             raise ValueError("Say what you want to keep track of.")
-        request = {"model": self.local(body.get("model")), "stream": False, "think": False, "format": PLAN, "options": {"temperature": 0}, "messages": [
+        model = self.local(body.get("model"))
+        request = {"think": False, "format": PLAN, "options": {"temperature": 0}, "messages": [
             {"role": "system", "content": "Design a small database for what the user wants to keep track of. Use plain names that a person would put on a form. "
              "Kinds: text, number, whole (whole number), date, yes (yes or no), choice (list its choices). Don't add an ID column. Use one table unless more are clearly needed."},
             {"role": "user", "content": words.strip()}]}
         try:
-            with inference.use("Bases draft", timeout=15), urllib.request.urlopen(urllib.request.Request(f"{placement.OLLAMA}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
-                said = json.loads(json.loads(answer.read(4_000_000))["message"]["content"])
+            said = json.loads(self.think("bases", {"id": model, "label": model, "place": "here", "remote": False}, request))
         except (OSError, ValueError, KeyError) as error:
             raise ValueError(f"The model on this computer gave no usable answer ({type(error).__name__}). Describe the columns yourself, or start from a file.") from None
-        return {"draft": said, "model": request["model"]}
+        return {"draft": said, "model": model}
 
     stays = staticmethod(placement.stays)
 
@@ -331,6 +331,8 @@ class Bases:
         if what == "attach":
             return self.attach(body)
         file = self.file(body.get("id"))
+        if self.about(file).get("kept") and (what in ("delete", "make app") or what == "backups" and body.get("restore")):
+            raise ValueError(f"RattleOS writes {self.about(file).get('name')} itself, so nothing in it can be changed by hand.")
         if what in HOMES:
             return self.house(file, what, body)
         if what in ASKS:

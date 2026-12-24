@@ -9,6 +9,8 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 from apps import remote, web_api
 from infra import vault, web
@@ -340,7 +342,13 @@ class ConnectionsTest(unittest.TestCase):
         chosen = self.desk.chosen("stock", model["id"], True)
         words, given, env, _ = self.desk.asks(chosen, "stock", "x", "How many?", {"business": {"command": "gate", "args": ["a"]}}, None)
         asked = json.loads(given)
-        self.assertEqual([asked["model"][k] for k in ("place", "address", "key", "model")], ["openai", self.url + "/v1", KEY, "big-model"])
+        way = asked["model"]
+        self.assertEqual([way[k] for k in ("place", "model")], ["openai", "big-model"])
+        self.assertNotIn(KEY, given)  # The program that asks gets a pass for this model, and neither the server's key nor its address.
+        self.assertNotIn(self.url, given)
+        with self.assertRaises(HTTPError) as said:  # This server refuses every question. It is asked with its own key.
+            urlopen(Request(f"{way['address']}/chat/completions", json.dumps({"model": "big-model", "messages": []}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {way['key']}"}))
+        self.assertEqual((said.exception.code, Server.seen[-1][1:3]), (400, ("/v1/chat/completions", f"Bearer {KEY}")))
         self.assertEqual((asked["servers"], asked["gated"], env), ([{"id": "business", "name": "business", "words": ["gate", "a"]}], True, None))
         self.assertNotIn(KEY, " ".join(words))  # Anyone on this computer can read how a program was started.
 

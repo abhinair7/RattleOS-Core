@@ -254,7 +254,8 @@ impl Base {
         if path.exists() {
             return Err("There is a database here already.".into());
         }
-        let base = Base::build(Db::file(path, true)?, title, tables);
+        let mut base = Base::build(Db::file(path, true)?, title, tables);
+        if given["kept"] == json!(true) { base.held["kept"] = json!(true) } // RattleOS writes this one itself, so nobody else does.
         base.db.first(|| {
             base.lay()?;
             base.note(given, "create", &json!({"name": base.name}), "Created")
@@ -358,7 +359,7 @@ impl Base {
             shown["rows"] = json!(self.db.count(&format!("SELECT count(*) FROM {}", quote(&t.name)), &[])?);
             tables.push(shown);
         }
-        Ok(json!({"name": self.name, "tables": tables, "undo": self.last()?.map(|l| l.3)}))
+        Ok(json!({"name": self.name, "tables": tables, "undo": self.last()?.map(|l| l.3), "kept": self.held["kept"] == json!(true)}))
     }
 
     pub fn rows(&self, given: &Value) -> Result<Value, String> {
@@ -366,13 +367,15 @@ impl Base {
         let (filter, values) = self.filter(t, given)?;
         // Texts are put in order by their letters' numbers in both places, or a page would change when the database moves.
         let sort = t.columns.iter().find(|c| given["sort"] == json!(c.name)).map_or("id".into(), |c| quote(&c.name) + if c.sql(true) == "TEXT" { self.db.says("", " COLLATE \"C\"") } else { "" });
-        let way = if given["down"] == json!(true) { "DESC" } else { "ASC" };
+        let mine = self.held["kept"] == json!(true); // In a list that RattleOS writes itself, the newest is what somebody looks for.
+        let way = if given["down"] == json!(true) || mine && sort == "id" { "DESC" } else { "ASC" };
+        let last = if mine { "id DESC" } else { "id" };
         // Nothing is as good as "no" to whoever sorts by a yes or no, so the empty ones stand next to it.
         let yes = t.columns.iter().any(|c| given["sort"] == json!(c.name) && c.kind == "yes");
         let empty = if yes { format!("{sort} IS NOT NULL {way}") } else { format!("{sort} IS NULL") };
         let (limit, from) = (given["limit"].as_u64().unwrap_or(200).min(if given["whole"] == json!(true) { WHOLE } else { 1000 }), given["from"].as_u64().unwrap_or(0));
         let total = self.db.count(&format!("SELECT count(*) FROM {}{filter}", quote(&t.name)), &values)?;
-        let found = self.db.all(&format!("SELECT * FROM {}{filter} ORDER BY {empty}, {sort} {way}, id LIMIT {limit} OFFSET {from}", quote(&t.name)), &values)?;
+        let found = self.db.all(&format!("SELECT * FROM {}{filter} ORDER BY {empty}, {sort} {way}, {last} LIMIT {limit} OFFSET {from}", quote(&t.name)), &values)?;
         let rows: Vec<Value> = found.iter().map(|r| {
             let mut row = match &r[0] { Cell::Int(id) => vec![json!(id)], _ => vec![Value::Null] };
             row.extend(t.columns.iter().zip(&r[1..]).map(|(c, v)| c.give(v)));
@@ -466,10 +469,11 @@ impl Base {
             for unknown in said["unknown"].as_array().cloned().unwrap_or_default() {
                 let w = unknown.as_str().unwrap_or("").to_string();
                 let held: Vec<&own::Col> = if w.chars().count() < 3 || w == "not" { vec![] } else { cols.iter().filter(|c| c.values.iter().any(|v| v.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|p| p == w))).collect() };
-                if let [c] = held[..] { said["where"].as_array_mut().map(|a| a.push(json!({"column": c.name, "is": "has", "value": w}))); said["said"].as_array_mut().map(|a| a.push(json!(format!("{} has “{w}”", c.name)))); } else { left.push(unknown) }
+                if let [c] = held[..] { said["where"].as_array_mut().map(|a| a.push(json!({"column": c.name, "is": "has", "value": w}))); if !said["seen"].as_array().is_some_and(|s| s.contains(&json!(c.name))) { said["seen"].as_array_mut().map(|a| a.push(json!(c.name))); } said["said"].as_array_mut().map(|a| a.push(json!(format!("{} has “{w}”", c.name)))); } else { left.push(unknown) }
             }
             said["unknown"] = json!(left);
-            // Among several tables, the question has to call this one by its name or by one of its columns.
+            // Among several tables, the question has to call this one by its name, or be about two of its columns.
+            if said["seen"].as_array().is_some_and(|s| s.len() > 1) { said["named"] = json!(true) }
             if !one && (said["named"] != json!(true) || !said["rows"].is_null() || !left.is_empty()) { continue }
             let query = json!({"where": said["where"], "at": given["at"]});
             let (filter, values) = self.filter(t, &query)?;
@@ -478,17 +482,40 @@ impl Base {
             said["of"] = json!(self.db.count(&format!("SELECT count(*) FROM {from}"), &[])?);
             let number = |c: Option<&Cell>| match c { Some(Cell::Int(n)) => json!(n), Some(Cell::Real(n)) => json!((n * 1e6).round() / 1e6), _ => Value::Null };
             let summed = said["amount"].as_str().or(said["money"].as_str()).map(String::from);
-            if let Some(c) = &summed {
-                let of = if said["what"] == json!("average") { "avg" } else { "sum" };
+            let of = match said["what"].as_str() { Some("average") => "avg", Some("highest") => "max", Some("lowest") => "min", _ => "sum" };
+            let sum = |c: &str| -> Result<Value, String> {
                 let row = self.db.all(&format!("SELECT CAST({of}({0}) AS DOUBLE PRECISION), count({0}) FROM {from}{filter}", quote(c)), &values)?;
-                said["sum"] = json!({"column": c, "is": of, "value": number(row.first().and_then(|r| r.first())), "rows": number(row.first().and_then(|r| r.get(1)))});
-            }
+                Ok(json!({"column": c, "is": of, "value": number(row.first().and_then(|r| r.first())), "rows": number(row.first().and_then(|r| r.get(1)))}))
+            };
+            if let Some(c) = &summed { said["sum"] = sum(c)? }
+            said["also"] = json!(said["also"].as_array().into_iter().flatten().filter_map(Value::as_str).map(sum).collect::<Result<Vec<_>, _>>()?);
             if let Some(by) = said["by"].as_str().map(String::from) {
                 let kind = t.columns.iter().find(|c| c.name == by).ok_or("That column isn't there any more.")?;
-                let add = summed.as_ref().map_or("0".into(), |c| format!("CAST({}({}) AS DOUBLE PRECISION)", if said["what"] == json!("average") { "avg" } else { "sum" }, quote(c)));
-                let first = if said["rank"] == json!("fewest") { "count(*)".into() } else if said["what"] == json!("sum") { format!("coalesce({add}, 0) DESC") } else { "count(*) DESC".to_string() };
-                let rows = self.db.all(&format!("SELECT {0}, count(*), {add} FROM {from}{filter} GROUP BY {0} ORDER BY {first}, {0} LIMIT 200", quote(&by)), &values)?;
-                said["groups"] = json!(rows.iter().map(|r| json!([kind.give(&r[0]), number(r.get(1)), number(r.get(2))])).collect::<Vec<_>>());
+                let (column, step) = (quote(&by), said["step"].as_str().unwrap_or("").to_string());
+                let key = match step.as_str() {
+                    "year" => format!("substr(CAST({column} AS TEXT), 1, 4)"),
+                    "month" => format!("substr(CAST({column} AS TEXT), 1, 7)"),
+                    "week" => self.db.says("date(#, 'weekday 0', '-6 days')", "CAST(CAST(date_trunc('week', CAST(# AS date)) AS date) AS TEXT)").replace('#', &column),
+                    _ => column,
+                };
+                let add = summed.as_ref().map_or("0".into(), |c| format!("CAST({of}({}) AS DOUBLE PRECISION)", quote(c)));
+                // Times stand in their own order, the newest first. Everything else by what was asked for, and what isn't known last.
+                let first = match said["rank"].as_str() {
+                    Some("fewest") => "count(*)".into(),
+                    Some("highest") => format!("{add} IS NULL, {add} DESC"),
+                    Some("lowest") => format!("{add} IS NULL, {add}"),
+                    None if kind.kind == "date" => format!("{key} IS NULL, {key} DESC"),
+                    None if said["what"] != json!("rows") && said["what"] != json!("count") => format!("{add} IS NULL, {add} DESC"),
+                    _ => "count(*) DESC".to_string(),
+                };
+                let rows = self.db.all(&format!("SELECT {key}, count(*), {add} FROM {from}{filter} GROUP BY {key} ORDER BY {first}, {key} LIMIT 200"), &values)?;
+                let name = |cell: &Cell| match (cell, step.as_str()) {
+                    (Cell::Text(m), "month") => json!(days(&format!("{m}-01")).map_or(m.clone(), |d| format!("{} {}", &crate::ask::say(d, d)[..3], &m[..4]))),
+                    (Cell::Text(d), "week") => json!(format!("Week of {}", days(d).map_or(d.clone(), |d| crate::ask::say(d, today)))),
+                    (Cell::Text(y), "year") => json!(y),
+                    _ => kind.give(cell),
+                };
+                said["groups"] = json!(rows.iter().map(|r| json!([name(&r[0]), number(r.get(1)), number(r.get(2))])).collect::<Vec<_>>());
             }
             // Rows that no condition could test, because the place is empty.
             let mut blind = vec![];
@@ -554,6 +581,7 @@ impl Base {
     }
 
     pub fn change(&mut self, given: &Value) -> Result<Value, String> {
+        if self.held["kept"] == json!(true) { return Err(format!("RattleOS writes {} itself, so nothing in it can be changed by hand.", self.name)) }
         let base = &*self;
         match word(given, "do")? {
             "add" => {

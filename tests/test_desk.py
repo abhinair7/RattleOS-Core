@@ -17,6 +17,38 @@ from launcher import desk, gateway
 from launcher.policy import HOST, Policy
 
 
+# Whole numbers that a model gets as they are. Everything else in the records is an amount, a share or a time, and is written as one.
+COUNTED = set("""id order orders invoice invoices purchase purchases open_purchases open_orders work_order decision material_id jobs job about place stock reorder on_order quantity good bad rework scrap pieces
+    least most pack days weeks passed sure service holding slip setup each minutes_lost low high found need have tried held now clear hidden missing short value low_only""".split())
+
+
+class Amounts(unittest.TestCase):
+    def test_a_model_never_sees_cents(self):
+        with tempfile.TemporaryDirectory() as folder:
+            made = desk.Desk(Path(folder).resolve(), Policy(True), lambda: [], lambda model, consent: None)
+            made.start({"name": "Orion", "sample": True})
+            read = lambda name, given=None: business.run(made.file, name, given or {})
+            came = next(p["id"] for p in read("purchases") if any(line["good"] for line in p["lines"]))
+            left = {}
+
+            def walk(value, key, name):
+                for k, v in (value.items() if isinstance(value, dict) else ((key, v) for v in value) if isinstance(value, list) else ()):
+                    walk(v, k, name)
+                if type(value) is int and key not in COUNTED:
+                    left.setdefault(key, name)
+            for name, (_, changes, *_rest) in business.OPERATIONS.items():
+                if not changes:
+                    walk(server.readable(read(name, {"follow_figure": {"figure": "spent"}, "trace_delivery": {"purchase": came}}.get(name))), "", name)
+            self.assertEqual(left, {}, "Is this an amount? Then it belongs to MONEY in apps/server.py, otherwise to COUNTED here.")
+            # The same number stands in the records in cents.
+            steel, seen = next(m for m in read("materials") if m["cost"]), server.readable(read("materials"))
+            self.assertEqual(next(m["cost"] for m in seen if m["id"] == steel["id"]), f"{steel['cost'] / 100:.2f}")
+            self.assertIsNone(server.readable([{"cost": 0}])[0]["cost"])  # Nobody entered it, so it isn't free.
+            spent, right = (server.readable(read("follow_figure", {"figure": f})) for f in ("spent", "right"))
+            self.assertRegex(spent["now"], r"^\d+\.\d\d$")
+            self.assertRegex(right["now"], r"^\d+\.\d%$")
+
+
 class Records(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -146,15 +178,15 @@ class Assistant(unittest.TestCase):
 
     def test_what_a_window_shows_goes_along_but_private_windows_stay_here(self):
         shown = lambda window, **more: {"window": window, "name": "Data\nbases", "text": "Mill 1 | 81.5", "picked": "81.5", **more}
-        # Stand in for Claude Code: keep what it would be told, and what its rules are.
+        # Stand in for the program that asks a model: keep the line that it is given, and its rules.
         told = Path(self.desk.home.parent) / "told"
-        script = "import sys,json;open(sys.argv[1],'w').write(sys.stdin.read()+sys.argv[2]);print(json.dumps({'type':'result','result':'81.5'}))"
+        script = "import sys,json;open(sys.argv[1],'w').write(json.loads(sys.stdin.readline())+sys.argv[2]);print(json.dumps({'type':'result','result':'81.5'}))"
         def finish():
             until = time.time() + 20
             while self.desk.busy and time.time() < until:
                 time.sleep(.02)
             return self.desk.chat[-1]
-        with patch.object(desk, "ENGINE", Path("none")), patch.object(self.desk, "asks", lambda model, app, rules, asked, servers, config, share=None, about=None: ([sys.executable, "-c", script, str(told), rules], asked, None, iter)):
+        with patch.object(desk, "ENGINE", Path("none")), patch.object(self.desk, "asks", lambda model, app, rules, asked, *more, **_: ([sys.executable, "-c", script, str(told), rules], json.dumps(asked) + "\n", None, iter)):
             self.desk.ask({"text": "How hot is it?", "app": "assistant", "window": "bases", "screen": shown("bases")})
             answer = finish()
             self.assertEqual((answer["text"], answer["model"], answer["saw"], answer["private"], answer["seen"]), ("81.5", "Here", True, True, ["outside", "records"]))

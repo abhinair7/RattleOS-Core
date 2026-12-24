@@ -9,7 +9,7 @@ From the repository root, run `make review` to list existing setups without star
 Run `python3 launch.py`, or open RattleOS.command on a Mac. It uses the Rust projection and Metal probe in prebuilt/ if their hashes match prebuilt/manifest.json and the manifest matches the current sources. Otherwise it builds them, which needs Rust. The hashes catch stale or damaged files. They are not a signature, and the programs carry no proof verdict. `make launcher-host` always builds. The server binds to loopback on port 4180, or another free one if that is taken, and opens the desktop in your browser. Each browser gets a key of its own there, which its pages can use and can't read. At every start RattleOS and the browser prove themselves to each other with it, and the pass that follows ends with that start. So tabs and bookmarks go on working, and another program that takes the port learns nothing it could use. The plain address alone shows no data and can change nothing. It offers one button, which opens the signed-in page. A second start opens the one that is running. Security lists the browsers that are signed in. For a disposable workspace, after building the host executable, run the following command.
 
 ```sh
-python3 -m launcher --host-projection --home "$(mktemp -d)" --port 4181
+python3 -m launcher --host-projection --home "$(mktemp -d)" --port 4280
 ```
 
 Use `make launcher-linux` to require the Bazel Rattle build. The server never switches engines automatically. The setup UI displays the selected engine. The inspector runs five fixed requests against it. The browser cannot provide an opcode.
@@ -35,7 +35,7 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 - `apps/business.py` holds every operation. The page calls them for the person at the screen, in two steps: the first says exactly what would happen, and the second does all of it, once, or nothing if the records changed in between. What can't be taken back is shown before the second step. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
 - Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
 - The assistant may read at first. A change that the gate refuses becomes a card. The card names the exact records, prices and total. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy. If the records behind the card have changed, nothing happens. Taking a permission away stops an assistant that is still working.
-- With a model in Ollama, the records stay on this computer, and nothing else is needed: RattleOS's own agent (`engine/src/agent.rs`) asks it, not Claude Code. The model is offered every tool that looks things up, and of those that change something only the eight that fit the words of the question (`engine/src/pick.rs`). It can ask for others. On an M4 with 16 GB that took the first answer of Qwen 3.5 4B from about 150 seconds to 90, because a small model reads every tool it is offered. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
+- With a model in Ollama, the records stay on this computer, and nothing else is needed: RattleOS's own agent (`engine/src/agent.rs`) asks it, not Claude Code. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
 - On a 16 GB M4, Claude Haiku answered in about 8 seconds. Qwen 3.5 4B took 10 to 14 seconds with little else running, and didn't finish in four minutes while other apps used the graphics chip. So the page lists Claude first on computers with little graphics memory, if Claude Code is installed and there is a network. Otherwise a model here comes first.
 - Permissions has three more switches: nothing leaves this computer, all customers stay, all suppliers stay. "Which AI may work here" turns single models off, and lets new ones wait. `launcher/bounds.py` holds them, and `decided` there puts every rule for AI into a sentence. The change log gets each sentence that changed.
 - A file from another program comes in through "Bring in a file" (`launcher/bring.py`, `engine/src/intake.rs`, `apps/bring.py`). The engine says what each column means and which rows are unclear. Open orders bring their customers, products, machines and work steps with them. The same file twice adds nothing, and one step takes it all back.
@@ -141,6 +141,43 @@ One model runs at a time on this computer (`launcher/model_queue.py`), since two
 
 A page that an answer used can be kept at hand for an hour, or remembered for 30 days with a note of yours. Only the document, the page number and your note are kept, never the page's text, and your note never goes to a model. All of it goes when the document is removed or agents may no longer read it.
 
+### Every call is measured
+
+Whatever asks a model goes through one door on this computer (`engine/src/door.rs`, `launcher/meter.py`): questions, agents, workflow steps, tests and drills, Claude Code in a terminal, and your own programs, once you connect them in "AI cost and speed". The door speaks the forms of OpenAI, Anthropic and Ollama, so a program needs another address and a pass, and nothing in it changes. It never learns the maker's key. For each call the door
+
+- asks whether it may be made. A model that was turned off, "nothing leaves this computer", "Stop all AI" and a limit that is reached hold from the next call on, also in the middle of a run;
+- measures from outside how long it waited, how long the model loaded, when the first word came and when the last;
+- takes the tokens from the model's own count. Where a call was broken off and there is none, it works them out from that model's calls before, and the row says so;
+- writes one row into the database "AI use". It can be filtered, exported and asked like any other table, and nobody changes it by hand. No word of what was said is in it.
+
+`python3 ci/meter.py` holds this against the bill of a stand-in for the makers: 600 calls, eight at a time, in all three forms, some of them refused, broken off or left by the program. The usual way is a wrapper inside the program that multiplies the answer's `usage` by a price.
+
+| | On the bill | This meter | The usual way |
+| --- | --- | --- | --- |
+| Calls counted to the token | 581 | 508 | 196 |
+| Cost | $1.1703 | $1.1735 (0.3% off) | $1.3014 (11.2% off) |
+
+The other 73 calls ended before the model could say what they took. With six other mixes of calls the meter was off by 1.1% at most, the usual way by 10.3% to 13.3%. The door takes 0.8 ms for a call. What the usual way misses is that tokens read from a cache cost less, and that a stream often brings no `usage` unless it is asked for.
+
+### From a sentence to a change
+
+"I counted the shelf, 340 aluminium blanks are there" has to become one exact change, with nothing invented. A small model on this computer needs help with that, and gets it from rules in the engine:
+
+- **One short list.** It reads everything that it may do once, a line for each (`pick.rs`). The list never changes, so the computer doesn't read it again for the next question. Records come with the names of their fields once and not in every row (`lean.rs`).
+- **What was named.** "Sun sensors" is a product and "Calder" a supplier. The records know that, and it stands beside the question (`called.rs`). A model on another computer isn't told.
+- **Which day was meant.** "By Friday" and "in ten working days" are read by a calendar (`dated.rs`), because models miscount.
+- **Nothing invented.** A value that nobody said and that stands in no result is left out, and the card says so. If the change can't do without it, the call goes back to the model once. After that, the card marks the value as not said (`heard.rs`).
+- **Why not.** A change that can't be done goes back with the reason, so that the model can put it right. A model on another computer hears no reason where names are kept from it.
+
+`python3 ci/everyday.py qwen2.5:7b` puts 35 everyday sentences through the whole product. What each one asks for stands in `tests/everyday.json`. A sentence counts only if every value is right and none is invented. The rule was written before the old version was tried, and none of the sentences had been used while this was built.
+
+| Qwen 2.5 7B on an M4 with 16 GB | The release before | Now |
+| --- | --- | --- |
+| The right kind of change | 23 of 35 | 28 of 35 |
+| Right in every value | 10 of 35 | 20 of 35 |
+
+Among the misses, "Bill order 48" became an order for a customer called Bill, and "only 12 bearings left" changed a reorder level. On 16 other sentences, which did help to build this, it went from 7 to 14, and an answer took 14 seconds and not 24. The calendar came after this comparison, from one of its misses. With it the count is 19 on the same sentences: "by Friday" is right now, while "on Saturdays" had become one Saturday, which has been put right since, and one card offered a product that nobody had asked for. Only Qwen 2.5 reads the short list, because it is the one that was measured. Other models get the tools the usual way.
+
 ### What an agent's model reads
 
 A model answers worse as its input grows ([Chroma](https://www.trychroma.com/research/context-rot),
@@ -161,7 +198,7 @@ The ideas come from [Anthropic](https://www.anthropic.com/engineering/effective-
 ### What a person can hold back
 
 - **A customer or supplier.** "Keep it here" in Customers and Supply chain takes the record, and everything that hangs on it, out of what a model on another computer reads. Its orders, invoices and prices go too, and so do the sums. Such a model never changes a record itself. A person sees each change that it proposes.
-- **Money.** Traces, Spending, has a limit for a month, for everything or for one app. A share is set aside before each answer, and the kernel refuses it when less is left. What you start yourself in a terminal isn't counted.
+- **Money.** "AI cost and speed" has a dial for what AI may cost in a month, and limits for single apps and programs. A share is set aside before each answer, and the kernel refuses it when less is left.
 - **Time.** A key is entered for 30, 90, 180 or 365 days. When it runs out, the kernel's permission ends with it.
 - **A skill.** Security, "Read a skill before you use it", says in plain words what a skill would do. A setup refuses one that hides something, turns a protection off or runs a program from the internet, unless a person read it and agreed. If a file of it changes later, the setup doesn't start.
 - **A package.** A command that fetches a package needs its exact version. A name that RattleOS doesn't know, a known name taken from another place, and a command that it can't follow need a person who looked it up.

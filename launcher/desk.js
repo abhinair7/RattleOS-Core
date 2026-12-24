@@ -35,7 +35,7 @@ const APPS = {
   answer: { name: 'Answer', size: [980, 700], icon: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500', make: w => answered(w) },
   health: { name: 'Health', size: [980, 760], icon: 'M3 12h4l3-8 4 16 3-8h4', make: w => health(w) },
   documents: { name: 'Documents', size: [1180, 760], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', make: documents },
-  traces: { name: 'Answer traces', size: [1120, 700], icon: 'M3 6h8M7 12h9M12 18h9', make: traces },
+  traces: { name: 'AI cost and speed', size: [1180, 760], icon: 'M3 6h8M7 12h9M12 18h9', make: metered },
   accounts: { name: 'Accounts', size: [820, 660], icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.5-4 3.500-6 7.500-6s7 2 7.500 6', make: accounts },
   setup: { name: 'AI setup', size: [1180, 760], icon: 'M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100', make: () => ({ show: h('iframe', { src: '/setup', title: 'AI setup', onload: wear }) }) },
 };

@@ -416,6 +416,7 @@ APPS = {a: a for a in "overview builder production customers orders stock invoic
 APPS.update({name: name for name in ("planning", "quality")} | {"the plan": "planning", "schedule": "planning", "measurements": "quality", "faults": "quality"})
 APPS.update({name: name for name in ("reports", "tools", "traces", "work", "pcb")} | {"report": "reports", "circuit boards": "pcb", "what ai did": "work", "agent": "agents"})
 APPS.update({"where ai pays": "industry", "ai plan": "industry", "industry": "industry", "industries": "industry", "ideas for ai": "industry"})
+APPS.update({name: "traces" for name in ("ai cost and speed", "ai cost", "ai costs", "ai spending", "ai speed", "meter", "ai meter")})
 APPS.update({"usb stick": "stick", "stick": "stick", "spare": "stick", "usb": "stick"})
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})

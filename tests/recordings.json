@@ -1,0 +1,111 @@
+[
+  {
+    "name": "Production meeting", "for": "building", "day": "2026-12-17",
+    "names": ["Norrholm", "Calder Titanium", "Kestrel Drones", "Battery module", "Flight computer", "Titanium bar"],
+    "lines": [
+      ["Samantha", "Good morning everybody. This is the weekly production meeting, and there are three things on the list today."],
+      ["Daniel", "Let me start with the oven. It tripped twice last week, both times above two hundred and forty degrees. The technician says the door seal is worn, and a new one costs three hundred and eighty dollars."],
+      ["Samantha", "How long would we be down for that?"],
+      ["Daniel", "About four hours. I would do it on Saturday morning, because nobody works that shift."],
+      ["Karen", "Then please do it this Saturday. I don't want to lose another batch of battery modules."],
+      ["Samantha", "Good, that is decided. The oven gets its new seal on Saturday. Next, the titanium."],
+      ["Karen", "Calder raised the price by six percent. Norrholm is still at the old price, but they need thirty days instead of twelve."],
+      ["Daniel", "We have bars for about five weeks. If we order from Norrholm today, they arrive in time."],
+      ["Samantha", "Then we order two hundred bars from Norrholm today, and keep Calder for the urgent ones."],
+      ["Karen", "One more thing about quality. Kestrel Drones sent back three flight computers. The connector was loose on all of them."],
+      ["Daniel", "That is the same fault as in October. I think the torque on the small screws is too low. I will check the setting and tell you on Wednesday."],
+      ["Samantha", "Thank you. So Daniel checks the torque by Wednesday, and Karen calls Kestrel this afternoon to say that we send new ones for free."],
+      ["Karen", "I will. Are we still shut between Christmas and New Year?"],
+      ["Samantha", "Yes, the shop is closed from the twenty fourth until the second of January. That was all. Have a good week."]
+    ],
+    "facts": [["seal", "saturday"], ["200", "bars", "norrholm"], ["calder", "6%"], ["kestrel", "3", "flight computers"], ["torque", "wednesday"], ["closed", "24th"]],
+    "agreed": [["seal", "2026-12-19"], ["200 bars", "2026-12-17"], ["torque", "2026-12-23"], ["karen", "2026-12-17"]],
+    "chapters": ["oven", "titanium", "kestrel"]
+  },
+  {
+    "name": "Changing the filters", "for": "building", "day": "2026-11-03",
+    "names": [],
+    "lines": [
+      ["Karen", "Welcome. In this video I show you how to change the filters of a rooftop unit, and how you can tell that it was done right."],
+      ["Karen", "First, safety. Switch the unit off at the disconnect, not only at the thermostat, and hang your lock on it. Then wait five minutes, because the capacitor in the fan circuit keeps its charge for a while."],
+      ["Karen", "Now open the filter door. On this model there are two screws at the top, and the door lifts out towards you. Before you pull the old filters, take a photo of the arrows on their frames. The arrows show which way the air goes, and they have to point the same way afterwards."],
+      ["Karen", "This unit takes four filters, twenty by twenty five by two inches. We use the class called MERV thirteen. Don't put in a finer one without asking the office, because the fan can't pull enough air through it, and then the coil freezes in summer."],
+      ["Karen", "Slide the new ones in from the left, with the arrows towards the fan. Push until each frame touches the next. A gap as wide as a pencil lets about a tenth of the air go around the filter."],
+      ["Karen", "Close the door, take your lock off, and switch the unit on. Then measure the pressure across the filters. With new ones it should be below half an inch of water. If it is more than one inch, something is in the way, or the filters are the wrong kind."],
+      ["Karen", "At the end, write the date and the pressure on the label inside the door. The next change is due after ninety days, or sooner if the pressure doubles. That's all there is to it. Thanks for watching."]
+    ],
+    "facts": [["lock", "disconnect"], ["wait", "5 minutes"], ["arrows"], ["4 filters"], ["merv"], ["pressure", "half an inch"], ["90 days"]],
+    "agreed": [],
+    "chapters": ["lock", "door", "filters", "pressure"]
+  },
+  {
+    "name": "After the visit at Harbor Foods", "for": "building", "day": "2026-10-13",
+    "names": ["Harbor Foods", "Conveyor belt"],
+    "lines": [
+      ["Daniel", "Okay, quick note after the visit at Harbor Foods, it is Tuesday around four. I talked to Maria, she runs the plant, and to her maintenance guy, I think his name is Tom."],
+      ["Daniel", "They have two packing lines. The older one stands still about three hours a week, mostly because of the belt. Maria says an hour costs them around nine hundred dollars, so that is what we have to talk about, not the price of the machine."],
+      ["Daniel", "They looked at a competitor last month and didn't like that the service comes from another state. Our people are forty minutes away. She liked that."],
+      ["Daniel", "The budget is there, but only for this year. She has to sign by the end of November, otherwise it goes into next year and the board decides again. So we need to be quick."],
+      ["Daniel", "What I promised: I send her the offer by Friday, with the conveyor belt that doesn't need oil, and two references from food companies. And she wants to see the machine run, so I need to ask Ben if we can show her the one in Portland next week."],
+      ["Daniel", "One problem. Their floor is not level at the end of the hall, about an inch. Tom says it was never a problem, but I want somebody from us to measure it before we write a delivery date."],
+      ["Daniel", "Discount: she asked for ten percent. I said I can do five if they take the service contract for three years. She didn't say no. That's it, I'm at the car."]
+    ],
+    "facts": [["3 hours a week"], ["900"], ["end of november"], ["offer", "friday"], ["floor", "level"], ["5", "service contract"], ["40 minutes"]],
+    "agreed": [["offer", "2026-10-16"], ["portland", null], ["measure", null]],
+    "chapters": ["packing lines", "budget", "offer", "floor", "discount"]
+  },
+  {
+    "name": "Walk over the site", "for": "testing", "day": "2026-12-07",
+    "names": ["Delgado Electric", "Precast stairs"],
+    "lines": [
+      ["Moira", "Monday morning, walking the site on Mason Street. Starting on the third floor. The drywall crew is ahead, they finished the east side on Friday, that is two days early."],
+      ["Moira", "The problem up here is water. There is a wet spot under the window in room three twelve, about the size of a door. It rained on the weekend, so the flashing probably leaks. Nobody should close that wall until the window people have looked at it. I'll call them right after this."],
+      ["Moira", "Second floor. Delgado Electric is missing two people today, again. They have eleven rooms to wire before the inspection on the eighteenth. At this rate they finish nine. I told their foreman that we need four people here every day this week, and he said he would confirm it by tomorrow noon."],
+      ["Moira", "The stairs. The precast stairs were delivered with the wrong width, forty two inches instead of forty four. The code asks for forty four. So they go back. The supplier needs nine working days for new ones, which means that we get them around the eighteenth as well, and until then everybody uses the hoist."],
+      ["Moira", "Safety. I took down a ladder that was tied with wire, and there was no guard rail at the open edge on the north side. That gets fixed before anybody goes up there today. Luis is doing it now."],
+      ["Moira", "Last thing, the concrete for the ramp. The forecast says minus six from Wednesday to Friday. We either pour it tomorrow or we wait a week. I want to pour tomorrow, so somebody has to order twelve yards before two o'clock."],
+      ["Moira", "All in all, we are four days behind, and the stairs are the reason. Okay, that's it for today."]
+    ],
+    "facts": [["wet spot", "312"], ["delgado", "2 people"], ["inspection", "18th"], ["stairs", "width"], ["9 working days"], ["guard rail"], ["12 yards"], ["4 days behind"]],
+    "agreed": [["call them", "2026-12-07"], ["confirm", "2026-12-08"], ["12 yards", "2026-12-08"]],
+    "chapters": ["water", "electric", "stairs", "ladder", "concrete"]
+  },
+  {
+    "name": "Where we stand after three quarters", "for": "testing", "day": "2026-10-20",
+    "names": ["Brightline Clinics"],
+    "lines": [
+      ["Samantha", "Hello everyone, and thanks for joining. I'll take ten minutes to go through the third quarter, and then I'm happy to answer questions."],
+      ["Samantha", "Let me begin with revenue. We made four point two million dollars, which is eleven percent more than in the same quarter last year. Two thirds of that growth came from customers we already had, and that tells me our people do a good job after the sale."],
+      ["Samantha", "The number I'm not happy with is the margin. It fell from thirty eight to thirty four percent. The reason is freight. We paid ninety thousand dollars more than planned, because too many orders went out by air in August, when the warehouse in Reno moved."],
+      ["Samantha", "What do we do about it? The move is finished, and since the middle of September almost nothing goes by air any more. On top of that, we signed a new contract with a second carrier last week. I expect the margin to be back at thirty seven by the end of the year."],
+      ["Samantha", "Now customers. We won nine new ones, and the largest is Brightline Clinics with sixty locations. We also lost two. One was bought by another company. The other one left because we answered their tickets too slowly, and that one hurts, because it was our own fault."],
+      ["Samantha", "So support gets three more people. We start hiring this week, and I want them here in January. From then on, every ticket gets a first answer within two hours, also at the weekend."],
+      ["Samantha", "Finally, the new product. The beta has been running with fourteen customers since July. They use it every day, and that's a good sign. But the import of old data takes too long, up to a day for the larger ones. We won't launch before that is down to one hour. The team thinks they will get there by March."],
+      ["Samantha", "To sum up: we grow, freight cost us margin and that is fixed, and support gets the help it needs. Now I'm curious about your questions."]
+    ],
+    "facts": [["4.2 million"], ["11%"], ["margin", "34"], ["freight", "90,000"], ["brightline"], ["lost", "2"], ["support", "3 more people"], ["2 hours"], ["import", "1 hour"], ["march"]],
+    "agreed": [["3 more people", "2027-01"], ["2 hours", null], ["launch", "2027-03"]],
+    "chapters": ["revenue", "margin", "customers", "support", "product"]
+  },
+  {
+    "name": "Call with the box supplier", "for": "testing", "day": "2026-11-12",
+    "names": ["Pinecrest Packaging", "Double wall box"],
+    "lines": [
+      ["Karen", "Hi Paul, thanks for calling back. I have your new price list here, and honestly I was a bit surprised."],
+      ["Rishi", "I know, I know. Paper went up again in September. We held our prices as long as we could, but now the double wall box goes from one dollar ten to one twenty six."],
+      ["Karen", "That's almost fifteen percent. We take about forty thousand of those a year from Pinecrest. I can't pass that on to my customers."],
+      ["Rishi", "What if you ordered for a half year at once? Then I run them in one go, and I could do one eighteen."],
+      ["Karen", "Twenty thousand boxes? I don't have the space. I could take five thousand a month if you store the rest."],
+      ["Rishi", "Store them for six months, hmm. I can do four months for free. After that it's two hundred dollars a month."],
+      ["Karen", "Four months is fine. Then one eighteen, twenty thousand, delivered in four parts, the first one in the week of December seventh."],
+      ["Rishi", "That works. But I need the order from you before the twentieth of November, because the machine is booked after that."],
+      ["Karen", "You'll have it on Monday. There's one other thing. The last delivery had about three hundred boxes that were crushed at the corners."],
+      ["Rishi", "Oh, I'm sorry. Did you take pictures? Send them to me, and I'll credit you the whole pallet. And we'll put corner boards on from now on."],
+      ["Karen", "Great, I'll send you the pictures today. Please also put your certificate for recycled paper in the mail with them, our auditor asks for the new one."],
+      ["Rishi", "Sure, you get that tomorrow. Good, so we have a deal. Talk to you soon."]
+    ],
+    "facts": [["1.26"], ["1.18"], ["20,000"], ["4 months"], ["200", "month"], ["300 boxes", "crushed"], ["order", "20th of november"], ["credit", "pallet"], ["corner boards"]],
+    "agreed": [["on monday", "2026-11-16"], ["pictures today", "2026-11-12"], ["tomorrow", "2026-11-13"], ["first one", "2026-12-07"], ["credit", null], ["corner boards", null]],
+    "chapters": ["double wall", "order", "crushed"]
+  }
+]

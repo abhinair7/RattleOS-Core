@@ -11,7 +11,6 @@ import secrets
 import subprocess
 import threading
 import time
-import urllib.request
 
 from apps import business
 from infra.decoys import STOP
@@ -177,7 +176,7 @@ class Flows:
             self.why, self.reach = None, reach
             held = self.held = {k: dict(v) for k, v in job["held"].items()}
             run = self.run = {"id": secrets.token_hex(8), "name": job["name"], "model": chosen["label"] if chosen else None, "busy": True, "steps": {}, "waiting": None, "end": None, "said": "", "result": None, "sources": [], "began": time.time(), "uses": said["uses"], "note": None}
-        threading.Thread(target=self.work, args=(job, run, held, wanted, remote), daemon=True).start()
+        threading.Thread(target=self.work, args=(job, run, held, wanted, chosen), daemon=True).start()
         return {"run": run}
 
     def tables(self, flow):
@@ -191,19 +190,22 @@ class Flows:
             raise ValueError("Two databases in this workflow have a table with the same name. Rename one of them.")
         return self.desk.agents.tables({b: {t: sorted(may) for t, may in tables.items()} for b, tables in want.items()})
 
-    def work(self, job, run, held, wanted, remote):
+    def work(self, job, run, held, wanted, chosen):
         # Whatever a step reads can reach the model of a later one.
+        remote = bool(chosen and chosen["remote"])
         routes, veil = self.desk.profile / f"flow-{run['id']}.json", self.desk.veiled(remote)
         self.veil = veil
         kept = self.desk.tower.begin("flows", run["name"], run["model"], wanted)
-        turn = self.turn = inference.turn("Workflow", bool("model" in job and not remote or wanted), cancelled=lambda: bool(self.why), state=run)
+        turn = self.turn = inference.turn("Workflow", bool(chosen and not remote or wanted and self.search()["embed"]), cancelled=lambda: bool(self.why), state=run)
         try:
             self.go_on(run)
             if wanted:
-                read = {"steps": []}
+                read = {"id": run["id"], "app": APP, "steps": []}
                 run["note"] = "Reading in the documents"
                 job["knowledge"] = self.desk.agents.index(wanted, self.search(), read)
                 run["note"] = None
+            if chosen:
+                job["model"] = self.desk.meter.way(APP, chosen, "Step", run["id"], turn.stood, **job["model"])
             used = {s["tool"].partition("__")[0] for s in job["flow"]["steps"] if s["kind"] == "tool"}
             # The gate can't see what the engine reads, so it is told to expect outside text from the start.
             talk = ["--run", run["id"], "--seen", "outside", "records"]
@@ -237,6 +239,7 @@ class Flows:
             run.update(end="failed", said=self.why or str(error)[-400:])
         finally:
             turn.over()
+            self.desk.meter.over(run["id"])
             routes.unlink(missing_ok=True)
             with self.lock:
                 child, self.child = self.child, None
@@ -415,10 +418,9 @@ class Flows:
         rules = (f"Plan a short workflow of 1 to 6 steps that run one after another. Kinds of step:\n- read: an AI reads or writes text. `text` says what it does and `gives` lists what it returns, such as customer (text) or lines (list).\n"
                  f"- documents: search the company's documents. `text` is what to look for.\n- check: go on only if something is true. `text` says what.\n- approve: a person decides. `text` is the question.\n{listed}\n"
                  "Use as few steps as will do. Look things up before writing about them. End with what the person wants to see. `gives` is empty for every kind but read. `input` is what the person pastes in, such as “Email from the customer”.")
-        request = {"model": chosen["id"], "stream": False, "think": False, "format": shape, "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1500}, "messages": [{"role": "system", "content": rules}, *({"role": who, "content": said} for asked, plan in SHOWN for who, said in (("user", asked), ("assistant", json.dumps(plan)))), {"role": "user", "content": words.strip()}]}
+        request = {"think": False, "format": shape, "options": {"temperature": 0, "num_ctx": 8192, "num_predict": 1500}, "messages": [{"role": "system", "content": rules}, *({"role": who, "content": said} for asked, plan in SHOWN for who, said in (("user", asked), ("assistant", json.dumps(plan)))), {"role": "user", "content": words.strip()}]}
         try:
-            with inference.use("Flows draft", timeout=15), urllib.request.urlopen(urllib.request.Request(f"{self.desk.agents.ollama}/api/chat", json.dumps(request).encode(), {"Content-Type": "application/json"}), timeout=180) as answer:
-                said = json.loads(json.loads(answer.read(4_000_000))["message"]["content"])
+            said = json.loads(self.desk.meter.ask(APP, chosen, request))
             flow = self.lay(self.mend(said, words.strip()), tools)
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise ValueError(f"The model gave no usable plan ({type(error).__name__}). Start from one of the others, or from an empty one.") from None

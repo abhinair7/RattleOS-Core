@@ -95,6 +95,8 @@ def architecture(repo, revision, config, files):
         groups = c.get("num_key_value_heads") or heads
         each = 2 * groups * (c.get("head_dim") or hidden // heads)
         attention = "MHA" if groups == heads else "MQA" if groups == 1 else f"GQA {heads}:{groups}"
+    # Sparse attention finds its place by a small key of its own, kept beside the rest. Some layers use the one of the layer before.
+    index = (c.get("index_head_dim") or 0) * (c["indexer_types"].count("full") if c.get("indexer_types") else layers)
     experts = next((c[k] for k in ("n_routed_experts", "num_local_experts", "num_experts") if c.get(k)), 0)
     used = c.get("num_experts_per_tok") or c.get("experts_per_token") or 0
     inside = 0
@@ -108,7 +110,7 @@ def architecture(repo, revision, config, files):
     stored = files.get("totalFileSize") or sum(n * size.get(kind, 2) for kind, n in (files.get("parameters") or {}).items()) or params * 2
     return dict(
         repo=repo, revision=revision, kind=(config.get("architectures") or ["unknown"])[0], params=params, stored=int(stored), layers=layers,
-        heads=heads, attention=attention, full=each * kinds.count("full_attention"), sliding=each * kinds.count("sliding_attention"), window=window,
+        heads=heads, attention=attention, full=each * kinds.count("full_attention") + index, sliding=each * kinds.count("sliding_attention"), window=window,
         experts=experts, used=used, inside=inside, context=int(c.get("max_position_embeddings") or 0),
         precision=quantized or str(c.get("torch_dtype") or c.get("dtype") or "bf16"), notes=notes,
     )

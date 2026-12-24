@@ -18,6 +18,7 @@ pub struct Said {
 pub struct Model<'a> {
     pub set: &'a Value,
     pub plain: bool, // This model sets its own temperature.
+    pub list: String, // Its tools in one short list, if it writes its calls into its answer (see pick.rs).
 }
 
 fn text<'a>(v: &'a Value, key: &str) -> &'a str {
@@ -40,11 +41,11 @@ impl Model<'_> {
                 request("POST", &url, &headers, Some(&body), seconds)?
             };
             if answer.status == 200 && self.aloud() {
-                return self.unwrap(&joined(&answer.body));
+                return self.unwrap(&joined(&answer.body), tools);
             }
             if answer.status == 200 {
                 let held = serde_json::from_str(&answer.body).map_err(|_| "The model's answer can't be read.")?;
-                return self.unwrap(&held);
+                return self.unwrap(&held, tools);
             }
             // Some newer models take no temperature. Ask again without it.
             if answer.status == 400 && !self.plain && ["temperature", "top_p"].iter().any(|w| answer.body.contains(w)) {
@@ -76,9 +77,15 @@ impl Model<'_> {
         let calls = |m: &Value| m["calls"].as_array().cloned().unwrap_or_default();
         match text(self.set, "place") {
             "ollama" => {
-                let mut messages = vec![json!({"role": "system", "content": rules})];
+                let mut messages = vec![json!({"role": "system", "content": format!("{rules}{}", self.list)})];
                 for m in talk {
                     messages.push(match text(m, "role") {
+                        "tool" if !self.list.is_empty() => json!({"role": "user", "content": format!("<tool_response>\n{}\n</tool_response>", text(m, "text"))}),
+                        "assistant" if !self.list.is_empty() => {
+                            let mut said = vec![text(m, "text").to_string()];
+                            said.extend(calls(m).iter().map(|c| crate::pick::written(text(c, "name"), &c["input"])));
+                            json!({"role": "assistant", "content": said.join("\n").trim()})
+                        }
                         "tool" => json!({"role": "tool", "content": m["text"], "tool_name": m["name"]}),
                         "assistant" => json!({"role": "assistant", "content": m["text"], "tool_calls": calls(m).iter().map(|c| json!({"function": {"name": c["name"], "arguments": c["input"]}})).collect::<Vec<_>>()}),
                         role => json!({"role": role, "content": m["text"]}),
@@ -86,12 +93,12 @@ impl Model<'_> {
                 }
                 let options = self.settings(&[("temperature", "temperature"), ("top_p", "top_p"), ("max_tokens", "num_predict"), ("context", "num_ctx")]);
                 let mut body = json!({"model": model, "messages": messages, "stream": self.aloud(), "options": options});
-                if !tools.is_empty() {
+                if !tools.is_empty() && self.list.is_empty() {
                     body["tools"] = tools.iter().map(|t| json!({"type": "function", "function": {"name": t["name"], "description": t["about"], "parameters": t["input"]}})).collect();
                 }
                 if self.set["think"].is_boolean() { body["think"] = self.set["think"].clone() }
                 if let Some(shape) = shape { body["format"] = shape.clone() }
-                Ok((format!("{address}/api/chat"), Vec::new(), body.to_string()))
+                Ok((format!("{address}/api/chat"), if key.is_empty() { Vec::new() } else { vec![("Authorization", format!("Bearer {key}"))] }, body.to_string()))
             }
             "openai" => {
                 let mut messages = vec![json!({"role": "system", "content": rules})];
@@ -157,7 +164,7 @@ impl Model<'_> {
         }
     }
 
-    fn unwrap(&self, held: &Value) -> Result<Said, String> {
+    fn unwrap(&self, held: &Value, tools: &[Value]) -> Result<Said, String> {
         let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
         let (said, calls, read, wrote, cut): (String, Vec<Value>, _, _, _) = match text(self.set, "place") {
             "ollama" => {
@@ -183,6 +190,11 @@ impl Model<'_> {
         };
         // A model that thinks aloud isn't giving its answer yet.
         let said = match said.rsplit_once("</think>") { Some((_, after)) => after.trim().to_string(), None => said.trim().to_string() };
+        if !self.list.is_empty() {
+            let (said, made) = crate::pick::calls(&said, tools);
+            let calls = if tools.is_empty() { Vec::new() } else { made.into_iter().enumerate().map(|(i, mut c)| { c["id"] = json!(format!("call-{i}")); c }).collect() };
+            return Ok(Said { text: said, calls, read: read.as_u64().unwrap_or(0), wrote: wrote.as_u64().unwrap_or(0), cut });
+        }
         Ok(Said { text: said, calls, read: read.as_u64().unwrap_or(0), wrote: wrote.as_u64().unwrap_or(0), cut })
     }
 }

@@ -146,8 +146,10 @@ class Library(unittest.TestCase):
 
     def test_related_words_are_secondary_and_visible_only(self):
         self.add(1, "terms", ["Delay deductions apply.", "Late orders."])
+        # A related word is worth less than the word itself. Both halves of the question in other words are worth more than one half.
+        self.assertEqual([p["page"] for p in search.search(self.db, "late", [1])], [2, 1])
         expected = search.search(self.db, "late penalty", [1])
-        self.assertEqual([p["page"] for p in expected], [2, 1])
+        self.assertEqual([p["page"] for p in expected], [1, 2])
         self.add(2, "private", ["Late penalty.", "Delay deductions apply."] * 50)
         self.assertEqual(search.search(self.db, "late penalty", [1]), expected)
         self.assertEqual(search.search(self.db, "late penalty", [1, 2])[0]["document"], 2)
@@ -194,6 +196,17 @@ class Library(unittest.TestCase):
             self.assertEqual({h["document"] for h in hits[:2]}, {1, 2})
             for hit in hits[:2]:
                 self.assertIn(values[hit["document"] - 1], hit["text"])
+
+    def test_a_unit_answers_the_question_for_a_quantity(self):
+        self.add(1, "oven", ["The oven door is checked by the operator.", "Set the oven to 180 °C.", "The oven runs for 4 hours.", "A new oven costs $12,400.",
+                             "The oven has 3 shelves.", "Oven 6 stands next to the press."])
+        for query, page in (("how hot is the oven", 2), ("how long does the oven run", 3), ("oven price", 4), ("how much is an oven", 4)):
+            self.assertEqual(search.search(self.db, query, [1])[0]["page"], page, query)
+
+    def test_a_document_is_known_by_its_beginning(self):
+        self.add(1, "pump", ["Changing the pump seal\nClose the valve and drain the line.", "Put the cover back and note the date."])
+        self.add(2, "valve", ["Setting the relief valve\nTurn the screw until it opens at the pressure on the plate.", "Afterwards look at the pump: its seal must not drip, or the pump has to be stopped and the seal changed."])
+        self.assertEqual(search.search(self.db, "changing pump seal", [1, 2])[0]["document"], 1)
 
     def test_only_exact_copies_merge(self):
         base = ("Check the pump on the bench with the cover in place and record both readings. "

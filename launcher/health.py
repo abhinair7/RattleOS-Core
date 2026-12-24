@@ -9,6 +9,7 @@ import sqlite3
 import time
 import urllib.request
 
+from apps.store import reading
 from . import placement, proofs
 
 AREAS_OF = {"Kernel answers": "AI safety", "Decision time": "AI safety", "Proof checker": "AI safety", "Company records": "Records", "Backups": "Records", "Disk space": "This computer"}
@@ -32,7 +33,7 @@ def findings(records, now=None):
     now = now or datetime.now()
     times = {"today": now.date().isoformat(), "month": (now.date() - timedelta(days=30)).isoformat(), "yesterday": (now - timedelta(days=1)).isoformat(timespec="minutes")}
     out = []
-    with closing(sqlite3.connect(Path(records).resolve().as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+    with closing(reading(records, 5)) as db:
         for name, advice, app, where, text in RULES:
             rows = [r[0] for r in db.execute(text, {k: v for k, v in times.items() if f":{k}" in text})]
             if rows:
@@ -49,6 +50,7 @@ def findings(records, now=None):
 class Health:
     def __init__(self, policy, records, offsite, links, traces):
         self.policy, self.records, self.offsite, self.links, self.traces, self.care = policy, Path(records), offsite, links, traces, None
+        self.meter = None  # What counts the calls to models. The desk sets it.
         self.spare = None  # When the spare of a company on a stick was last brought up to date. None if it isn't on one.
 
     def view(self):
@@ -117,7 +119,9 @@ class Health:
         check("Records", "Your data", whole, "data", "backups")
         check("AI", "Local models", models, "connections", {"at": "here"})
         check("AI", "Connections", connections, "connections")
-        check("AI", "Assistant answers", answers, "traces")
+        check("AI", "Assistant answers", answers, "traces", {"at": "answers"})
+        if self.meter:
+            check("AI", "AI cost and speed", lambda: ("bad", self.meter.trouble or self.meter.shut) if self.meter.trouble or self.meter.shut else ("ok", "Every call to a model is counted"), "traces")
         found, trouble = [], None
         if self.records.is_file():
             try:

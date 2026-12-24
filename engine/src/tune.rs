@@ -135,7 +135,7 @@ impl Bench<'_> {
         let q = self.questions[at];
         let set = self.model(arm)?;
         let started = Instant::now();
-        let mut model = Model { set: &set, plain: false };
+        let mut model = Model { set: &set, plain: false, list: String::new() };
         let found = self.look(arm, q, Some(&mut model))?;
         let had = self.holds(&found, q);
         let out = self.said(&mut model, arm.tell, &found, q, started, had)?;
@@ -328,7 +328,7 @@ pub fn run() -> Result<Value, String> {
         let cause = if q["none"] == json!(true) { "invented" } else if absent.contains(&i) { "data" } else if q["found"].is_null() { "unknown" } else if t.had { "model" } else {
             let source = plain(q["found"].as_str().unwrap_or(""));
             let page: Vec<Value> = documents.as_array().into_iter().flatten().flat_map(|d| d["pages"].as_array().into_iter().flatten().map(move |p| (d, p))).filter(|(_, p)| plain(p["text"].as_str().unwrap_or("")).contains(&source)).take(1).map(|(d, p)| json!({"name": d["name"], "page": p["page"], "text": p["text"]})).collect();
-            if bench.said(&mut Model { set: &set, plain: false }, best.tell, &page, q, Instant::now(), true)?.right { "search" } else { "both" }
+            if bench.said(&mut Model { set: &set, plain: false, list: String::new() }, best.tell, &page, q, Instant::now(), true)?.right { "search" } else { "both" }
         };
         causes.push(json!({"question": q["ask"], "cause": cause, "answer": t.answer.chars().take(600).collect::<String>(), "found": q["found"], "expect": q["expect"]}));
     }

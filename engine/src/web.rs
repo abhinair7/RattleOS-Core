@@ -4,7 +4,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 
 const MOST: u64 = 32 << 20;
 
@@ -50,8 +50,8 @@ pub fn request(method: &str, url: &str, headers: &[(&str, String)], body: Option
     listen(method, url, headers, body, seconds, 0, &mut |_| {})
 }
 
-/// The same, and each line is given to `each` as it comes. If nothing comes for `patience` seconds, it ends. 0 waits as long as `seconds`.
-pub fn listen(method: &str, url: &str, headers: &[(&str, String)], body: Option<&str>, seconds: u64, patience: u64, each: &mut dyn FnMut(&str)) -> Result<Answer, String> {
+/// How curl is told what to ask for. An address elsewhere has to be an encrypted one.
+fn config(method: &str, url: &str, headers: &[(&str, String)], body: Option<&str>, seconds: u64, more: &str) -> Result<String, String> {
     let local = here(url);
     if !url.starts_with("https://") && !local {
         return Err("An address on another computer has to start with https://.".into());
@@ -59,11 +59,9 @@ pub fn listen(method: &str, url: &str, headers: &[(&str, String)], body: Option<
     if url.chars().any(|c| c.is_control() || c == ' ') {
         return Err("That address can't be read.".into());
     }
-    let mut config = format!("url = {}\nrequest = \"{method}\"\nmax-time = {seconds}\nconnect-timeout = 15\nproto = \"{}\"\nmax-filesize = {MOST}\nglobally = 0\n", quoted(url), if local { "=http,https" } else { "=https" }).replace("globally = 0\n", "globoff\n");
-    if patience > 0 {
-        let _ = writeln!(config, "speed-limit = 1\nspeed-time = {patience}\nno-buffer");
-    }
-    config += "silent\nshow-error\ncompressed\nwrite-out = \"\\n%{http_code} %{redirect_url}\"\n";
+    let mut config = format!("url = {}\nrequest = \"{method}\"\nmax-time = {seconds}\nconnect-timeout = 15\nproto = \"{}\"\nmax-filesize = {MOST}\ngloboff\n", quoted(url), if local { "=http,https" } else { "=https" });
+    config += more;
+    config += "silent\nshow-error\ncompressed\n";
     if local {
         config += "noproxy = \"*\"\n";
     }
@@ -79,8 +77,24 @@ pub fn listen(method: &str, url: &str, headers: &[(&str, String)], body: Option<
         }
         let _ = writeln!(config, "data-binary = {}", quoted(body));
     }
+    Ok(config)
+}
+
+fn curl(config: &str) -> Result<Child, String> {
     let mut child = Command::new("curl").args(["-q", "-K", "-"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().map_err(|e| format!("curl didn't start: {e}"))?;
     child.stdin.take().expect("piped").write_all(config.as_bytes()).map_err(|e| e.to_string())?;
+    Ok(child)
+}
+
+/// A request whose whole answer, first its head and then its body, is read by the caller as it comes.
+pub fn start(url: &str, headers: &[(&str, String)], body: &str, seconds: u64) -> Result<Child, String> {
+    curl(&config("POST", url, headers, Some(body), seconds, "include\nsuppress-connect-headers\nno-buffer\n")?)
+}
+
+/// The same as `request`, and each line is given to `each` as it comes. If nothing comes for `patience` seconds, it ends. 0 waits as long as `seconds`.
+pub fn listen(method: &str, url: &str, headers: &[(&str, String)], body: Option<&str>, seconds: u64, patience: u64, each: &mut dyn FnMut(&str)) -> Result<Answer, String> {
+    let quick = if patience > 0 { format!("speed-limit = 1\nspeed-time = {patience}\nno-buffer\n") } else { String::new() };
+    let mut child = curl(&config(method, url, headers, body, seconds, &format!("{quick}write-out = \"\\n%{{http_code}} %{{redirect_url}}\"\n"))?)?;
     let mut held = Vec::new();
     let mut from = BufReader::new(child.stdout.take().expect("piped").take(MOST + 4096));
     loop {

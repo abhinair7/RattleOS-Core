@@ -13,6 +13,11 @@
     "b200": {"each": 68809, "from": "Lenovo, an eighth of a server with eight", "source": "https://lenovopress.lenovo.com/lp2368-on-premise-vs-cloud-generative-ai-total-cost-of-ownership-2026-edition"}
   },
   "power": {"kwh": 0.3, "from": "Lenovo: $0.12 for the power and $0.18 for cooling with air", "source": "https://lenovopress.lenovo.com/lp2368-on-premise-vs-cloud-generative-ai-total-cost-of-ownership-2026-edition"},
+  "claude": [
+    {"id": "claude-opus-5-6", "name": "Claude Opus 5.6", "price": [4, 20, 0.2], "day": "2026-12-24", "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+    {"id": "claude-sonnet-5-6", "name": "Claude Sonnet 5.6", "price": [2, 10, 0.1], "day": "2026-12-24", "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+    {"id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "price": [0.1, 0.5, 0.01], "over": 100000, "then": [0.5, 2.5, 0.05], "day": "2026-12-24", "source": "https://platform.claude.com/docs/en/about-claude/pricing"}
+  ],
   "token": [
     {"model": "Qwen3-32B", "like": "qwen3-32b", "read": 0.08, "write": 0.28, "from": "DeepInfra", "source": "https://deepinfra.com/pricing"},
     {"model": "Llama 3.3 70B Turbo", "like": "llama-3.3-70b", "read": 0.10, "write": 0.32, "from": "DeepInfra", "source": "https://deepinfra.com/pricing"},

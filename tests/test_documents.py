@@ -160,7 +160,7 @@ class Rules(Case):
             message = {"who": "assistant", "text": "", "steps": [], "app": "assistant", "private": False}
             self.desk.chat = [{"who": "you", "text": "What is the torque?"}, message]
             line = json.dumps({"type": "result", "result": "I can't see that."})
-            with patch.object(self.desk, "asks", lambda model, app, rules, asked, servers, config, share=None, about=None: told.append((rules, sorted(servers))) or ([sys.executable, "-c", f"print({line!r})"], asked, None, iter)):
+            with patch.object(self.desk, "asks", lambda model, app, rules, asked, servers, config, *more, **_: told.append((rules, sorted(servers))) or ([sys.executable, "-c", f"print({line!r})"], asked, None, iter)):
                 self.desk.answer(model, message, "assistant")
             self.assertNotIn("failed", message, message["text"])
             return message["hidden"]

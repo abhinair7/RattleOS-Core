@@ -150,9 +150,16 @@ def decided(desk):
     for d in desk.documents.view()["rows"]:
         if not d["replaced"] and (d["apps"] != ["assistant"] or not d["stays"]):
             out[f"document/{d['id']}"] = f"“{d['name']}” may be read by {both(map(app, d['apps'])) or 'no AI'}{'' if d['stays'] else ', also with a model elsewhere'}."
+    names = desk.meter.names()
     for row in desk.spend.view()["rows"]:
         if row["limit"] is not None:
-            out[f"spend/{row['app']}"] = f"{app(row['app']) if row['app'] else 'All AI together'} may cost at most ${row['limit']:,.2f} a month."
+            out[f"spend/{row['app']}"] = f"{names.get(row['app']) or app(row['app']) if row['app'] else 'All AI together'} may cost at most ${row['limit']:,.2f} a month."
+    try:
+        meter = desk.meter.settings()
+        out.update({f"program/{p['id']}": f"The program {p['name']} may ask {both(p['models'])}." for p in meter["programs"]})
+        out.update({f"price/{m}": f"{m} counts with ${p[0]:g} for a million tokens read and ${p[1]:g} for a million written." for m, p in meter["prices"].items()})
+    except ValueError as error:
+        out["programs"] = str(error)
     out.update({f"skill/{mark}": f"A skill was read and agreed to (its fingerprint begins with {mark[:12]})." for mark in desk.shield.agreements_held()["files"]})
     return out
 

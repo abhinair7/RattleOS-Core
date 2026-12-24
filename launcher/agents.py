@@ -23,6 +23,7 @@ from infra.decoys import STOP
 from . import builder, front
 from .bases import ENGINE, ask as engine
 from .connections import APPS
+from .meter import here
 from .model_queue import models as inference
 from .placement import OLLAMA
 from .policy import HOST
@@ -289,7 +290,7 @@ class Agents:
             raise ValueError(f"What the records say about this names {names[0]}, which stays on this computer. Use a model here.")
         holds = bool(self.desk.carried(body, chosen["remote"], text, rules)) or bool(facts)
         job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}\n\nWhat the records say:\n{facts}" if facts else text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
-               "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": self.model(chosen, body)}
+               "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": {"model": chosen["id"], **self.model(chosen, body)}}
         job["bases"] = self.tables(body.get("tables") or {})
         if body.get("hosts"):
             self.desk.pages(APP)
@@ -350,7 +351,7 @@ class Agents:
     def attempt(self, one, job, run, body, wanted, turn):
         """Whether this model said anything. If not, nothing of the run has happened yet."""
         began, run["first"], run["away"] = time.time(), None, one["remote"]
-        job["model"] = {**self.model(one, body), **({"aloud": True, "patience": SILENT} if one["place"] == "here" else {})}
+        job["model"] = {**self.desk.meter.way("agents", one, "Task", run["id"], turn.stood, **self.model(one, body)), **({"aloud": True, "patience": SILENT} if one["place"] == "here" else {})}
         self.once(job, run, wanted, turn)
         said = bool(run["first"] or run["steps"] and any(s["id"] for s in run["steps"]) or not run.get("failed"))
         if one["place"] == "here" and not self.why:
@@ -358,12 +359,9 @@ class Agents:
         return said
 
     def model(self, chosen, body):
-        out = {"model": chosen["id"], "temperature": between(body, "temperature", 0, 2, False), "top_p": between(body, "top_p", 0.01, 1, False), "max_tokens": between(body, "max_tokens", 64, 32_000), "seconds": 300}
-        if chosen["place"] == "server":
-            address, key = self.desk.links.server(chosen["server"])
-            address = address.rstrip("/")
-            return {**out, "place": "openai", "address": address if address.endswith("/v1") else f"{address}/v1", "model": chosen["model"], "key": "" if key == "none" else key}
-        return {**out, "place": "ollama", "address": self.ollama, "context": between(body, "context", 2048, 262_144), "think": body.get("think") is True}
+        """How a model is to answer. Where it is asked, and with which pass, comes from the meter when the run begins."""
+        out = {"temperature": between(body, "temperature", 0, 2, False), "top_p": between(body, "top_p", 0.01, 1, False), "max_tokens": between(body, "max_tokens", 64, 32_000), "seconds": 300}
+        return out if chosen["place"] == "server" else {**out, "context": between(body, "context", 2048, 262_144), "think": body.get("think") is True}
 
     def tables(self, wanted):
         held = {b["id"]: b for b in self.desk.bases.view()["bases"]}
@@ -403,6 +401,7 @@ class Agents:
         if embed and embed not in self.embedders():
             raise ValueError("That embedding model isn't on this computer. Pick another one.")
         size = between(body, "size", 200, 8000)
+        meanings = {"embed": self.desk.meter.way(run.get("app", APP), here(embed), "Search", run["id"])} if embed else {}
         with closing(self.desk.documents.open()) as db:
             documents = [{"id": d["id"], "name": d["name"], "sha": d["sha"], "pages": [{"page": p["page"], "text": p["text"]} for p in db.execute("SELECT page, text FROM pages WHERE document=? ORDER BY page", (d["id"],))]}
                          for d in db.execute(f"SELECT id, name, sha FROM documents WHERE id IN ({','.join('?' * len(wanted))}) ORDER BY id", wanted)]
@@ -418,17 +417,13 @@ class Agents:
             run["steps"].append(step)
             self.room = self.room or tempfile.mkdtemp(prefix="rattleos-agents-")
             place = Path(self.room) / key
-            given = {"do": "index", "documents": documents, "size": size, "overlap": size // 8}
-            if embed:
-                given["embed"] = {"place": "ollama", "address": self.ollama, "model": embed}
-            made = engine(place, given, 1800)
+            made = engine(place, {"do": "index", "documents": documents, "size": size, "overlap": size // 8, **meanings}, 1800)
             step.update(state="done", said=f"{made['passages']:,} passages")
             self.indexes[key] = place
         way = body.get("way") if embed else "words"
         if way not in ("words", "meaning", "both"):
             raise ValueError("Pick how it searches.")
-        return {"index": str(self.indexes[key]), "only": wanted, "way": way, "steps": body.get("search") is not False, "rerank": body.get("rerank") is True, "count": between(body, "count", 1, 30),
-                **({"embed": {"place": "ollama", "address": self.ollama, "model": embed}} if embed else {})}
+        return {"index": str(self.indexes[key]), "only": wanted, "way": way, "steps": body.get("search") is not False, "rerank": body.get("rerank") is True, "count": between(body, "count", 1, 30), **meanings}
 
     def work(self, job, run, body, chosen, wanted):
         kept = self.desk.tower.begin("agents", run["ask"], run["model"], wanted)
@@ -469,6 +464,7 @@ class Agents:
         finally:
             route.unlink(missing_ok=True)
             turn.over()
+            self.desk.meter.over(run["id"])
             with self.lock:
                 child, self.child = self.child, None
                 if child:
@@ -526,7 +522,7 @@ class Agents:
             server, _, tool = asked["tool"].partition("__")
             values = asked["input"].get("values") if asked["tool"] in ("add_row", "change_row") else asked["input"]
             details = [detail(asked, k, v) for k, v in (values if isinstance(values, dict) else {}).items()]
-            run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row"), "at": time.time()}
+            run["waiting"] = {"id": asked["id"], "label": asked["label"], "details": details or [["Sends", "Nothing"]], "changes": asked["tool"] in ("add_row", "change_row"), "at": time.time(), "left": asked.get("left") or [], "doubt": asked.get("doubt") or []}
             if tool:
                 run["card"] = {"name": tool, "arguments": asked["input"], "server": server, "app": APP, "from": wanted}
         elif "changed" in event:

@@ -1,12 +1,13 @@
 """Workflows: checked before they start, exact in their sums, asked before a change, and never done twice when they go on."""
 
 from datetime import date, timedelta
+from contextlib import closing
 import json
 import subprocess
 import sys
 import unittest
 
-from apps import business
+from apps import business, records
 from launcher import bases, flows
 from launcher.policy import HOST
 from tests import test_agents, test_documents
@@ -102,6 +103,9 @@ class Flow(test_agents.Stage, test_documents.Case):
         for way in ("star trackers", "Star Tracker", "trackers, star"):
             self.assertTrue(self.look("products", search=way), way)
         self.assertEqual(self.look("products", search="star magnets"), [])
+        with closing(business.connect(self.desk.file)) as db:
+            self.assertEqual(records.find(db, "machines", "mill two", "Machine")["name"], "Mill 2")
+            self.assertEqual(records.find(db, "products", "wiring harnesses", "Product")["name"], "Wiring harness")
 
     def test_going_on_does_nothing_twice(self):
         flow, before = json.loads(json.dumps(self.starts["Turn an email into an order"])), len(self.look("orders"))

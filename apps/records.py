@@ -88,12 +88,15 @@ def cents(value, what):
 
 
 def stems(words):
-    """The words of a name as people write them in the plural or in another order: "star trackers" is a star tracker."""
-    return [re.sub(r"(?<=[a-z]{3})(ies|(?<!s)s)$", "", w) for w in re.findall(r"[^\s,/()-]+", words.lower())]
+    """The words of a name as people write them in the plural or in another order: "star trackers" is a star tracker, "harnesses" are a harness."""
+    return [re.sub(r"(?<=[a-z]{3})(ies|(?<=ss)es|(?<=[sc]h)es|(?<=x)es|(?<!s)s)$", "", w) for w in re.findall(r"[^\s,/()_-]+", words.lower())]
+
+
+DIGITS = {word: str(n) for n, word in enumerate("zero one two three four five six seven eight nine ten eleven twelve".split())}
 
 
 def find(db, table, wanted, what):
-    """A record from its number, its exact name, or a part of the name that only one has."""
+    """A record from its number, its exact name, or a part of the name that only one has. "Mill two" is Mill 2."""
     if type(wanted) is int:
         return numbered(db, table, wanted, what)
     code = {"products": "sku", "materials": "code"}.get(table)
@@ -105,8 +108,9 @@ def find(db, table, wanted, what):
         part = text(wanted, what)
         found = rows(db, f"SELECT * FROM {table} WHERE instr(lower(name), lower(?)) ORDER BY name LIMIT 6", part)
         parts = stems(part)
-        if not found and parts:
-            found = rows(db, f"SELECT * FROM {table} WHERE {' AND '.join(['instr(lower(name), ?)'] * len(parts))} ORDER BY name LIMIT 6", *parts)
+        for words in (parts, [DIGITS.get(p, p) for p in parts]):
+            if not found and words:
+                found = rows(db, f"SELECT * FROM {table} WHERE {' AND '.join(['instr(lower(name), ?)'] * len(words))} ORDER BY name LIMIT 6", *words)
         if len(found) > 1:
             raise Refused(f"More than one {what.lower()} matches: {', '.join(row['name'] for row in found)}.")
     if not found:
@@ -252,3 +256,13 @@ def named_in(text, records):
     """Which of these records a text names: by name, person, email address, phone number, or as "customer 4".
     It would rather find one too many. What it finds stays on this computer."""
     return names(tuple((r["kind"], r["id"], r["name"], r["contact"], r["email"], r["phone"]) for r in records)).find(text) if records else []
+
+
+def hushed(value, records):
+    """The same without any text that names one of these records, wherever it stands: a product, a batch or an order can be called after
+    a customer, and so can whatever somebody adds to RattleOS later."""
+    if isinstance(value, str):
+        return "Stays on this computer" if named_in(value, records) else value
+    if isinstance(value, dict):
+        return {k: hushed(v, records) for k, v in value.items()}
+    return [hushed(v, records) for v in value] if isinstance(value, (list, tuple)) else value

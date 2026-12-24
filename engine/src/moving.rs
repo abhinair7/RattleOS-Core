@@ -325,6 +325,9 @@ pub fn run(path: &Path, what: &str, given: &Value) -> Option<Result<Value, Strin
         },
         _ => None,
     };
+    if what == "move" && Db::file(path, false).and_then(Base::at).is_ok_and(|b| b.held["kept"] == json!(true)) {
+        return Some(Err("RattleOS writes this database itself, so it stays on this computer. A copy can go to a server.".into()));
+    }
     Some(match what {
         "where" => home(path),
         "last" => Base::open(path).and_then(|b| tail(&b)).map(|last| json!({"last": last})),

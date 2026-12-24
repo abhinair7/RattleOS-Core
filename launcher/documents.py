@@ -229,7 +229,7 @@ class Documents:
                 where = (found["start"], found["end"])
                 if row["places"]:  # A scan. Its pieces of text were found when it was added.
                     where = (json.dumps([p[2:] for p in json.loads(row["places"]) if p[0] < where[1] and p[1] > where[0]]),)
-                out["image"] = program("page", self.original(found["document"], row["kind"]), found["page"], *where)[0]["image"]
+                out["image"] = program(READER, "page", self.original(found["document"], row["kind"]), found["page"], *where)[0]["image"]
             except (ValueError, RuntimeError, IndexError):
                 pass  # The text of the page is still shown.
         return out
@@ -284,7 +284,7 @@ def whole(value):
 def read(place, kind):
     """The text of each page, and how many pages had to be recognized from a picture. A file without pages is cut into parts."""
     if kind == ".pdf" or kind in PICTURES:
-        found = program("text", place) if sys.platform == "darwin" else elsewhere(place, kind)
+        found = program(READER, "text", place) if sys.platform == "darwin" else elsewhere(place, kind)
         pages = [(p["page"], p["text"].replace("\0", " "), json.dumps(p["places"]) if p.get("places") else None) for p in found]
         scanned = sum(places is not None for *_, places in pages)
     else:
@@ -297,11 +297,12 @@ def read(place, kind):
     return pages, scanned
 
 
-def program(*words):
-    if not READER.is_file():
-        raise ValueError("This computer can read Word and text files, but the PDF reader is missing.")
+def program(tool, *words):
+    """What one of the Mac programs reads in a file. It gets no network and can't write, because the file could be built to attack it."""
+    if not tool.is_file():
+        raise ValueError("This computer can read Word and text files, but the program for this kind of file is missing.")
     cage = CAGE if Path(CAGE[0]).is_file() else []
-    code, said = bounded([*cage, str(READER), *map(str, words)])
+    code, said = bounded([*cage, str(tool), *map(str, words)])
     lines = [json.loads(line) for line in said.splitlines()]
     if code or any("error" in line for line in lines):
         raise ValueError(next((line["error"] for line in lines if "error" in line), "This file can't be read. It may be damaged."))

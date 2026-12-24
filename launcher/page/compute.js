@@ -108,5 +108,5 @@ function compute(w) {
   }
   front.picture('/art/servers.jpg'); front.say('What does your model need?', 'Reading the plan…'); chapters(); answer(); api('/api/desk/nodes').then(d => chapters(d.here)).catch(() => {}); addEventListener('focus', answer);
   w.closed = () => { clearTimeout(timer); removeEventListener('focus', answer); };
-  return { show: front.root, go: k => { if (k.test) localStorage.setItem('test', JSON.stringify({ ...saved('test'), url: 'http://127.0.0.1:11434/v1', model: k.test })); const to = k.test ? 'test' : k; if (front.at !== to) front.open(to); } };
+  return { show: front.root, go: k => { if (k.ways) { localStorage.setItem('ways', JSON.stringify({ ...saved('ways'), ...k.ways })); return front.open('ways'); } if (k.test) localStorage.setItem('test', JSON.stringify({ ...saved('test'), url: 'http://127.0.0.1:11434/v1', model: k.test })); const to = k.test ? 'test' : k; if (front.at !== to) front.open(to); } };
 }

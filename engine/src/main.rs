@@ -12,14 +12,19 @@
 //! `rattleos-engine split` keeps a company's files over three places, any two of which open them. See split.rs.
 //! `rattleos-engine intake` reads a file from another program and says what it holds for the company's records. See intake.rs.
 //! `rattleos-engine wire` reads building and factory equipment over the network, and can't write to it. See wire.rs.
+//! `rattleos-engine door PORT` passes on every call to a model and measures it. See door.rs.
 //! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
 
 mod agent;
 mod ask;
 mod attack;
 mod base;
+mod called;
+mod calls;
 mod cut;
+mod dated;
 mod db;
+mod door;
 mod pcb;
 mod plan;
 mod postgres;
@@ -28,10 +33,13 @@ mod fair;
 mod find;
 mod firmware;
 mod front;
+mod gist;
+mod heard;
 mod iceberg;
 mod intake;
 mod flow;
 mod kernel;
+mod lean;
 mod learn;
 mod memo;
 mod model;
@@ -83,6 +91,15 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     if what == "look" {
         return intake::look(word(&given, "csv")?, given["dates"].as_str().unwrap_or("month"));
     }
+    if what == "called" {
+        return called::run(&given);
+    }
+    if what == "gist" {
+        return gist::run(&given);
+    }
+    if what == "unsaid" {
+        return heard::run(&given);
+    }
     if what == "index" {
         return find::index(path, &given);
     }
@@ -105,6 +122,7 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
         "rows" => base.rows(&given),
         "asked" => base.asked(&given),
         "daily" => base.daily(&given),
+        "used" => calls::used(&base, &given),
         "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?), given["location"].as_str()),
         "code" => export::code(&base, word(&given, "language")?),
         "keys" => serve::change_keys(&base, path, &given),
@@ -119,6 +137,7 @@ fn main() -> ExitCode {
     let done = match &words[..] {
         [serve, folder, port, kernel] if serve == "serve" => port.parse().map_err(|_| "That isn't a port.".to_string())
             .and_then(|port| serve::serve(Path::new(folder), port, Path::new(kernel))).map(|()| Value::Null),
+        [door, port] if door == "door" => port.parse().map_err(|_| "That isn't a port.".to_string()).and_then(door::run),
         [tune] if tune == "tune" => tune::run(),
         [split] if split == "split" => split::run(),
         [flow, check] if flow == "flow" && check == "check" => input().and_then(|given| flow::check(&given)),

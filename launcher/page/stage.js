@@ -13,17 +13,28 @@ function dial(picture, { now, marks = [], tag }) {
   return [drawn('svg', { class: 'dial', viewBox: `0 0 ${wide} ${high}`, 'aria-hidden': 'true' }, drawn('circle', { cx, cy, r }), ...Array.from({ length: Math.round(whole / each) }, (_, i) => spoke(i * each, r, r + (i % 5 ? 7 : 14), 'tick')), drawn('path', { class: 'run', pathLength: 1, d: `M${at(0, r)}A${r} ${r} 0 ${now / whole > .5 ? 1 : 0} 1 ${x} ${y}` }), ...marks.map(v => spoke(v, r - 17, r - 4, 'fell'))),
     h('p', { class: `dial-tag ${left ? 'left' : ''}`, style: `left:${tx / wide * 100}%;top:${ty / high * 100}%` }, h('b', {}, tag[0]), tag[1])];
 }
-function standing(w, { label, view, aside, build }) {
+function standing(w, { label, view, aside, build, span }) {
   const place = h('div', { class: 'stage3', role: 'group', 'aria-label': label }), words = h('header', { 'aria-live': 'polite' }), chapters = h('nav', { 'aria-label': 'Detail' }), inside = h('div', { class: 'body report' }), title = h('h2', {}), shutter = h('button', { class: 'plain', type: 'button', onclick: () => open('') }, 'Close');
   const drawer = h('section', { class: 'drawer', hidden: true, onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); open(''); } } }, h('div', { class: 'drawer-top' }, title, shutter), inside), under = h('div', { class: 'plinth' }), root = h('div', { class: 'standing' }, place, words, chapters, drawer);
   // In a narrow window the camera steps back, so that the object leaves room for the words.
-  const seat = ([to, from]) => { const k = Math.min(1.6, Math.max(1, 1.3 / (place.clientWidth / Math.max(1, place.clientHeight) || 1.3), 1080 / (place.clientWidth || 1080))); return [to, from.map((v, i) => to[i] + (v - to[i]) * k)]; };
+  const step = ([to, from]) => { const k = Math.min(1.6, Math.max(1, 1.3 / (place.clientWidth / Math.max(1, place.clientHeight) || 1.3), 1080 / (place.clientWidth || 1080))); return [to, from.map((v, i) => to[i] + (v - to[i]) * k)]; };
+  // `span` says how large the object is: its left, right, lower and upper end. Then the camera stands where it fills the room that is left:
+  // beside the words, between them and the list in a narrow window, or beside an open chapter.
+  const fill = ([to, from]) => {
+    const W = place.clientWidth || 1180, H = place.clientHeight || 760, [l, r, b, t] = span, long = Math.hypot(...from.map((v, i) => v - to[i])), end = e => e.offsetLeft + e.offsetWidth;
+    const rooms = at && W - drawer.offsetWidth > 200 ? [[16, W - drawer.offsetWidth - 16, 48, H - 16]] : [[Math.max(end(words), end(chapters)) + 20, W - 24, 48, H - 24], [16, W - 16, words.offsetTop + words.offsetHeight + 12, chapters.offsetTop - 12]];
+    const [p, x, y] = rooms.map(([x0, x1, y0, y1]) => [Math.max(4, Math.min((x1 - x0) / (r - l), (y1 - y0) / (t - b))), (x0 + x1) / 2, (y0 + y1) / 2]).sort((a, b) => b[0] - a[0])[0], far = H / p / 2 / Math.tan(view[2].fov * Math.PI / 360), goal = [(l + r) / 2 + (W / 2 - x) / p, (b + t) / 2 + (y - H / 2) / p, 0];
+    if (show) show.controls.maxDistance = Math.max(view[2].far, far * 1.4); return [goal, goal.map((v, i) => v + (from[i] - to[i]) / long * far)];
+  };
+  const seat = pair => span ? fill(pair) : step(pair), resting = () => seat(at ? aside : view); let moved, stood = '';
+  // The camera follows when the room changes, unless a person has moved it.
+  const follow = () => { if (!span || !show || moved || !show.controls.enabled) return; const now = resting(), said = now.flat().map(v => v.toFixed(1)).join(); if (said === stood) return; stood = said; show.fly(...now, 1); };
   // Without 3D graphics the first chapter takes the object's place.
   const flat = () => { root.classList.add('bare'); if (!at && all.length) open(all[0].id); };
   let show, model, all = [], at = '', told, wish = '';
-  const ready = (async () => { if (!build) return root.classList.add('photo'); try { const { Studio } = await import('/three/studio.js'); if (!w.el.isConnected) return; show = new Studio(place, { ...view[2], from: seat(view)[1], at: view[0] }); model = await build(show); show.onlost = flat; show.back = () => show.fly(...seat(at ? aside : view)); return model; } catch (e) { console.warn(e); flat(); } })();
+  const ready = (async () => { if (!build) return root.classList.add('photo'); try { const { Studio } = await import('/three/studio.js'); if (!w.el.isConnected) return; const [to, from] = resting(); show = new Studio(place, { ...view[2], from, at: to }); show.controls.addEventListener('start', () => { moved = true; }); model = await build(show); show.onlost = flat; show.back = () => { moved = false; show.fly(...resting()); }; follow(); return model; } catch (e) { console.warn(e); flat(); } })();
   // In a low window the list scrolls instead of running into the words.
-  const fit = new ResizeObserver(() => { chapters.style.maxHeight = `${Math.max(96, chapters.offsetTop + chapters.offsetHeight - words.offsetTop - words.offsetHeight - 16)}px`; }); fit.observe(root); fit.observe(words);
+  const fit = new ResizeObserver(() => { chapters.style.maxHeight = `${Math.max(96, chapters.offsetTop + chapters.offsetHeight - words.offsetTop - words.offsetHeight - 16)}px`; follow(); }); fit.observe(root); fit.observe(words);
   w.closed = () => { fit.disconnect(); show?.end(); };
   function fillIn() { const c = all.find(x => x.id === at); if (!c || c.stay && told === at) return; title.textContent = c.title; drawer.classList.toggle('wide', !!c.wide); const y = inside.scrollTop; inside.replaceChildren(...[c.draw()].flat(4).filter(x => x != null && x !== false && x !== true && x !== '')); const same = inside.querySelector('h2,h3'); if (same?.firstChild?.textContent === c.title) same.remove(); inside.scrollTop = told === at ? y : 0; told = at; }
   // Sent here from elsewhere. What is open already stays open, and what isn't there yet opens once it is.
@@ -33,7 +44,7 @@ function standing(w, { label, view, aside, build }) {
   function open(id) {
     wish = '';
     const from = at; at = all.some(c => c.id === id) && id !== at ? id : ''; drawer.hidden = !at; root.classList.toggle('opened', !!at); for (const b of chapters.children) b.setAttribute('aria-expanded', String(b.dataset.id === at));
-    if (at) { fillIn(); shutter.focus({ preventScroll: true }); } else { told = ''; chapters.querySelector(`[data-id="${from}"]`)?.focus({ preventScroll: true }); } if (show && !!from !== !!at) show.fly(...seat(at ? aside : view), 900);
+    if (at) { fillIn(); shutter.focus({ preventScroll: true }); } else { told = ''; chapters.querySelector(`[data-id="${from}"]`)?.focus({ preventScroll: true }); } if (show && !!from !== !!at) { moved = false; show.fly(...resting(), 900); }
   }
   return {
     root, ready, open: turn, get at() { return at; }, get show() { return show; }, get model() { return model; },

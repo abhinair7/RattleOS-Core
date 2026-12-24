@@ -54,7 +54,7 @@ class Care:
 
     def stores(self):
         """Every file that holds data, as [id, name, file, if it has copies]."""
-        out = [("company", "Company records", self.records, True), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "Answer traces", self.home / "traces.sqlite", False)]
+        out = [("company", "Company records", self.records, True), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "AI answers", self.home / "traces.sqlite", False)]
         names = {b["id"]: b["name"] for b in self.bases.view()["bases"]}
         # One that lives on a server is checked whenever a backup of it is made. Its file here only says where it is.
         out += [(f"base:{f.parent.name}", names.get(f.parent.name, f.parent.name), f, True) for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite")) if not self.bases.away(f)]
@@ -130,7 +130,7 @@ class Care:
         out = []
         if self.records.is_file():
             try:
-                with closing(sqlite3.connect(self.records.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+                with closing(store.reading(self.records, 5)) as db:
                     for name, app, text in RHYTHMS:
                         said = rhythm([datetime.fromisoformat(t) for t, in db.execute(text)], now)
                         if said:
@@ -139,7 +139,7 @@ class Care:
                 pass  # The check of the whole file says what is wrong with it.
         for file in (f for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite")) if not self.bases.away(f)):
             try:
-                with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+                with closing(store.reading(file, 5)) as db:
                     said = rhythm([datetime.fromisoformat(t[:10]) for t, in db.execute("SELECT at FROM changes ORDER BY id DESC LIMIT 400")], now)
             except (sqlite3.Error, ValueError):
                 continue
@@ -173,12 +173,12 @@ class Care:
             place = store.folder(file) / copy["name"]
             try:
                 store.verify(place)
-                with closing(sqlite3.connect(place.as_uri() + "?mode=ro", uri=True)) as db:
+                with closing(store.reading(place)) as db:
                     last = db.execute("SELECT coalesce(max(id),0) FROM changes").fetchone()[0]
             except (store.Damaged, sqlite3.Error, OSError):
                 continue
             try:
-                with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=5)) as db:
+                with closing(store.reading(file, 5)) as db:
                     lost = [{"at": at, "who": who, "result": result} for at, who, result in db.execute("SELECT at, who, result FROM changes WHERE id>? ORDER BY id", (last,))]
             except sqlite3.Error:
                 lost = None

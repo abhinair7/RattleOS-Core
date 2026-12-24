@@ -7,6 +7,9 @@ rule of the file is gone or new without RattleOS having done it, which never tak
 rows gone, many rows changed by few entries, and text that no longer reads like the company's own. A copy with a finding is kept and
 marked. The clean one is never thinned out, and only a person can say that a finding is all right.
 
+A list that RattleOS keeps itself, such as the one of all calls to models, gets rows without an entry and lets its oldest go. There a
+finding is an old row that changed, or one that is gone from the middle.
+
 Whoever controls this computer can also change what is written here. The copies in another place are for that.
 """
 
@@ -104,11 +107,15 @@ def shape(db):
 
 def compare(old, new):
     """What is different between two files with the same kind of records. `old` is the clean one."""
+    from .store import reading  # Which checks each copy it makes with what stands here.
     out = {"log": "same", "entries": 0, "by": {}, "tables": []}
-    with closing(sqlite3.connect(Path(new).resolve().as_uri() + "?mode=ro", uri=True, timeout=10)) as db:
-        db.execute("ATTACH DATABASE ? AS old", (Path(old).resolve().as_uri() + "?mode=ro",))
+    with closing(reading(new)) as db:
+        db.execute("ATTACH DATABASE ? AS old", (Path(old).resolve().as_uri() + "?mode=rw",))
         tables = lambda where: {t for t, in db.execute(f"SELECT name FROM {where}.sqlite_master WHERE type='table' AND {OWN}")}
         both, out["shape"] = tables("old") & tables("main"), shape(db)
+        # The clean copy says whether RattleOS keeps this list itself. The new file could say so only to hide something.
+        about = db.execute("SELECT held FROM old.about").fetchone() if "about" in tables("old") else None
+        kept = bool(about and json.loads(about[0]).get("kept"))
         if "changes" in tables("old"):
             last = db.execute("SELECT id, hash FROM old.changes ORDER BY id DESC LIMIT 1").fetchone() or (0, None)
             there = db.execute("SELECT hash FROM main.changes WHERE id=?", (last[0],)).fetchone() if "changes" in both else None
@@ -131,6 +138,9 @@ def compare(old, new):
             try:
                 rows, gone, changed = db.execute(f"SELECT count(*), coalesce(sum(n.{key[0]} IS NULL), 0), coalesce(sum(n.{key[0]} IS NOT NULL AND ({differ})), 0) FROM {source}").fetchone()
                 added = db.execute(f"SELECT count(*) FROM main.{quoted(t)}").fetchone()[0] - (rows - gone)
+                if kept:
+                    first = db.execute(f"SELECT coalesce(min({key[0]}), 0) FROM main.{quoted(t)}").fetchone()[0]
+                    added, gone = 0, gone and db.execute(f"SELECT count(*) FROM {source} WHERE n.{key[0]} IS NULL AND o.{key[0]}>=?", (first,)).fetchone()[0]
             except sqlite3.OperationalError:  # A search index or another table that has no rows of its own.
                 continue
             if not (gone or changed or added):

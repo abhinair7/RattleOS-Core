@@ -39,7 +39,7 @@ class Assistant(test_agents.Stage, test_documents.Case):
         said = self.say("Which orders are late?", [[("business__orders", {})], "None is late."])
         self.assertEqual((said["text"], [s["label"] for s in said["steps"]]), ("None is late.", ["Look up orders"]))
         held = [m for m in Model.asked[1][2]["messages"] if m["role"] == "tool"][0]["content"]
-        self.assertIn('"customer"', held)
+        self.assertIn("one record: id, customer", held)
         self.assertEqual(Model.asked[0][0], "/api/chat")
 
     def test_a_change_waits_for_a_person(self):
@@ -59,6 +59,87 @@ class Assistant(test_agents.Stage, test_documents.Case):
         self.assertIn("business__mark_paid", second)
         self.assertTrue(first <= second)
         self.assertLess(len(first), 40)
+
+    def test_a_small_model_gets_one_list_that_never_changes(self):
+        self.desk.models = lambda: [{"id": "qwen2.5:small", "label": "Small", "cloud": False}]
+        call = '<tool_call>\n{"name": "%s", "arguments": %s}\n</tool_call>'
+        product = business.run(self.desk.file, "products", {})[0]
+        said = self.say(f"The shelf has 40 of {product['name']}", [call % ("products", '{"search?": ""}'), call % ("set_stock", json.dumps({"product": product["name"], "stock": "40"})), "It waits for you."], model="qwen2.5:small")
+        first, second, third = (body for _, _, body in Model.asked)
+        self.assertNotIn("tools", first)  # They stand in its rules, each in one line, and it writes its calls into its answer.
+        rules = first["messages"][0]["content"]
+        for line in ("\nset_stock(product, stock) Set how many", "\norders(search?, status?: open|shipped|cancelled) Orders with their lines", "\ncreate_order(customer, due?, lines: [{product, quantity}]"):
+            self.assertIn(line, rules)
+        self.assertEqual({rules}, {b["messages"][0]["content"] for b in (second, third)})  # So a server reads it once.
+        self.assertEqual([m["role"] for m in third["messages"]], ["system", "user", "assistant", "user", "assistant", "user"])
+        self.assertIn('{"name": "set_stock", "arguments": {', third["messages"][4]["content"])
+        self.assertTrue(third["messages"][5]["content"].startswith("<tool_response>"))
+        # The gate sees the whole name and values of the right kind, and keeps the change for a person.
+        card = self.desk.view()["cards"][-1]
+        self.assertEqual((said["text"], card["state"], card["name"], [s["label"] for s in said["steps"]]), ("It waits for you.", "waiting", "set_stock", ["Look up stock", "Change a stock count"]))
+        self.desk.decide({"id": card["id"], "approve": True})
+        self.assertEqual([p["stock"] for p in business.run(self.desk.file, "products", {}) if p["id"] == product["id"]], [40])
+
+    def test_a_call_that_cannot_be_read_does_nothing(self):
+        self.desk.models = lambda: [{"id": "qwen2.5:small", "label": "Small", "cloud": False}]
+        said = self.say("Ship order 47", ["<tool_call>\nship it\n</tool_call>", "I shipped it."], model="qwen2.5:small")
+        self.assertIn("can't be read", Model.asked[1][2]["messages"][-1]["content"])
+        self.assertEqual((said["steps"], self.desk.view()["cards"]), ([], []))
+
+    def test_what_a_model_made_up_reaches_no_record(self):
+        made_up = {"name": "Red River Pumps", "contact": "Jane Doe", "email": "jane@redriver.example", "phone": "555-0123"}
+        said = self.say("Red River Pumps just became a client", [[("business__add_customer", made_up)], "It waits for you."])
+        card = self.desk.view()["cards"][-1]
+        self.assertEqual((said["text"], [n["field"] for n in card["left"]], card["doubt"]), ("It waits for you.", ["contact", "email", "phone"], []))
+        self.assertNotIn("Jane", str(card["details"]) + str(card["touched"]))
+        self.assertIn("left out what nobody had said (contact, email, phone)", Model.asked[1][2]["messages"][-1]["content"])
+        self.desk.decide({"id": card["id"], "approve": True})
+        [row] = business.run(self.desk.file, "customers", {"search": "Red River"})
+        self.assertEqual((row["contact"], row["email"], row["phone"]), ("", "", ""))
+
+    def test_an_error_that_repeats_a_made_up_name_does_not_make_it_said(self):
+        self.say("A new customer wants an offer", [[("business__follow_figure", {"figure": "Jane Doe Pumps"})], [("business__add_customer", {"name": "Jane Doe Pumps"})], "It waits."])
+        self.assertIn("Jane Doe Pumps", Model.asked[1][2]["messages"][-1]["content"])
+        self.assertEqual([n["field"] for n in self.desk.view()["cards"][-1]["doubt"]], ["name"])
+
+    def test_a_change_that_is_not_whole_goes_back_to_the_model(self):
+        product = business.run(self.desk.file, "products", {})[0]["name"]
+        order = {"product": product, "quantity": 40, "machine": "Mill 2"}
+        said = self.say(f"Have Mill 2 make 40 of {product}", [[("business__create_work_order", order)], [("business__create_work_order", {**order, "due": "2027-01-31"})], [("business__create_work_order", {**order, "due": "2027-01-31"})], "It waits."])
+        told = [m["content"] for _, _, body in Model.asked for m in body["messages"][-1:]]
+        self.assertIn("also needs due", told[1])
+        self.assertIn("Nobody said due", told[2])  # It is told once. If it stays with it, the person is.
+        self.assertIn("Nobody said this either (due)", told[3])
+        self.assertEqual([s["label"] for s in said["steps"]], ["Create a work order"])
+        [card] = self.desk.view()["cards"]
+        self.assertEqual((card["name"], [(n["field"], n["value"]) for n in card["doubt"]]), ("create_work_order", [("due", "2027-01-31")]))
+
+    def test_what_cannot_be_done_goes_back_to_the_model(self):
+        said = self.say("Buy 500 of Titanium screw, M4 from Calder Titanium", [
+            [("business__add_material", {"name": "Titanium screw, M4"})], [("business__create_purchase", {"supplier": "Calder Titanium", "lines": [{"material": "titanium_screw M4", "quantity": 500}]})], "It waits for you."])
+        second, third = (body["messages"][-1]["content"] for _, _, body in Model.asked[1:])
+        self.assertIn("There is already a material called Titanium screw, M4", second)
+        self.assertIn("It is ready on a card and needs a yes", third)
+        self.assertEqual([(s["label"], s["state"]) for s in said["steps"]], [("Add a material", "failed"), ("Create a purchase order", "waiting")])
+        self.assertEqual([c["name"] for c in self.desk.view()["cards"]], ["create_purchase"])
+        self.assertEqual([t["who"] for t in self.desk.chat], ["person", "assistant"])
+
+    def test_a_model_elsewhere_cannot_tell_which_names_are_there(self):
+        kept, heard = business.run(self.desk.file, "customers", {})[0]["name"], []
+        business.run(self.desk.file, "keep_here", {"customer": kept, "stays": True})
+        with patch.object(self.desk, "veiled", return_value=True):
+            for name in (kept, "Nobody Yet"):  # Only the second one can be added.
+                self.say("Add the customer that I told you about", [[("business__add_customer", {"name": name})], [("business__add_customer", {"name": name})], "It waits."])
+                heard.append([body["messages"][-1]["content"] for _, _, body in Model.asked[1:]])
+        self.assertEqual(heard[0], heard[1])
+        self.assertIn("It is ready on a card and needs a yes", heard[0][0])
+        self.assertEqual([c["arguments"]["name"] for c in self.desk.cards.values()], ["Nobody Yet"])
+
+    def test_a_small_model_is_told_what_the_person_names(self):
+        product = business.run(self.desk.file, "products", {})[0]["name"]
+        self.say(f"Warn me when {product.lower()}s drop to 20", ["Which level?"])
+        told = Model.asked[0][2]["messages"][-1]["content"]
+        self.assertTrue(told.endswith(f"\n(In the records, “{product.lower()}s” is a product.)"), told)
 
     def test_a_document_is_cited(self):
         ident = self.add("mill.txt", MANUAL)

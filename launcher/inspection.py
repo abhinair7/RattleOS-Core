@@ -10,6 +10,8 @@ import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
 
+from apps.store import reading
+
 
 @dataclass(frozen=True)
 class Acceptance:
@@ -46,7 +48,7 @@ class Acceptance:
             if desk.bases.away(file):
                 return "The database moved during inspection. Check its current location."
             # Open the new file independently, without trusting the builder's row count.
-            with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True, timeout=3)) as db:
+            with closing(reading(file, 3)) as db:
                 db.execute("PRAGMA trusted_schema=OFF")
                 db.execute("BEGIN")
                 if json.loads(db.execute("SELECT held FROM about").fetchone()[0]).get("moved"):

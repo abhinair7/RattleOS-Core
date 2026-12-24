@@ -9,6 +9,7 @@ from .browsers import Browsers, alive, gone, here, noted, there, window
 from .stick import Stick
 from .connections import vouched
 from .desk import NAME as COMPANY, Desk, named
+from .spend import REPORTS
 from infra import skills
 import sqlite3
 from infra.core import decode
@@ -49,7 +50,7 @@ PUBLIC = {
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/webp" if file.suffix == ".webp" else "image/jpeg") for file in (HERE.parent / "art").rglob("*") if file.suffix in (".jpg", ".webp")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
-FRACTIONS = {"/api/desk/spend", "/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench", "/api/desk/ways"}
+FRACTIONS = {"/api/desk/spend", "/api/desk/meter", "/api/desk/builder", "/api/desk/cut", "/api/desk/scale", "/api/desk/agents", "/api/desk/flows", "/api/desk/bases", "/api/desk/capacity", "/api/desk/emit", "/api/desk/bench", "/api/desk/ways"}
 ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
@@ -86,24 +87,25 @@ LOCAL = [
         "note": "The most capable one here",
     },
 ]
-# Dollars per million tokens in and out, from Claude's pricing page on 2026-12-21.
+# Dollars per million tokens: read, written, and read again from a cache.
+PRICE = {m["id"]: m["price"] for m in json.loads((HERE.parent / "infra/prices.json").read_text())["claude"]}
 CLOUD = [
     {
         "id": "claude-opus-5-6",
         "label": "Claude Opus 5.6",
-        "price": [4, 20],
+        "price": PRICE["claude-opus-5-6"],
         "note": "Long, hard tasks",
     },
     {
         "id": "claude-sonnet-5-6",
         "label": "Claude Sonnet 5.6",
-        "price": [2, 10],
+        "price": PRICE["claude-sonnet-5-6"],
         "note": "Fast and capable",
     },
     {
         "id": "claude-haiku-5-5",
         "label": "Claude Haiku 5.5",
-        "price": [0.1, 0.5],
+        "price": PRICE["claude-haiku-5-5"],
         "note": "High volume, low cost",
     },
 ]
@@ -275,6 +277,16 @@ def start_script(plan, config, home):
         f"{shlex.quote(sys.executable)} {shlex.quote(str(HERE.parent / 'infra/skills.py'))} .claude/skills {shlex.quote(str(Path(config).with_name('skills.json')))}",
         "",
     ]
+    if plan.get("reports"):
+        lines += [
+            "# Claude Code tells RattleOS on this computer what its calls took: times, tokens and cost, and no word of what was said.",
+            "# If you or your company send that somewhere else already, it stays that way.",
+            'if [ -z "${CLAUDE_CODE_ENABLE_TELEMETRY:-}${OTEL_LOGS_EXPORTER:-}${OTEL_EXPORTER_OTLP_ENDPOINT:-}${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-}" ]; then',
+            "  export CLAUDE_CODE_ENABLE_TELEMETRY=1 OTEL_LOGS_EXPORTER=otlp OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json",
+            f"  export OTEL_EXPORTER_OTLP_LOGS_ENDPOINT={REPORTS} OTEL_EXPORTER_OTLP_LOGS_HEADERS={shlex.quote('Authorization=Bearer ' + plan['reports'])}",
+            "fi",
+            "",
+        ]
     if plan["provider"] == "cloud":
         lines += [f"(cd {shlex.quote(str(HERE.parent))} && {shlex.quote(sys.executable)} -m launcher.spend {shlex.quote(str(home))})"]
         return "\n".join(
@@ -422,6 +434,8 @@ class Job:
     """One setup. The page polls `view`."""
 
     def __init__(self, plan):
+        # A key with which its sessions can say what their calls took, and nothing else.
+        plan["reports"] = Handler.desk.meter.session(plan["name"], "cloud" if plan["provider"] == "cloud" else "here") if Handler.desk else None
         self.plan, self.folder = plan, ROOT / plan["name"]
         self.profile = gateway.Profile(plan["name"], POLICY.projection)
         self.direct = servers(self.folder, plan["mcps"], plan["custom"], bool(plan["repo"]))
@@ -609,8 +623,7 @@ def check_claude(model, share=None, said=None):
     command += ["--system-prompt", "Reply with OK.", "--tools", "", "--strict-mcp-config"]
     command += ["--no-session-persistence", "--output-format", "json"]
     command += ["--max-budget-usd", f"{share:.6f}"] if share is not None else []
-    said = {} if said is None else said
-    said["cost"] = None  # Not known, until it says so.
+    said = {} if said is None else said  # What it cost isn't known until it says so.
     try:
         with tempfile.TemporaryDirectory() as empty:
             done = subprocess.run(
@@ -628,7 +641,7 @@ def check_claude(model, share=None, said=None):
         ) from None
     try:
         answer = json.loads(done.stdout)
-        said["cost"] = answer.get("total_cost_usd")
+        said.update(answer)
         failed, text = answer["is_error"], str(answer.get("result", ""))
     except (ValueError, KeyError, TypeError, AttributeError):
         failed, text = done.returncode != 0, done.stderr.strip() or done.stdout.strip()
@@ -690,7 +703,9 @@ def open_terminal(name):
         try:
             check_claude(job.plan["model"], share, said)
         finally:
-            Handler.desk.spend.settle(held, said.get("cost"))
+            Handler.desk.spend.settle(held, said.get("total_cost_usd"))
+            if said:
+                Handler.desk.meter.result("setup", {"id": job.plan["model"], "label": next((m["label"] for m in CLOUD if m["id"] == job.plan["model"]), None), "place": "cloud"}, said, "Check")
     # Last, so that nothing slow comes between checking the files and running them.
     script = ROOT / name / "start.sh"
     if any(added_configuration(job.folder, {path for path, _ in job.files()})):
@@ -751,7 +766,7 @@ def list_assistant_models():
     slow = device["id"] == "cpu" or device["gb"] < 20
     here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow, **({"tools": False} if m.get("tools") is False else {})) for m in local_models() if m.get("installed")]
     # The quickest first, which suits short questions. Claude answers through Claude Code, so without that there is only what is here.
-    away = [dict(id=m["id"], label=m["label"], cloud=True) for m in reversed(CLOUD)] if shutil.which("claude") else []
+    away = [dict(id=m["id"], label=m["label"], cloud=True, price=m["price"]) for m in reversed(CLOUD)] if shutil.which("claude") else []
     return away + here if slow and routed() else here + away
 
 
