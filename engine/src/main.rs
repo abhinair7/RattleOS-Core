@@ -34,6 +34,7 @@ mod find;
 mod firmware;
 mod front;
 mod gist;
+mod rests;
 mod heard;
 mod iceberg;
 mod intake;
@@ -96,6 +97,9 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     }
     if what == "gist" {
         return gist::run(&given);
+    }
+    if what == "rests" {
+        return rests::run(&given);
     }
     if what == "unsaid" {
         return heard::run(&given);

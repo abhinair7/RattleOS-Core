@@ -20,6 +20,8 @@ Each manual page of a Mac says in one line what it is about. That line is the qu
 | The release before | 40% | 74% | 63 ms on average |
 | Now | 57% | 82% | 28 ms |
 
+A word that no document has gives way to the closest one that some document has, and the window says so. Of 288 words with one letter wrong, 254 led to the right word (`python3 ci/search_manual.py typos`).
+
 `python3 ci/search_manual.py` repeats it with the manual of the computer that it runs on. On this Mac, with more pages and another draw of questions:
 
 | 1,768 pages, 400 questions | Right page first | Among the first ten |

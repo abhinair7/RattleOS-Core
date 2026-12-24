@@ -293,7 +293,7 @@ class Flows:
         elif "ask" in event:
             self.wait(event["ask"], run, wanted)
         elif "end" in event:
-            run.update({k: event[k] for k in ("end", "result", "said", "read", "wrote") if k in event}, sources=[{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event.get("sources", [])])
+            run.update({k: event[k] for k in ("end", "result", "said", "read", "wrote") if k in event}, sources=self.desk.documents.traced([{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event.get("sources", [])]))
         elif "error" in event:
             run.update(end="failed", said=event["error"])
 

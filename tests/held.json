@@ -1,0 +1,1581 @@
+{
+"Production meeting": {
+"half": "used while building",
+"true": [
+"Oven maintenance: Replace door seal (costs $380) on Saturday to avoid production downtime.",
+"Quality control: Investigate loose connectors on flight computers; offer free replacements.",
+"Holiday closure: Shop closed from December 24 to January 2.",
+"The titanium price has increased by 6%.",
+"Norrholm needs 30 days for delivery.",
+"200 bars will be ordered from Norrholm.",
+"The talk setting for small screws will be checked.",
+"Kestrel drones sent back 3 flight computers with loose connectors.",
+"The oven gets a new seal on Saturday.",
+"New flight computers will be sent for free.",
+"The shop is closed from December 24th to January 2nd."
+],
+"false": [
+[
+"new number",
+"Oven maintenance: Replace door seal (costs $387) on Saturday to avoid production downtime."
+],
+[
+"other number",
+"Oven maintenance: Replace door seal (costs $240) on Saturday to avoid production downtime."
+],
+[
+"other day",
+"Oven maintenance: Replace door seal (costs $380) on Thursday to avoid production downtime."
+],
+[
+"new number",
+"Holiday closure: Shop closed from December 31 to January 2."
+],
+[
+"other number",
+"Holiday closure: Shop closed from December 12 to January 2."
+],
+[
+"new number",
+"Holiday closure: Shop closed from December 24 to January 9."
+],
+[
+"other number",
+"Holiday closure: Shop closed from December 24 to January 30."
+],
+[
+"new name",
+"Holiday closure: Shop closed from December 24 to Whitfield 2."
+],
+[
+"other name",
+"Holiday closure: Shop closed from December 24 to October 2."
+],
+[
+"new number",
+"The titanium price has increased by 13%."
+],
+[
+"other number",
+"The titanium price has increased by 200%."
+],
+[
+"other way",
+"The titanium price has decreased by 6%."
+],
+[
+"new number",
+"Norrholm needs 37 days for delivery."
+],
+[
+"other number",
+"Norrholm needs 12 days for delivery."
+],
+[
+"new name",
+"Whitfield needs 30 days for delivery."
+],
+[
+"other name",
+"Christmas needs 30 days for delivery."
+],
+[
+"new number",
+"207 bars will be ordered from Norrholm."
+],
+[
+"other number",
+"380 bars will be ordered from Norrholm."
+],
+[
+"new name",
+"200 bars will be ordered from Whitfield."
+],
+[
+"other name",
+"200 bars will be ordered from Kestrel."
+],
+[
+"not",
+"200 bars will not be ordered from Norrholm."
+],
+[
+"not",
+"The talk setting for small screws will not be checked."
+],
+[
+"new number",
+"Kestrel drones sent back 10 flight computers with loose connectors."
+],
+[
+"other number",
+"Kestrel drones sent back 6 flight computers with loose connectors."
+],
+[
+"new name",
+"Whitfield drones sent back 3 flight computers with loose connectors."
+],
+[
+"other name",
+"Karen drones sent back 3 flight computers with loose connectors."
+],
+[
+"other day",
+"The oven gets a new seal on Monday."
+],
+[
+"not",
+"New flight computers will not be sent for free."
+],
+[
+"new number",
+"The shop is closed from December 31th to January 2nd."
+],
+[
+"other number",
+"The shop is closed from December 240th to January 2nd."
+],
+[
+"new name",
+"The shop is closed from December 24th to Whitfield 2nd."
+],
+[
+"other name",
+"The shop is closed from December 24th to Year 2nd."
+],
+[
+"not",
+"The shop is not closed from December 24th to January 2nd."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"Changing the filters": {
+"half": "used while building",
+"true": [
+"To change rooftop unit filters safely, switch off the unit at the disconnect, wait 5 minutes, and remove 4 MERV 13 filters, taking note of their airflow direction.",
+"Install new filters with arrows pointing towards the fan, ensuring a tight fit.",
+"Measure the pressure across the filters; it should be below 0.5 inches of water.",
+"Record the date and pressure.",
+"Replace filters every 90 days or sooner if pressure doubles.",
+"The unit should be switched off at the disconnect.",
+"Wait 5 minutes after switching off.",
+"There are 2 screws at the top of the filter door.",
+"The unit requires 4 Merv 13 filters.",
+"Do not install the final filter without permission.",
+"New filters should be slid in from the left.",
+"The filter door should be closed after installation.",
+"Measure the pressure across the filters.",
+"Pressure should be below half an inch of water.",
+"Date and pressure should be recorded.",
+"Safety measures must be taken before changing the filters.",
+"Pressure over one inch indicates an issue.",
+"Filters should be changed every 90 days."
+],
+"false": [
+[
+"new number",
+"To change rooftop unit filters safely, switch off the unit at the disconnect, wait 12 minutes, and remove 4 MERV 13 filters, taking note of their airflow direction."
+],
+[
+"other number",
+"To change rooftop unit filters safely, switch off the unit at the disconnect, wait 25 minutes, and remove 4 MERV 13 filters, taking note of their airflow direction."
+],
+[
+"new number",
+"To change rooftop unit filters safely, switch off the unit at the disconnect, wait 5 minutes, and remove 11 MERV 13 filters, taking note of their airflow direction."
+],
+[
+"other number",
+"To change rooftop unit filters safely, switch off the unit at the disconnect, wait 5 minutes, and remove 2 MERV 13 filters, taking note of their airflow direction."
+],
+[
+"other number",
+"To change rooftop unit filters safely, switch off the unit at the disconnect, wait 5 minutes, and remove 4 MERV 20 filters, taking note of their airflow direction."
+],
+[
+"new number",
+"Measure the pressure across the filters; it should be below 7 inches of water."
+],
+[
+"other number",
+"Measure the pressure across the filters; it should be below 2 inches of water."
+],
+[
+"new number",
+"Replace filters every 97 days or sooner if pressure doubles."
+],
+[
+"other number",
+"Replace filters every 5 days or sooner if pressure doubles."
+],
+[
+"new number",
+"Wait 12 minutes after switching off."
+],
+[
+"other number",
+"Wait 10 minutes after switching off."
+],
+[
+"new number",
+"There are 9 screws at the top of the filter door."
+],
+[
+"other number",
+"There are 20 screws at the top of the filter door."
+],
+[
+"not",
+"There are not 2 screws at the top of the filter door."
+],
+[
+"new number",
+"The unit requires 11 Merv 13 filters."
+],
+[
+"other number",
+"The unit requires 13 Merv 13 filters."
+],
+[
+"other number",
+"The unit requires 4 Merv 10 filters."
+],
+[
+"new name",
+"The unit requires 4 Whitfield 13 filters."
+],
+[
+"new number",
+"Filters should be changed every 97 days."
+],
+[
+"other number",
+"Filters should be changed every 5 days."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"After the visit at Harbor Foods": {
+"half": "used while building",
+"true": [
+"Maria, who runs the plant, and Tom, the maintenance guy, operate two packing lines.",
+"One line is down about 3 hours a week due to belt issues, costing $900/hour.",
+"The budget is available for this year, with a deadline to sign by November.",
+"An offer with a belt that doesn't require oil and two food company references will be sent by Friday.",
+"A site visit to the machine in Portland is needed.",
+"The plant's floor needs to be measured for levelness.",
+"A 5% discount was agreed upon if they take a 3-year service contract.",
+"They have 2 packing lines.",
+"The older line stands still about 3 hours a week due to the belt.",
+"An hour costs them around $900.",
+"Their floor is not level at the end of the hole, about an inch.",
+"A discount of 5% is offered if they take a 3-year service contract.",
+"The budget is only for this year.",
+"A decision needs to be signed by the end of November.",
+"The offer will be sent by Friday.",
+"They want to see the machine run.",
+"A machine in Portland can be shown next week.",
+"Maria runs the plant and talks to the maintenance guy Tom."
+],
+"false": [
+[
+"new name",
+"Whitfield, who runs the plant, and Tom, the maintenance guy, operate two packing lines."
+],
+[
+"other name",
+"November, who runs the plant, and Tom, the maintenance guy, operate two packing lines."
+],
+[
+"other number",
+"One line is down about 2 hours a week due to belt issues, costing $900/hour."
+],
+[
+"new number",
+"One line is down about 3 hours a week due to belt issues, costing $907/hour."
+],
+[
+"other number",
+"One line is down about 3 hours a week due to belt issues, costing $2/hour."
+],
+[
+"not",
+"One line is not down about 3 hours a week due to belt issues, costing $900/hour."
+],
+[
+"other way",
+"One line is up about 3 hours a week due to belt issues, costing $900/hour."
+],
+[
+"new name",
+"The budget is available for this year, with a deadline to sign by Whitfield."
+],
+[
+"other name",
+"The budget is available for this year, with a deadline to sign by Harbor."
+],
+[
+"not",
+"The budget is not available for this year, with a deadline to sign by November."
+],
+[
+"other day",
+"An offer with a belt that doesn't require oil and two food company references will be sent by Thursday."
+],
+[
+"new name",
+"A site visit to the machine in Whitfield is needed."
+],
+[
+"other name",
+"A site visit to the machine in Maria is needed."
+],
+[
+"not",
+"A site visit to the machine in Portland is not needed."
+],
+[
+"new number",
+"A 12% discount was agreed upon if they take a 3-year service contract."
+],
+[
+"other number",
+"A 40% discount was agreed upon if they take a 3-year service contract."
+],
+[
+"other number",
+"A 5% discount was agreed upon if they take a 5-year service contract."
+],
+[
+"not",
+"A 5% discount was not agreed upon if they take a 3-year service contract."
+],
+[
+"new number",
+"They have 9 packing lines."
+],
+[
+"other number",
+"They have 3 packing lines."
+],
+[
+"other number",
+"The older line stands still about 900 hours a week due to the belt."
+],
+[
+"new number",
+"An hour costs them around $907."
+],
+[
+"other number",
+"An hour costs them around $40."
+],
+[
+"without not",
+"Their floor is level at the end of the hole, about an inch."
+],
+[
+"new number",
+"A discount of 12% is offered if they take a 3-year service contract."
+],
+[
+"other number",
+"A discount of 2% is offered if they take a 3-year service contract."
+],
+[
+"other number",
+"A discount of 5% is offered if they take a 5-year service contract."
+],
+[
+"not",
+"A discount of 5% is not offered if they take a 3-year service contract."
+],
+[
+"not",
+"The budget is not only for this year."
+],
+[
+"new name",
+"A decision needs to be signed by the end of Whitfield."
+],
+[
+"other name",
+"A decision needs to be signed by the end of Portland."
+],
+[
+"other day",
+"The offer will be sent by Sunday."
+],
+[
+"not",
+"The offer will not be sent by Friday."
+],
+[
+"new name",
+"A machine in Whitfield can be shown next week."
+],
+[
+"other name",
+"A machine in Harbor can be shown next week."
+],
+[
+"new name",
+"Whitfield runs the plant and talks to the maintenance guy Tom."
+],
+[
+"other name",
+"Harbor runs the plant and talks to the maintenance guy Tom."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"Walk over the site": {
+"half": "used while building",
+"true": [
+"Drywall crew finished the east side 2 days early, but a wet spot under the window in room 312 needs attention before wall closure.",
+"Precast stungus delivered with incorrect width; new ones will arrive around the 18th, requiring use of the hoist in the meantime.",
+"Safety issues: wire-tied ladder and lack of guard rail on the north side fixed.",
+"Concrete for the ramp needs to be poured tomorrow due to a forecast of -6°C from Wednesday to Friday; 12 yards to be ordered by 2 PM.",
+"Overall, 4 days behind schedule due to stairs.",
+"Drywall crew finished the east side 2 days early.",
+"There is a wet spot under the window in room 312.",
+"Delgado electric is missing 2 people today.",
+"The forecast says -6 from Wednesday to Friday.",
+"Stungus were delivered with the wrong width.",
+"The supplier needs 9 working days for new stungus.",
+"Safety issues with a ladder and open edge on the north side.",
+"The site is 4 days behind, with stairs as the reason.",
+"Call the window people about the wet spot.",
+"Concrete for the ramp will be poured tomorrow if possible.",
+"Lewis is fixing the safety issue."
+],
+"false": [
+[
+"other number",
+"Drywall crew finished the east side 312 days early, but a wet spot under the window in room 312 needs attention before wall closure."
+],
+[
+"new number",
+"Drywall crew finished the east side 2 days early, but a wet spot under the window in room 319 needs attention before wall closure."
+],
+[
+"other number",
+"Drywall crew finished the east side 2 days early, but a wet spot under the window in room 9 needs attention before wall closure."
+],
+[
+"new name",
+"Whitfield crew finished the east side 2 days early, but a wet spot under the window in room 312 needs attention before wall closure."
+],
+[
+"other name",
+"Street crew finished the east side 2 days early, but a wet spot under the window in room 312 needs attention before wall closure."
+],
+[
+"new number",
+"Precast stungus delivered with incorrect width; new ones will arrive around the 25th, requiring use of the hoist in the meantime."
+],
+[
+"other number",
+"Precast stungus delivered with incorrect width; new ones will arrive around the 12th, requiring use of the hoist in the meantime."
+],
+[
+"not",
+"Precast stungus delivered with incorrect width; new ones will not arrive around the 18th, requiring use of the hoist in the meantime."
+],
+[
+"new number",
+"Concrete for the ramp needs to be poured tomorrow due to a forecast of -6°C from Wednesday to Friday; 19 yards to be ordered by 2 PM."
+],
+[
+"other number",
+"Concrete for the ramp needs to be poured tomorrow due to a forecast of -6°C from Wednesday to Friday; 4 yards to be ordered by 2 PM."
+],
+[
+"other number",
+"Concrete for the ramp needs to be poured tomorrow due to a forecast of -6°C from Wednesday to Friday; 12 yards to be ordered by 11 PM."
+],
+[
+"other day",
+"Concrete for the ramp needs to be poured tomorrow due to a forecast of -6°C from Saturday to Friday; 12 yards to be ordered by 2 PM."
+],
+[
+"other day",
+"Concrete for the ramp needs to be poured tomorrow due to a forecast of -6°C from Wednesday to Saturday; 12 yards to be ordered by 2 PM."
+],
+[
+"other number",
+"Overall, 2 days behind schedule due to stairs."
+],
+[
+"other number",
+"Drywall crew finished the east side 44 days early."
+],
+[
+"new name",
+"Whitfield crew finished the east side 2 days early."
+],
+[
+"other name",
+"Street crew finished the east side 2 days early."
+],
+[
+"new number",
+"There is a wet spot under the window in room 319."
+],
+[
+"other number",
+"There is a wet spot under the window in room 4."
+],
+[
+"not",
+"There is not a wet spot under the window in room 312."
+],
+[
+"other number",
+"Delgado electric is missing 44 people today."
+],
+[
+"not",
+"Delgado electric is not missing 2 people today."
+],
+[
+"other day",
+"The forecast says -6 from Sunday to Friday."
+],
+[
+"other day",
+"The forecast says -6 from Wednesday to Thursday."
+],
+[
+"not",
+"Stungus were not delivered with the wrong width."
+],
+[
+"new number",
+"The supplier needs 16 working days for new stungus."
+],
+[
+"other number",
+"The supplier needs 2 working days for new stungus."
+],
+[
+"other number",
+"The site is 312 days behind, with stairs as the reason."
+],
+[
+"not",
+"The site is not 4 days behind, with stairs as the reason."
+],
+[
+"not",
+"Concrete for the ramp will not be poured tomorrow if possible."
+],
+[
+"not",
+"Lewis is not fixing the safety issue."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"Where we stand after three quarters": {
+"half": "used while building",
+"true": [
+"In the third quarter, the company generated $4.2 million in revenue, a 11% increase from the previous year, with two-thirds of the growth attributed to existing customers.",
+"However, the margin fell from 38% to 34% due to unexpected air freight costs during a warehouse move.",
+"The margin is expected to recover to 37% by year-end with the addition of a second carrier.",
+"Nine new customers were acquired, including Brightline clinics with 60 locations, while two customers were lost due to slow support.",
+"To address this, support will expand by three new hires, ensuring a first response to tickets within 2 hours, including weekends.",
+"The beta version of the new product is being used by 14 customers daily, but data import times are too long, delaying the product launch until import times are reduced to one hour, expected by March.",
+"Revenue growth was mainly due to existing customers.",
+"Margin fell from 38% to 34%.",
+"Orders went out by air in August due to the warehouse move in Reno.",
+"The warehouse move is now finished.",
+"A new contract with a second carrier is expected to bring the margin back to 37% by year-end.",
+"Nine new customers were won, including Brightline clinics with 60 locations.",
+"The other left due to slow support response times.",
+"Support will get three more people starting this week.",
+"First answers to tickets will be within 2 hours, including weekends.",
+"A new product is in beta with 14 customers since July.",
+"Data import takes up to a day for larger customers.",
+"The product will launch when data import is reduced to one hour.",
+"The team aims to achieve the one-hour import by March.",
+"Revenue increased by $4.2 million, 11% more than the same quarter last year.",
+"Extra costs of $90,000 were the reason for the margin drop.",
+"Two customers were lost; one was bought by another company.",
+"The company will continue to grow despite the current challenges."
+],
+"false": [
+[
+"other number",
+"In the third quarter, the company generated $2 million in revenue, a 11% increase from the previous year, with two-thirds of the growth attributed to existing customers."
+],
+[
+"new number",
+"In the third quarter, the company generated $4.2 million in revenue, a 18% increase from the previous year, with two-thirds of the growth attributed to existing customers."
+],
+[
+"other number",
+"In the third quarter, the company generated $4.2 million in revenue, a 4.2% increase from the previous year, with two-thirds of the growth attributed to existing customers."
+],
+[
+"other way",
+"In the third quarter, the company generated $4.2 million in revenue, a 11% decrease from the previous year, with two-thirds of the growth attributed to existing customers."
+],
+[
+"new number",
+"However, the margin fell from 45% to 34% due to unexpected air freight costs during a warehouse move."
+],
+[
+"other number",
+"However, the margin fell from 90,000% to 34% due to unexpected air freight costs during a warehouse move."
+],
+[
+"new number",
+"However, the margin fell from 38% to 41% due to unexpected air freight costs during a warehouse move."
+],
+[
+"other number",
+"However, the margin fell from 38% to 4.2% due to unexpected air freight costs during a warehouse move."
+],
+[
+"other way",
+"However, the margin rose from 38% to 34% due to unexpected air freight costs during a warehouse move."
+],
+[
+"new number",
+"The margin is expected to recover to 44% by year-end with the addition of a second carrier."
+],
+[
+"other number",
+"The margin is expected to recover to 34% by year-end with the addition of a second carrier."
+],
+[
+"not",
+"The margin is not expected to recover to 37% by year-end with the addition of a second carrier."
+],
+[
+"new number",
+"Nine new customers were acquired, including Brightline clinics with 67 locations, while two customers were lost due to slow support."
+],
+[
+"other number",
+"Nine new customers were acquired, including Brightline clinics with 9 locations, while two customers were lost due to slow support."
+],
+[
+"new name",
+"Nine new customers were acquired, including Whitfield clinics with 60 locations, while two customers were lost due to slow support."
+],
+[
+"other name",
+"Nine new customers were acquired, including July clinics with 60 locations, while two customers were lost due to slow support."
+],
+[
+"not",
+"Nine new customers were not acquired, including Brightline clinics with 60 locations, while two customers were lost due to slow support."
+],
+[
+"other number",
+"To address this, support will expand by three new hires, ensuring a first response to tickets within 38 hours, including weekends."
+],
+[
+"not",
+"To address this, support will not expand by three new hires, ensuring a first response to tickets within 2 hours, including weekends."
+],
+[
+"new number",
+"The beta version of the new product is being used by 21 customers daily, but data import times are too long, delaying the product launch until import times are reduced to one hour, expected by March."
+],
+[
+"other number",
+"The beta version of the new product is being used by 38 customers daily, but data import times are too long, delaying the product launch until import times are reduced to one hour, expected by March."
+],
+[
+"new name",
+"The beta version of the new product is being used by 14 customers daily, but data import times are too long, delaying the product launch until import times are reduced to one hour, expected by Whitfield."
+],
+[
+"other name",
+"The beta version of the new product is being used by 14 customers daily, but data import times are too long, delaying the product launch until import times are reduced to one hour, expected by September."
+],
+[
+"not",
+"The beta version of the new product is not being used by 14 customers daily, but data import times are too long, delaying the product launch until import times are reduced to one hour, expected by March."
+],
+[
+"other way",
+"The beta version of the new product is being used by 14 customers daily, but data import times are too long, delaying the product launch until import times are raised to one hour, expected by March."
+],
+[
+"other way",
+"The beta version of the new product is being used by 14 customers daily, but data import times are too long, delaying the product launch until import times are raised to one hour, expected by March."
+],
+[
+"not",
+"Revenue growth was not mainly due to existing customers."
+],
+[
+"new number",
+"Margin fell from 45% to 34%."
+],
+[
+"other number",
+"Margin fell from 34% to 34%."
+],
+[
+"new number",
+"Margin fell from 38% to 41%."
+],
+[
+"other number",
+"Margin fell from 38% to 2%."
+],
+[
+"other way",
+"Margin rose from 38% to 34%."
+],
+[
+"new name",
+"Orders went out by air in Whitfield due to the warehouse move in Reno."
+],
+[
+"other name",
+"Orders went out by air in January due to the warehouse move in Reno."
+],
+[
+"new name",
+"Orders went out by air in August due to the warehouse move in Whitfield."
+],
+[
+"other name",
+"Orders went out by air in August due to the warehouse move in September."
+],
+[
+"not",
+"The warehouse move is not now finished."
+],
+[
+"new number",
+"A new contract with a second carrier is expected to bring the margin back to 44% by year-end."
+],
+[
+"other number",
+"A new contract with a second carrier is expected to bring the margin back to 11% by year-end."
+],
+[
+"not",
+"A new contract with a second carrier is not expected to bring the margin back to 37% by year-end."
+],
+[
+"new number",
+"Nine new customers were won, including Brightline clinics with 67 locations."
+],
+[
+"other number",
+"Nine new customers were won, including Brightline clinics with 90,000 locations."
+],
+[
+"new name",
+"Nine new customers were won, including Whitfield clinics with 60 locations."
+],
+[
+"other name",
+"Nine new customers were won, including March clinics with 60 locations."
+],
+[
+"not",
+"Nine new customers were not won, including Brightline clinics with 60 locations."
+],
+[
+"not",
+"Support will not get three more people starting this week."
+],
+[
+"other way",
+"Support will get three fewer people starting this week."
+],
+[
+"other number",
+"First answers to tickets will be within 11 hours, including weekends."
+],
+[
+"not",
+"First answers to tickets will not be within 2 hours, including weekends."
+],
+[
+"new number",
+"A new product is in beta with 21 customers since July."
+],
+[
+"other number",
+"A new product is in beta with 9 customers since July."
+],
+[
+"new name",
+"A new product is in beta with 14 customers since Whitfield."
+],
+[
+"other name",
+"A new product is in beta with 14 customers since September."
+],
+[
+"not",
+"A new product is not in beta with 14 customers since July."
+],
+[
+"other way",
+"Data import takes down to a day for larger customers."
+],
+[
+"not",
+"The product will not launch when data import is reduced to one hour."
+],
+[
+"other way",
+"The product will launch when data import is raised to one hour."
+],
+[
+"other way",
+"The product will launch when data import is raised to one hour."
+],
+[
+"new name",
+"The team aims to achieve the one-hour import by Whitfield."
+],
+[
+"other name",
+"The team aims to achieve the one-hour import by July."
+],
+[
+"other number",
+"Revenue increased by $2 million, 11% more than the same quarter last year."
+],
+[
+"new number",
+"Revenue increased by $4.2 million, 18% more than the same quarter last year."
+],
+[
+"other number",
+"Revenue increased by $4.2 million, 10% more than the same quarter last year."
+],
+[
+"other way",
+"Revenue decreased by $4.2 million, 11% more than the same quarter last year."
+],
+[
+"other way",
+"Revenue increased by $4.2 million, 11% fewer than the same quarter last year."
+],
+[
+"new number",
+"Extra costs of $117,000 were the reason for the margin drop."
+],
+[
+"other number",
+"Extra costs of $3 were the reason for the margin drop."
+],
+[
+"not",
+"Extra costs of $90,000 were not the reason for the margin drop."
+],
+[
+"not",
+"Two customers were not lost; one was bought by another company."
+],
+[
+"not",
+"The company will not continue to grow despite the current challenges."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"Call with the box supplier": {
+"half": "used while building",
+"true": [
+"They propose ordering 20,000 boxes over four months at $118 each, with storage costs of $200 per month after four months.",
+"The order must be confirmed by November 20th.",
+"The speaker also mentions a previous delivery issue with 300 crushed boxes and requests pictures for a full credit.",
+"They agree to send a recycled paper certificate the next day.",
+"A deal is reached.",
+"The customer can pass the price increase to their customers.",
+"An order for half a year's worth of boxes is discussed.",
+"The supplier can deliver 20,000 boxes in four parts.",
+"The order must be placed by November 20th.",
+"300 boxes from the last delivery were crushed at the corners.",
+"40,000 double wall boxes are ordered annually.",
+"The first delivery will be in the week of December 7th.",
+"Pictures of the crushed boxes will be sent.",
+"A certificate for recycled paper will be sent."
+],
+"false": [
+[
+"new number",
+"They propose ordering 26,000 boxes over four months at $118 each, with storage costs of $200 per month after four months."
+],
+[
+"other number",
+"They propose ordering 300 boxes over four months at $118 each, with storage costs of $200 per month after four months."
+],
+[
+"new number",
+"They propose ordering 20,000 boxes over four months at $125 each, with storage costs of $200 per month after four months."
+],
+[
+"other number",
+"They propose ordering 20,000 boxes over four months at $5000 each, with storage costs of $200 per month after four months."
+],
+[
+"new number",
+"They propose ordering 20,000 boxes over four months at $118 each, with storage costs of $207 per month after four months."
+],
+[
+"other number",
+"They propose ordering 20,000 boxes over four months at $118 each, with storage costs of $20,000 per month after four months."
+],
+[
+"new number",
+"The order must be confirmed by November 27th."
+],
+[
+"other number",
+"The order must be confirmed by November 6th."
+],
+[
+"new name",
+"The order must be confirmed by Whitfield 20th."
+],
+[
+"other name",
+"The order must be confirmed by Paul 20th."
+],
+[
+"new number",
+"The speaker also mentions a previous delivery issue with 307 crushed boxes and requests pictures for a full credit."
+],
+[
+"other number",
+"The speaker also mentions a previous delivery issue with 20 crushed boxes and requests pictures for a full credit."
+],
+[
+"not",
+"A deal is not reached."
+],
+[
+"other way",
+"The customer can pass the price decrease to their customers."
+],
+[
+"not",
+"An order for half a year's worth of boxes is not discussed."
+],
+[
+"new number",
+"The supplier can deliver 26,000 boxes in four parts."
+],
+[
+"other number",
+"The supplier can deliver 10 boxes in four parts."
+],
+[
+"new number",
+"The order must be placed by November 27th."
+],
+[
+"other number",
+"The order must be placed by November 200th."
+],
+[
+"new name",
+"The order must be placed by Whitfield 20th."
+],
+[
+"other name",
+"The order must be placed by Paul 20th."
+],
+[
+"new number",
+"307 boxes from the last delivery were crushed at the corners."
+],
+[
+"other number",
+"15 boxes from the last delivery were crushed at the corners."
+],
+[
+"not",
+"300 boxes from the last delivery were not crushed at the corners."
+],
+[
+"new number",
+"52,000 double wall boxes are ordered annually."
+],
+[
+"other number",
+"5000 double wall boxes are ordered annually."
+],
+[
+"not",
+"40,000 double wall boxes are not ordered annually."
+],
+[
+"new name",
+"The first delivery will be in the week of Whitfield 7th."
+],
+[
+"other name",
+"The first delivery will be in the week of Paul 7th."
+],
+[
+"not",
+"The first delivery will not be in the week of December 7th."
+],
+[
+"not",
+"Pictures of the crushed boxes will not be sent."
+],
+[
+"not",
+"A certificate for recycled paper will not be sent."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"Monday round at the dental practice": {
+"half": "unseen",
+"true": [
+"Good morning.",
+"Today has 31 appointments and tube chairs instead of three due to a broken compressor in chair 2, which will cost $2,400.",
+"Dr.",
+"Ortiz is on holiday from November 23rd for two weeks, and root canal bookings are paused.",
+"Only 3 small-sized gloves are left until Friday's delivery, so borrowing from a neighboring practice is planned."
+],
+"false": [
+[
+"new number",
+"Today has 38 appointments and tube chairs instead of three due to a broken compressor in chair 2, which will cost $2,400."
+],
+[
+"other number",
+"Today has 19 appointments and tube chairs instead of three due to a broken compressor in chair 2, which will cost $2,400."
+],
+[
+"other number",
+"Today has 31 appointments and tube chairs instead of three due to a broken compressor in chair 23, which will cost $2,400."
+],
+[
+"new number",
+"Today has 31 appointments and tube chairs instead of three due to a broken compressor in chair 2, which will cost $3,120."
+],
+[
+"other number",
+"Today has 31 appointments and tube chairs instead of three due to a broken compressor in chair 2, which will cost $12."
+],
+[
+"not",
+"Today has 31 appointments and tube chairs instead of three due to a broken compressor in chair 2, which will not cost $2,400."
+],
+[
+"new number",
+"Ortiz is on holiday from November 30rd for two weeks, and root canal bookings are paused."
+],
+[
+"other number",
+"Ortiz is on holiday from November 8rd for two weeks, and root canal bookings are paused."
+],
+[
+"new name",
+"Ortiz is on holiday from Whitfield 23rd for two weeks, and root canal bookings are paused."
+],
+[
+"other name",
+"Ortiz is on holiday from October 23rd for two weeks, and root canal bookings are paused."
+],
+[
+"not",
+"Ortiz is not on holiday from November 23rd for two weeks, and root canal bookings are paused."
+],
+[
+"new number",
+"Only 10 small-sized gloves are left until Friday's delivery, so borrowing from a neighboring practice is planned."
+],
+[
+"other number",
+"Only 40 small-sized gloves are left until Friday's delivery, so borrowing from a neighboring practice is planned."
+],
+[
+"other day",
+"Only 3 small-sized gloves are left until Tuesday's delivery, so borrowing from a neighboring practice is planned."
+],
+[
+"not",
+"Only 3 small-sized gloves are not left until Friday's delivery, so borrowing from a neighboring practice is planned."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"What went wrong on Tuesday night": {
+"half": "unseen",
+"true": [
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 500 requiring support intervention.",
+"The cause was a certificate expiration for the connection to Vantage Pay, which was renewed in testing but not in production.",
+"To prevent future issues, the team will automate certificate renewal, send reminders to a team rather than an individual, and improve alarm systems.",
+"The outage cost approximately $11,000 in refunds, but no customers canceled their accounts."
+],
+"false": [
+[
+"new number",
+"A payment service outage on Tuesday night lasted 8 hour and 48 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"other number",
+"A payment service outage on Tuesday night lasted 11 hour and 48 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"new number",
+"A payment service outage on Tuesday night lasted 1 hour and 55 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"other number",
+"A payment service outage on Tuesday night lasted 1 hour and 11 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"new number",
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 4,160 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"other number",
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 11,000 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"new number",
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 3200 failed payments, with 3,510 eventually succeeding and 500 requiring support intervention."
+],
+[
+"other number",
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 3200 failed payments, with 3200 eventually succeeding and 500 requiring support intervention."
+],
+[
+"new number",
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 507 requiring support intervention."
+],
+[
+"other number",
+"A payment service outage on Tuesday night lasted 1 hour and 48 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 48 requiring support intervention."
+],
+[
+"other day",
+"A payment service outage on Thursday night lasted 1 hour and 48 minutes, resulting in 3200 failed payments, with 2700 eventually succeeding and 500 requiring support intervention."
+],
+[
+"not",
+"To prevent future issues, the team will not automate certificate renewal, send reminders to a team rather than an individual, and improve alarm systems."
+],
+[
+"new number",
+"The outage cost approximately $14,300 in refunds, but no customers canceled their accounts."
+],
+[
+"other number",
+"The outage cost approximately $11 in refunds, but no customers canceled their accounts."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"Notes after seeing the orchard": {
+"half": "unseen",
+"true": [
+"42 acres of apples (mostly honey crisp) and 8 acres of pears.",
+"Frost insurance needed, but only hail insurance is available.",
+"Fruit staying on trees due to labor constraints.",
+"Interest in purchasing a $90,000 picking platform.",
+"Loan request: $250,000 over 10 years, secured by a packing shed valued at $400,000 in 2024.",
+"Financials appear sound, with a profit of $61,000 last year.",
+"Concerns: potential water supply failure and its impact on a third of the trees.",
+"Next steps: request a water engineer's report, send a list of required papers, and schedule a credit meeting on November 9th."
+],
+"false": [
+[
+"new number",
+"49 acres of apples (mostly honey crisp) and 8 acres of pears."
+],
+[
+"other number",
+"2 acres of apples (mostly honey crisp) and 8 acres of pears."
+],
+[
+"new number",
+"42 acres of apples (mostly honey crisp) and 15 acres of pears."
+],
+[
+"other number",
+"42 acres of apples (mostly honey crisp) and 30 acres of pears."
+],
+[
+"not",
+"Frost insurance needed, but only hail insurance is not available."
+],
+[
+"new number",
+"Interest in purchasing a $117,000 picking platform."
+],
+[
+"other number",
+"Interest in purchasing a $4 picking platform."
+],
+[
+"new number",
+"Loan request: $325,000 over 10 years, secured by a packing shed valued at $400,000 in 2024."
+],
+[
+"other number",
+"Loan request: $26 over 10 years, secured by a packing shed valued at $400,000 in 2024."
+],
+[
+"new number",
+"Loan request: $250,000 over 17 years, secured by a packing shed valued at $400,000 in 2024."
+],
+[
+"other number",
+"Loan request: $250,000 over 250,000 years, secured by a packing shed valued at $400,000 in 2024."
+],
+[
+"new number",
+"Loan request: $250,000 over 10 years, secured by a packing shed valued at $520,000 in 2024."
+],
+[
+"other number",
+"Loan request: $250,000 over 10 years, secured by a packing shed valued at $61,000 in 2024."
+],
+[
+"new number",
+"Loan request: $250,000 over 10 years, secured by a packing shed valued at $400,000 in 2,631."
+],
+[
+"other number",
+"Loan request: $250,000 over 10 years, secured by a packing shed valued at $400,000 in 19."
+],
+[
+"new number",
+"Financials appear sound, with a profit of $79,300 last year."
+],
+[
+"other number",
+"Financials appear sound, with a profit of $8 last year."
+],
+[
+"new name",
+"Next steps: request a water engineer's report, send a list of required papers, and schedule a credit meeting on Whitfield 9th."
+],
+[
+"other name",
+"Next steps: request a water engineer's report, send a list of required papers, and schedule a credit meeting on Lintvist 9th."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+},
+"How to change the blade": {
+"half": "unseen",
+"true": [
+"This clip details changing a band saw blade, taking about 15 minutes.",
+"Safety precautions include gloves, safety glasses, and a 6mm key.",
+"Pull the plug.",
+"Release tension on the blade.",
+"Remove the blade from the upper and lower wheels.",
+"Inspect the wheels for cracks.",
+"Install a new 3,020mm, 13mm blade with teeth pointing down.",
+"Tighten to 13mm, manually turn 3 full rotations.",
+"Adjust the guide.",
+"Test run for one minute.",
+"A blade lasts about 60 hours in oak.",
+"Date the card for tracking."
+],
+"false": [
+[
+"new number",
+"This clip details changing a band saw blade, taking about 22 minutes."
+],
+[
+"other number",
+"This clip details changing a band saw blade, taking about 6 minutes."
+],
+[
+"other way",
+"Remove the blade from the upper and higher wheels."
+],
+[
+"new number",
+"Install a new 3,926mm, 13mm blade with teeth pointing down."
+],
+[
+"other number",
+"Install a new 15mm, 13mm blade with teeth pointing down."
+],
+[
+"new number",
+"Install a new 3,020mm, 20mm blade with teeth pointing down."
+],
+[
+"other number",
+"Install a new 3,020mm, 15mm blade with teeth pointing down."
+],
+[
+"other way",
+"Install a new 3,020mm, 13mm blade with teeth pointing up."
+],
+[
+"new number",
+"Tighten to 20mm, manually turn 3 full rotations."
+],
+[
+"other number",
+"Tighten to 6mm, manually turn 3 full rotations."
+],
+[
+"new number",
+"Tighten to 13mm, manually turn 10 full rotations."
+],
+[
+"other number",
+"Tighten to 13mm, manually turn 3,020 full rotations."
+],
+[
+"new number",
+"A blade lasts about 67 hours in oak."
+],
+[
+"other number",
+"A blade lasts about 15 hours in oak."
+],
+[
+"made up",
+"The team thanked everybody for the summer party in Lisbon."
+],
+[
+"made up",
+"A new office will open next spring."
+],
+[
+"made up",
+"The marketing budget is doubled."
+],
+[
+"made up",
+"All staff get a bonus at the end of the year."
+],
+[
+"made up",
+"The customer complained about the invoice."
+],
+[
+"made up",
+"The meeting ended with a discussion of the new software for payroll."
+]
+]
+}
+}

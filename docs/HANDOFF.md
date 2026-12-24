@@ -23,10 +23,12 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 | Equipment over the network | `engine/src/wire.rs`. Only the engine's part with simulated devices. No window yet |
 | The meter for every model call | `launcher/meter.py`, `engine/src/{door,calls}.rs`, `launcher/page/meter.js`, `ci/meter.py` |
 | What a small model reads and may change | `engine/src/{pick,lean,room,heard,called,dated}.rs`, `ci/everyday.py` |
-| Search, and recordings (just begun) | `apps/search.py`, `launcher/documents.py`, `launcher/recordings.py`, `infra/documents/listen.swift`, `engine/src/gist.rs`, `ci/search_manual.py`, `ci/recordings.py` |
+| Documents: search, notes, pictures, recordings, folders, summaries | `apps/search.py`, `launcher/{documents,recordings,folders,summary}.py`, `launcher/page/documents.js`, `launcher/three/drawer.js`, `infra/documents/`, `engine/src/{gist,rests}.rs`, `ci/search_manual.py`, `ci/recordings.py` |
 | Industries | `trades/`, `launcher/industry.py`, `engine/src/reach.rs`, `launcher/page/industry.js` |
 
 ## What changed last
+- Documents takes notes, photos, recordings and videos beside files, and folders that it reads along. A search leads to the page or the second. A summary comes from a model, and each point is held against what was said (`docs/RECORDINGS.md`, with what didn't work).
+- Of the models on a computer, the one that was measured fastest comes first. A model below 3 words a second comes last.
 - Every call to a model goes through one meter, also those of a terminal session and of other programs that are let in. It counts what the maker of the model bills, adds under a millisecond, and has the button that stops all AI and the dial for the monthly limit. `python3 ci/meter.py` compares it with a made-up maker's bill.
 - The first thing that it measured was RattleOS itself. A short question to a model on this computer took 67 seconds, and 57 of them went into reading descriptions of 30 tools. The model now reads one short list, and everyday changes come out right about twice as often (`docs/LAUNCHER.md`, "From a sentence to a change").
 - Search finds the right page first for 57 of 100 questions and not for 40 (`docs/SEARCH.md`).
@@ -44,6 +46,7 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 - Four findings of a security review are fixed: records that stay here also stay out of the sums that a model elsewhere is told, a connected program can't see where a stick's files came from, a restored room has to belong to this person, and restored folders are closed to others.
 
 ## What was tried and didn't work
+- Labels for photographs from macOS alone. They name about 10 of 45 workshop objects, so a caption has to come from a person or a model that sees.
 - A summary made of the sentences that say most. On recordings that its rules hadn't seen, it was no better than chance, so a model has to write it, and what it writes has to be checked against the recording.
 - The language model that comes with macOS, for search by meaning. Plain words with better counting did more.
 - Asking a model for everything. On a Mac with little free memory it took 83 seconds to say who owes money. The records say it in a third of a second.
@@ -51,7 +54,7 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 - A list of everything that was tested, on the start. Only what needs a person belongs there.
 
 ## What comes next
-1. The seven abilities in [PLAN.md](PLAN.md#seven-things-that-ai-engineers-are-asked-to-build-24-december-2026). The meter is done. Now come notes, pictures, sound and video in Documents, then questions across linked tables, a memory that a person can edit, and a test bench for any prompt.
+1. The seven abilities in [PLAN.md](PLAN.md#seven-things-that-ai-engineers-are-asked-to-build-24-december-2026). The meter and Documents are done. Now come questions across linked tables, a memory that a person can edit, and a test bench for any prompt.
 2. The rest of what the first four users found, then the next four: a GPU cloud engineer, a farm owner, a trucking dispatcher and a law firm. Later the first four again.
 3. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
 4. Records for installed equipment, and the window Maintenance.

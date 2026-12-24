@@ -83,16 +83,18 @@ class Recordings(unittest.TestCase):
         self.assertEqual(got, [("Torque plan\n\nShows gears, machine.", [[0, 34, 0, 8]]), ("Page 2", [[0, 6, 20, 31.5]])])
 
     def test_what_can_be_had_from_a_file(self):
+        facts = {"seconds": 9, "high": 0, "languages": ["en-US"]}
+
         def program(**facts):
-            def run(tool, what, *rest):
+            def run(tool, what, *rest, **_):
                 return {"about": [{"seconds": 9, "sound": True, "wide": 0, "high": 0, "languages": ["en-US"], **facts}], "speech": [said("The oven is hot.", 1)],
                         "screen": [{"at": 0, "text": "Oven 1", "looks": []}]}[what]
             return run
-        self.assertEqual(recordings.heard("x", program(), "en-US")[1:], (1, 9, ""))
+        self.assertEqual(recordings.heard("x", program(), "en-US")[1:], (1, {**facts, "sound": True, "wide": 0}, ""))
         both = recordings.heard("x", program(wide=640), "en-US")
         self.assertEqual(([t for t, _ in both[0]], both[1]), (["The oven is hot.", "Oven 1"], 1))
         # A film without sound still has its pictures, and one that can't be heard here says why.
-        self.assertEqual(recordings.heard("x", program(sound=False, wide=640), "en-US")[1:], (0, 9, ""))
+        self.assertEqual(recordings.heard("x", program(sound=False, wide=640), "en-US")[1:], (0, {**facts, "sound": False, "wide": 640}, ""))
         self.assertIn("Dictation", recordings.heard("x", program(languages=[], wide=640), "en-US")[3])
         with self.assertRaisesRegex(ValueError, "Dictation"):
             recordings.heard("x", program(languages=[]), "en-US")

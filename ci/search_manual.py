@@ -81,5 +81,31 @@ def main(many):
             print(f"| {name} | {100 * first / n:.0f}% | {100 * ten / n:.0f}% | {gain / n:.3f} | {1000 * sorted(times)[n // 2]:.0f} ms |", flush=True)
 
 
+def typos(many=300):
+    """One letter wrong in a word that the pages have: does the search find the word that was meant?"""
+    some, rng = random.Random(3).sample(pages(), 300), random.Random(8)
+    db = sqlite3.connect(":memory:")
+    db.executescript("CREATE TABLE pages(document INTEGER, page INTEGER, text TEXT, places TEXT);" + search.SCHEMA)
+    for n, (about, rest) in enumerate(some, 1):
+        db.execute("INSERT INTO pages VALUES(?,1,?,NULL)", (n, about + ". " + rest[:30_000]))
+        search.index(db, n)
+    stem = lambda word: list(search._terms(word))[:1]
+    words, count, took = sorted({w for about, _ in some for w in re.findall(r"\b[a-z]{5,}\b", about)}), {"right": 0, "another word": 0, "none": 0}, []
+    for word in rng.sample(words, min(many, len(words))):
+        at, letter = rng.randrange(len(word) - 1), rng.choice("abcdefghijklmnopqrstuvwxyz")
+        wrong = rng.choice([word[:at] + word[at + 1:], word[:at] + letter + word[at:], word[:at] + letter + word[at + 1:], word[:at] + word[at + 1] + word[at] + word[at + 2:]])
+        if stem(wrong) == stem(word) or db.execute("SELECT 1 FROM passage_places WHERE term=?", (stem(wrong) or [""])).fetchone():
+            continue  # That is a word as well.
+        began = time.perf_counter()
+        got = search.meant(db, wrong, range(1, len(some) + 1))
+        took.append(time.perf_counter() - began)
+        count["none" if not got else "right" if stem(got[0][1]) == stem(word) else "another word"] += 1
+        if "-v" in sys.argv and (not got or stem(got[0][1]) != stem(word)):
+            print(f"  {word}, typed {wrong}: {got[0][1] if got else 'none'}")
+    print(f"{sum(count.values())} misspelled words: " + ", ".join(f"{k} {n}" for k, n in count.items()) + f", {1000 * sorted(took)[len(took) // 2]:.0f} ms each")
+
+
 if __name__ == "__main__":
+    if "typos" in sys.argv:
+        sys.exit(typos())
     main(int(sys.argv[1]) if len(sys.argv) > 1 else 400)

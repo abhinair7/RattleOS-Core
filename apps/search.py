@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS passages(
 CREATE INDEX IF NOT EXISTS passage_document ON passages(document);
 CREATE VIRTUAL TABLE IF NOT EXISTS passage_words USING fts5(title, body);
 CREATE VIRTUAL TABLE IF NOT EXISTS passage_places USING fts5vocab(passage_words, instance);
+CREATE VIRTUAL TABLE IF NOT EXISTS passage_vocabulary USING fts5vocab(passage_words, row);
 """
 _secure = sqlite3.sqlite_version_info >= (3, 42)
 if _secure:
@@ -507,6 +508,47 @@ def check(answer, passages, strict=False):
     return dict(sentences=sentences, unknown=unknown)
 
 
+def _apart(a, b, most):
+    """How many letters have to change, go, come or swap places to make one word of the other, or None if more than `most`."""
+    before, last = None, list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        now = [i]
+        for j, y in enumerate(b, 1):
+            now.append(min(now[-1] + 1, last[j] + 1, last[j - 1] + (x != y)))
+            if before and j > 1 and x == b[j - 2] and y == a[i - 2]:
+                now[j] = min(now[j], before[j - 2] + 1)
+        if min(now) > most:
+            return None
+        before, last = last, now
+    return last[-1] if last[-1] <= most else None
+
+
+def meant(db, query, documents):
+    """For each word of a search that no visible document has, the word closest to it that one has, as (typed, found). Never for part
+    numbers: there a different sign is a different part."""
+    scope, out = json.dumps(list(documents)), []
+    seen = lambda term: db.execute("SELECT p.document, p.page, p.start, p.end FROM passage_places v JOIN passages p ON p.id=v.doc WHERE v.term=? AND p.document IN (SELECT value FROM json_each(?)) LIMIT 1", (term, scope)).fetchone()  # noqa: E731
+    for word in dict.fromkeys(re.findall(r"[^\W\d_]{5,}", query)):
+        for term in list(_terms(word))[:1]:
+            if len(term) < 3 or any(seen(t) for t in (term, *_related.get(term, ()))):
+                continue
+            most, near_, best = 1 if len(word) < 8 else 2, [], []
+            for other, times in db.execute("SELECT term, doc FROM passage_vocabulary WHERE length(term) BETWEEN ? AND ?", (len(term) - most, len(term) + most)):
+                if other.isalpha() and (other[0] == term[0] or other[:2] in (term[1:3], term[1::-1]) or other[1:3] in (term[:2], term[1:3])):
+                    far = _apart(term, other, most)
+                    if far:
+                        near_.append((far, -times, other))
+            for _, times, other in sorted(near_)[:12]:
+                if place := seen(other):  # As it is written there, since the index holds only the stems.
+                    text = db.execute("SELECT substr(text, ?, ?) FROM pages WHERE document=? AND page=?", (place[2] + 1, place[3] - place[2], place[0], place[1])).fetchone()[0]
+                    written = next((w for w in re.findall(r"[^\W\d_]+", text) if other in _terms(w)), None)
+                    if written:
+                        best.append((_apart(word.lower(), written.lower(), 9) or 9, times, written if written.isupper() and word.isupper() else written.lower()))
+            if best:
+                out.append((word, min(best)[2]))
+    return out
+
+
 def near(db, query, names):
     """The places in the documents that come closest to a question, word for word, and which of its words they don't have.
 
@@ -547,7 +589,8 @@ def near(db, query, names):
         if share < 1 / 3:
             continue
         quote = " ".join(s.strip() for s in parts[best[1]:best[2]])
-        found.append(dict(document=hit["document"], name=names[hit["document"]], page=hit["page"], passage=hit["passage"], heading=hit["heading"], quote=quote[:600], share=round(share, 3), missing=[w for t, w in asked.items() if t not in got], of=len(asked)))
+        at = hit["start"] + max(0, hit["text"].find(parts[best[1]].strip()))
+        found.append(dict(document=hit["document"], name=names[hit["document"]], page=hit["page"], passage=hit["passage"], heading=hit["heading"], quote=quote[:600], share=round(share, 3), missing=[w for t, w in asked.items() if t not in got], of=len(asked), start=at, end=at + len(quote)))
     found.sort(key=lambda f: -f["share"])
     return [f for f in found if f["share"] >= .75 * found[0]["share"]][:2]
 
@@ -566,8 +609,9 @@ def answer(db, query, names):
             checked = check(cited, [hit], strict=True)
             if checked["unknown"] or not checked["sentences"] or any(s["state"] != "found" for s in checked["sentences"]):
                 continue
+            at = hit["start"] + max(0, hit["text"].find(sentence))
             found.setdefault(sentence, dict(passage=hit["passage"], document=hit["document"],
-                                            name=names[hit["document"]], page=hit["page"], quote=sentence))
+                                            name=names[hit["document"]], page=hit["page"], quote=sentence, start=at, end=at + len(sentence)))
             if len(found) == 3:
                 break
         if len(found) == 3:

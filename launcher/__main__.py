@@ -824,8 +824,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def send_public(self, file, kind):
-        """A picture, a script or the film, which some browsers only play when they can ask for a part of it."""
+    def send_public(self, file, kind, keep="no-cache"):
+        """A picture, a script or a film, which some browsers only play when they can ask for a part of it."""
         if not file.is_file():
             return self.reply(404, {"error": "Not found."})
         facts = file.stat()
@@ -833,7 +833,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("If-None-Match") == tag:
             self.send_response(304)
             self.send_header("ETag", tag)
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", keep)
             return self.end_headers()
         part = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", self.headers.get("Range", ""))
         first = int(part[1]) if part else 0
@@ -849,7 +849,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         if part:
             self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", keep)
         self.end_headers()
         try:
             with file.open("rb") as source:
@@ -954,6 +954,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (HERE / "index.html").read_bytes(), "text/html")
         if path in PUBLIC:
             return self.send_public(*PUBLIC[path])
+        if path.startswith("/play/") and self.desk and (found := self.desk.documents.player.file(path)):
+            return self.send_public(*found, "no-store")  # A private recording leaves no copy in the browser.
         if self.preview is not None:
             if path == "/api/verification":
                 from .verification import verification
@@ -1009,7 +1011,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/desk/documents":  # The file itself. Its name is in a header, since an address may be kept in logs.
                 self.close_connection = True
                 previous = self.headers.get("X-Replaces")
-                said = self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size, int(previous) if previous is not None else None)
+                said = self.desk.documents.add(unquote(self.headers.get("X-Name", "")), self.rfile, size, int(previous) if previous is not None else None,
+                                               spoken if re.fullmatch(r"[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,2}", spoken := self.headers.get("X-Language", "")) else "", int(made) if (made := self.headers.get("X-Made", "")).isdigit() else None)
                 if self.stick:
                     self.stick.save()
                 return self.reply(200, said)

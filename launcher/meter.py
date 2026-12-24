@@ -14,17 +14,19 @@ from collections import deque
 from contextlib import closing
 from datetime import datetime
 import hashlib
+from http.client import HTTPConnection, HTTPException
 import json
 import queue
 import secrets
+import socket
 import sqlite3
 import statistics
 import subprocess
 import threading
 import time
 from urllib.parse import urlsplit
-from urllib.request import ProxyHandler, Request, build_opener
 
+from apps.store import reading
 from .bases import ENGINE, PROJECT, ask as engine
 from .model_queue import models as inference
 from .spend import REPORTS
@@ -171,6 +173,7 @@ class Door:
 class Meter:
     def __init__(self, desk):
         self.desk, self.lock, self.passes, self.places, self.file, self.trouble, self.shut, self.added = desk, threading.RLock(), {}, {}, None, None, None, 0
+        self.paced = None
         self.held = desk.home / "programs.json"  # Other programs that may use the models here, and what models elsewhere charge.
         self.inner, self.outer = Door(0, self.decide, self.done), Door(PORT, self.decide, self.done, stays=True)
         self.rows, self.writer, self.habits = queue.Queue(), None, {}
@@ -199,17 +202,57 @@ class Meter:
         with self.lock:
             self.passes = {k: p for k, p in self.passes.items() if p["run"] != run}
 
-    def ask(self, app, chosen, request, seconds=180, what="Draft"):
-        """One question to a model on this computer, from a window that waits for it. Returns what the model wrote."""
-        run, began = secrets.token_hex(8), time.monotonic()
+    def ask(self, app, chosen, request, seconds=180, what="Draft", wait=15, errand=None):
+        """One question to a model on this computer. Returns what the model wrote. `wait` is how long it may stand in the line before, and
+        `errand` a dict by which `leave` ends it from elsewhere."""
+        run, began, errand = secrets.token_hex(8), time.monotonic(), {} if errand is None else errand
         try:
-            with inference.use(f"{called(app)} draft", timeout=15):
+            with inference.use(f"{called(app)} {what.lower()}", timeout=wait, cancelled=lambda: "left" in errand):
                 way = self.way(app, chosen, what, run, time.monotonic() - began)
-                asked = Request(f"{way['address']}/api/chat", json.dumps({**request, "model": way["model"], "stream": False}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {way['key']}"})
-                with build_opener(ProxyHandler({})).open(asked, timeout=seconds) as answer:
-                    return json.loads(answer.read(4_000_000))["message"]["content"]
+                at = urlsplit(way["address"])
+                with closing(HTTPConnection(at.hostname, at.port, timeout=seconds)) as line:
+                    line.connect()
+                    errand["line"] = line.sock
+                    if "left" in errand:
+                        raise ValueError("It was stopped.")
+                    line.request("POST", f"{at.path}/api/chat", json.dumps({**request, "model": way["model"], "stream": False}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {way['key']}"})
+                    answer = line.getresponse()
+                    said = answer.read(4_000_000)
+                    if answer.status != 200:
+                        raise OSError(f"HTTP Error {answer.status}: {answer.reason}")
+                    return json.loads(said)["message"]["content"]
+        except (OSError, HTTPException) as error:
+            raise ValueError("It was stopped.") if "left" in errand else error if isinstance(error, OSError) else OSError(str(error)) from None
         finally:
+            errand.pop("line", None)
             self.over(run)
+
+    def leave(self, errand):
+        """End a question that is under way. The model stops working on it too."""
+        errand["left"] = True
+        line = errand.get("line")
+        if line:
+            try:
+                line.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # It has just come to its end.
+
+    def speeds(self):
+        """How many tokens a second each model on this computer wrote in the last 30 days, by its name. A call that took minutes and was
+        broken off counts as slow, or the slowest model would never be found out."""
+        if self.paced and time.monotonic() - self.paced[0] < 60:
+            return self.paced[1]
+        found, file = {}, self.place(make=False)
+        if file:
+            try:
+                with closing(reading(file)) as db:
+                    found = dict(db.execute(f"""SELECT "Model", sum(CASE WHEN "Result"='{ENDS['done']}' THEN "Tokens written" END) / sum(max("Seconds" - "First word", .01)) FROM "{TABLE}"
+                        WHERE "Where"=? AND "Day" >= date('now', '-30 days') AND ("Result"='{ENDS['done']}' AND "Tokens written" >= 8 AND "First word" IS NOT NULL OR "Result"<>'{ENDS['done']}' AND "Seconds" > 120)
+                        GROUP BY 1""", (WHERE["here"],)))
+            except sqlite3.Error:
+                pass  # Then the order stays as it is.
+        self.paced = (time.monotonic(), {k: v or 0.0 for k, v in found.items()})
+        return self.paced[1]
 
     def settings(self):
         try:

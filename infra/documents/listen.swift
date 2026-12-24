@@ -188,7 +188,9 @@ func screen(_ asset: AVAsset, _ seconds: Double) async {
             if let picture { let (natural, turn) = try await picture.load(.naturalSize, .preferredTransform); size = natural.applying(turn) }
             var known = [String]()
             if #available(macOS 26, *) { known = await languages() }
-            say(["seconds": two(seconds), "sound": sound != nil, "wide": Int(abs(size.width)), "high": Int(abs(size.height)), "languages": known])
+            var made = ""
+            if let item = try? await asset.load(.creationDate), let day = try? await item.load(.dateValue) { made = String(ISO8601DateFormatter.string(from: day, timeZone: .current, formatOptions: .withFullDate)) }
+            say(["seconds": two(seconds), "made": made, "sound": sound != nil, "wide": Int(abs(size.width)), "high": Int(abs(size.height)), "languages": known])
         case "speech":
             guard let sound else { return }
             guard #available(macOS 26, *) else { stop("Hearing a recording needs macOS 26 or later.") }

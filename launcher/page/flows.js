@@ -180,7 +180,7 @@ function flows(w) {
       busy() && !q && h('p', { class: 'dim', role: 'status' }, run.note || 'Working…'),
       run.end && h('section', { 'aria-live': 'polite' }, h('h2', {}, { done: 'Result', failed: 'It stopped' }[run.end] || 'So far'), run.end === 'done' ? run.result && typeof run.result === 'object' && Object.keys(run.result).join() !== 'text' ? shown(run.result) : h('div', { class: 'verdict' }, run.result?.text ?? run.said) : h('p', {}, run.said), run.end === 'done' && h('p', { class: 'dim', style: 'margin-top:8px' }, `${Math.round(run.took || 0) > 1 ? `${Math.round(run.took)} seconds` : 'About a second'}${tokens ? `, ${tokens.toLocaleString()} tokens` : ', no AI used'}`),
         h('div', { class: 'ends', style: 'justify-content:start;margin-top:8px' }, run.end === 'done' && run.said && button('Copy', () => copy(run.said), ''), run.end === 'failed' && Object.values(run.steps).some(s => s.state === 'done') && button('Go on from where it stopped', () => go({ on: true }), 'main'))),
-      run.sources?.length > 0 && h('details', {}, h('summary', {}, `${run.sources.length} passages were read`), h('div', { class: 'may' }, run.sources.map(s => h('details', {}, h('summary', {}, `[${s.number}] ${s.name}, page ${s.page}`), h('p', { class: 'dim', style: 'white-space:pre-wrap' }, s.text))))),
+      run.sources?.length > 0 && h('details', {}, h('summary', {}, `${run.sources.length} passages were read`), h('div', { class: 'may' }, run.sources.map(s => h('details', {}, h('summary', {}, `[${s.number}] ${s.name}, ${whereIn(s).toLowerCase()}`), h('p', { class: 'dim', style: 'white-space:pre-wrap' }, s.text))))),
     ].filter(Boolean);
   }
   function about_() {

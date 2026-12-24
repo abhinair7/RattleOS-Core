@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 
 /// One sentence: where it stands, when it was said, and its words in small letters between spaces.
 #[derive(Debug)]
-struct Line { part: usize, whole: usize, start: usize, end: usize, text: String, at: f64, to: f64, timed: bool, said: String, terms: Vec<String>, gap: f64 }
+pub struct Line { pub part: usize, whole: usize, start: usize, end: usize, pub text: String, at: f64, to: f64, timed: bool, pub said: String, terms: Vec<String>, gap: f64 }
 
 const LEADING: &str = "if when before after because while since although once unless until as whenever though in on at for from with by during instead";
 const SHORT: &str = "mr mrs ms dr no st vs etc approx inc ltd co fig al jr sr dept ext min max e.g i.e";
@@ -43,19 +43,19 @@ const PAST: &str = "was|were|did|had|went|came|said|told|took|sent|got|made|talk
 fn has(said: &str, list: &str) -> bool { list.split('|').any(|p| said.match_indices(p).any(|(i, _)| said.as_bytes().get(i.wrapping_sub(1)) == Some(&b' ') && said.as_bytes().get(i + p.len()) == Some(&b' '))) }
 fn among(list: &str, word: &str) -> bool { list.split(' ').any(|w| w == word) }
 /// Whether a word or its stem says little by itself.
-fn plain(word: &str) -> bool {
+pub fn plain(word: &str) -> bool {
     static KNOWN: OnceLock<HashSet<String>> = OnceLock::new();
     KNOWN.get_or_init(|| [PLAIN, VERBS, SAYING].iter().flat_map(|l| l.split(' ')).flat_map(|w| [w.to_string(), stem(w)]).collect()).contains(word)
 }
 fn bare(word: &str) -> String { word.trim_matches(|c: char| !c.is_alphanumeric() && c != '$' && c != '€' && c != '£' && c != '%').to_lowercase().replace('’', "'") }
-fn words(text: &str) -> Vec<String> { text.split_whitespace().map(bare).filter(|w| !w.is_empty()).collect() }
+pub fn words(text: &str) -> Vec<String> { text.split_whitespace().map(bare).filter(|w| !w.is_empty()).collect() }
 fn spaced(text: &str) -> String { format!(" {} ", words(text).join(" ")) }
 fn upper(word: &str) -> bool { word.chars().find(|c| c.is_alphabetic()).is_some_and(char::is_uppercase) }
 fn figure(word: &str) -> bool { word.chars().any(|c| c.is_ascii_digit()) || heard::spelled(word).is_some_and(|n| n > 1.0) }
 fn capital(text: &str) -> String { let mut c = text.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }
 
 /// Where the sentences of a part begin and end, in letters.
-fn cut(c: &[char]) -> Vec<(usize, usize)> {
+pub fn cut(c: &[char]) -> Vec<(usize, usize)> {
     let (mut out, mut from) = (vec![], 0);
     let mut close = |from: usize, to: usize| {
         let (mut a, mut b) = (from, to);
@@ -119,7 +119,7 @@ fn breaths(c: &[char], start: usize, end: usize) -> Vec<(usize, usize)> {
     out
 }
 
-fn lines(parts: &[Value]) -> Vec<Line> {
+pub fn lines(parts: &[Value]) -> Vec<Line> {
     let mut out: Vec<Line> = vec![];
     for (part, given) in parts.iter().enumerate() {
         let c: Vec<char> = given["text"].as_str().unwrap_or("").chars().collect();
@@ -139,6 +139,13 @@ fn lines(parts: &[Value]) -> Vec<Line> {
             out.push(Line { part, whole: first_of, start, end, said: spaced(&text), terms: terms(&text), text, at, to, timed, gap });
         }
     }
+    out
+}
+
+/// Where a line stands, and when it was said.
+pub fn place(l: &Line) -> Value {
+    let mut out = json!({"part": l.part, "start": l.start, "end": l.end, "text": l.text});
+    if l.timed { (out["at"], out["to"]) = (json!(l.at), json!(l.to)) }
     out
 }
 
@@ -380,7 +387,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
         }
     }
 
-    let place = |i: usize| { let l = &lines[i]; let mut out = json!({"part": l.part, "start": l.start, "end": l.end, "text": l.text, "chapter": of(i)}); if l.timed { out["at"] = json!(l.at); out["to"] = json!(l.to); } out };
+    let place = |i: usize| { let mut out = place(&lines[i]); out["chapter"] = json!(of(i)); out };
     let todo: Vec<Value> = todo.into_iter().map(|(i, text, who, day, _)| {
         let mut t = place(i);
         t["text"] = json!(text);

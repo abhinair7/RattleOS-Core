@@ -107,5 +107,71 @@
     "facts": [["1.26"], ["1.18"], ["20,000"], ["4 months"], ["200", "month"], ["300 boxes", "crushed"], ["order", "20th of november"], ["credit", "pallet"], ["corner boards"]],
     "agreed": [["on monday", "2026-11-16"], ["pictures today", "2026-11-12"], ["tomorrow", "2026-11-13"], ["first one", "2026-12-07"], ["credit", null], ["corner boards", null]],
     "chapters": ["double wall", "order", "crushed"]
+  },
+  {
+    "name": "Monday round at the dental practice", "for": "fresh", "day": "2026-11-16",
+    "names": ["Henry Schein", "Ortiz"],
+    "lines": [
+      ["Samantha", "Good morning. Short round today, because the first patient comes at eight. We have thirty-one appointments, and two chairs instead of three. The compressor for chair two broke on Friday evening."],
+      ["Daniel", "The technician comes at eleven. He brings a new compressor, and that will cost us about two thousand four hundred dollars. The old one was out of warranty since March."],
+      ["Samantha", "Then we move the afternoon cleanings to chair one. Aman, please call the six people after two o'clock and offer them Thursday."],
+      ["Aman", "I'll do that before nine. Two of them can't do Thursdays, I know that already, so I will offer those the following Monday."],
+      ["Samantha", "Good. Next, the recall letters. In October we sent four hundred and twenty, and only fifty-one patients made an appointment. That is twelve percent. Last year it was nineteen."],
+      ["Karen", "The letters went out as post. Last year we sent text messages. I would go back to messages, and send the first ones this week."],
+      ["Samantha", "Agreed. Karen writes the text, and I approve it by Wednesday. One more thing. Doctor Ortiz is on holiday from the twenty-third of November, for two weeks. Nobody books root canals in that time."],
+      ["Daniel", "And gloves. We have three boxes of size small left, that's enough until Thursday. I ordered forty boxes, but the delivery was moved to Friday. I'll borrow some from the practice downstairs."],
+      ["Samantha", "Thank you, everybody. Let's start."]],
+    "facts": [["chair", "compressor"], ["2,400"], ["6", "thursday"], ["420", "51"], ["12 percent"], ["message", "week"], ["wednesday"], ["ortiz", "23"], ["gloves", "friday"], ["31 appointments"]],
+    "agreed": [["call the six", "2026-11-16"], ["following monday", "2026-11-23"], ["writes the text", null], ["approve", "2026-11-18"], ["borrow", null]],
+    "chapters": ["compressor", "recall", "ortiz", "gloves"]
+  },
+  {
+    "name": "What went wrong on Tuesday night", "for": "fresh", "day": "2026-12-03",
+    "names": ["Vantage Pay"],
+    "lines": [
+      ["Rishi", "Thanks for joining. This is the review of the outage on Tuesday night. I'll go through what happened, why, and what we change. Nobody is blamed here."],
+      ["Rishi", "At twenty-two fourteen, the payment service stopped answering. The first customer wrote to us nine minutes later. Our own alarm came only after twenty-six minutes. In total, payments were down for one hour and forty-eight minutes, and about three thousand two hundred payments failed."],
+      ["Tessa", "How many of those were tried again?"],
+      ["Rishi", "Around two thousand seven hundred went through later. The other five hundred we have to write to. Support does that today."],
+      ["Tessa", "And why did it happen?"],
+      ["Rishi", "The certificate for the connection to Vantage Pay ran out. It was renewed in the test system, but not in production. The reminder went to a colleague who left the company in August."],
+      ["Tessa", "So what do we change?"],
+      ["Rishi", "Three things. First, all certificates are renewed by a program from now on, and no longer by hand. Moira builds that by the eleventh of December. Second, reminders go to a team, never to one person. That is done already. Third, the alarm has to come within two minutes. We test it next Tuesday, by switching the service off on purpose in the test system."],
+      ["Tessa", "What did it cost us?"],
+      ["Rishi", "We refund the fees for the whole evening, that is about eleven thousand dollars. No customer has cancelled so far. I'll send the written report to everybody tomorrow."],
+      ["Tessa", "Thank you. That was clear."]],
+    "facts": [["3,200", "failed"], ["1 hour", "48 minutes"], ["26 minutes"], ["500", "write"], ["certificate", "vantage"], ["reminder", "left"], ["program", "11"], ["alarm", "2 minutes"], ["11,000"], ["report", "tomorrow"]],
+    "agreed": [["support does that", "2026-12-03"], ["moira", "2026-12-11"], ["next tuesday", "2026-12-08"], ["written report", "2026-12-04"]],
+    "chapters": ["outage", "certificate", "change", "cost"]
+  },
+  {
+    "name": "Notes after seeing the orchard", "for": "fresh", "day": "2026-10-07",
+    "names": ["Lindqvist"],
+    "lines": [
+      ["Moira", "Notes after seeing the Lindqvist orchard. Wednesday, about four in the afternoon. It's forty-two acres of apples, mostly Honeycrisp, and eight acres of pears that he wants to pull out."],
+      ["Moira", "Water first. He has two wells, but the north one gives only half of what it did five years ago. The county allows no new well there. So any new planting has to use drip lines. He reckons that saves thirty percent of the water."],
+      ["Moira", "The frost in May cost him a quarter of the crop. He has no insurance for frost, only for hail. I told him that I would find out what frost insurance costs, and call him by next Wednesday."],
+      ["Moira", "Then the labour. He needs twenty-six pickers for five weeks, and last September he had only nineteen. Some of the fruit stayed on the trees. He asked about picking platforms. One costs around ninety thousand dollars, and he would share it with his neighbour."],
+      ["Moira", "What he wants from us is a loan of two hundred and fifty thousand, over ten years. He can give the packing shed as security, which was valued at four hundred thousand in 2024. His books look fine. Last year he made sixty-one thousand after everything."],
+      ["Moira", "What worries me is the well, not the money. If the north well fails, a third of the trees has no water. I want a report from a water engineer before we say yes. Lindqvist pays for that himself, he agreed."],
+      ["Moira", "Next steps. I send him the list of papers tonight. He sends the tax returns for three years by the end of the month. And our credit meeting is on the ninth of November. That's all."]],
+    "facts": [["42 acres"], ["north", "half"], ["no new well"], ["frost", "quarter"], ["26", "19"], ["90,000"], ["250,000", "10 years"], ["400,000"], ["engineer", "report"], ["9", "november"]],
+    "agreed": [["frost insurance", "2026-10-14"], ["list of papers", "2026-10-07"], ["tax returns", "2026-10-31"]],
+    "chapters": ["water", "frost", "labour", "loan", "next steps"]
+  },
+  {
+    "name": "How to change the blade", "for": "fresh", "day": "2026-09-21",
+    "names": [],
+    "lines": [
+      ["Daniel", "In this clip, I change the blade of the band saw. It takes about fifteen minutes. You need gloves, safety glasses, and a six millimetre key."],
+      ["Daniel", "Before you touch anything, pull the plug. The brake alone is not enough, because the wheels can still turn. Then open both doors."],
+      ["Daniel", "Release the tension with the large wheel at the top. Turn it to the left, about eight times, until the blade hangs loose. Take the blade off the upper wheel first, then the lower one. It is under some spring, so hold it with both hands."],
+      ["Daniel", "Look at the rubber on the wheels. If it has cracks, don't put a new blade on. Call maintenance instead. Clean out the dust, there was half a bucket in ours."],
+      ["Daniel", "The new blade is three thousand and twenty millimetres long, and thirteen wide. The teeth have to point down towards the table. If they point up, turn the blade inside out."],
+      ["Daniel", "Put it on the lower wheel, then on the upper one. Tighten it until the scale shows the mark for thirteen millimetres. Then turn the upper wheel by hand, three full turns, and watch whether the blade stays in the middle."],
+      ["Daniel", "Set the guides so that a sheet of paper just fits between them and the blade. Close the doors, plug it in, and let it run for one minute without wood. A blade lasts about sixty hours in oak, so write today's date on the card. Bye."]],
+    "facts": [["plug"], ["left", "8"], ["lower", "both hands"], ["crack", "maintenance"], ["3020"], ["teeth", "down"], ["3", "turn"], ["paper"], ["1 minute"], ["60 hours"]],
+    "agreed": [],
+    "chapters": ["tension", "rubber", "blade", "guides"]
   }
 ]

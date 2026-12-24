@@ -25,21 +25,24 @@ LONGEST = 8 * 3600  # A working day in one file.
 PART, PAUSE = 2500, 1.2  # Letters in a part. Seconds of silence that begin a new paragraph.
 
 
-def heard(place, program, language, names=()):
-    """The parts of a recording as (text, places), how many of them were spoken, its seconds, and what can't be had here."""
+def heard(place, program, language, names=(), tell=lambda what, share: None):
+    """The parts of a recording as (text, places), how many of them were spoken, what the file is, and what can't be had here.
+    `tell` hears how far it is."""
     facts = program(LISTENER, "about", place)[0]
+    limit, both = 600 + facts["seconds"], 0.5 if facts["wide"] and facts["sound"] else 0.97
     if facts["seconds"] > LONGEST:
         raise ValueError("A recording can be at most 8 hours long. Split it first.")
     spoken, missing = [], ""
     if facts["sound"]:
         if facts["languages"]:
-            spoken = parts(mended(program(LISTENER, "speech", place, language), names))
+            tell("Listening", 0)
+            spoken = parts(mended(program(LISTENER, "speech", place, language, limit=limit, each=lambda line: tell("Listening", both * line.get("to", 0) / facts["seconds"])), names))
         else:
             missing = "What is said can't be read here. That needs macOS 26 with Dictation turned on, or a file with captions."
-    shown = pictures(program(LISTENER, "screen", place), facts["seconds"]) if facts["wide"] else []
+    shown = pictures(program(LISTENER, "screen", place, limit=limit, each=lambda line: tell("Looking", 0.97 - both + both * line.get("at", 0) / facts["seconds"])), facts["seconds"]) if facts["wide"] else []
     if not spoken and not shown:
         raise ValueError(missing or "Nothing is said in this recording.")
-    return spoken + shown, len(spoken), facts["seconds"], missing
+    return spoken + shown, len(spoken), facts, missing
 
 
 def real(word, words):
@@ -142,6 +145,32 @@ def captions(text):
     if not out:
         raise ValueError("There are no captions with times in this file.")
     return out
+
+
+STAMP = re.compile(r"[\[(]?((?:\d{1,2}:)?\d{1,2}:[0-5]\d)[\])]?(?=\s|$)\s*[-–:]?\s*(.*)")
+
+
+def pasted(text):
+    """The phrases of a transcript that was copied from a page, where each line or the line before it is a time ("4:07"). Nothing for any
+    other text."""
+    out, now = [], None
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    for line in lines:
+        found = STAMP.fullmatch(line)
+        if found:
+            at = seconds(found[1])
+            if out and at < out[-1]["from"]:
+                return []  # Times of a day or a table, not of a recording.
+            now = {"from": at, "to": at, "text": found[2]}
+            out.append(now)
+        elif now:
+            now["text"] = f"{now['text']} {line}".strip()
+    if len(out) < 4 or len(out) < 0.2 * len(lines) or out[0]["from"] > 60:
+        return []
+    for this, after in zip(out, [*out[1:], None]):
+        # The last one lasts as long as saying it takes.
+        this["to"] = after["from"] if after else this["from"] + max(2, len(this["text"].split()) / 2.5)
+    return [phrase for phrase in out if phrase["text"]]
 
 
 def when(places, start, end=None):

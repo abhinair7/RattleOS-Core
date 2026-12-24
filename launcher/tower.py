@@ -25,7 +25,7 @@ TABLE = """CREATE TABLE IF NOT EXISTS work(id INTEGER PRIMARY KEY, boot TEXT NOT
     ended REAL, state TEXT NOT NULL DEFAULT 'running', documents TEXT NOT NULL DEFAULT '[]')"""
 DEEDS = "add(?!ed up|ed together)|book|cancel|chang|correct|creat|delet|email|invoic|mark|plac|receiv|record|remov|restart|sav|schedul|ship|stop|submit|updat"
 CLAIM = re.compile(rf"\bI(?:[’']ve| have)?(?: now| just| already| successfully)* (?:(?:{DEEDS})\w*ed|sent|paid|set|made the change)\b|\bsuccessfully (?:(?:{DEEDS})\w*ed|sent)\b", re.I)
-CALLED = {"assistant": "Assistant", "agents": "Agent", "flows": "Workflow", "tune": "Best setup", "trials": "Comparison", "attack": "Attack test"}
+CALLED = {"assistant": "Assistant", "agents": "Agent", "flows": "Workflow", "tune": "Best setup", "trials": "Comparison", "attack": "Attack test", "documents": "Documents"}
 
 
 def claims(text):
@@ -114,6 +114,7 @@ class Tower:
         progress = desk.trials.going()
         if progress:
             out.append({"kind": "trials", "what": "Compare models on questions from your records", "began": progress["began"], "now": progress["now"], "model": None})
+        out += desk.summaries.under_way()
         return [{**r, "who": CALLED[r["kind"]]} for r in out]
 
     def proof(self, run):

@@ -26,7 +26,14 @@ TOOLS = [
 
 def run(db, visible, name, arguments):
     names = dict(db.execute("SELECT id, name FROM documents WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(visible),)))
-    shown = lambda p: {"passage": p["passage"], "id": p["document"], "document": names[p["document"]], "page": p["page"], "heading": p["heading"], "text": p["text"]}
+    talks = {r[0] for r in db.execute("SELECT document FROM recordings")} if db.execute("SELECT 1 FROM sqlite_master WHERE name='recordings'").fetchone() else ()
+
+    def said(p):
+        """The time in a recording at which a passage was said."""
+        places = json.loads(db.execute("SELECT places FROM pages WHERE document=? AND page=?", (p["document"], p["page"])).fetchone()[0] or "[]") if p["document"] in talks else ()
+        at = next((int(place[2]) for place in places if place[1] > p["start"]), None)
+        return {} if at is None else {"said_at": f"{at // 60}:{at % 60:02d}"}
+    shown = lambda p: {"passage": p["passage"], "id": p["document"], "document": names[p["document"]], "page": p["page"], **said(p), "heading": p["heading"], "text": p["text"]}
     if name == "search_documents" and isinstance(arguments.get("query"), str):
         found = search.search(db, arguments["query"][:1000], visible)
         return {"note": f"{DATA} {PART}", "passages": [shown(p) for p in found]} if found else {"passages": [], "note": "Nothing in the documents matches. Try other words once, then say that the documents you can see don't answer this."}

@@ -2,7 +2,7 @@
 //! been told that today is Thursday, December 24, 2026 made "by Friday" December 29. So a model gets the day together with the question,
 //! and a change that holds another day than the one that was said goes back to it (heard.rs).
 
-use crate::ask::{MONTHS, Word, civil, date, first, number, span, split};
+use crate::ask::{MONTHS, Word, civil, date, first, nth, number, span, split};
 use crate::base::days;
 use crate::supply::date as date_of;
 use crate::words::stem;
@@ -14,7 +14,7 @@ pub struct Day { pub said: String, pub from: i64, pub to: i64, pub or: Option<(i
 
 const WEEK: [&str; 7] = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 /// After these, "may" is a month and "15th" is a day.
-const BEFORE: [&str; 16] = ["in", "on", "by", "until", "till", "before", "after", "since", "from", "to", "for", "of", "due", "is", "between", "starting"];
+const BEFORE: [&str; 17] = ["around", "in", "on", "by", "until", "till", "before", "after", "since", "from", "to", "for", "of", "due", "is", "between", "starting"];
 
 fn raw(w: &[Word], i: usize) -> &str { w.get(i).map_or("", |w| w.raw.as_str()) }
 fn weekday(day: i64) -> i64 { (day + 3).rem_euclid(7) }
@@ -118,10 +118,10 @@ fn one(w: &[Word], before: &str, today: i64) -> Option<(i64, i64, Option<(i64, i
     }
     let said = BEFORE.contains(&before);
     // "On the 15th" is the next one, and "the 2nd shift" is no day.
-    if let Some(d) = ["st", "nd", "rd", "th"].iter().find_map(|end| raw(w, 0).strip_suffix(end)).and_then(|n| n.parse::<i64>().ok()).filter(|d| (1..=31).contains(d)) && days(raw(w, 0)).is_none() && date(w, today).is_none() {
+    if let Some(d) = nth(raw(w, 0)).filter(|_| !matches!(raw(w, 0), "first" | "second" | "third")) && days(raw(w, 0)).is_none() && date(w, today).is_none() {
         let of = |n: i64| { let (y, m, _) = civil(today); (first(y, m + n + 1) - first(y, m + n) >= d).then(|| first(y, m + n) + d - 1) };
         let next = (0..3).filter_map(of).find(|day| *day >= today)?;
-        return (said && matches!(raw(w, 1), "" | "and" | "for" | "from" | "to" | "at" | "please" | "if" | "with" | "because")).then_some((next, next, (-2..1).rev().filter_map(of).find(|day| *day < today).map(|day| (day, day)), 1));
+        return (said && matches!(raw(w, 1), "" | "and" | "for" | "from" | "to" | "until" | "till" | "through" | "at" | "please" | "if" | "with" | "because")).then_some((next, next, (-2..1).rev().filter_map(of).find(|day| *day < today).map(|day| (day, day)), 1));
     }
     let (s, n) = date(w, today)?;
     let word = raw(w, 0);
@@ -189,7 +189,7 @@ mod tests {
             ("We need to manufacture 25 sun sensors by Friday", "2026-12-25"), ("by Thursday", "2026-12-24"), ("due on Wednesday", "2026-12-30"), ("next Friday", "2026-12-25"), ("Friday next week", "2027-01-01"), ("next week Friday", "2027-01-01"),
             ("tomorrow", "2026-12-25"), ("the day after tomorrow", "2026-12-26"), ("in ten days", "2027-01-03"), ("in two weeks", "2027-01-07"), ("in a week", "2026-12-31"), ("in 3 months", "2027-03-24"), ("in 5 working days", "2026-12-31"),
             ("two weeks from now", "2027-01-07"), ("within 30 days", "2026-12-24 to 2027-01-23"), ("on the 15th", "2027-01-15"), ("by the 31st, please", "2026-12-31"), ("by the 31st and then", "2026-12-31"),
-            ("We are shut on January 2", "2027-01-02"), ("15 january", "2027-01-15"), ("Jan. 15, 2028", "2028-01-15"), ("on Friday, January 15", "2027-01-15"), ("in February", "2027-02-01 to 2027-02-28"), ("due 2027-04-10", "2027-04-10"),
+            ("We are shut on January 2", "2027-01-02"), ("before the 20th of March", "2027-03-20"), ("on the ninth of January", "2027-01-09"), ("by the thirtieth", "2026-12-30"), ("on the second machine", ""), ("the third of our mills", ""), ("from the 24th until the 2nd of January 2027", "2026-12-24, 2027-01-02"), ("15 january", "2027-01-15"), ("Jan. 15, 2028", "2028-01-15"), ("on Friday, January 15", "2027-01-15"), ("in February", "2027-02-01 to 2027-02-28"), ("due 2027-04-10", "2027-04-10"),
             ("by the end of the month", "2026-12-31"), ("end of next month", "2027-01-31"), ("end of January", "2027-01-31"), ("by the end of the week", "2026-12-25 to 2026-12-27"), ("at the start of next year", "2027-01-01"), ("next week", "2026-12-28 to 2027-01-03"),
             ("this weekend", "2026-12-26 to 2026-12-27"), ("in the week of January 7th", "2027-01-04 to 2027-01-10"), ("this afternoon", "2026-12-24"), ("by May", "2027-05-01 to 2027-05-31"), ("last Friday", "2026-12-18"), ("from Monday to Wednesday", "2026-12-28, 2026-12-30"),
         ] { assert_eq!(of(said), day, "{said}") }

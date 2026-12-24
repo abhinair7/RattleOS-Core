@@ -233,6 +233,14 @@ pub(crate) fn say(day: i64, today: i64) -> String {
     if y == civil(today).0 { format!("{name} {d}") } else { format!("{name} {d}, {y}") }
 }
 
+/// The day of a month as it is counted: "9th" and "ninth" are 9.
+pub(crate) fn nth(word: &str) -> Option<i64> {
+    const SMALL: [&str; 19] = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth", "sixteenth", "seventeenth", "eighteenth", "nineteenth"];
+    let small = |w: &str| SMALL.iter().position(|s| *s == w).map(|n| n as i64 + 1);
+    let said = || match word { "twentieth" => Some(20), "thirtieth" => Some(30), "thirty-first" => Some(31), _ => word.strip_prefix("twenty-").and_then(small).filter(|n| *n < 10).map(|n| 20 + n).or_else(|| small(word)) };
+    ["st", "nd", "rd", "th"].iter().find_map(|end| word.strip_suffix(end)).and_then(|n| n.parse().ok()).filter(|d| (1..=31).contains(d)).or_else(said)
+}
+
 /// One day or a month: "2026-12-11", "december 11", "11 dec 2026", "november", "november 2025", "2026".
 pub(crate) fn date(w: &[Word], today: i64) -> Option<(Span, usize)> {
     let raw = |i: usize| w.get(i).map(|w| w.raw.as_str());
@@ -249,6 +257,8 @@ pub(crate) fn date(w: &[Word], today: i64) -> Option<(Span, usize)> {
         let ahead = if y.is_none() { of(now).map(|d| if d >= today { d } else { of(now + 1).unwrap_or(d) }).map(|d| (d, d)) } else { None };
         Some((Span { from: day, to: day, ahead, words: format!("on {}", say(day, today)) }, n))
     };
+    // "The 20th of November."
+    if let (Some(d), Some(m), Some("of")) = (raw(0).and_then(nth), month(2), raw(1)) { return exact(m, d, year(3), if year(3).is_some() { 4 } else { 3 }) }
     if let (Some(d), Some(m)) = (day(0), month(1)) { return exact(m, d, year(2), if year(2).is_some() { 3 } else { 2 }) }
     if let Some(q) = raw(0).and_then(|r| r.strip_prefix('q')).and_then(|r| r.parse::<i64>().ok()).filter(|q| (1..=4).contains(q)) {
         let of = |y: i64| (first(y, 3 * q - 2), first(y, 3 * q + 1) - 1);

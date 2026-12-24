@@ -25,7 +25,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Ask** | Type or say "how much is overdue?" and the records answer, then any table you made or brought, then the closest place in your documents. Keep a question on the start screen and it is answered anew each day. Uses no AI model |
 | **Bring in a file** | Orders, parts, customers, suppliers or machines from Excel or CSV, in whatever columns your old program gives them. You see what each column means and every row that is unclear before anything is saved, and can take all of it back |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
-| **Documents** | Answers with sources from PDF, Word and scans, limited to what each person may read |
+| **Documents** | Finds the page, the photo or the second in a recording, in files, notes and folders. A summary's points are held against what was said. Assistants read only what you let them |
 | **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
 | **Planning** | What runs when on each machine, what will be late, and whether you can promise a date, with how sure that is. It knows shifts, days off and the batches a machine is set up for |
 | **Quality** | Whether a measured size has really moved and since when, what each fault costs, and which machine it comes from when that is more than chance |

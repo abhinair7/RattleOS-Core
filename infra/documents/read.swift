@@ -1,5 +1,6 @@
 // Reads a PDF or a picture on this computer. Nothing is sent anywhere or written to disk.
-//   read text FILE                   a line of JSON for each page: {"page": 1, "text": "...", "places": [...]}
+//   read text FILE                   a line of JSON for each page: {"page": 1, "text": "...", "places": [...]}. A picture also says what it
+//                                    shows, the day it was taken, and comes once more in small: {"looks": [...], "made": "...", "small": "..."}
 //   read page FILE PAGE START END    one line, {"image": "base64 JPEG"}, with those characters of the page's text marked
 //   read page FILE PAGE PLACES       the same, with these places marked: [[x, y, width, height], ...]
 // A page without text of its own is a scan, so its words are recognized from its picture. Only then there are places, one for
@@ -71,6 +72,28 @@ func opened(_ data: Data) -> CGImage? {
     return mark(image, [])
 }
 
+/// What macOS says a picture shows. It gives a name only where 9 of 10 such names are right.
+func looks(_ image: CGImage) -> [String] {
+    let request = VNClassifyImageRequest()
+    try? VNImageRequestHandler(cgImage: image).perform([request])
+    return (request.results ?? []).filter { $0.hasMinimumRecall(0.01, forPrecision: 0.9) }.prefix(8).map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
+}
+
+/// The day on which the camera took it.
+func made(_ data: Data) -> String {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil), let facts = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+          let camera = facts[kCGImagePropertyExifDictionary] as? [CFString: Any], let said = camera[kCGImagePropertyExifDateTimeOriginal] as? String, said.count >= 10 else { return "" }
+    let day = said.prefix(10).replacingOccurrences(of: ":", with: "-")
+    return day.range(of: "^[12][0-9]{3}-[01][0-9]-[0-3][0-9]$", options: .regularExpression) != nil ? day : ""
+}
+
+func small(_ data: Data) -> String {
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+          let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 360] as CFDictionary),
+          let plain = mark(image, []) else { return "" }
+    return NSBitmapImageRep(cgImage: plain).representation(using: .jpeg, properties: [.compressionFactor: 0.75])?.base64EncodedString() ?? ""
+}
+
 func own(_ page: PDFPage) -> String? {
     guard let text = page.string, text.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 else { return nil }
     return text
@@ -120,7 +143,9 @@ if words[1] == "text" {
         autoreleasepool {
             let page = file?.page(at: number), text = page.flatMap(own)
             let seen = text == nil ? (still ?? page.flatMap { picture($0, width: 2200) }).map { joined(lines($0)) } : nil
-            say(["page": number + 1, "text": text ?? seen?.0 ?? "", "places": seen?.1 ?? []])
+            var out: [String: Any] = ["page": number + 1, "text": text ?? seen?.0 ?? "", "places": seen?.1 ?? []]
+            if let still { out["looks"] = looks(still); out["made"] = made(data); out["small"] = small(data) }
+            say(out)
         }
     }
 } else if words[1] == "page", words.count >= 5, let number = Int(words[3]), number > 0, number <= file?.pageCount ?? 1 {

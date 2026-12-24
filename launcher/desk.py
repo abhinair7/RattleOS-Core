@@ -33,6 +33,7 @@ from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
 from . import catalog, controls, front, gateway, native, placement, pointing, voice, watch
 from .documents import Documents
+from .summary import Summaries
 from .agents import Agents
 from .flows import Flows
 from .bases import Bases, ENGINE, ask as engine
@@ -99,6 +100,7 @@ without Markdown. Copy figures exactly, with a unit only if it shows one. If it 
 OPEN = {"overview", "supply", "production", "planning", "quality", "reports", "customers", "orders", "stock", "invoices", "bring", "compute", "data", "tools", "health", "connections", "permissions", "proof", "accounts"}
 RECORDS = {"overview", "supply", "production", "planning", "quality", "reports", "customers", "orders", "stock", "invoices", "bring", "data", "health"}  # Of those, the ones that show the company's records, or a file on its way there.
 QUIT = "It was stopped, because you pressed Stop. Ask again."
+SLOW = 3  # Tokens a second. Below that, a short answer takes a minute and more.
 DECIDED = "decided on this computer. The person sees what came of it"  # All that a model elsewhere hears of a change that it asked for.
 LOOKS = {"search_documents": "Search the documents", "read_page": "Read a page"}
 
@@ -136,6 +138,7 @@ class Desk:
         self.links = Connections(self.home, self.name, policy, self.relinked, self.bounds.sealed)
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools", (base or home) / NAME / "company.sqlite")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
+        self.summaries = Summaries(self)
         self.pulls = placement.Pulls()
         self.kit = Carrier()
         self.trials = Trials(self)
@@ -499,9 +502,12 @@ class Desk:
         return [{"place": "cloud" if m["cloud"] else "here", "remote": m["cloud"], **m} for m in self.models()] + self.links.models()
 
     def choices(self):
-        """Those of them that may work here."""
-        held = self.bounds.read()
-        return [m for m in self.every() if not self.bounds.against(m, held)]
+        """Those of them that may work here. On this computer, a model that was found to be quick comes first and one that takes minutes for an answer last."""
+        held, speeds = self.bounds.read(), self.meter.speeds()
+        fit = [m for m in self.every() if not self.bounds.against(m, held)]
+        rank = lambda m: 1 if (pace := speeds.get(m.get("label") or m["id"], speeds.get(m["id"]))) is None else 0 if pace >= SLOW else 2
+        here = iter(sorted((m for m in fit if m["place"] == "here"), key=rank))
+        return [next(here) if m["place"] == "here" else m for m in fit]
 
     def barred(self, *idents):
         """Why one of these models may not work here, or of any if none is named."""
@@ -690,6 +696,7 @@ class Desk:
             with self.rules:
                 self.allow(sorted(self.allowed()))
             # What this conversation already holds goes along, since the model is told of the earlier turns.
+            self.documents.folders.look(1.5)
             readable = self.documents.readable(app, model["remote"])
             told = self.told(model["remote"], readable)
             if model["remote"]:  # A second look, in case a private line was dropped only after it was said here.
@@ -852,7 +859,7 @@ class Desk:
         passages = self.documents.sources(message["given"], readable)
         said = search.check(message["text"], passages, strict=True)
         cited = [n for s in said["sentences"] for n in s["cited"]]
-        message["sources"] = [{k: p[k] for k in ("passage", "document", "name", "page", "heading")} for n in dict.fromkeys(cited) for p in passages if p["passage"] == n]
+        message["sources"] = [{k: p[k] for k in ("passage", "document", "name", "page", "heading", "what", "at", "shown")} for n in dict.fromkeys(cited) for p in passages if p["passage"] == n]
         message["doubts"] = [{"text": s["text"], "why": s["why"]} for s in said["sentences"] if s["state"] in ("missing", "uncited")]
 
     def cleared(self, body):
@@ -1154,7 +1161,7 @@ class Desk:
             "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/rulings": self.rulings, "/api/desk/meter": self.meter.view, "/api/desk/meter/now": self.meter.now,
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
-            "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.view, "/api/desk/voice": self.ears.ready, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
+            "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.seen, "/api/desk/voice": self.ears.ready, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
             "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/pins": lambda: self.pins.view() if self.ready() else {"pins": []}, "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
@@ -1175,6 +1182,8 @@ class Desk:
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/pins": self.pins.do,
             "/api/desk/section": self.documents.section,
+            "/api/desk/recording": self.documents.recording, "/api/desk/note": self.documents.note, "/api/desk/note-text": self.documents.written, "/api/desk/folder": self.documents.folders.do, "/api/desk/caption": self.documents.caption, "/api/desk/smalls": self.documents.smalls,
+            "/api/desk/summary": self.summaries.view, "/api/desk/sum-up": self.summaries.start, "/api/desk/sum-stop": self.summaries.stop,
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/kit": self.kit.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/industry": lambda body: self.industry.do(body) if body else self.industry.view(), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/recall": self.supply.recall, "/api/desk/promise": self.making.plan, "/api/desk/time": self.making.time, "/api/desk/signals": self.supply.listen, "/api/desk/figure": self.figure, "/api/desk/example": lambda body: self.making.example() if body.get("making") else self.supply.example(body), "/api/desk/allow": lambda body: self.allow(body.get("tools")),

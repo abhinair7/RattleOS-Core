@@ -543,7 +543,7 @@ class Agents:
             run["steps"].append({"id": "", "label": event.get("note") or event["say"], "state": "note"})
         elif "answer" in event:
             run["claims"] = not run.get("changed") and claims(event["answer"])
-            run.update({k: event[k] for k in ("answer", "read", "wrote", "stopped", "unseen", "aside", "saved")}, sources=[{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event["sources"]])
+            run.update({k: event[k] for k in ("answer", "read", "wrote", "stopped", "unseen", "aside", "saved")}, sources=self.desk.documents.traced([{k: s[k] for k in ("number", "document", "name", "page", "text")} for s in event["sources"]]))
             with self.lock:
                 self.turns = (job["history"] + [{"role": "user", "text": job["ask"]}, {"role": "assistant", "text": event["answer"]}])[-12:]
         elif "error" in event:
