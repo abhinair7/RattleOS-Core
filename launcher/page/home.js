@@ -4,7 +4,7 @@
 const VERBS = [['Bring in a file', () => launch('bring')], ['Set up an agent', () => launch('agents')], ['Train a model', () => launch('bases', { at: 'train' })], ['Make an app', () => launch('bases', { at: 'app' })], ['Open a database', () => launch('bases', { at: 'new' })]];
 const talk = { turns: null, before: null, options: null, into: null, pending: null, run: null, timer: 0, last: '', at: -1 };
 // What fits a company that has only just begun, and one that has records.
-const tries = () => S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', ...(S.machines.some(m => m.stopped) ? [`Why does ${S.machines.find(m => m.stopped).name} keep stopping?`] : ['Which machine stops most?'])] : ['Where does AI pay for us?', 'We retype orders from emails', 'Keep track of service calls'];
+const tries = () => S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', ...(S.machines.some(m => m.stopped) ? [`Why does ${S.machines.find(m => m.stopped).name} keep stopping?`] : ['Which machine stops most?'])] : ['Where does AI pay for us?', 'We retype orders from emails', 'Remember: we close at noon'];
 const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-label': 'What do you need?', autocomplete: 'off', spellcheck: false, maxLength: 4000, oninput: () => { talk.at = -1; under(); meanwhile(need, under); }, onkeydown: e => {
   const n = $('under').querySelectorAll('[role=option]').length;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); const step = e.key === 'ArrowDown' ? 1 : -1; talk.at = talk.at < 0 ? step > 0 ? 0 : n - 1 : talk.at + step >= n || talk.at + step < 0 ? -1 : talk.at + step; under(); }
@@ -18,7 +18,7 @@ function under() {
   const near = near4(), line = (label, all) => h('p', {}, h('span', {}, label), all.map(([name, go]) => h('button', { type: 'button', onclick: go }, name)));
   $('under').replaceChildren(...need.value.trim() ? near.map((r, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === talk.at), onclick: () => { need.value = ''; under(); r.go(); } }, h('b', {}, r.name), h('small', {}, r.note)))
     : [pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
-      line('Ask', tries().map(t => [t, () => tell(t)])), line('Make', VERBS), talk.was?.length > 0 && line('Go on', [[`With ${list3(talk.was.map(id => APPS[id].name))}`, () => { const all = talk.was; talk.was = null; under(); all.forEach(id => launch(id)); }]])].filter(Boolean));
+      line('Ask', tries().map(t => [t, () => tell(t)])), line('Make', VERBS), !S.drilled && line('Watch', [['What happens when an AI turns against you', () => launch('shield', { at: 'drill' })]]), talk.was?.length > 0 && line('Go on', [[`With ${list3(talk.was.map(id => APPS[id].name))}`, () => { const all = talk.was; talk.was = null; under(); all.forEach(id => launch(id)); }]])].filter(Boolean));
 }
 function home() {
   pins.load(); if ($('front').children.length) { under(); return index(); }

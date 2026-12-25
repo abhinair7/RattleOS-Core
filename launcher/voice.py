@@ -417,6 +417,7 @@ APPS.update({name: name for name in ("planning", "quality")} | {"the plan": "pla
 APPS.update({name: name for name in ("reports", "tools", "traces", "work", "pcb")} | {"report": "reports", "circuit boards": "pcb", "what ai did": "work", "agent": "agents"})
 APPS.update({"where ai pays": "industry", "ai plan": "industry", "industry": "industry", "industries": "industry", "ideas for ai": "industry"})
 APPS.update({name: "traces" for name in ("ai cost and speed", "ai cost", "ai costs", "ai spending", "ai speed", "meter", "ai meter")})
+APPS.update({name: "prompts" for name in ("prompt tests", "prompt test", "test a prompt", "test my prompt", "test prompts", "compare prompts", "prompts")})
 APPS.update({"usb stick": "stick", "stick": "stick", "spare": "stick", "usb": "stick"})
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
@@ -735,6 +736,8 @@ def buying(s, state):
         return show("supply", "coming")
     if re.fullmatch(r"(?:our |all )?(?:(?:open|due) )?decisions|what (?:did|have) we decided?|(?:which|what) decisions (?:are|have to be) (?:due|open|checked)", s):
         return show("reports", "decisions")
+    if re.fullmatch(r"(?:(?:the |my |our |your )?memory|what (?:do|did) (?:you|we) remember(?:ed)?(?: about (?:us|me))?|what (?:have|has|did) (?:i|we) (?:told?|ask(?:ed)?) you to remember|what do you know about (?:us|me))", s):
+        return show("memory")
     if re.fullmatch(r"(?:our |all )?(?:suppliers|vendors)|(?:which|who) (?:suppliers? |vendors? )?(?:is|are) (?:usually |always |often )?late", s):
         return show("supply", "suppliers")
     if re.fullmatch(r"(?:our |all )?(?:raw )?materials", s):

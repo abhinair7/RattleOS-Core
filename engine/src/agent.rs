@@ -164,7 +164,7 @@ impl<'a> Run<'a> {
             out.push(json!({"name": "search_documents", "about": "Search the company's documents. Search again with other words if the passages don't answer the question.", "input": schema(&[("question", "string", "What to look for")], &["question"])}));
         }
         let tables: Vec<String> = self.bases().iter().flat_map(|b| b["allow"].as_object().into_iter().flatten().map(|(t, may)| {
-            let columns = Base::open(Path::new(b["file"].as_str().unwrap_or(""))).ok().and_then(|base| base.tables.iter().find(|x| &x.name == t).map(|x| x.columns.iter().map(|c| if c.choices.is_empty() { format!("{} ({})", c.name, c.kind) } else { format!("{} (one of: {})", c.name, c.choices.join(", ")) }).collect::<Vec<_>>().join(", "))).unwrap_or_default();
+            let columns = Base::open(Path::new(b["file"].as_str().unwrap_or(""))).ok().map(Base::veiled).and_then(|base| base.tables.iter().find(|x| &x.name == t).map(|x| x.columns.iter().map(|c| if c.choices.is_empty() { format!("{} ({})", c.name, c.kind) } else { format!("{} (one of: {})", c.name, c.choices.join(", ")) }).collect::<Vec<_>>().join(", "))).unwrap_or_default();
             format!("{t}: {columns}. You may {}", may.as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", "))
         }).collect::<Vec<_>>()).collect();
         let may = |what: &str| self.bases().iter().any(|b| b["allow"].as_object().is_some_and(|a| a.values().any(|m| m.as_array().is_some_and(|m| m.contains(&json!(what))))));
@@ -321,10 +321,11 @@ impl<'a> Run<'a> {
                 let (file, base_id) = (word(found, "file")?.to_string(), found["id"].clone());
                 let mut was = Value::Null;
                 if what != "find" {
+                    Base::open(Path::new(&file))?.veiled().fits(&json!({"table": table, "values": input["values"]}))?;
                     let wait = self.outside || self.job["approve"] != json!("none");
                     if wait {
                         // The row as it is now goes with the question, and a yes counts only for that row.
-                        if what == "edit" { was = input["id"].as_i64().and_then(|n| Base::open(Path::new(&file)).ok()?.seen(table, n).ok()).unwrap_or_default() }
+                        if what == "edit" { was = input["id"].as_i64().and_then(|n| Base::open(Path::new(&file)).ok()?.veiled().seen(table, n).ok()).unwrap_or_default() }
                         if !self.decision(id, name, input, &was)?.permission()?.0 {
                             let _ = self.may(false, size);
                             return Ok(Done::Refused("A person declined this.".into()));
@@ -332,7 +333,7 @@ impl<'a> Run<'a> {
                     }
                 }
                 if !self.may(true, size) { return refuse() }
-                let mut base = Base::open(Path::new(&file))?;
+                let mut base = Base::open(Path::new(&file))?.veiled();
                 let mut given = json!({"do": what, "table": table, "at": now(), "by": self.job["name"], "values": input["values"], "id": input["id"], "was": was});
                 if what == "find" {
                     for k in ["search", "sort", "down"] { given[k] = input[k].clone() }

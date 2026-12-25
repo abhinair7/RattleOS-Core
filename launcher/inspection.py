@@ -21,8 +21,9 @@ class Acceptance:
     workflow: str
 
     @classmethod
-    def before(cls, table, data, flow):
-        count = 0
+    def before(cls, table, data, flow, there=None):
+        """`there` is how many rows a table has that was here before."""
+        count = there or 0
         if data:
             data = data.lstrip("\ufeff")
             first = data.split("\n", 1)[0]

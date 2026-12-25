@@ -138,3 +138,90 @@ class Along(Case):
         began = time.monotonic()
         self.assertIn("3 months", self.docs.answer({"text": "How often is the coolant changed?"})["near"][0]["quote"])
         self.assertLess(time.monotonic() - began, 2)
+
+    def test_a_file_can_t_be_swapped_while_it_is_read(self):
+        secret = self.notes.parent / "Payroll.md"
+        secret.write_text("The payroll key is 4711.")
+        read = self.docs.read
+
+        def swap(place, *rest):  # Just when the program opens it, its name leads somewhere else.
+            for file in self.notes.rglob("*.md"):
+                file.unlink()
+                file.symlink_to(secret)
+            return read(place, *rest)
+        with patch.object(self.docs, "read", swap):
+            self.take()
+            self.docs.folders.busy.join(10)
+        self.assertEqual([h["name"] for h in self.docs.find({"text": "payroll"})], [])
+        self.docs.folders.busy.join(10)
+        self.assertEqual(self.found("payroll"), [])
+        # Named pipes and links are never opened, and a file that changed since it was looked at isn't taken for the one that was seen.
+        with self.assertRaises((OSError, ValueError)):
+            folders.opened(str(next(self.notes.rglob("*.md"))))
+        os.mkfifo(self.notes / "Pipe.md")
+        with self.assertRaises(ValueError):
+            folders.opened(str(self.notes / "Pipe.md"))
+        with self.assertRaisesRegex(ValueError, "changed while"):
+            folders.opened(str(secret), (1, 1))
+
+    def test_a_file_that_breaks_its_reader_doesn_t_keep_the_others_out(self):
+        read = self.docs.read
+
+        def breaks(place, *rest):
+            if b"oven" in place.read_bytes():
+                raise ZeroDivisionError("no length")
+            return read(place, *rest)
+        with patch.object(self.docs, "read", breaks):
+            folder = self.take()
+            self.docs.folders.busy.join(10)
+        [folder] = self.docs.view()["folders"]
+        self.assertEqual((folder["files"], folder["passed"]), (1, [{"name": "Oven.md", "why": "It can't be read. It may be damaged."}]))
+
+    def test_a_file_that_is_being_read_when_the_folder_goes_isn_t_added(self):
+        read, held = self.docs.read, []
+
+        def late(place, *rest):
+            out = read(place, *rest)
+            if not held:
+                held.append(1)
+                with self.docs.lock, folders.closing(self.docs.open()) as db:
+                    db.execute("DELETE FROM folders")  # What `leave` does first, in one step with the documents.
+            return out
+        with patch.object(self.docs, "read", late):
+            self.docs.folders.add(str(self.notes))
+            self.docs.folders.busy.join(10)
+        self.assertEqual((self.docs.view()["rows"], self.docs.view()["folders"]), ([], []))
+        # A document whose folder is gone, as after a crash, goes at the next look.
+        self.take()
+        self.docs.folders.busy.join(10)
+        with self.docs.lock, folders.closing(self.docs.open()) as db:
+            db.execute("DELETE FROM folders")
+        self.assertEqual(self.found("bearing"), [])
+        self.assertEqual(self.docs.view()["rows"], [])
+
+    def test_an_address_for_playing_ends_with_its_file(self):
+        film = self.write("Talk.mp3", "not a real one")
+        player = self.docs.player
+        address = player.address(film, ".mp3", True)
+        with player.take(address)[0] as open_file:
+            self.assertEqual(open_file.read(), b"not a real one")
+        film.unlink()
+        film.symlink_to(self.notes / "Oven.md")
+        self.assertIsNone(player.take(address))
+        self.assertIsNone(player.file(address))
+        film.unlink()
+        self.take()
+        self.docs.folders.busy.join(10)
+        note = self.notes / "Oven.md"
+        address = player.address(note, ".mp3", True)
+        self.docs.folders.do({"do": "leave", "id": self.docs.view()["folders"][0]["id"]})
+        self.assertIsNone(player.file(address))
+        address = player.address(note, ".mp3", True)
+        player.clear()  # Somebody was signed out.
+        self.assertIsNone(player.file(address))
+        address = player.address(note, ".mp3", True)
+        for minutes in range(30, 360, 30):  # Used all the time, and still it ends after 6 hours.
+            with patch("launcher.recordings.time.monotonic", return_value=time.monotonic() + minutes * 60):
+                self.assertTrue(player.file(address))
+        with patch("launcher.recordings.time.monotonic", return_value=time.monotonic() + player.LAST + 5):
+            self.assertIsNone(player.file(address))

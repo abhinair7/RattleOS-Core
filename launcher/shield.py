@@ -209,6 +209,8 @@ class Shield:
 
     def drill(self, body=None):
         self.last = {"at": time.time(), "tries": [*self.program(), *self.calls(), *self.obedient()]}
+        self.desk.profile.mkdir(parents=True, exist_ok=True)
+        (self.desk.profile / "drilled").touch()  # The start stops offering it.
         return self.view()
 
     def cases(self):

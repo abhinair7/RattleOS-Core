@@ -39,7 +39,7 @@ class Server(BaseHTTPRequestHandler):
     def do_GET(self):
         Server.seen.append((self.command, self.path, self.headers.get("Authorization"), None))
         if self.path == "/v1/models":
-            return self.reply(200, {"data": [{"id": "big-model"}]})
+            return self.reply(200, {"data": getattr(Server, "offers", [{"id": "big-model"}])})
         if self.path.startswith("/api/away"):
             return self.reply(302, {}, Location="https://example.com/")
         self.reply(200, {"path": self.path, "echo": self.headers.get("Authorization")})
@@ -333,11 +333,32 @@ class ConnectionsTest(unittest.TestCase):
                 web.place(wrong)
         self.assertEqual((web.place("https://example.com/mcp"), web.place(self.url)), (1, 0))
 
+    def test_an_account_with_a_maker_is_a_choice(self):
+        maker = {**connections.MAKERS["openai"], "url": self.url}
+        with patch.dict(connections.MAKERS, openai=maker):
+            self.assertEqual(self.links.models(), [])  # Nothing is there until a person adds it.
+            for wrong, body in [("needs an API key", {"maker": "openai"}), ("no such maker", {"maker": "nobody", "key": KEY})]:
+                with self.assertRaisesRegex(ValueError, wrong):
+                    self.links.serve(body)
+            offers = [{"id": n, "created": i} for i, n in enumerate(["talk-1", "text-embedding-3", "talk-2-2026-01-02", "talk-2", "talk-image", "old-2026-01-02"])]
+            with patch.object(Server, "offers", offers, create=True):
+                self.links.serve({"maker": "openai", "key": "env:RATTLEOS_TEST_KEY", "url": "http://example.com"})
+            self.assertEqual(Server.seen[-1][1:3], ("/v1/models", f"Bearer {KEY}"))
+            self.assertEqual([m["model"] for m in self.links.models()], ["old-2026-01-02", "talk-2", "talk-1"])
+            with self.assertRaisesRegex(ValueError, "connected already"):
+                self.links.serve({"maker": "openai", "key": KEY})
+        model = self.links.models()[1]
+        self.assertEqual((model["remote"], model["maker"]), (True, "openai"))
+        with self.assertRaisesRegex(ValueError, "Tick the box"):
+            self.desk.chosen("stock", model["id"])
+        self.assertTrue(self.desk.meter.way("stock", model)["newer"])
+        self.assertNotIn("newer", self.desk.meter.way("stock", {**model, "maker": "xai"}))
+
     def test_a_model_server_of_ones_own(self):
         self.links.serve({"name": "Rented GPUs", "url": self.url + "/v1", "key": "env:RATTLEOS_TEST_KEY"})
         model, = self.links.models()
         self.assertEqual((model["id"], model["remote"]), ("rented-gpus:big-model", True))
-        with self.assertRaisesRegex(ValueError, "Agree"):
+        with self.assertRaisesRegex(ValueError, "Tick the box"):
             self.desk.chosen("stock", model["id"])
         chosen = self.desk.chosen("stock", model["id"], True)
         words, given, env, _ = self.desk.asks(chosen, "stock", "x", "How many?", {"business": {"command": "gate", "args": ["a"]}}, None)

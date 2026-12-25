@@ -178,7 +178,6 @@ footer{display:block!important}
 <div class="flex split item"><span id="nativeState" class="badge">Awaiting report</span><code id="commit"></code></div>
 <p id="verdict">No compiler verdict available.</p>
 <div id="nativeSteps" hidden></div>
-<small id="review" hidden></small>
 <div id="runnerInfo" hidden>
 <div class="flex split item"><span>Registered runners</span><strong id="registered"></strong></div>
 <div class="flex split"><span>Matching labels</span><strong id="matching"></strong></div>
@@ -460,19 +459,15 @@ async function verification(){
     const snapshot=JSON.stringify(evidence);
     if(snapshot===latestEvidence)return;
     const {local,native}=evidence,run=native?.run;
-    const buildCopy=native?.repo==='abhinair7-rattleos/RattleOS-Core';
-    const repo=buildCopy?'abhinair7-rattleos/RattleOS-Core':'abhinair7/RattleOS-Core';
-    const setup=buildCopy&&!run?native?.setup:null;
-    write('runRepo',run||setup?repo:'');
+    write('runRepo',run?native.repo||'':'');
     const job=native?.job;
     const steps=job?.steps||[];
-    const checked=steps.some(s=>s.name==='Bootstrap, verify all proof targets and run integration tests'&&s.status==='success');
-    const done=run?.status==='completed',passed=done&&run.conclusion==='success'&&(!buildCopy||checked);
+    const checked=steps.some(s=>s.name==='Bootstrap, verify, and run integration tests'&&s.status==='success');
+    const done=run?.status==='completed',passed=done&&run.conclusion==='success'&&(!job||checked);
     $('nativeSteps').hidden=!job;
     $('nativeSteps').replaceChildren();
     if(job){
       tag($('nativeSteps'),'h3',job.assigned?'Runner assigned':'No runner assigned');
-      if(job.runner)tag($('nativeSteps'),'code',job.runner);
       if(!steps.length)tag($('nativeSteps'),'small','No job steps reported.');
       for(const step of steps){
         const row=tag($('nativeSteps'),'div','','flex split item');
@@ -481,25 +476,16 @@ async function verification(){
       }
     }
     const pending=run?.status==='queued';
-    const state=done&&run.conclusion==='success'&&!passed?'Verdict unconfirmed':setup?'Runner verification required':done?run.conclusion:run?.status;
+    const state=done&&run.conclusion==='success'&&!passed?'Verdict unconfirmed':done?run.conclusion:run?.status;
     write('nativeState',state?state.replaceAll('_',' ').replace(/^./,x=>x.toUpperCase()):'No report');
     $('nativeState').className='badge '+(passed?'good':done?'bad':'');
-    write('commit',(run?.headSha||setup?.revision||'').slice(0,10));
-    write('verdict',setup?
-      (setup.submitted?'Blacksmith is reviewing the account.':'Blacksmith requires account verification before the runner can start.')+
-      ' No native compilation or generated proof checks have run.'+
-      (setup.zeroBlock?' The GitHub Actions spending limit was confirmed at $0 with blocking enabled.':''):
+    write('commit',(run?.headSha||'').slice(0,10));
+    write('verdict',
       passed?'The native proof workflow passed for this revision.':
-      pending&&buildCopy?'Waiting for a Linux runner. AVX2 and available RAM have not been confirmed.':
       pending?'Waiting for a self-hosted Linux x64 runner with AVX2 and 32 GiB RAM. Compilation and generated proof checks have not started.':
       run?.conclusion==='cancelled'&&!job?.assigned&&job?.steps.length===0?'Cancelled before runner assignment. No compiler or proof results were produced.':
       done?'The workflow ended without a passing verdict. Check the job log for the last completed stage.':
       run?'The workflow has no final verdict yet.':'No GitHub Actions snapshot available.');
-    const review=buildCopy&&native?.review;
-    $('review').hidden=!review;
-    if(review)write('review','Blacksmith check · '+sampled(review)+
-      (review.zeroBlock?' · $0 spending block confirmed.':'')+
-      (review.requiresVerification?' Blacksmith still required account verification at this check.':review.submitted?' Account verification requested.':''));
     const queue=native?.queue;
     $('runnerInfo').hidden=!pending||!queue;
     if(pending&&queue){

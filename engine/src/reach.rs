@@ -367,6 +367,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     // How often the whole plan pays, with everything that is shared paid once.
     let plan: Vec<f64> = (0..DRAWS).map(|d| line.iter().zip(&late).map(|(i, l)| year(*i, d) - s.brings[*i][d] * l).sum::<f64>() - (0..m).filter(|b| open[*b]).map(|b| shared_cost(b, d)).sum::<f64>()).collect();
     let spread = sorted(&plan);
+    let each = sorted(&(0..DRAWS).map(|d| line.iter().map(|i| s.brings[*i][d]).sum::<f64>()).collect::<Vec<_>>());
     // One after the other alone, everybody connecting for themselves, as separate tools do it.
     let apart: f64 = line.iter().map(|i| needs[*i].iter().map(|b| shared[*b]).sum::<f64>()).sum::<f64>();
     let together: f64 = (0..m).filter(|b| open[*b]).map(|b| shared[b]).sum();
@@ -412,7 +413,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     Ok(json!({
         "ideas": ideas, "order": line.iter().map(|i| &p.ideas[*i].id).collect::<Vec<_>>(),
         "bases": (0..m).map(|b| json!({"id": p.bases[b].id, "hours": shared[b], "used": open[b], "opens": line.iter().filter(|i| needs[**i].contains(&b)).map(|i| &p.ideas[*i].id).collect::<Vec<_>>(), "have": p.bases[b].have})).collect::<Vec<_>>(),
-        "year": mean(&plan), "low": at(&spread, 0.1), "high": at(&spread, 0.9), "pays": plan.iter().filter(|v| **v > 0.0).count() as f64 / DRAWS as f64, "month": line.iter().map(|i| brings[*i]).sum::<f64>(), "all": (0..n).filter(|i| best[*i]).map(|i| brings[i]).sum::<f64>(),
+        "year": mean(&plan), "low": at(&spread, 0.1), "high": at(&spread, 0.9), "pays": plan.iter().filter(|v| **v > 0.0).count() as f64 / DRAWS as f64, "month": line.iter().map(|i| brings[*i]).sum::<f64>(), "least": at(&each, 0.1), "most": at(&each, 0.9), "all": (0..n).filter(|i| best[*i]).map(|i| brings[i]).sum::<f64>(),
         "time": line.iter().filter(|i| p.ideas[**i].loses.iter().any(|f| matches!(f, Factor::Key(k) if *k == p.hour))).map(|i| brings[*i]).sum::<f64>() / hour,
         "hours": spent, "apart": apart, "together": together, "months": team.map(|_| months), "team": team, "cost": spent * hour,
         "ask": ask.first().map(|(v, k)| json!({"key": p.asks[*k].key, "changes": *v > 0.01 * all.abs()})),

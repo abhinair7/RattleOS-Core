@@ -20,7 +20,7 @@ fn text<'a>(v: &'a Value, k: &str) -> &'a str { v[k].as_str().unwrap_or("") }
 fn plain(s: &str) -> String { s.to_lowercase().replace(['’', '\''], "").split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ") }
 
 /// One letter wrong, missing, too many, or two swapped.
-fn near(a: &[char], b: &[char]) -> bool {
+pub fn near(a: &[char], b: &[char]) -> bool {
     let same = a.iter().zip(b).take_while(|(x, y)| x == y).count();
     let (x, y) = (&a[same..], &b[same..]);
     match a.len() as isize - b.len() as isize {

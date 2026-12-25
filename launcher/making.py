@@ -173,7 +173,7 @@ class Making:
             given, without, about = self.work(db, now, waits)
             names = {k: dict(db.execute(f"SELECT id, name FROM {k}").fetchall()) for k in ("machines", "steps")}
             stands = {m["id"]: m for m in rows(db, "SELECT id, kind, stopped FROM machines")}
-            hours, asked = making.shifts(db), None
+            hours, asked, off = making.shifts(db), None, making.closed(db)
             unmade = [r[0] for r in db.execute("SELECT name FROM products WHERE id NOT IN (SELECT product FROM steps WHERE gone='') ORDER BY name")]
             if body is not None:
                 if not given:
@@ -198,6 +198,9 @@ class Making:
         for way in said["ask"]:
             way.update(end=at(way["end"]), safe=way["safe"] and at(way["safe"]))
             way["others"] = [{**o, **{k: about[o["id"]][k] for k in ("product", "due", "orders", "money")}, "end": at(o["end"])} for o in way["others"]]
+            way["sets"] = [{"what": s["what"], "machine": names["machines"][s["machine"]], "stopped": stands[s["machine"]]["stopped"], "time": s["time"], "until": at(s["until"]),
+                            "material": [w["material"] for w in asked["waits"] if w["step"] == s["key"]] if s["what"] == "material" else []} for s in way["sets"]]
+        asked["off"] = [d for d in off if d["last"] >= now.date().isoformat() and d["first"] <= max(w["end"] for w in said["ask"])]
         return {"asked": asked, "ask": said["ask"], "sure": said["sure"], "check": said["check"]}
 
     # Where the time goes, and what a piece costs

@@ -5,14 +5,18 @@ Each time somebody looks for something, or an assistant is asked, the folder is 
 new is added, and what is gone is forgotten. A file that can't be read is named, with the reason.
 """
 
-from contextlib import closing
+from contextlib import closing, contextmanager
+import ctypes
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 
@@ -54,6 +58,34 @@ def straight(path):
     """A file could have been swapped for a link to something outside since the folder was looked through."""
     if os.path.realpath(path) != str(path) or not os.path.isfile(path):
         raise ValueError("This file isn't where it was. Look for it again.")
+
+
+def opened(path, found=None):
+    """The file, opened once and then looked at. Its name can be pointed at something else at any moment, but an open file stays the same."""
+    file = open(path, "rb", opener=lambda name, flags: os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK))
+    try:
+        straight(path)
+        now = os.fstat(file.fileno())
+        if not stat.S_ISREG(now.st_mode) or not os.path.samestat(now, os.lstat(path)) or found and found != (now.st_size, now.st_mtime_ns):
+            raise ValueError("This file changed while it was being read. It is read again at the next look.")
+        return file
+    except BaseException:
+        file.close()
+        raise
+
+
+@contextmanager
+def apart(path, found):
+    """A private copy of the open file, for the programs that want a name to read. On a Mac's own disk that takes no time and no room,
+    because both share their content until one changes."""
+    with opened(path, found) as file, tempfile.TemporaryDirectory(prefix="rattleos-") as place:
+        copy = Path(place) / ("file" + os.path.splitext(path)[1].lower())
+        if not (sys.platform == "darwin" and ctypes.CDLL(None).fclonefileat(file.fileno(), -2, os.fsencode(copy), 0) == 0):
+            if shutil.disk_usage(place).free < found[0] * 2:
+                raise ValueError("There isn't enough room on this computer to read it.")
+            with open(copy, "xb") as to:
+                shutil.copyfileobj(file, to, 1 << 20)
+        yield copy
 
 
 class Folders:
@@ -122,13 +154,18 @@ class Folders:
     def leave(self, ident):
         """Read it no longer. The files themselves aren't touched."""
         with self.guard:
-            with closing(self.documents.open()) as db:
-                held = [r[0] for r in db.execute("SELECT document FROM placed WHERE folder=?", (ident,))]
-            self.forget(held)
-            self.documents.interrupt("a folder isn't read any more")
             with self.documents.lock, closing(self.documents.open()) as db:
-                db.execute("DELETE FROM passed WHERE folder=?", (ident,))
-                db.execute("DELETE FROM folders WHERE id=?", (ident,))
+                db.execute("BEGIN IMMEDIATE")
+                try:  # All at once. A file that is being read right now finds its folder gone and isn't added.
+                    db.execute("DELETE FROM folders WHERE id=?", (ident,))
+                    db.execute("DELETE FROM passed WHERE folder=?", (ident,))
+                    gone = self.drop(db, [r[0] for r in db.execute("SELECT document FROM placed WHERE folder=?", (ident,)).fetchall()])
+                    db.execute("COMMIT")
+                except BaseException:
+                    db.execute("ROLLBACK")
+                    raise
+            self.gone(gone)
+            self.documents.interrupt("a folder isn't read any more")
             self.trouble.pop(ident, None)
         return self.documents.view()
 
@@ -160,12 +197,16 @@ class Folders:
         try:
             with closing(self.documents.open()) as db:
                 held = db.execute("SELECT id, path FROM folders ORDER BY id").fetchall()
+                lost = [r[0] for r in db.execute("SELECT document FROM placed WHERE folder NOT IN (SELECT id FROM folders)")]
+            self.forget(lost)
             for f in held:
                 try:
                     self.one(f["id"], f["path"])
                     self.trouble.pop(f["id"], None)
                 except (OSError, ValueError) as error:
                     self.trouble[f["id"]] = str(error) if isinstance(error, ValueError) else "This folder can't be read. macOS may not allow it: System Settings, Privacy & Security, Files and Folders."
+                except Exception as error:  # One folder never keeps the others from being read, and it says that something is wrong.
+                    self.trouble[f["id"]] = f"This folder couldn't be read to its end ({type(error).__name__}). It is tried again at the next look."
         finally:
             self.looked = time.monotonic()
 
@@ -200,18 +241,18 @@ class Folders:
             if away:
                 raise ValueError("Its content is still in iCloud. Open it once, so that it is on this computer.")
             docs.fits(kind, size)
-            straight(path)
-            pages, scanned, beside = docs.read(Path(path), kind, "", changed // 1_000_000, tell)
             sha = hashlib.sha256(path.encode())
-            with open(path, "rb") as f:
-                while part := f.read(1 << 20):
-                    sha.update(part)
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            with apart(path, (size, changed)) as copy:
+                pages, scanned, beside = docs.read(copy, kind, "", changed // 1_000_000, tell)
+                with open(copy, "rb") as f:
+                    while part := f.read(1 << 20):
+                        sha.update(part)
+        except Exception as error:  # Whatever a damaged file does to its reader, it is named and the next one is read.
             if before:
                 self.forget([before["document"]])
             with docs.lock, closing(docs.open()) as db:
                 if db.execute("SELECT 1 FROM folders WHERE id=?", (folder,)).fetchone():
-                    db.execute("INSERT OR REPLACE INTO passed VALUES(?,?,?,?,?)", (path, folder, size, changed, str(error) if isinstance(error, ValueError) else "It can't be opened."))
+                    db.execute("INSERT OR REPLACE INTO passed VALUES(?,?,?,?,?)", (path, folder, size, changed, str(error) if type(error) is ValueError else "It can't be opened." if isinstance(error, OSError) else "It can't be read. It may be damaged."))
             return
         with docs.lock, closing(docs.open()) as db:
             db.execute("BEGIN IMMEDIATE")
@@ -243,19 +284,29 @@ class Folders:
 
     def forget(self, idents):
         """Take documents out of the search. Their files stay as they are."""
-        docs, names = self.documents, []
+        docs, gone = self.documents, []
         for ident in idents:
             with docs.lock, closing(docs.open()) as db:
                 db.execute("BEGIN IMMEDIATE")
                 try:
-                    row = db.execute("SELECT d.name FROM documents d JOIN placed p ON p.document=d.id WHERE d.id=?", (ident,)).fetchone()
-                    if row:
-                        docs.empty(db, ident)
-                        db.execute("DELETE FROM documents WHERE id=?", (ident,))
-                        names.append((ident, row["name"]))
+                    gone += self.drop(db, [ident])
                     db.execute("COMMIT")
                 except BaseException:
                     db.execute("ROLLBACK")
                     raise
-        for ident, name in names:
-            docs.removed(ident, name)
+        self.gone(gone)
+
+    def drop(self, db, idents):
+        gone = []
+        for ident in idents:
+            row = db.execute("SELECT d.name, p.path FROM documents d JOIN placed p ON p.document=d.id WHERE d.id=?", (ident,)).fetchone()
+            if row:
+                self.documents.empty(db, ident)
+                db.execute("DELETE FROM documents WHERE id=?", (ident,))
+                gone.append((ident, row["name"], row["path"]))
+        return gone
+
+    def gone(self, documents):
+        for ident, name, path in documents:
+            self.documents.player.forget(Path(path))  # An address for playing it ends with it.
+            self.documents.removed(ident, name)

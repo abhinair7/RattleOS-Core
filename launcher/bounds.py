@@ -140,7 +140,7 @@ def decided(desk):
         if rule["consent"]:
             out[f"agreed/{name}"] = f"{app(name)} may send its data to a model elsewhere without asking each time."
         if rule["place"]:
-            place = {"here": "a model on this computer", "cloud": "a model of Claude", "server": "a model on your own server", "mix": "a model on this computer, or elsewhere when it doesn’t fit"}[rule["place"]]
+            place = {"here": "a model on this computer", "cloud": "a model of Claude", "server": "a model on your own server or in a connected account", "mix": "a model on this computer, or elsewhere when it doesn’t fit"}[rule["place"]]
             out[f"uses/{name}"] = f"{app(name)} uses {' or '.join(m for m in (rule['model'], rule['fallback']) if m) or place}."
     for c in links["connections"]:
         at = where(c)
@@ -150,6 +150,10 @@ def decided(desk):
     for d in desk.documents.view()["rows"]:
         if not d["replaced"] and (d["apps"] != ["assistant"] or not d["stays"]):
             out[f"document/{d['id']}"] = f"“{d['name']}” may be read by {both(map(app, d['apps'])) or 'no AI'}{'' if d['stays'] else ', also with a model elsewhere'}."
+    for file in sorted(desk.bases.folder.glob("*/data.sqlite")):
+        about = desk.bases.about(file)
+        if "moved" not in about:  # On a server, the database's own log says who kept what from AI.
+            out.update({f"column/{file.parent.name}/{t['name']}/{c['name']}": f"No AI gets to see {c['name']} of {t['name']} in {about['name']}." for t in about.get("tables", []) for c in t["columns"] if c.get("apart")})
     names = desk.meter.names()
     for row in desk.spend.view()["rows"]:
         if row["limit"] is not None:

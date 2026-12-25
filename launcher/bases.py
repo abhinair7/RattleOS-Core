@@ -246,6 +246,27 @@ class Bases:
                     return None
         return self.copy(file)
 
+    def apart(self, body):
+        """Keep a column from every AI and workflow, or let them see it again."""
+        file = self.file(body.get("id"))
+        if self.about(file).get("kept"):
+            raise ValueError("RattleOS writes this list itself, and what it holds about AI is there for AI too.")
+        return self.ask(file, {"do": "apart", "table": body.get("table"), "column": body.get("column"), "yes": body.get("yes") is True})
+
+    def kept_apart(self, file):
+        """The columns that no AI gets to see, as (table, column)."""
+        return [(t["name"], c["name"]) for t in self.seen(file).get("tables", []) for c in t["columns"] if c.get("apart")]
+
+    def go_back(self, file, wanted):
+        """Restore a copy. What a person has kept from AI since then stays kept, or an old copy would open it without a word."""
+        held = self.kept_apart(file)
+        said = self.restore(file, wanted)
+        there = {(t["name"], c["name"]) for t in self.seen(file).get("tables", []) for c in t["columns"]}
+        for table, column in held:
+            if (table, column) in there:
+                self.ask(file, {"do": "apart", "table": table, "column": column, "yes": True})
+        return said
+
     def restore(self, file, wanted):
         if not self.away(file):
             return store.restore(file, wanted)
@@ -339,7 +360,7 @@ class Bases:
             if what in ("table", "column"):
                 self.copy_due(file)
             # `id` names the database here, and a row in the engine. The page can't say who made a change, or when.
-            return self.ask(file, {**{k: v for k, v in body.items() if k not in ("at", "who", "by", "homes")}, "id": body.get("row")})
+            return self.ask(file, {**{k: v for k, v in body.items() if k not in ("at", "day", "who", "by", "homes", "person")}, "id": body.get("row")})
         if what == "export":
             self.exports.mkdir(parents=True, exist_ok=True)
             return self.ask(file, {"do": "export", "format": body.get("format"), "location": body.get("location"), "folder": str(self.exports)})
@@ -352,7 +373,7 @@ class Bases:
             elif body.get("ours") is True:  # A person says that what stood out was the company itself.
                 clean.agree(store.folder(file), self.copy(file).name, body.get("seen"))
             elif body.get("restore"):
-                said = self.restore(file, body["restore"])
+                said = self.go_back(file, body["restore"])
             copies = store.backups(file)
             return {**said, "copies": copies, **store.seen(store.odd(file) if not self.away(file) else copies and copies[0]["odd"] or []), "folder": str(store.folder(file))}
         if what == "delete":

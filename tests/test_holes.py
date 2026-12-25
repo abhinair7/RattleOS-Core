@@ -22,7 +22,7 @@ import time
 import unittest
 from unittest import mock
 
-from apps import business, server
+from apps import business, facts, server
 from ci import check, flaws
 from infra import skills
 from infra.stdio_gate import CHECKER, Gate, pin
@@ -117,8 +117,10 @@ class Holes(unittest.TestCase):
         seller = next(s for s in business.run(self.file, "suppliers", {}) if any(p["supplier"] == s["name"] for p in business.run(self.file, "purchases", {})))
         reads = [n for n, op in business.OPERATIONS.items() if not op[1]]
         answer = lambda veil: {n: server.answer(str(self.file), "tools/call", {"name": n, "arguments": {}}, veil=veil)["content"][0]["text"] for n in reads}
-        everything = answer(True)
-        self.assertEqual(everything, answer(False))  # Nothing is kept yet, so nothing is left out.
+        everything, here = answer(True), answer(False)
+        # Nothing is kept yet, so nothing is left out. Only what people said to remember stays here until they say otherwise.
+        self.assertEqual({n for n in reads if everything[n] != here[n]}, {n for n in reads if n in facts.OPERATIONS})
+        self.assertEqual({everything[n] for n in reads if n in facts.OPERATIONS}, {"[]"})
         self.assertFalse(self.desk.veiled(True))
         self.person("keep_here", customer=who["id"], stays=True)
         self.person("keep_here", supplier=seller["id"], stays=True)

@@ -10,7 +10,7 @@ from unittest.mock import patch
 from apps import business
 from launcher import desk, gateway
 from launcher.policy import Policy
-from launcher.tower import Tower, claims
+from launcher.tower import CALLED, Tower, claims
 
 
 class TowerTests(unittest.TestCase):
@@ -92,6 +92,18 @@ class TowerTests(unittest.TestCase):
         card = self.tower.waiting()[0]
         self.assertEqual((card["who"], card["deed"]), ("Assistant", "change"))
         self.assertIn("Shipped", [t["after"] for t in card["touched"]])
+
+    def test_every_kind_of_work_is_shown_and_can_be_stopped(self):
+        self.assertEqual(set(self.tower.ends()), set(CALLED))
+        page = (Path(__file__).parents[1] / "launcher" / "page" / "tower.js").read_text()
+        for kind in CALLED:
+            self.assertIn(f" {kind}: [", page.split("const WHERE", 1)[1].split("\n", 1)[0], "the page knows where to open it")
+        self.desk.prompts.now = {"prompt": 1, "run": 1, "name": "Sort messages", "done": 3, "of": 80, "began": time.time()}
+        self.addCleanup(setattr, self.desk.prompts, "now", None)
+        self.desk.summaries.running["x"] = {"what": "Summary", "name": "Meeting", "began": time.time(), "share": .5, "model": "here", "error": None}
+        self.addCleanup(self.desk.summaries.running.clear)
+        self.assertEqual([(r["who"], r["now"]) for r in self.tower.running()], [("Prompt test", "3 of 80 replies"), ("Documents", "50% read")])
+        self.assertEqual(self.desk.changed()["running"], 2)
 
     def test_stop_ends_one_thing_only(self):
         with patch.object(self.desk.flows, "stop") as flows, patch.object(self.desk.agents, "stop") as agents:

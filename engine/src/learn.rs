@@ -219,7 +219,7 @@ impl Model {
         let trees = v["trees"].as_array()?.iter().map(|r| r.as_array()?.iter().map(|t| Tree::load(t, features.len(), 0)).collect::<Option<Vec<_>>>()).collect::<Option<_>>()?;
         let (classes, start) = (words(&v["classes"])?, numbers(&v["start"])?);
         let net = if v["net"].is_object() { Some(Net::load(&v["net"], features.len(), start.len())?) } else { None };
-        Some(Model { target: Column { name: v["target"]["name"].as_str()?.into(), kind: v["target"]["kind"].as_str()?.into(), choices: words(&v["target"]["choices"])? },
+        Some(Model { target: Column { name: v["target"]["name"].as_str()?.into(), kind: v["target"]["kind"].as_str()?.into(), choices: words(&v["target"]["choices"])?, apart: false, tied: None },
                      classes, start, trees, features, net, heat: v["heat"].as_f64().filter(|h| *h > 0.0).unwrap_or(1.0), within: v["within"].as_f64() })
     }
 

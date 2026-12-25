@@ -48,6 +48,11 @@ fn plain(text: &str) -> String {
     text
 }
 
+/// A job for somebody, however politely it is put, or something that has to happen again and again.
+pub fn job(said: &str) -> bool {
+    let text = plain(said);
+    begins(&text, JOBS) || said.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|w| w == "me")
+}
 fn once(text: &str) -> bool {
     let spoken: Vec<&str> = text.split(|c: char| !c.is_alphanumeric() && c != '\'').filter(|w| !w.is_empty()).collect();
     let comes_back = spoken.iter().enumerate().any(|(i, w)| AGAIN.contains(w) && !(matches!(*w, "every" | "each") && spoken.get(i + 1).is_some_and(|next| !TIMES.contains(next))));

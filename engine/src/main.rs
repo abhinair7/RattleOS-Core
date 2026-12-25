@@ -29,9 +29,12 @@ mod pcb;
 mod plan;
 mod postgres;
 mod export;
+mod facts;
 mod fair;
 mod find;
 mod firmware;
+mod clue;
+mod query;
 mod front;
 mod gist;
 mod rests;
@@ -52,6 +55,7 @@ mod parquet;
 mod pick;
 mod quality;
 mod queue;
+mod mark;
 mod meter;
 mod reach;
 mod recall;
@@ -66,6 +70,7 @@ mod sqlite;
 mod stats;
 mod sums;
 mod supply;
+mod tied;
 mod tune;
 mod upkeep;
 mod web;
@@ -85,6 +90,10 @@ fn input() -> Result<Value, String> {
 }
 
 fn work(path: &Path, mut given: Value) -> Result<Value, String> {
+    // The time in the log is the one in Greenwich. The day that "today" means is the one where the person is.
+    if !given["day"].is_string() {
+        given["day"] = json!(given["at"].as_str().and_then(|a| a.get(..10)).map_or_else(serve::today, String::from));
+    }
     if !given["at"].is_string() {
         given["at"] = json!(serve::now());
     }
@@ -125,6 +134,10 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
         "view" => base.view(),
         "rows" => base.rows(&given),
         "asked" => base.asked(&given),
+        "sheet" => clue::sheet(&base.veiled(), &given),
+        "query" => query::run(&if given["person"] == json!(true) { base } else { base.veiled() }, &given),
+        "near" => base.near(&given),
+        "ties" => base.led(),
         "daily" => base.daily(&given),
         "used" => calls::used(&base, &given),
         "export" => export::export(&base, word(&given, "format")?, Path::new(word(&given, "folder")?), given["location"].as_str()),
@@ -153,6 +166,7 @@ fn main() -> ExitCode {
         [one] if one == "shop" => input().and_then(|given| shop::run(&given)),
         [one] if one == "quality" => input().and_then(|given| quality::run(&given)),
         [one] if one == "upkeep" => input().and_then(|given| upkeep::run(&given)),
+        [one] if one == "facts" => input().and_then(|given| facts::run(&given)),
         [one] if one == "front" => input().and_then(|given| front::run(&given)),
         [one] if one == "reach" => input().and_then(|given| if given["share"].is_number() { reach::trial(&given) } else if given["hear"].is_string() { reach::hear(&given) } else { reach::run(&given) }),
         [one] if one == "intake" => input().and_then(|given| intake::run(&given)),
@@ -160,8 +174,8 @@ fn main() -> ExitCode {
         [one] if one == "meter" => input().and_then(|given| meter::run(&given)),
         [one] if one == "memo" => input().and_then(|given| memo::run(&given)),
         [one] if one == "ask" => input().and_then(|given| ask::run(&given)),
-        [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" => {
-            input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "attack" { attack::read(&given) } else if one == "skill" { skill::read(&given) } else if one == "fair" { fair::judge(&given) } else if one == "supply" { supply::run(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else if one == "plan" { plan::run(&given) } else { firmware::look(&given) })
+        [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" || one == "mark" => {
+            input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "attack" { attack::read(&given) } else if one == "skill" { skill::read(&given) } else if one == "mark" { mark::run(&given) } else if one == "fair" { fair::judge(&given) } else if one == "supply" { supply::run(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else if one == "plan" { plan::run(&given) } else { firmware::look(&given) })
         }
         [path] => {
             input().and_then(|given| work(Path::new(path), given))

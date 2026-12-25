@@ -24,6 +24,7 @@ WINDOWS = {
     "invoices": ("invoices", "create_invoice", "mark_paid"),
     "supply": ("suppliers", "materials", "purchases", "planning", "add_supplier", "add_material", "count_material", "set_level", "set_offer", "set_recipe", "create_purchase", "receive", "cancel_purchase", "set_planning", "trace_delivery"),
     "reports": ("decisions", "follow_figure", "write_decision", "check_decision"),
+    "memory": ("facts", "remember", "correct_fact", "forget"),
     "production": ("machines", "work_orders", "stops", "add_machine", "stop_machine", "restart_machine", "create_work_order", "report_output", "steps", "runs", "shifts", "set_step", "remove_step", "start_step", "finish_step", "set_hours", "remove_hours", "closed", "set_closed", "remove_closed", "set_rate"),
     "planning": ("work_orders", "steps", "runs", "shifts", "closed", "machines", "create_work_order", "start_step", "finish_step"),
     "quality": ("faults", "measures", "note_fault", "add_measure", "note_measure", "renew_measure"),

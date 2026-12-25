@@ -38,21 +38,21 @@ function bring(w) {
 
   function paint() {
     const show = (word, line, ...acts) => at.scene({ word, line, acts: acts.filter(Boolean), thing: 'binder', alt: 'A binder full of papers' });
-    if (!said) { show('Hand it over', `${wish ? LISTS[wish] : 'Orders, parts, customers or machines'} from the program you use now, as an Excel or CSV file. You see what comes of it before anything is added.`, other()); return at.chapters([]); }
+    if (!said) { show('Hand it over', `${wish ? LISTS[wish] : 'Orders, customers, appointments or any other list'} from the program you use now, as an Excel or CSV file. You see what comes of it before anything is added.`, other()); return at.chapters([]); }
     const open_ = said.columns.find(c => c.open), odd = open_ && dates(open_), rows = many(said.total, 'row'), from = `${rows} from ${file}${said.others?.length ? `, sheet “${said.sheet}”` : ''}.`;
     const came = said.change || /^Added [1-9]/.test(said.done);
     // What another program no longer lists has left or was called off. RattleOS doesn't guess which.
     const lost = said.missing > 0 && ` ${many(said.missing, 'order')} ${said.missing === 1 ? 'is' : 'are'} open here and not in the file: ${said.gone.slice(0, 3).join(', ')}${said.missing > 3 ? ' and others' : ''}.`;
     if (said.added) { show(came ? 'It’s in' : 'All here', [said.done, said.out ? ` ${many(said.out, 'row')} stayed out.` : '', lost, said.unpriced ? ` ${many(said.unpriced, 'product')} ${said.unpriced === 1 ? 'has' : 'have'} no price yet, so ${said.unpriced === 1 ? 'it counts' : 'they count'} as 0. A list of your products with prices puts that right.` : ''], button(`Open ${window_()}`, () => launch(said.window), 'main'), said.change && button('Take it back', async () => { await takeBack([said.change]); said = null; paint(); }, ''), other('Another file', '')); }
-    else if (!said.kind) show('A new kind', `${from} RattleOS has no window for this kind of list yet. As a table, you can search it, ask it questions and build on it.`, button('Make a table of it', table, 'main'), button('It is one that you know', () => at.open('columns'), ''), other('Another file', ''));
-    else if (said.lacks.length) show(LISTS[said.kind], `${from} One thing is missing: which column has the ${anyOf(said.lacks[0].split('|').map(k => SAYS[k].toLowerCase()))}?`, button('Choose the column', () => at.open('columns'), 'main'), button('Make a table of it', table, ''), other('Another file', ''));
+    else if (!said.kind) show('Your list', `${from} Kept as a table, you can search it, ask it questions and build on it.`, button('Keep it as a table', table, 'main'), other('Another file', ''));
+    else if (said.lacks.length) show(LISTS[said.kind], `${from} One thing is missing: which column has the ${anyOf(said.lacks[0].split('|').map(k => SAYS[k].toLowerCase()))}?`, button('Choose the column', () => at.open('columns'), 'main'), button('Keep it as a table', table, ''), other('Another file', ''));
     else if (said.trouble) show(LISTS[said.kind], `${from} ${said.trouble}`, button('What each column is', () => at.open('columns'), 'main'), other('Another file', ''));
     else {
       const none = !said.new && !said.changed && !/^Added [1-9]/.test(said.done), does = said.new || said.changed ? [said.new && `This adds ${said.new}.`, said.changed && `${said.new ? 'It changes' : 'This changes'} ${said.changed} that ${said.changed.startsWith('1 ') && !/,| and /.test(said.changed) ? 'is' : 'are'} here.`].filter(Boolean).join(' ') : none ? 'All of it is here already.' : said.done.replace(/^Added/, 'This adds');
       show(LISTS[said.kind], [said.again ? 'The records changed in the meantime, so look once more. ' : '', from, ` ${does}`, lost, odd && ` ${odd[0]}`], !none && button(said.out ? 'Add the others' : 'Add them', () => work(null, 'add', { seen: said.done }), 'main'), odd && button(odd[1], () => again({ dates: open_.open === 'day' ? 'month' : 'day' }), ''), other('Another file', none ? 'main' : ''));
     }
     const skipped = said.columns.length - used();
-    at.chapters([['columns', 'What each column is', said.lacks?.length || !said.kind ? 'Needs you' : skipped ? `${list3(said.columns.filter(c => !c.means).map(c => c.name))} not used` : 'All are used', said.lacks?.length && 'bad', columns], said.out > 0 && ['out', 'Rows that stay out', `${said.out.toLocaleString()} of ${said.total.toLocaleString()}`, 'bad', left]]);
+    at.chapters([['columns', said.kind ? 'What each column is' : 'It holds orders, parts, customers…', said.lacks?.length ? 'Needs you' : !said.kind ? 'Say so, and it goes where they are' : skipped ? `${list3(said.columns.filter(c => !c.means).map(c => c.name))} not used` : 'All are used', said.lacks?.length && 'bad', columns], said.out > 0 && ['out', 'Rows that stay out', `${said.out.toLocaleString()} of ${said.total.toLocaleString()}`, 'bad', left]]);
     if (!said.added && (said.lacks?.length) && at.at !== 'columns') at.open('columns');
   }
   // 3/4 is March 4 to some and 3 April to others. If nothing in the column settles it, a person does.

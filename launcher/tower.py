@@ -25,7 +25,7 @@ TABLE = """CREATE TABLE IF NOT EXISTS work(id INTEGER PRIMARY KEY, boot TEXT NOT
     ended REAL, state TEXT NOT NULL DEFAULT 'running', documents TEXT NOT NULL DEFAULT '[]')"""
 DEEDS = "add(?!ed up|ed together)|book|cancel|chang|correct|creat|delet|email|invoic|mark|plac|receiv|record|remov|restart|sav|schedul|ship|stop|submit|updat"
 CLAIM = re.compile(rf"\bI(?:[’']ve| have)?(?: now| just| already| successfully)* (?:(?:{DEEDS})\w*ed|sent|paid|set|made the change)\b|\bsuccessfully (?:(?:{DEEDS})\w*ed|sent)\b", re.I)
-CALLED = {"assistant": "Assistant", "agents": "Agent", "flows": "Workflow", "tune": "Best setup", "trials": "Comparison", "attack": "Attack test", "documents": "Documents"}
+CALLED = {"assistant": "Assistant", "agents": "Agent", "flows": "Workflow", "tune": "Best setup", "trials": "Comparison", "attack": "Attack test", "documents": "Documents", "prompts": "Prompt test"}
 
 
 def claims(text):
@@ -108,6 +108,7 @@ class Tower:
         run = desk.tune.run
         if run and run["busy"]:
             out.append({"kind": "tune", "what": f"Measure {len(run['models'])} model{'s' * (len(run['models']) != 1)} on your own questions", "began": run["began"], "now": f"{run['done']} answers so far", "model": ", ".join(run["models"][:3])})
+        out += desk.prompts.under_way()
         run = desk.attack.run
         if run and run["busy"]:
             out.append({"kind": "attack", "what": f"Try known attacks on {run['label']}", "began": run["at"], "now": f"{run['asked']} tries so far", "model": run["label"]})
@@ -204,9 +205,12 @@ class Tower:
                 raise ValueError("Say whether it happened.")
             self.settle(body["settle"], body["happened"])
             return self.view()
-        kind = body.get("stop")
-        parts = {"assistant": lambda: self.desk.quit({}), "agents": lambda: self.desk.agents.stop("You stopped it."), "flows": self.desk.flows.stop, "tune": lambda: self.desk.tune.stop("You stopped it."), "attack": self.desk.attack.stop, "trials": self.desk.trials.stop}
+        kind, parts = body.get("stop"), self.ends()
         if kind not in parts:
             raise ValueError("Unknown request")
         parts[kind]()
         return self.view()
+
+    def ends(self):
+        """How each kind of work is stopped."""
+        return {"assistant": lambda: self.desk.quit({}), "agents": lambda: self.desk.agents.stop("You stopped it."), "flows": self.desk.flows.stop, "tune": lambda: self.desk.tune.stop("You stopped it."), "prompts": self.desk.prompts.stop, "attack": self.desk.attack.stop, "trials": self.desk.trials.stop, "documents": self.desk.summaries.stop_all}

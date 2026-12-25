@@ -116,12 +116,16 @@ function flows(w) {
       s.kind === 'ask' && f.kind === 'list' && !columns && h('div', { class: 'columns' }, h('small', { class: 'dim' }, 'Each line has'), fields(s, f.columns ||= [], true)));
     return h('div', { class: 'fields' }, list.map(row), button(columns ? 'Add a part' : 'Add a value', () => edit(() => list.push({ name: `value_${list.length + 1}`, kind: 'text', ...(s.kind === 'sum' && { sum: '' }) }))));
   }
+  // Its cases are what the step gets from the steps before it.
+  const testable = (given, name, gives) => h('p', { class: 'acts' }, h('button', { class: 'plain', type: 'button', onclick: () => {
+    const now = given.prompt?.trim(), takes = new Set(now?.match(/{{.+?}}/g)); if (!now) return toast('Write the prompt first.', true); if (takes.size > 1) return toast(`It takes ${takes.size} values. A prompt can be tested here when it takes one.`, true);
+    launch('prompts', { text: now.replace(/{{.+?}}/g, '{{input}}') + (gives.length > 1 ? `\n\nReply with JSON only, with the fields ${list3(gives.map(f => f.name))}.` : ''), name }); } }, 'Test this prompt'));
   function settings(s) {
     const given = s.with ||= {}, box = (k, name, props) => filled(name, text(given[k], v => { given[k] = v; }, props), s.id, s.each), one = (k, name, props) => filled(name, line(given[k], v => { given[k] = v; }, props), s.id, s.each);
     const table = () => choose(JSON.stringify([s.base, given.table]), data.bases.flatMap(b => b.tables.map(t => [JSON.stringify([b.id, t.name]), `${t.name}, ${b.name}`])), v => edit(() => { [s.base, given.table] = JSON.parse(v); }), { 'aria-label': 'Table' }), columns = data.bases.find(b => b.id === s.base)?.tables.find(t => t.name === given.table)?.columns || [];
     const cells = () => { given.values ||= {}; return columns.map(c => filled(c.name, line(given.values[c.name], v => { if (v) given.values[c.name] = v; else delete given.values[c.name]; }), s.id, s.each)); };
     return {
-      ask: () => [box('prompt', 'What should it do?', { rows: 9, placeholder: 'Which customer writes, and what do they want?' }), h('section', {}, h('h2', {}, 'It gives'), fields(s, s.fields ||= []))],
+      ask: () => [box('prompt', 'What should it do?', { rows: 9, placeholder: 'Which customer writes, and what do they want?' }), testable(given, `${flow.name}: ${s.name}`, s.fields || []), h('section', {}, h('h2', {}, 'It gives'), fields(s, s.fields ||= []))],
       search: () => [box('question', 'What to look for')], page: () => [one('address', 'Address of the page', { placeholder: 'https://example.com/prices' }), h('label', {}, 'Sites that this workflow may read', line((flow.sites || []).join(', '), v => { flow.sites = v.split(/[\s,]+/).filter(Boolean); }, { placeholder: 'example.com' }))],
       person: () => [box('question', 'What do they decide?', { rows: 2 }), box('shown', 'What do they see?')], check: () => [filled('Go on with yes if', line(s.sum, v => { s.sum = v; }, { class: 'mono', placeholder: 'orders.count > 0', spellcheck: false }), s.id, null, true), h('p', { class: 'dim' }, 'Compare with =, !=, <, >. Join with and, or, not. Ask if something is there with has(…).')],
       sum: () => [h('section', {}, h('h2', {}, 'It works out'), fields(s, s.fields ||= [])), h('p', { class: 'dim' }, 'sum, count, average, min, max, round, if, either, has, contains, join, days, today, first, number')],

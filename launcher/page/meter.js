@@ -1,7 +1,7 @@
 'use strict';
 /* What AI costs, how fast it answers, and where it has to stop. The object on the wall is the meter: its wheels count this month, its disc
    turns while a model works, the dial beside it is the limit, and the red button stops all AI. The chapters say the same in figures. */
-const RAN = { 'This computer': 'On this computer', 'Own server': 'On your own server', Cloud: 'At Anthropic' };
+const RAN = { 'This computer': 'On this computer', 'Own server': 'On your own server', Cloud: 'In the cloud' };
 const PARTS = [['waited', 'Waited for its turn', 'waiting for its turn', 'Calls wait for each other, since this computer answers one at a time. A smaller model for the quick questions shortens the line.'], ['loading', 'Loaded the model', 'loading the model', 'The model is loaded again when another one took its place or when it rested for a while. One model for everything avoids most of that.'], ['reading', 'Read the question', 'reading the question', 'Shorter questions with fewer pages in them are answered sooner.'], ['writing', 'Wrote the answer', 'writing the answer', 'A shorter answer or a smaller model shortens it.']];
 const seconds = v => v == null ? '–' : v < .995 ? `${Math.max(1, Math.round(v * 1000))} ms` : v < 9.95 ? `${v.toFixed(1)} s` : v < 120 ? `${Math.round(v)} s` : span(v / 60), tokens = n => n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : count(Math.round(n || 0));
 function metered(w) {

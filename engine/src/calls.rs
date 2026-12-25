@@ -203,7 +203,7 @@ fn grouped<'a>(of: &[&'a Call], key: impl Fn(&Call) -> (String, String)) -> Vec<
 }
 
 pub fn used(base: &Base, given: &Value) -> Result<Value, String> {
-    let today = days(given["at"].as_str().and_then(|a| a.get(..10)).unwrap_or("")).ok_or("The day is missing.")?;
+    let today = crate::base::day(given).ok_or("The day is missing.")?;
     let all = calls(base)?;
     let from = given["from"].as_str().and_then(days).unwrap_or(i64::MIN);
     let of: Vec<&Call> = all.iter().filter(|c| c.day >= from && c.day <= today).collect();

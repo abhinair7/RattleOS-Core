@@ -139,7 +139,7 @@ class Assistant(test_agents.Stage, test_documents.Case):
         product = business.run(self.desk.file, "products", {})[0]["name"]
         self.say(f"Warn me when {product.lower()}s drop to 20", ["Which level?"])
         told = Model.asked[0][2]["messages"][-1]["content"]
-        self.assertTrue(told.endswith(f"\n(In the records, “{product.lower()}s” is a product.)"), told)
+        self.assertIn(f"\n(In the records, “{product.lower()}s” is a product.)", told)
 
     def test_a_document_is_cited(self):
         ident = self.add("mill.txt", MANUAL)

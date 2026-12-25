@@ -336,11 +336,7 @@ struct Pane: View {
     }
     if r.run > 0 {
       HStack {
-        Link(
-          "GitHub run #" + String(r.run),
-          destination: URL(
-            string: "https://github.com/abhinair7-rattleos/RattleOS-Core/actions/runs/"
-              + String(r.run))!)
+        Text("Linux run " + String(r.run))
         Spacer()
         Text("Sampled " + Date(timeIntervalSince1970: r.sampled).formatted()).font(.caption)
       }

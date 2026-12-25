@@ -18,7 +18,7 @@ from launcher.policy import HOST, Policy
 
 
 # Whole numbers that a model gets as they are. Everything else in the records is an amount, a share or a time, and is written as one.
-COUNTED = set("""id order orders invoice invoices purchase purchases open_purchases open_orders work_order decision material_id jobs job about place stock reorder on_order quantity good bad rework scrap pieces
+COUNTED = set("""id took order orders invoice invoices purchase purchases open_purchases open_orders work_order decision material_id jobs job about place stock reorder on_order quantity good bad rework scrap pieces
     least most pack days weeks passed sure service holding slip setup each minutes_lost low high found need have tried held now clear hidden missing short value low_only""".split())
 
 
@@ -159,6 +159,14 @@ class Assistant(unittest.TestCase):
         models = [{"id": "here", "label": "Here", "cloud": False}, {"id": "away", "label": "Away", "cloud": True}]
         self.desk = desk.Desk(base, Policy(True), lambda: models, lambda model, consent: None)
         self.desk.start({"name": "Orion", "sample": True})
+
+    def test_a_tool_that_an_update_brings_is_as_on_the_first_day(self):
+        self.desk.allow(["products", "customers"])
+        kept = self.desk.profile / "known.json"
+        kept.write_text(json.dumps([name for name in business.OPERATIONS if name not in ("facts", "forget")]))
+        self.assertEqual(self.desk.allowed(), {"products", "customers", "facts"})  # One that changes something still asks.
+        self.desk.allow(["products", "customers"])  # Now a person has decided about it.
+        self.assertEqual(self.desk.allowed(), {"products", "customers"})
 
     def events(self, *calls):
         """What Claude Code prints when it makes these calls and the gate refuses them."""

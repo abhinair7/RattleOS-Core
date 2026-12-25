@@ -826,9 +826,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def send_public(self, file, kind, keep="no-cache"):
         """A picture, a script or a film, which some browsers only play when they can ask for a part of it."""
-        if not file.is_file():
+        try:
+            source = file if hasattr(file, "read") else file.open("rb")
+        except OSError:
             return self.reply(404, {"error": "Not found."})
-        facts = file.stat()
+        with source:
+            return self.send_open(source, kind, keep)
+
+    def send_open(self, source, kind, keep):
+        facts = os.fstat(source.fileno())
         size, tag = facts.st_size, f'"{facts.st_mtime_ns:x}-{facts.st_size:x}"'
         if self.headers.get("If-None-Match") == tag:
             self.send_response(304)
@@ -852,15 +858,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", keep)
         self.end_headers()
         try:
-            with file.open("rb") as source:
-                source.seek(first)
-                left = last - first + 1
-                while left > 0:
-                    piece = source.read(min(left, 262144))
-                    if not piece:
-                        break
-                    self.wfile.write(piece)
-                    left -= len(piece)
+            source.seek(first)
+            left = last - first + 1
+            while left > 0:
+                piece = source.read(min(left, 262144))
+                if not piece:
+                    break
+                self.wfile.write(piece)
+                left -= len(piece)
         except (BrokenPipeError, ConnectionResetError):
             self.close_connection = True  # The browser has enough of it.
 
@@ -917,7 +922,14 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, new)
         if body.get("do") != "out" or not isinstance(body.get("which"), str):
             raise ValueError("Unknown request")
-        return self.reply(200, {"browsers": self.browsers.out(key, body["which"])})
+        left = self.browsers.out(key, body["which"])
+        self.hush()
+        return self.reply(200, {"browsers": left})
+
+    def hush(self):
+        """An address for playing a recording needs no key, so all of them end when somebody is signed out."""
+        if self.desk:
+            self.desk.documents.player.clear()
 
     def leave(self):
         """RattleOS never leaves a script in a browser that goes on between its pages, a service worker. If a browser asks for a newer one of
@@ -932,6 +944,7 @@ class Handler(BaseHTTPRequestHandler):
                 TOKEN = secrets.token_urlsafe(24)
                 Handler.link = f"http://127.0.0.1:{self.server.server_address[1]}/#{TOKEN}"
                 here(ROOT, self.server.server_address[1], TOKEN)
+            self.hush()
         return self.reply(200, LEAVE, "text/javascript")
 
     def do_GET(self):
@@ -954,7 +967,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, (HERE / "index.html").read_bytes(), "text/html")
         if path in PUBLIC:
             return self.send_public(*PUBLIC[path])
-        if path.startswith("/play/") and self.desk and (found := self.desk.documents.player.file(path)):
+        if path.startswith("/play/") and self.desk and (found := self.desk.documents.player.take(path)):
             return self.send_public(*found, "no-store")  # A private recording leaves no copy in the browser.
         if self.preview is not None:
             if path == "/api/verification":

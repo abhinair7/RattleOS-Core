@@ -38,6 +38,7 @@ TABLES = {
     "ways_back": ("Earlier values for undo", "Administration", "Changes"),
     "decisions": ("What was decided, why, what was expected and what came", "Management", "In the unit of its figure"),
     "calls": ("Numbers of calls that were carried out, so none is done twice", "Administration", "Calls"),
+    "facts": ("What people asked RattleOS to remember", "Management", "Sentences"),
     "kept": ("Customers and suppliers kept here", "Administration", "Records"),
 }
 

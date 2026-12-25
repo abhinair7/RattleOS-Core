@@ -51,7 +51,7 @@ class Watching(unittest.TestCase):
         [said] = self.ask("top 2 customers by yearly amt")
         self.assertEqual([r[0] for r in said["rows"]], ["Cherry Cafe", "Rudy's Diner"])
         [said] = self.ask("most expensive contracts")
-        self.assertTrue(said["text"].endswith("Below are the 5 with the highest Yearly Amt."), said["text"])
+        self.assertTrue(said["text"].endswith("The highest Yearly Amt comes first."), said["text"])
         [said] = self.ask("contracts per month")
         self.assertEqual((said["columns"][0], said["rows"][-1][0], sum(r[1] for r in said["rows"])), ("Month", "Empty", 5))
         self.assertRegex(said["rows"][0][0], r"^[A-Z][a-z]{2} 20\d\d$")

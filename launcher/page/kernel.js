@@ -69,8 +69,8 @@ function proof(w) {
 
 /* Security: a vault door whose bolts are the attempts to break in. A drill throws them, one attempt each */
 function shield(w) {
-  let d, busy = false, n = 0; const wait = ms => new Promise(r => setTimeout(r, ms)), quiet = matchMedia('(prefers-reduced-motion:reduce)').matches;
-  const s = standing(w, { label: 'A vault door seen from behind. Each bolt is one attempt to break in. Drag to turn it.', view: [[-10.6, .2, 0], [-27, 6.2, 43], { floor: -40, reach: 24, near: 12, far: 70, fov: 32.5, lamps: [2.5, .12, .22, .22], room: .62 }], aside: [[10.8, 0, 0], [-2, 5, 55]],
+  let d, busy = false, n = 0, due = false; const wait = ms => new Promise(r => setTimeout(r, ms)), quiet = matchMedia('(prefers-reduced-motion:reduce)').matches;
+  const s = standing(w, { label: 'A vault door seen from behind. Each bolt is one attempt to break in. Drag to turn it.', view: [[-10.6, .2, 0], [-27, 6.2, 43], { floor: -40, reach: 24, near: 12, far: 70, fov: 32.5, lamps: [2.5, .12, .22, .22], room: .62 }], aside: [[10.8, 0, 0], [-2, 5, 55]], span: [-13.2, 13.8, -14.2, 14.2],
     build: async studio => { const { vault } = await import('/three/vault.js'); while (!d) await wait(30); const list = d.drill?.tries, m = vault(studio, { count: list?.length || d.attempts, names: list?.map(x => x.what) }); const c = studio.controls; c.minAzimuthAngle = -.75; c.maxAzimuthAngle = .75; c.minPolarAngle = .95; c.maxPolarAngle = 2; c.enablePan = false; studio.onpick = hit => { if (d.drill) { s.open(s.at === 'tries' ? '' : 'tries'); if (s.at) s.root.querySelector(`[data-try="${hit.id}"]`)?.scrollIntoView({ block: 'center' }); } }; return m; } });
   const reach = c => c.folder ? `Only ${c.folder}` : c.loose ? 'Your files, except keys, browser data and RattleOS' : 'Only its own', net = c => ({ all: 'Yes', away: 'Other computers only', here: 'This computer only' })[c.net] || 'None';
   // The bolts show what was found. A new result comes in one attempt at a time.
@@ -79,7 +79,7 @@ function shield(w) {
   async function drill() {
     if (busy) return; busy = true; s.open(''); s.model?.bolts.forEach((b, i) => s.model.mark(i, '')); s.model?.draw(); draw();
     try { d = await api('/api/desk/shield', {}); const list = d.drill.tries, m = s.model; list.forEach((x, i) => { if (m?.bolts[i]) m.bolts[i].g.userData.name = x.what; }); m?.throwBolts(); if (m && !quiet) { await wait(650); for (n = 0; n < list.length && w.el.isConnected; n++) { m.mark(n, bolt(list[n])); draw(); await wait(85); } } else bolts(); }
-    catch (e) { toast(e.message, true); } busy = false; n = 0; draw();
+    catch (e) { toast(e.message, true); } busy = false; n = 0; draw(); if (!S.drilled) refresh();
   }
   // Everything someone needs who has to look into it later, with a print that shows whether the file was changed.
   const evidence = oops(async () => { const { recent, counts } = await api('/api/desk/kernel', {}), rules = await api('/api/desk/rulings'), held = { made: new Date().toISOString(), engine: d.engine, projection: d.projection, cell: d.cage, computer: d.machine, attempts: d.drill, cases: d.cases, connections: d.cells, refusals: d.alarms, journal: d.journal, flaws: d.flaws, decisions: { counts, recent }, rules }, text = JSON.stringify(held), print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(x => x.toString(16).padStart(2, '0')).join(''); save(`security-evidence-${held.made.slice(0, 10)}.json`, text); toast(`Saved. Its SHA-256 starts with ${print.slice(0, 16)}. Keep that somewhere else.`); });
@@ -128,8 +128,8 @@ function shield(w) {
       local && ['decoys', 'Decoys', local.incidents.length ? 'One was used' : 'Nobody used one', local.incidents.length ? 'bad' : '', securityItems],
       ['model', 'Attack your AI model', test.note(), test.bad() ? 'bad' : '', () => test.box], ['skill', 'Read a skill before you use it', read ? read.agreed ? 'You agreed to it' : SAID[read.verdict][1] : '', read?.verdict === 'stop' && !read.agreed ? 'bad' : '', skill], ['itself', 'RattleOS itself', d.journal.broken || d.flaws?.open.length ? 'Look at this' : 'Its log is whole', d.journal.broken || d.flaws?.open.length ? 'bad' : '', itself], doors.length > 0 && ['doors', 'Who is signed in', many(doors.length, 'browser'), '', entries], ['cells', 'What each connection can reach', d.cage ? `${d.cells.filter(c => c.held && !c.loose).length} of ${d.cells.length} fully held` : 'Not held', d.cage ? '' : 'bad', cells], ['limits', 'What it can’t stop', '', '', limits]]);
   }
-  async function update() { try { const first = !d; d = await api('/api/desk/shield'); local = await api('/api/desk/decoys'); doors = (await api('/api/browser')).browsers; if (!busy) draw(); test.look(); if (first) s.ready.then(() => bolts()); } catch (e) { s.say('Security can’t be read.', e.message); } }
-  return { show: s.root, update, go: k => k.at && d && s.open(k.at) };
+  async function update() { try { const first = !d; d = await api('/api/desk/shield'); local = await api('/api/desk/decoys'); doors = (await api('/api/browser')).browsers; if (!busy) draw(); test.look(); if (first) s.ready.then(() => { if (due) { due = false; drill(); } else bolts(); }); } catch (e) { s.say('Security can’t be read.', e.message); } }
+  return { show: s.root, update, go: k => { if (k.at === 'drill') { if (d) drill(); else due = true; } else if (k.at && d) s.open(k.at); } };
 }
 
 /* The part of Health about the data itself */

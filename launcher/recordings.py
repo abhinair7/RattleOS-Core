@@ -15,6 +15,7 @@ import threading
 import time
 
 import launch
+from .folders import opened
 from .voice import compact, sound
 
 LISTENER = launch.PREBUILT / launch.PLATFORM / "listen"
@@ -30,6 +31,8 @@ def heard(place, program, language, names=(), tell=lambda what, share: None):
     `tell` hears how far it is."""
     facts = program(LISTENER, "about", place)[0]
     limit, both = 600 + facts["seconds"], 0.5 if facts["wide"] and facts["sound"] else 0.97
+    if not facts["seconds"] > 0:
+        raise ValueError("Nothing can be played in this file. It may be damaged.")
     if facts["seconds"] > LONGEST:
         raise ValueError("A recording can be at most 8 hours long. Split it first.")
     spoken, missing = [], ""
@@ -183,26 +186,46 @@ class Player:
     """Lets the page play a recording. A player in a page can't show the desktop's key, so it gets an address that nobody can guess,
     for one file and for as long as it is used."""
 
-    KEPT = 3600
+    KEPT, LAST = 3600, 6 * 3600  # Seconds without use, and in all.
 
     def __init__(self):
         self.lock, self.open = threading.Lock(), {}
 
-    def address(self, file, kind):
+    def address(self, file, kind, away=False):
+        """`away` is a file in somebody's own folder, where others may be able to write as well."""
         with self.lock:
             now = time.monotonic()
-            self.open = {k: v for k, v in self.open.items() if v[2] > now}
-            name = next((k for k, v in self.open.items() if v[0] == file), None) or secrets.token_urlsafe(24)
-            self.open[name] = (file, MEDIA[kind], now + self.KEPT)
+            self.open = {k: v for k, v in self.open.items() if min(v[2:4]) > now}
+            name, last = next(((k, v[3]) for k, v in self.open.items() if v[0] == file and v[3] - now > self.LAST / 2), (secrets.token_urlsafe(24), now + self.LAST))
+            self.open[name] = (file, MEDIA[kind], now + self.KEPT, last, away)
         return "/play/" + name
 
     def file(self, path):
         with self.lock:
-            found = self.open.get(path.rpartition("/")[2])
-            if not found or found[2] < time.monotonic():
+            name, now = path.rpartition("/")[2], time.monotonic()
+            found = self.open.get(name)
+            if not found or min(found[2:4]) < now:
                 return None
-            self.open[path.rpartition("/")[2]] = (*found[:2], time.monotonic() + self.KEPT)
+            self.open[name] = (*found[:2], now + self.KEPT, *found[3:])
         return found[:2]
+
+    def take(self, path):
+        """The recording itself, opened, and its kind. What has become a link to something else since isn't played."""
+        found = self.file(path)
+        if not found:
+            return None
+        with self.lock:
+            away = self.open.get(path.rpartition("/")[2], (True,))[-1]
+        try:
+            return opened(found[0]) if away else open(found[0], "rb"), found[1]
+        except (OSError, ValueError):
+            self.forget(found[0])
+            return None
+
+    def clear(self):
+        """Whoever was signed out plays nothing any more. A page that is still signed in gets a new address when it asks."""
+        with self.lock:
+            self.open = {}
 
     def forget(self, file):
         with self.lock:

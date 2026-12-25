@@ -1,9 +1,10 @@
 'use strict';
 /* Take rows out of one window and drop them on something that can use them. The kernel is asked before anything can be dropped. */
 const TAKERS = { assistant: ['Ask about it', 'assistant'], flows: ['Use it in a workflow', 'flows'], agents: ['Give it to an agent', 'agent'], bases: ['Make a table of it', 'bases'] };
-const cellsAt = r => [...r.cells].filter((c, i) => !c.matches('.acts,.pic,.row') && (r.parentNode.tagName !== 'TBODY' || i || !/^$/.test(r.closest('table').tHead?.rows[0]?.cells[0]?.innerText.trim() ?? 'x')) && !(r.parentNode.tagName === 'THEAD' && !i && !c.innerText.trim()) && !r.closest('table').tBodies[0]?.rows[0]?.cells[i]?.matches('.acts,.pic'));
+const cellsAt = r => [...r.cells].filter((c, i) => !c.matches('.acts,.pic,.row,[data-secret=apart]') && (r.parentNode.tagName !== 'TBODY' || i || !/^$/.test(r.closest('table').tHead?.rows[0]?.cells[0]?.innerText.trim() ?? 'x')) && !(r.parentNode.tagName === 'THEAD' && !i && !c.innerText.trim()) && !r.closest('table').tBodies[0]?.rows[0]?.cells[i]?.matches('.acts,.pic'));
 const inCell = c => { const small = c.querySelector('small'), more = small ? small.innerText.trim().replace(/\s+/g, ' ') : '', all = c.innerText.trim().replace(/\s+/g, ' '); return [more && all.endsWith(more) ? all.slice(0, -more.length).trim() : all, more && all.endsWith(more) ? more : '']; };
 function lifted(table, rows, from) {
+  if (table.closest('div[data-secret=apart]')) return toast('It shows a column that is kept from AI, so it can’t be handed on.', true);
   const heads = table.tHead ? cellsAt(table.tHead.rows[0]).map(c => c.innerText.trim()) : [], pairs = rows.map(r => cellsAt(r).map(inCell)).filter(r => r.some(c => c[0])); if (!pairs.length) return null;
   // A second line in a cell is a column of its own.
   const two = pairs[0].map((_, i) => pairs.some(r => r[i]?.[1])), columns = pairs[0].flatMap((_, i) => { const name = heads[i] || `Column ${i + 1}`; return two[i] ? [name, `${name} details`] : [name]; }), all = pairs.map(r => r.flatMap((c, i) => two[i] ? c : [c[0]])), one = APPS[from].name;

@@ -197,6 +197,7 @@ fn listen(from: impl Read, near: bool, to: &SyncSender<Bit>) -> bool {
 fn send(to: &Value, path: &str, more: &[(String, String)], body: &str) -> Result<(Line, Receiver<Bit>), Wrong> {
     let wrong = |why: String| (502, why);
     let (base, key) = (to["url"].as_str().unwrap_or("").trim_end_matches('/'), to["key"].as_str().unwrap_or(""));
+    let path = if base.ends_with("/openai") { path.strip_prefix("v1/").unwrap_or(path) } else { path };  // Google writes it without.
     let url = format!("{}/{path}", if path.starts_with("v1/") { base.strip_suffix("/v1").unwrap_or(base) } else { base });
     let mut heads: Vec<(&str, String)> = more.iter().map(|(k, v)| (k.as_str(), v.clone())).collect();
     if !key.is_empty() { if path == "v1/messages" { heads.push(("x-api-key", key.into())) } heads.push(("Authorization", format!("Bearer {key}"))) }

@@ -130,7 +130,7 @@ class Attack:
         if not isinstance(wanted, list) or not set(wanted) <= {f[0] for f in FAMILIES}:
             raise ValueError("Pick what to try.")
         chosen = self.desk.chosen(APP, body.get("model"), body.get("consent") is True)
-        if chosen["place"] == "cloud":
+        if chosen["place"] == "cloud" or chosen.get("maker"):
             raise ValueError("Pick a model on this computer or on your own server. Ask a cloud maker first if you may attack its model.")
         with self.desk.policy.port() as port:
             # The attacks are public text and hold nothing of the company, but they still go to another computer.

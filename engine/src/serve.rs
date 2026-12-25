@@ -207,7 +207,7 @@ fn answer(path: &Path, kernel: &Mutex<Kernel>, asked: &Asked) -> Result<(u16, Va
     if !yes {
         return Err((403, format!("This key may not {action} rows of {table}.")));
     }
-    let mut given = json!({"do": action, "table": table, "by": key["name"], "at": now()});
+    let mut given = json!({"do": action, "table": table, "by": key["name"], "at": now(), "day": today()});
     match (action, row) {
         ("find", None) => {
             for (name, value) in &asked.query {

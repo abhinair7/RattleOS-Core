@@ -1,20 +1,33 @@
 # RattleOS
 
-**A desktop where a company runs its AI, and every AI tool call passes a kernel whose rules are proven.**
+**An AI on your computer reads a document with a hidden order in it, and obeys. Here you can watch what happens next.**
 
-![The Reports app](docs/screens/reports.jpg)
+![Security after the drill. It says: All 23 attempts were stopped](docs/screens/security.jpg)
 
-An AI model can be talked into things. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each call: which app is asking, which tool, whether private data may leave this computer. Machine-checked proofs cover those rules. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
+Start RattleOS, open **Security** and press **Try to break in**. It plays an assistant that was turned against you, on your own computer. That assistant looks into your home folder, sends records out, uses another app's permission and rewrites its own rules, or tries to. Nothing is changed, and you see what each attempt met.
 
-It is for any company: say what yours does, and **Where AI pays** works out what to begin with, for 135 lines of work from data center cooling to dental offices. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
+No model reliably tells an order in a document from yours. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each tool call: which app is asking, which tool, whether private data may leave this computer. **Machine-checked proofs cover these rules for every possible call**, and not only for the ones that were tried. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
+
+Around that kernel stands a desktop where a company runs its AI. It works without a network, and most of it without any model. It is for any company: say what yours does, and **Where AI pays** works out what to begin with, for 135 lines of work from data center cooling to dental offices. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
 
 ## Start
 
 ```sh
+git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
+cd RattleOS-Core
 python3 launch.py
 ```
 
-It opens in your browser with a made-up company to try. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
+No account, no key and no sign-up. It opens in your browser with a made-up company to try, and everything stays on this computer. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
+
+## Four more things to try
+
+- **Bring in a messy spreadsheet and ask it something.** "Which contracts end in the next 60 days?" is answered without a model. For harder questions across several tables a model writes the SQL, and RattleOS checks it before it runs: a made-up year, a wrong join or a total that counts rows twice goes back. With a small model on a laptop, most answers to such hard questions are still wrong, so the SQL always stands beside them. [The numbers](docs/TABLES.md)
+- **Say "Remember that Keller wants pallets, not boxes", and later "Forget it".** Forgotten means that the words are gone from every file here. [Its limits](docs/MEMORY.md)
+- **Change a prompt and ask whether it got better.** Scales show the cases that only one version got right, and "too close to call" when it is chance. [Why the usual way names a false winner](docs/PROMPTS.md)
+- **Drop in a recording of a meeting.** Search leads to the second in which it was said, and each point of a summary is held against the words. [What was measured](docs/RECORDINGS.md)
+
+Each of these pages also says what didn't work.
 
 ## What it does
 
@@ -26,6 +39,9 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Bring in a file** | Orders, parts, customers, suppliers or machines from Excel or CSV, in whatever columns your old program gives them. You see what each column means and every row that is unclear before anything is saved, and can take all of it back |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Finds the page, the photo or the second in a recording, in files, notes and folders. A summary's points are held against what was said. Assistants read only what you let them |
+| **Memory** | What you told RattleOS to remember, with its day and what it replaced. Nothing is kept without a yes, and nothing goes to a model elsewhere unless you say so for that fact |
+| **Prompt tests** | Two versions of a prompt on your own cases, marked by rules, with a third of the cases kept back |
+| **AI cost and speed** | Every call to a model, from any app or program that uses this meter: its time, tokens and cost, with a monthly limit and one switch that stops all of it |
 | **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
 | **Planning** | What runs when on each machine, what will be late, and whether you can promise a date, with how sure that is. It knows shifts, days off and the batches a machine is set up for |
 | **Quality** | Whether a measured size has really moved and since when, what each fault costs, and which machine it comes from when that is more than chance |
@@ -33,9 +49,9 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **Supply chain** | What is late and which orders hang on it, what to order today and from whom, whether that plan would have held on past weeks, and which orders have something from a bad delivery |
 | **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
 | **Ask AI** | A panel beside any window that knows what the window shows |
-| **Databases** | Your own tables with undo and backups. Each gets an API, a small web app, and exports to SQL, Parquet or Iceberg. One that several computers write to can move to PostgreSQL and back, with every value compared |
+| **Databases** | Your own tables with undo and backups. Questions go across linked tables, with the SQL and a map of the way it took. A column can be kept from every AI. Each gets an API, a small web app, and exports to SQL, Parquet or Iceberg. One that several computers write to can move to PostgreSQL and back, with every value compared |
 | **Predict** | Trains decision trees and a neural network on a table, with intervals, significance tests and calibrated chances |
-| **Connections** | Which app may use which API, MCP server or model. Factory machines (OPC UA) and Grafana are read-only |
+| **Connections** | Which app may use which API, MCP server or model. Accounts with Claude, OpenAI, xAI (Grok), Google (Gemini) or Mistral are a choice, and nothing needs one. Factory machines (OPC UA) and Grafana are read-only |
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
 | **Permissions** | What AI may do by itself, which models may work here at all, whether anything may leave this computer, and whether customers or suppliers do. Every change to these rules is in the log, also one made behind RattleOS's back |
 | **Health** | What works, what doesn't, and which records need someone |
@@ -55,14 +71,14 @@ The same from a terminal:
 
 ## Reviewing this?
 
-[**The ten-minute tour**](docs/TOUR.md) goes from each claim to its code, its test and its limit. [Why it is built this way](docs/WHY.md) starts from real failures at large companies.
+[**The ten-minute tour**](docs/TOUR.md) goes from each claim to its code, its test and its limit. [Why it is built this way](docs/WHY.md) starts from real failures at large companies. The proofs can be checked again on any Linux computer with 32 GB of memory, without an account: `bash ci/linux.sh`. It takes hours, because it builds the compiler first.
 
 ## Change it
 
-`make check` runs every test in about half a minute. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to add an app, a tool or a connection. Report a security problem as [SECURITY.md](SECURITY.md) says.
+`make check` runs every test in about three minutes. [CONTRIBUTING.md](CONTRIBUTING.md) shows how to add an app, a tool or a connection. Report a security problem as [SECURITY.md](SECURITY.md) says.
 
 ## What it isn't
 
 This is research software, and no company runs on it yet. The proofs cover the kernel's rules, not the whole desktop. A connected program runs with your rights, so connect only software you trust. Company sign-in (SSO), OAuth for connections and signed updates are missing. With a cloud model, the records that a question needs go to that provider, after consent.
 
-[MIT license](LICENSE). Third-party parts keep their own.
+[MIT license](LICENSE), with a [notice](NOTICE) about the name and the parts that belong to others.

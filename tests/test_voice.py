@@ -5,7 +5,7 @@ import unittest
 from contextlib import closing
 from datetime import date, timedelta
 
-from apps import business
+from apps import business, facts
 from launcher.voice import tidy, understand
 
 
@@ -570,7 +570,8 @@ class Voice(unittest.TestCase):
         commands = CASES + [row for row in EXTRA if row not in CASES]
         self.assertGreaterEqual(len(commands), 120)
         self.assertEqual(self.score(commands, "Commands"), 0)
-        self.assertEqual({op for op, spec in business.OPERATIONS.items() if spec[1]},
+        # What is remembered is understood by launcher/memory.py, before the commands. tests/test_facts.py has its sentences.
+        self.assertEqual({op for op, spec in business.OPERATIONS.items() if spec[1] and op not in facts.OPERATIONS},
                          {a["name"] for _, a, *_ in commands if isinstance(a, dict) and a["kind"] == "do"})
 
     def test_noisy(self):

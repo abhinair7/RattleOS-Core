@@ -57,6 +57,23 @@ class Builder(unittest.TestCase):
         self.assertIn("3 deliveries are late", run["result"]["text"])
         self.assertEqual(run["result"]["by_vendor"], "Kestrel Metals 2, Nordlager 1")
 
+    def test_a_list_that_is_here_already_is_used_as_it_is(self):
+        self.desk.bases.do({"do": "create", "name": "Contracts", "csv": "Customer,Site,Yearly Amt,End Date\nRudy's,Lewis,3200,2020-04-04\nPho Saigon,,2400,2099-08-24\n"})
+        self.desk.bases.do({"do": "create", "name": "Contracts of old", "csv": "Paper,Shelf\nA,1\n"})  # The same name, and nothing that would do.
+        said = self.do("say", text="Tell me each month which contracts end in the next 60 days")
+        self.assertEqual([(t["table"], t["rows"]) for t in said["there"]], [("Contracts", 2)])
+        use, before = said["there"][0], len(self.desk.bases.view()["bases"])
+        fits = self.do("fits", talk=said["talk"], use=use)
+        self.assertEqual((set(fits["fits"]) >= {"Customer", "End Date"}, fits["adds"]), (True, ["Renewed on"]))
+        made = self.do("build", talk=said["talk"], use=use)
+        self.assertEqual((made["base"]["id"], made["issue"], len(self.desk.bases.view()["bases"])), (use["base"], "", before))
+        run = self.run_flow(made["flow"])
+        self.assertEqual(run["end"], "done", run["said"])
+        self.assertIn("Rudy's", str(run["result"]))
+        self.assertNotIn("Pho", str(run["result"]))
+        with self.assertRaisesRegex(ValueError, "isn't there"):
+            self.do("fits", talk=said["talk"], use={"base": use["base"], "table": "Gone"})
+
     def test_a_large_table_is_counted_whole(self):
         lines = "".join(f"Kestrel,{i},Part,2020-01-01,\n" for i in range(1500))
         said = self.do("say", text="suppliers deliver late")

@@ -152,7 +152,7 @@ fn judge(head: &str, values: &[&str], hint: &str) -> Read {
 }
 
 fn title(head: &str) -> String {
-    let name: String = head.trim().chars().map(|c| if c.is_alphanumeric() || " _-.,/%()#°&'+".contains(c) { c } else { ' ' }).take(40).collect();
+    let name: String = head.trim().chars().map(|c| if c.is_alphanumeric() || " _-.,/%()#°&'+$€£@*:?!".contains(c) { c } else { ' ' }).take(40).collect();
     name.trim().into()
 }
 /// Where the values of a column stay that don't fit it.

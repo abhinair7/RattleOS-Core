@@ -157,6 +157,19 @@ class MeterTest(unittest.TestCase):
         self.desk.noted()
         return " ".join(r["result"] for r in self.desk.rulings())
 
+    def test_a_window_asks_a_server_and_learns_what_it_took(self):
+        chosen = next(c for c in self.desk.choices() if c["id"] == self.server)
+        trial.Maker.wants[None] = {"words": "It is on its way"}
+        said = self.meter.ask("tune", chosen, {"messages": [{"role": "user", "content": SAID}], "user": "short", "options": {"temperature": 0, "num_predict": 50}}, whole=True)
+        self.assertTrue(said["text"])
+        self.assertGreater(min(said["read"], said["wrote"]), 0)
+        self.assertGreater(said["seconds"], 0)
+        self.assertEqual(len(self.rows()), 1)
+        # Asked to leave before it began, it doesn't call at all.
+        with self.assertRaisesRegex(ValueError, "stopped"):
+            self.meter.ask("tune", chosen, {"messages": [{"role": "user", "content": SAID}]}, errand={"left": True})
+        self.assertEqual(len(self.rows()), 1)
+
     def test_no_word_of_what_was_said_is_kept(self):
         self.assertIn("It is on its way", self.ask()[1])
         self.ask(self.server)
@@ -181,7 +194,7 @@ class MeterTest(unittest.TestCase):
                 self.desk.bases.do({**given, "id": base})
         self.assertIn("Small", ask("rows")["rows"][0])
         self.ask()
-        self.assertEqual(len(self.rows()), 2)
+        self.assertEqual(len(self.rows(2)), 2)
 
     def test_a_backup_check_knows_that_the_list_grows_by_itself(self):
         for _ in range(12):

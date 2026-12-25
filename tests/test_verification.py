@@ -37,33 +37,22 @@ class VerificationTests(TestCase):
                 self.assertEqual(collector.github(), active)
             self.assertEqual(reports.verification()["native"]["run"], run)
 
-    def test_org_run_uses_its_own_repository(self):
-        collector.publish(
-            "runner-review", dict(run=123, submitted=True, zeroBlock=True)
-        )
+    def test_a_copy_reports_its_own_runs(self):
         run = dict(status="queued", databaseId=123)
-        jobs = {
-            "jobs": [dict(status="queued", labels=["blacksmith-8vcpu-ubuntu-2404"])]
-        }
+        jobs = {"jobs": [dict(status="queued", labels=["ubuntu-24.04"])]}
         with patch.object(
             collector.subprocess,
             "check_output",
-            side_effect=[json.dumps([run]), json.dumps(jobs)],
+            side_effect=[json.dumps([run]), json.dumps(jobs), json.dumps(jobs)],
         ) as query:
-            self.assertTrue(collector.github(collector.BUILD_REPO))
+            self.assertTrue(collector.github("somebody/copy"))
         for call in query.call_args_list:
-            self.assertIn(collector.BUILD_REPO, " ".join(call.args[0]))
+            self.assertIn("somebody/copy", " ".join(call.args[0]))
         report = reports.verification()["native"]
-        self.assertEqual(report["repo"], collector.BUILD_REPO)
-        self.assertTrue(report["review"]["submitted"])
-        self.assertTrue(report["review"]["zeroBlock"])
+        self.assertEqual(report["repo"], "somebody/copy")
         self.assertIsNone(report["queue"])
 
-    def test_runner_transition_clears_pending_warning(self):
-        collector.publish(
-            "runner-review",
-            dict(run=42, requiresVerification=True, submitted=True, zeroBlock=True),
-        )
+    def test_a_job_shows_its_steps_once_it_runs(self):
         for status, assigned in [("queued", False), ("in_progress", True)]:
             run = dict(status=status, databaseId=42)
             steps = (
@@ -73,7 +62,7 @@ class VerificationTests(TestCase):
                 jobs=[
                     dict(
                         name="proof",
-                        labels=["depot-ubuntu-24.04-8"],
+                        labels=["ubuntu-24.04"],
                         runner_id=int(assigned),
                         steps=steps,
                     )
@@ -82,12 +71,10 @@ class VerificationTests(TestCase):
             with patch.object(
                 collector.subprocess,
                 "check_output",
-                side_effect=[json.dumps([run]), json.dumps(jobs)],
+                side_effect=lambda words, **_: json.dumps(jobs if "api" in words else [run]),
             ):
-                collector.github(collector.BUILD_REPO)
+                collector.github()
             report = reports.verification()["native"]
-            self.assertEqual(report["review"]["requiresVerification"], not assigned)
-            self.assertEqual(report["job"]["runner"], "depot-ubuntu-24.04-8")
             self.assertEqual(report["job"]["assigned"], assigned)
             self.assertEqual(len(report["job"]["steps"]), int(assigned))
 
@@ -139,7 +126,7 @@ class VerificationTests(TestCase):
         with patch.object(
             collector, "github", side_effect=[OSError(), True, False]
         ), patch.object(collector.time, "sleep") as wait:
-            collector.follow(collector.BUILD_REPO)
+            collector.follow(collector.REPO)
             self.assertEqual(wait.call_count, 2)
         self.assertEqual(
             reports.verification()["native"]["run"]["status"], "in_progress"

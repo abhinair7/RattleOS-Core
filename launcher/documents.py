@@ -25,6 +25,7 @@ import time
 from xml.etree import ElementTree
 from xml.parsers import expat
 import zipfile
+import zlib
 
 from apps import intake, outline, search, store
 from infra.cell import database, ours
@@ -345,7 +346,7 @@ class Documents:
         found = engine("-", {"do": "gist", "parts": all_, "spoken": row["spoken"], "day": row["made"], "people": []})
         file = self.original(ident, row["kind"])
         return {"id": ident, "name": row["name"], "seconds": row["seconds"], "made": row["made"], "language": row["language"], "missing": row["missing"], "link": row["link"], "film": row["kind"] in recordings.FILM,
-                "play": self.player.address(file, row["kind"]) if row["kind"] in recordings.MEDIA else "", "loud": json.loads(row["loud"]), "spoken": all_[:row["spoken"]],
+                "play": self.player.address(file, row["kind"], file != self.own(ident, row["kind"])) if row["kind"] in recordings.MEDIA else "", "loud": json.loads(row["loud"]), "spoken": all_[:row["spoken"]],
                 "shown": [{"text": p["text"], "at": p["places"][0][2], "to": p["places"][-1][3]} for p in all_[row["spoken"]:]], "todo": found["todo"], "chapters": found["chapters"]}
 
     def original(self, ident, kind):
@@ -680,7 +681,7 @@ def word(place):
         check.StartDoctypeDeclHandler = check.EntityDeclHandler = unsafe
         check.Parse(raw, True)
         body = ElementTree.fromstring(raw).find(space + "body")
-    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError, expat.ExpatError, RuntimeError):
+    except (zipfile.BadZipFile, zlib.error, EOFError, KeyError, ElementTree.ParseError, expat.ExpatError, RuntimeError):
         raise ValueError("This isn't a Word file, or it is damaged.") from None
     def said(node):
         return "".join({"t": n.text or "", "tab": "\t", "br": "\n", "p": "\n"}.get(n.tag[len(space):], "") for n in node.iter() if n.tag.startswith(space)).strip("\n")

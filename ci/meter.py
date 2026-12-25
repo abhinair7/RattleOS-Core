@@ -65,7 +65,7 @@ class Maker(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if "messages" not in body:  # RattleOS knocks once before it takes a server.
             return self.whole({"error": {"message": "Say something."}}, 400)
-        want, claude, ollama = Maker.wants[body["user"]], self.path == "/v1/messages", self.path.startswith("/api/")
+        want, claude, ollama = Maker.wants[body.get("user")], self.path == "/v1/messages", self.path.startswith("/api/")
         read, words = sum(tokens(m["content"]) for m in body["messages"]), want["words"].split(" ")
         cached = int(read * want.get("cached", 0))
         row = {"model": body["model"], "read": read, "cached": cached, "wrote": 0, "key": self.headers.get("Authorization")}

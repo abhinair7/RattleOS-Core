@@ -1,0 +1,16 @@
+RattleOS
+Copyright (c) 2026 Abhishek Nair
+
+The code is under the MIT license (LICENSE). Use it, change it and sell what you
+make with it, and keep the license and the copyright line with every copy.
+
+The license covers the code and not the name. If you publish a changed version,
+please give it a name of its own, so that nobody takes it for this one.
+
+The kernel is written in Rattle, a language by Anthropic. RattleOS is not made or
+endorsed by Anthropic, nor by any other company whose product it can connect to.
+
+What ships with RattleOS and belongs to others
+  three.js                       MIT, see launcher/three/LICENSE
+  Rust packages in the engine    MIT, Apache-2.0, Unlicense and Unicode-3.0, listed in engine/Cargo.lock
+The photographs were made with an image model. art/README.md has the prompts.

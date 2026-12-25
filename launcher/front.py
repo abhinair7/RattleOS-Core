@@ -12,6 +12,7 @@ import time
 from apps import business, server
 from apps.ask import QUESTION
 
+from . import memory
 from .bases import ask as engine
 
 READS = [name for name, op in business.OPERATIONS.items() if not op[1]]
@@ -173,7 +174,7 @@ def spawn(desk, body):
     records = [r["name"] for r in ready["reads"] if r["name"] not in without and r["name"] not in held]
     return desk.agents.start({
         **settings, "ask": text if full == text else earlier, "rules": f"{case['rules']}\n{works(desk, records)}", "model": picked, "veil": veil,
-        "facts": told(found, ready["about"], desk.ready()["currency"]), "others": [] if body.get("model") else [m["id"] for m in here[1:]],
+        "facts": "\n\n".join(filter(None, [told(found, ready["about"], desk.ready()["currency"]), "" if "facts" in without else memory.told(desk, full, veil or remote, 6)[0]])), "others": [] if body.get("model") else [m["id"] for m in here[1:]],
         "records": records,
         "documents": [d["id"] for d in ready["documents"] if d["id"] not in without],
     })

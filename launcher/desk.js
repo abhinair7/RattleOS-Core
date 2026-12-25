@@ -21,6 +21,7 @@ const APPS = {
   stick: { name: 'USB stick', size: [1240, 800], full: true, icon: 'M8 11h8v10H8zM9.500 3h5v8h-5zM11.500 6h1', make: w => stick(w) },
   proof: { name: 'Rattle kernel', size: [1180, 780], icon: 'M12 3l8 3v5.500c0 4.700-3.300 8-8 9.500-4.700-1.500-8-4.800-8-9.500V6zM8.500 12l2.500 2.500 4.500-5', make: proof },
   compute: { name: 'Compute', size: [1160, 740], icon: 'M4 5h16v6H4zM4 13h16v6H4zM8 8h.01M8 16h.01', make: compute },
+  prompts: { name: 'Prompt tests', size: [1120, 760], icon: 'M12 4V20M7 20H17M5 7H19M5 7L2.5 13H7.5ZM19 7L16.5 13H21.5Z', make: w => prompts(w) },
   tune: { name: 'Best setup', size: [1060, 760], icon: 'M4 7H14M18 7H20M4 17H8M12 17H20M16 5V9M10 15V19', make: w => tune(w) },
   scale: { name: 'Scale', size: [1060, 760], icon: 'M4 20V14M10 20V10M16 20V6M22 20H2', make: w => scale(w) },
   machine: { name: 'Machining', size: [1240, 800], icon: 'M4 20h16M6 20V8h12v12M9 4h6v7h-6zM12 11v5', make: w => machining(w) },
@@ -35,6 +36,7 @@ const APPS = {
   answer: { name: 'Answer', size: [980, 700], icon: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM16 16l4.500 4.500', make: w => answered(w) },
   health: { name: 'Health', size: [980, 760], icon: 'M3 12h4l3-8 4 16 3-8h4', make: w => health(w) },
   documents: { name: 'Documents', size: [1180, 760], icon: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7', make: documents },
+  memory: { name: 'Memory', size: [1080, 720], icon: 'M5 4h13v16H5zM8 4v16M11 8h4M11 12h4', make: memories },
   traces: { name: 'AI cost and speed', size: [1180, 760], icon: 'M3 6h8M7 12h9M12 18h9', make: metered },
   accounts: { name: 'Accounts', size: [820, 660], icon: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20.500c.5-4 3.500-6 7.500-6s7 2 7.500 6', make: accounts },
   setup: { name: 'AI setup', size: [1180, 760], icon: 'M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100', make: () => ({ show: h('iframe', { src: '/setup', title: 'AI setup', onload: wear }) }) },
@@ -92,9 +94,9 @@ const TOOLS = Object.fromEntries([
 const DESKTOP = ['industry', 'builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
 const GROUPS = [
   ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'customers', 'orders', 'stock', 'invoices', 'bring']],
-  ['Look and ask', ['assistant', 'work', 'reports', 'documents', TOOLS.query]],
+  ['Look and ask', ['assistant', 'memory', 'work', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
-  ['Models', ['tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
+  ['Models', ['prompts', 'tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
   ['Protect', ['stick', 'shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
   ['System', ['data', 'compute', 'accounts', 'setup']],
@@ -108,14 +110,14 @@ function menu() {
   const fill = words => grid.replaceChildren(...(S.company ? GROUPS : [['', ['setup']]]).map(([name, all]) => [name, name.toLowerCase().includes(words.trim().toLowerCase()) ? all : all.filter(x => fits(x, words.trim()))]).filter(([, all]) => all.length).map(group)), find = h('input', { type: 'search', placeholder: 'Find an app or tool', 'aria-label': 'Find an app or tool', style: 'width:100%', oninput: () => fill(find.value), onkeydown: e => e.key === 'Enter' && grid.querySelector('button')?.click() });
   fill(''); box.replaceChildren(find, grid, h('footer', {}, h('span', { class: 'dim' }, S.company?.name || 'RattleOS'), h('button', { class: 'plain', onclick: () => { menu(); film(); } }, 'Play the film'))); find.focus();
 }
-// The first question is what the company does, in its own words. The answer opens the plan that fits it, and nothing else is needed.
+// The first question is what the company does, in its own words. The start comes next, whatever they came to do. The plan that fits their work is one click away.
 function hello() {
   const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean), euro = /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '');
   const does = h('input', { maxLength: 400, placeholder: 'We service rooftop units, 40 technicians', autocomplete: 'off' }), name = h('input', { maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', { selected: c === (euro ? 'EUR' : away[here] || 'USD') }, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), error = h('p', { class: 'error', role: 'alert' });
   const setUp = async sample => {
     error.textContent = ''; if (!sample && !name.value.trim()) { error.textContent = 'Give your company a name first.'; return name.focus(); }
     try { S = await api('/api/desk/start', { name: name.value.trim() || 'Example company', currency: currency.value, tax: tax.value || '0', sample }); } catch (x) { return error.textContent = x.message; }
-    const plan = does.value.trim() && await api('/api/desk/industry', { do: 'say', text: does.value }).then(d => d.plan).catch(() => null); $('hello').hidden = true; ready(); if (plan) launch('industry');
+    if (does.value.trim()) await api('/api/desk/industry', { do: 'say', text: does.value }).catch(() => null); $('hello').hidden = true; ready();
   };
   $('hello').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); setUp(false); } }, h('h1', {}, 'What does your company do?'), h('label', {}, 'In your own words', does), h('label', {}, 'Company name', name), h('details', {}, h('summary', {}, 'Currency and sales tax'), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax))), error,
     h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: () => setUp(true) }, 'Try it with a made-up factory'), h('button', { class: 'do main' }, 'Start')), h('p', { class: 'dim' }, 'Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) does.focus(); onSticks($('hello'));

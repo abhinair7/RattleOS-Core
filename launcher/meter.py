@@ -11,7 +11,7 @@ Claude is asked by Claude Code, which signs in by itself and doesn't come throug
 """
 
 from collections import deque
-from contextlib import closing
+from contextlib import closing, nullcontext
 from datetime import datetime
 import hashlib
 from http.client import HTTPConnection, HTTPException
@@ -185,7 +185,7 @@ class Meter:
         if chosen["place"] != "server":
             return {"place": "ollama", "address": self.desk.agents.ollama, "model": chosen["id"]}
         address = self.server(chosen["server"])[0].rstrip("/")
-        return {"place": "openai", "address": address if address.endswith("/v1") else f"{address}/v1", "model": chosen["model"]}
+        return {"place": "openai", "address": address if address.endswith(("/v1", "/openai")) else f"{address}/v1", "model": chosen["model"]}
 
     def way(self, app, chosen, what="Question", run="", waited=0.0, **settings):
         """How a run reaches its model: the door, and a pass for this model only. `waited` is how many seconds it stood in the line before,
@@ -195,6 +195,7 @@ class Meter:
         with self.lock:
             self.passes = {k: p for k, p in self.passes.items() if now - p["used"] < LASTS}
             self.passes[hashed(key)] = {"app": app, "name": called(app), "what": what, "run": run, "model": chosen, "used": now, "waited": waited}
+        settings = {**settings, "newer": True} if chosen.get("maker") == "openai" else settings  # It has another word for the longest answer.
         return {**settings, "place": "ollama" if ours else "openai", "address": address if ours else f"{address}/v1", "model": chosen["id"] if ours else chosen["model"], "key": key}
 
     def over(self, run):
@@ -202,12 +203,16 @@ class Meter:
         with self.lock:
             self.passes = {k: p for k, p in self.passes.items() if p["run"] != run}
 
-    def ask(self, app, chosen, request, seconds=180, what="Draft", wait=15, errand=None):
-        """One question to a model on this computer. Returns what the model wrote. `wait` is how long it may stand in the line before, and
-        `errand` a dict by which `leave` ends it from elsewhere."""
-        run, began, errand = secrets.token_hex(8), time.monotonic(), {} if errand is None else errand
+    def ask(self, app, chosen, request, seconds=180, what="Draft", wait=15, errand=None, whole=False, background=False):
+        """One question to a model on this computer or the company's server. Returns what the model wrote, and with `whole` also how much it
+        read and wrote and how long that took. `wait` is how long it may stand in the line before, and `errand` a dict by which `leave`
+        ends it from elsewhere."""
+        run, began, errand, ours = secrets.token_hex(8), time.monotonic(), {} if errand is None else errand, chosen["place"] != "server"
+        if not ours:  # A server speaks the other language.
+            how = request.get("options") or {}
+            request = {"messages": request["messages"], **({"max_completion_tokens": how.get("num_predict", 1500)} if chosen.get("maker") == "openai" else {"temperature": how.get("temperature", 0), "max_tokens": how.get("num_predict", 1500)})}
         try:
-            with inference.use(f"{called(app)} {what.lower()}", timeout=wait, cancelled=lambda: "left" in errand):
+            with inference.use(f"{called(app)} {what.lower()}", timeout=wait, background=background, cancelled=lambda: "left" in errand) if ours else nullcontext():
                 way = self.way(app, chosen, what, run, time.monotonic() - began)
                 at = urlsplit(way["address"])
                 with closing(HTTPConnection(at.hostname, at.port, timeout=seconds)) as line:
@@ -215,12 +220,18 @@ class Meter:
                     errand["line"] = line.sock
                     if "left" in errand:
                         raise ValueError("It was stopped.")
-                    line.request("POST", f"{at.path}/api/chat", json.dumps({**request, "model": way["model"], "stream": False}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {way['key']}"})
+                    asked = time.monotonic()
+                    line.request("POST", f"{at.path}/{'api/chat' if ours else 'chat/completions'}", json.dumps({**request, "model": way["model"], "stream": False}).encode(), {"Content-Type": "application/json", "Authorization": f"Bearer {way['key']}"})
                     answer = line.getresponse()
                     said = answer.read(4_000_000)
                     if answer.status != 200:
                         raise OSError(f"HTTP Error {answer.status}: {answer.reason}")
-                    return json.loads(said)["message"]["content"]
+                    said = json.loads(said)
+                    text = (said if ours else said["choices"][0])["message"]["content"] or ""
+                    if not whole:
+                        return text
+                    count = {"read": said.get("prompt_eval_count"), "wrote": said.get("eval_count")} if ours else {"read": (said.get("usage") or {}).get("prompt_tokens"), "wrote": (said.get("usage") or {}).get("completion_tokens")}
+                    return {"text": text, **count, "seconds": time.monotonic() - asked - (said.get("load_duration") or 0) / 1e9}
         except (OSError, HTTPException) as error:
             raise ValueError("It was stopped.") if "left" in errand else error if isinstance(error, OSError) else OSError(str(error)) from None
         finally:
@@ -393,7 +404,7 @@ class Meter:
             if not self.writer:
                 self.writer = threading.Thread(target=self.write, daemon=True)
                 self.writer.start()
-        self.rows.put([when.strftime("%Y-%m-%d"), when.strftime("%H:%M:%S"), app, what, model.get("label") or model["id"], WHERE[model["place"]], ENDS[state], seconds(total), seconds(waited), seconds(load), seconds(first), read, cached, wrote,
+        self.rows.put([when.strftime("%Y-%m-%d"), when.strftime("%H:%M:%S"), app, what, model.get("label") or model["id"], WHERE["cloud" if model.get("maker") else model["place"]], ENDS[state], seconds(total), seconds(waited), seconds(load), seconds(first), read, cached, wrote,
                        COUNTED[counted], None if cost is None else round(cost, 8), run])
 
     def write(self):

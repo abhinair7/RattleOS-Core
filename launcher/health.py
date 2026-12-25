@@ -83,8 +83,12 @@ class Health:
                 with urllib.request.urlopen(f"{placement.OLLAMA}/api/tags", timeout=2) as answer:
                     count = len(json.loads(answer.read(4_000_000)).get("models") or [])
             except (OSError, ValueError):
+                count = None
+            # Nothing needs a model. It is worth a word only where a person chose that an app asks one on this computer.
+            wants = any((rule or {}).get("place") == "here" for rule in (self.links.view().get("apps") or {}).values())
+            if count is None and wants:
                 return "warn", "Ollama isn't running, so no model answers on this computer"
-            return ("ok" if count else "warn"), f"{count} on this computer"
+            return ("warn" if wants and not count else "ok"), f"{count or 'None'} on this computer"
 
         def connections():
             held = self.links.view()

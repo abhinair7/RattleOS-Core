@@ -10,7 +10,10 @@
 use crate::ask::{FILLER, LEADS, SOFT, Span, Word, apart, number, say, span, split, stems};
 use serde_json::{Value, json};
 
-pub struct Col { pub name: String, pub kind: String, pub values: Vec<String>, pub ahead: bool }
+/// `core` is what the column is called in its own table, if that is another one: the "City" in "Customer City". `also` are other names
+/// for what it names.
+pub struct Col { pub name: String, pub kind: String, pub values: Vec<String>, pub ahead: bool, pub core: Option<String>, pub also: Vec<String> }
+impl Col { fn mine(&self) -> bool { self.core.is_none() } }
 
 /// Names of dates that say something is over with. "Not renewed" is an empty "Renewed on".
 const DONE: [&str; 22] = ["renew", "paid", "receiv", "back", "solv", "close", "finish", "done", "confirm", "arriv", "bill", "answer", "approv", "repair", "fix", "deliver", "complet", "return", "ship", "cancel", "sign", "invoic"];
@@ -27,15 +30,37 @@ const SHORT: [&str; 9] = ["fast", "faster", "fastest", "quick", "quicker", "quic
 const NUMBERS: [&str; 2] = ["number", "whole"];
 const TEXTS: [&str; 2] = ["text", "choice"];
 const NOUNS: &str = "row record entry line item list table file database";
-const MORE: &str = "together sum combined up come comes go goes get gets got show list give find see display belong left remaining already yet still currently both new they still each_ use make";
+const MORE: &str = "guy guys folk anybody anyone everybody everyone together sum combined up come comes go goes get gets got show list give find see display belong left remaining already yet still currently both new they still each_ use make";
 
-fn same(a: &str, b: &str) -> bool { a == b || a.len() >= 4 && b.len() >= 4 && (a.strip_prefix(b).or_else(|| b.strip_prefix(a))).is_some_and(|rest| ["s", "e", "d", "ed", "al", "ation", "ing", "er", "ment", "y", "ly", "r"].contains(&rest)) }
+pub fn same(a: &str, b: &str) -> bool { a == b || a.len() >= 4 && b.len() >= 4 && (a.strip_prefix(b).or_else(|| b.strip_prefix(a))).is_some_and(|rest| ["s", "e", "d", "ed", "al", "ation", "ing", "er", "ment", "y", "ly", "r"].contains(&rest)) }
+
+/// How people shorten the names of columns, and what they stand for.
+const SHORTENED: [(&str, &str); 44] = [("amt", "amount"), ("qty", "quantity"), ("cust", "customer"), ("inv", "invoice"), ("acct", "account"), ("exp", "expire"), ("insp", "inspection"), ("med", "medical"), ("dept", "department"), ("mgr", "manager"), ("addr", "address"),
+    ("emp", "employee"), ("desc", "description"), ("svc", "service"), ("maint", "maintenance"), ("equip", "equipment"), ("hrs", "hour"), ("hr", "hour"), ("avg", "average"), ("tot", "total"), ("bal", "balance"), ("pmt", "payment"), ("pymt", "payment"), ("rcvd", "received"), ("recd", "received"),
+    ("appt", "appointment"), ("veh", "vehicle"), ("lic", "license"), ("cert", "certificate"), ("loc", "location"), ("mfr", "manufacturer"), ("mfg", "manufacturing"), ("wt", "weight"), ("wgt", "weight"), ("sched", "scheduled"), ("compl", "completed"), ("del", "delivery"), ("pu", "pickup"), ("tel", "telephone"),
+    ("ref", "reference"), ("yr", "year"), ("mo", "month"), ("wk", "week"), ("whse", "warehouse")];
 
 /// One form for verbs whose forms differ too much for a rule: "spent" and "spending" are both "spend".
-fn root(stem: &str) -> &str {
+pub fn root(stem: &str) -> &str {
     match stem { "spent" => "spend", "written" | "wrot" => "writ", "took" | "taken" => "tak", "sold" => "sell", "bought" => "buy", "sent" => "send", "mad" => "mak", "began" | "begun" => "begin", "brok" | "broken" => "break", "lost" => "los", _ => stem }
 }
-fn roots(text: &str) -> Vec<String> { stems(text).iter().map(|s| root(s).to_string()).collect() }
+pub fn roots(text: &str) -> Vec<String> { stems(text).iter().map(|s| root(s).to_string()).collect() }
+/// "Hourly" is a way to be paid, and not the word "hours". So a value that ends like this has to be said like this.
+pub fn as_said(value: &str, question: &str) -> bool {
+    let ly = |t: &str| t.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() > 4 && w.ends_with("ly")).map(String::from).collect::<Vec<_>>();
+    let heard = ly(question);
+    ly(value).iter().all(|w| heard.contains(w))
+}
+/// The words of a column's name, with short forms written out: "PU Date" is the date of the pickup.
+pub fn full(name: &str) -> Vec<String> { name.split_whitespace().flat_map(|w| roots(SHORTENED.iter().find(|s| w.trim_end_matches('.').eq_ignore_ascii_case(s.0)).map_or(w, |s| s.1))).collect() }
+/// A question with the short forms written out that stand in the names of these columns.
+pub fn written_out<'a>(question: &str, names: impl Iterator<Item = &'a str>) -> String {
+    let used: Vec<String> = names.flat_map(|n| n.split_whitespace().map(|w| w.trim_end_matches('.').to_lowercase()).collect::<Vec<_>>()).filter(|w| SHORTENED.iter().any(|s| s.0 == w)).collect();
+    question.split(' ').map(|w| {
+        let bare = w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
+        SHORTENED.iter().find(|s| s.0 == bare && used.contains(&bare)).map_or(w.to_string(), |s| w.to_lowercase().replacen(s.0, s.1, 1))
+    }).collect::<Vec<_>>().join(" ")
+}
 fn unit(stem: &str) -> Option<f64> { UNITS.iter().find(|u| u.0 == stem).map(|u| u.1) }
 
 /// What compares with a number: which way, with how many words, and whether it is said of a length of time.
@@ -53,7 +78,7 @@ fn compares(a: &str, b: &str) -> Option<(&'static str, usize, bool)> {
     })
 }
 
-struct Reader<'a> { w: Vec<Word>, used: Vec<bool>, cols: &'a [Col], stems: Vec<Vec<String>>, conds: Vec<(usize, Value, String)>, notes: Vec<String>, seen: Vec<usize> }
+struct Reader<'a> { w: Vec<Word>, used: Vec<bool>, cols: &'a [Col], stems: Vec<Vec<String>>, core: Vec<Vec<String>>, titles: Vec<String>, conds: Vec<(usize, Value, String)>, notes: Vec<String>, seen: Vec<usize> }
 
 impl Reader<'_> {
     fn stem(&self, i: usize) -> &str { self.w.get(i).map_or("", |w| w.stem.as_str()) }
@@ -70,11 +95,15 @@ impl Reader<'_> {
         for c in (0..self.cols.len()).filter(may) {
             let name = &self.stems[c];
             for from in 0..name.len() { for to in (from + 1..=name.len()).rev() {
-                if !self.at(i, &name[from..to]) { continue }
-                let weight = (to - from) * 10 + if to - from == name.len() { 5 } else { 0 };
+                // "Customer" alone doesn't mean the customer's city.
+                if !self.at(i, &name[from..to]) || !self.core[c].is_empty() && !name[from..to].iter().any(|s| self.core[c].contains(s)) { continue }
+                // The "fuel" of Fuel Log says which table is meant, and not its column Fuel Card.
+                if to - from < name.len() && self.core[c].is_empty() && name[from..to].iter().all(|s| self.titles.iter().any(|t| same(t, s))) { continue }
+                let weight = (to - from) * 10 + if to - from == name.len() { 5 } else if name[from..to] == self.core[c][..] { 4 } else { 0 };
                 if best.is_none_or(|b| weight > b.2) { best = Some((c, to - from, weight)) }
                 break;
             } }
+            if self.cols[c].also.iter().any(|s| same(&self.w[i].stem, s)) && best.is_none_or(|b| b.2 < 12) { best = Some((c, 1, 12)) }
         }
         best.map(|b| (b.0, b.1))
     }
@@ -83,7 +112,7 @@ impl Reader<'_> {
         for line in KIN {
             let words: Vec<Vec<String>> = line.split('|').map(roots).collect();
             let Some(hit) = words.iter().filter(|p| self.at(i, p)).max_by_key(|p| p.len()) else { continue };
-            let fits: Vec<usize> = (0..self.cols.len()).filter(|&c| (kinds.is_empty() || kinds.contains(&self.cols[c].kind.as_str())) && self.stems[c].iter().any(|s| words.iter().any(|p| p.len() == 1 && same(s, &p[0])))).collect();
+            let fits: Vec<usize> = (0..self.cols.len()).filter(|&c| (kinds.is_empty() || kinds.contains(&self.cols[c].kind.as_str())) && (if self.core[c].is_empty() { &self.stems[c] } else { &self.core[c] }).iter().any(|s| words.iter().any(|p| p.len() == 1 && same(s, &p[0])))).collect();
             if let [one] = fits[..] { return Some((one, hit.len())) }
         }
         None
@@ -92,7 +121,7 @@ impl Reader<'_> {
     fn denied(&mut self, i: usize) -> bool {
         for k in (i.saturating_sub(4)..i).rev() {
             if ["not", "no", "without", "never", "nobody", "missing"].contains(&self.raw(k)) && !self.used[k] { self.used[k] = true; return true }
-            if !self.used[k] && !["have", "be", "been", "get", "a", "an", "any", "has", "did", "do"].contains(&self.raw(k)) && !["have", "be", "do"].contains(&self.stem(k)) { return false }
+            if !self.used[k] && !["have", "be", "been", "get", "a", "an", "any", "has", "did", "do", "in", "at", "from", "the", "for"].contains(&self.raw(k)) && !["have", "be", "do"].contains(&self.stem(k)) { return false }
         }
         false
     }
@@ -123,6 +152,8 @@ impl Reader<'_> {
     }
 }
 
+/// A number that only names something, as "Customer ID" or "Truck #". Adding those up means nothing.
+fn label(c: &Col) -> bool { c.kind == "whole" && c.name.to_lowercase().split([' ', '_']).next_back().is_some_and(|w| ["id", "no", "no.", "nr", "nr.", "number", "code", "#", "zip", "year", "key"].contains(&w) || w.len() > 1 && w.ends_with('#')) }
 fn finished(name: &[String]) -> bool { name.iter().any(|s| DONE.iter().any(|d| s.starts_with(d))) }
 /// A column that holds how long something took. "Miles/day" holds a speed.
 fn timed(c: &Col, name: &[String]) -> bool { NUMBERS.contains(&c.kind.as_str()) && !moneyed(c, name) && !c.name.contains('/') && !name.iter().any(|s| s == "per") && name.iter().any(|s| unit(s).is_some() || ["duration", "tim", "elaps", "tak"].contains(&s.as_str())) }
@@ -130,32 +161,57 @@ fn moneyed(c: &Col, name: &[String]) -> bool { ["number", "whole"].contains(&c.k
 
 /// What a question asks of a table with these columns. `title` is how the table is called.
 pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
-    let mut asked = question.to_lowercase();
+    let mut said = understood(question, title, cols, today);
+    // A word that is part of a longer value: "Keller" for "Keller Pump Co". It counts only if it stands in one column.
+    let mut left = vec![];
+    for unknown in said["unknown"].as_array().cloned().unwrap_or_default() {
+        let w = unknown.as_str().unwrap_or("").to_string();
+        let held: Vec<&Col> = if w.chars().count() < 3 || ["not", "out", "off", "for", "the", "and", "are"].contains(&w.as_str()) { vec![] } else { cols.iter().filter(|c| c.values.iter().any(|v| v.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|p| p == w))).collect() };
+        let [c] = held[..] else { left.push(unknown); continue };
+        for (key, one) in [("where", json!({"column": c.name, "is": "has", "value": w})), ("said", json!(format!("{} has “{w}”", c.name)))] { if let Some(a) = said[key].as_array_mut() { a.push(one) } }
+        if let Some(a) = said["seen"].as_array_mut().filter(|a| !a.contains(&json!(c.name))) { a.push(json!(c.name)) }
+    }
+    said["unknown"] = json!(left);
+    said
+}
+
+fn understood(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
+    let mut asked = crate::ask::from_now(question);
     for lead in LEADS.split('|') { if let Some(rest) = asked.strip_prefix(lead).filter(|r| r.starts_with([' ', ','])) { asked = rest.trim_start_matches([' ', ',']).to_string(); break } }
-    let asked = asked.replace("within the next", "in the next").replace("within", "in the next").replace("in less than", "in the next").replace("in the next the next", "in the next").replace("over the next", "in the next").replace("n't", " not");
-    let w: Vec<Word> = split(&asked).into_iter().map(|mut w| { if w.raw == "unconfirmed" || w.raw.starts_with("un") && w.raw.len() > 6 && !["under", "until", "unit", "units", "union", "unique", "university"].contains(&w.raw.as_str()) { w.sign = true } w }).collect();
+    let asked = asked.replace("other than", "not").replace("apart from", "not").replace("except for", "not").replace("except", "not").replace("excluding", "not").replace("within the next", "in the next").replace("within", "in the next").replace("in less than", "in the next").replace("in the next the next", "in the next").replace("over the next", "in the next").replace("n't", " not")
+        .replace("broken out by", "by").replace("broken down by", "by").replace("split by", "by").replace("grouped by", "by").replace(" at all", "").replace("picked up", "pickup").replace("picking up", "pickup").replace("pick up", "pickup")
+        .replace("owe us money", "have not paid").replace("owes us money", "has not paid").replace("owe us", "have not paid").replace("owes us", "has not paid");
+    let w: Vec<Word> = split(&asked).into_iter().map(|mut w| { if w.raw.starts_with("un") && w.raw.len() > 5 && !["under", "until", "unit", "units", "union", "unions", "unique", "university", "unless", "uncles", "unisex", "united"].contains(&w.raw.as_str()) { w.sign = true } w }).collect();
     // "Unpaid" is "not paid", said in one word.
     let mut words: Vec<Word> = vec![];
     for one in w { if one.sign && one.raw.starts_with("un") { words.extend(split(&format!("not {}", &one.raw[2..]))) } else { words.push(one) } }
     for one in &mut words { one.stem = root(&one.stem).to_string() }
-    let names: Vec<Vec<String>> = cols.iter().map(|c| roots(&c.name).into_iter().filter(|s| !["on", "at", "of", "the", "in", "a"].contains(&s.as_str())).collect()).collect();
-    let mut r = Reader { used: vec![false; words.len()], w: words, cols, stems: names, conds: vec![], notes: vec![], seen: vec![] };
+    let called = |name: &str| -> Vec<String> { full(name).into_iter().filter(|s| !["on", "at", "of", "the", "in", "a"].contains(&s.as_str())).collect() };
+    let names: Vec<Vec<String>> = cols.iter().map(|c| called(&c.name)).collect();
+    let core = cols.iter().map(|c| c.core.as_deref().map_or(vec![], called)).collect();
+    let mut r = Reader { used: vec![false; words.len()], w: words, cols, stems: names, core, titles: roots(title), conds: vec![], notes: vec![], seen: vec![] };
     let n = r.w.len();
     let titles = roots(title);
 
     // Values that stand in the table, the longest first: "Memorial Dr" in Site.
-    let mut held: Vec<(usize, &String, Vec<String>)> = cols.iter().enumerate().filter(|(_, c)| c.kind == "text" || c.kind == "choice").flat_map(|(i, c)| c.values.iter().map(move |v| (i, v, roots(v)))).filter(|(_, v, s)| !s.is_empty() && s.len() <= 8 && crate::base::truth(v).is_none() && s.iter().any(|x| x.parse::<f64>().is_err() && !FILLER.split_whitespace().any(|f| f == x))).collect();
+    let mut held: Vec<(usize, &String, Vec<String>)> = cols.iter().enumerate().filter(|(_, c)| c.kind == "text" || c.kind == "choice").flat_map(|(i, c)| c.values.iter().map(move |v| (i, v, roots(v)))).filter(|(_, v, s)| !s.is_empty() && s.len() <= 8 && crate::base::truth(v).is_none() && s.iter().any(|x| x.parse::<f64>().is_err() && (!FILLER.split_whitespace().any(|f| f == x) || ["business", "company", "system"].contains(&x.as_str()))))
+        // "Shop" alone isn't "Our Shop".
+        .filter(|(_, v, s)| v.split(|c: char| !c.is_alphanumeric()).filter(|p| !p.is_empty()).count() <= s.len() || asked.contains(&v.to_lowercase())).collect();
     held.sort_by_key(|h| std::cmp::Reverse((h.2.len(), h.1.len())));
     // A word that is a column's whole name means the column, also where a value is called the same: the column Model, and "The model".
     let alone: Vec<String> = r.stems.iter().filter(|name| name.len() == 1).map(|name| name[0].clone()).collect();
     let mut equal: Vec<(usize, Vec<String>, bool)> = vec![];
     for i in 0..n {
         if r.used[i] { continue }
+        // "Did we open" is what somebody did, and not the status Open.
+        let deed = i > 1 && ["we", "they", "you", "i", "he", "she", "it"].contains(&r.raw(i - 1)) && ["did", "do", "does", "have", "has"].contains(&r.raw(i - 2));
+        let vague = |c: usize, s: &[String]| s.len() == 1 && FILLER.split_whitespace().any(|f| f == s[0]) && !titles.iter().chain(&r.stems[c]).any(|t| same(t, r.stem(i + 1)));
         let asks = i > 0 && ["which", "what", "per", "by", "each", "every"].contains(&r.raw(i - 1)) && r.named(i, &TEXTS).or_else(|| r.kin(i, &TEXTS)).is_some();
-        let Some((c, v, s)) = held.iter().find(|(c, _, s)| r.at(i, s) && !(s.len() == 1 && (asks || r.stems[*c].iter().chain(&alone).any(|x| same(x, &s[0]))))) else { continue };
+        let Some((c, v, s)) = held.iter().find(|(c, _, s)| r.at(i, s) && !vague(*c, s) && !(s.len() == 1 && (asks || deed || r.stems[*c].iter().chain(&alone).any(|x| same(x, &s[0]))))) else { continue };
         let (c, v, long) = (*c, (*v).clone(), s.len());
         let not = r.denied(i);
         r.take(i, long);
+        if i > 1 && r.raw(i - 1) == "of" && r.raw(i - 2) == "out" { r.take(i - 2, 2) } // "Out of Memphis"
         match equal.iter_mut().find(|e| e.0 == c && e.2 == not) { Some(e) => { if !e.1.contains(&v) { e.1.push(v) } } None => equal.push((c, vec![v], not)) }
     }
     for i in 1..n.saturating_sub(1) { if !r.used[i] && ["or", "and"].contains(&r.raw(i)) && r.used[i - 1] && r.used[i + 1] { r.used[i] = true } }
@@ -168,12 +224,77 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
     // How it is grouped: "per location", "by type", "for each customer", and by a time: "per month", "weekly".
     let mut by = None;
     let mut step = None;
-    for i in 0..n { if by.is_none() && r.free(i) && ["per", "by", "each", "every"].contains(&r.raw(i)) { if let Some((c, long)) = r.named(i + 1, &["text", "choice", "yes", "date"]).or_else(|| r.kin(i + 1, &["text", "choice"])) { if cols[c].kind != "date" || r.raw(i) != "by" { by = Some(c); r.seen.push(c); r.take(i, long + 1) } } } }
+    // "Done by technicians" says who, and "hours worked by technician" asks for each of them.
+    let doer = |r: &Reader, i: usize| r.raw(i) == "by" && i > 0 && r.raw(i + 1).ends_with('s') && (r.raw(i - 1).ends_with("ed") && !["grouped", "sorted", "ordered", "divided", "summed"].contains(&r.raw(i - 1)) || ["done", "made", "sold", "run", "written", "sent", "given", "taken", "brought"].contains(&r.raw(i - 1)));
+    // "Paid by card" is the name of a column.
+    let within = |r: &Reader, i: usize| i > 0 && cols.iter().any(|c| { let name: Vec<String> = c.name.to_lowercase().split_whitespace().map(String::from).collect(); name.iter().position(|x| x == "by").is_some_and(|b| b <= i && b > 0 && i - b + name.len() <= n && name.iter().enumerate().all(|(k, x)| r.raw(i - b + k) == x)) });
+    // "The average amount per visit" in a list of visits is one number.
+    if (0..n).any(|i| ["average", "mean"].contains(&r.raw(i))) { for i in 0..n { if ["per", "each", "every"].contains(&r.raw(i)) && titles.iter().any(|t| same(t, r.stem(i + 1))) { r.take(i, 2) } } }
+    for i in 0..n { if by.is_none() && r.free(i) && ["per", "by", "each", "every"].contains(&r.raw(i)) && !doer(&r, i) && !within(&r, i) { if let Some((c, long)) = r.named(i + 1, &["text", "choice", "yes", "date"]).or_else(|| r.kin(i + 1, &["text", "choice"])) { if cols[c].kind != "date" || r.raw(i) != "by" { by = Some(c); r.seen.push(c); r.take(i, long + 1) } } } }
     if by.is_none() && cols.iter().any(|c| c.kind == "date") {
         for i in 0..n {
             let (at, long) = if ["per", "by", "each", "every"].contains(&r.raw(i)) { (i + 1, 2) } else if r.raw(i).ends_with("ly") && r.named(i, &[]).is_none() { (i, 1) } else { continue };
             // "By yearly amt" names a column of amounts.
             if step.is_none() && (i..i + long).all(|k| r.free(k)) && r.named(at, &NUMBERS).is_none() { if let Some(s) = ["day", "week", "month", "year"].into_iter().find(|s| *s == r.stem(at)) { step = Some(s); r.take(i, long) } }
+        }
+    }
+
+    let days: Vec<usize> = (0..cols.len()).filter(|&c| cols[c].kind == "date").collect();
+    // "Go by invoice date": which of several dates is meant, said outright.
+    let mut force = None;
+    for i in 1..n {
+        if force.is_some() || !["by", "on"].contains(&r.raw(i)) || !["go", "goes", "going", "went", "based", "count", "counting", "judge"].contains(&r.raw(i - 1)) { continue }
+        let k = i + 1 + usize::from(r.raw(i + 1) == "the");
+        if let Some((c, long)) = r.named(k, &["date"]) { force = Some(c); r.take(i - 1, k + long + 1 - i) }
+    }
+    // "Delivered after the due date": one date of a row against another.
+    let mut later: Option<usize> = None;
+    let against = |r: &mut Reader, a: usize, is: &str, b: usize| { let (x, y) = (cols[a].name.clone(), cols[b].name.clone()); r.seen.push(b); r.add(a, json!({"column": x, "is": is, "other": y}), format!("{x} is {} {y}", match is { "over" => "after", "under" => "before", _ => "not after" })) };
+    for i in 0..n {
+        let Some((a, long)) = r.named(i, &["date"]) else { continue };
+        let mut k = i + long;
+        let is = match (r.raw(k), r.raw(k + 1)) { ("later", "than") => { k += 1; "over" } ("after" | "past", _) => "over", ("before", _) => "under", ("by" | "within", _) => "most", _ => continue };
+        k += 1;
+        while ["the", "its", "their", "his", "her"].contains(&r.raw(k)) { k += 1 }
+        let Some((b, more)) = r.named(k, &["date"]).filter(|(b, _)| *b != a) else { continue };
+        r.take(i, k + more - i);
+        against(&mut r, a, is, b);
+        later = Some(a);
+    }
+    // What a deadline is held against: the date or the tick that says it is done.
+    let deadline = |r: &Reader, c: usize| r.stems[c].iter().any(|s| ["due", "ow", "deadlin", "need", "promis", "requir"].iter().any(|d| s.starts_with(d)));
+    let due: Vec<usize> = days.iter().copied().filter(|&c| cols[c].mine() && deadline(&r, c)).collect();
+    let met: Vec<usize> = (0..cols.len()).filter(|&c| cols[c].mine() && ["date", "yes"].contains(&cols[c].kind.as_str()) && !due.contains(&c) && finished(&r.stems[c].iter().filter(|s| !titles.iter().any(|t| same(t, s))).cloned().collect::<Vec<_>>())).collect();
+    let pair_of = if let ([d], [m]) = (&due[..], &met[..]) { Some((*d, *m)) } else { None };
+    for i in 0..n {
+        let deed = |r: &Reader, k: usize, m: usize| r.stems[m].iter().any(|s| same(s, r.stem(k)) || s.len() >= 5 && r.stem(k).starts_with(s.as_str()));
+        if r.raw(i) != "late" || !r.free(i) { continue }
+        if later.is_some() { r.take(i, 1); if let Some((_, m)) = pair_of { for k in 0..n { if r.free(k) && deed(&r, k, m) { r.take(k, 1) } } } continue }
+        let Some((d, m)) = pair_of.filter(|p| cols[p.1].kind == "date") else { continue };
+        let near = [i.wrapping_sub(1), i + 1].into_iter().find(|&k| deed(&r, k, m));
+        if near.is_none() && !(i > 0 && ["was", "were", "came", "arrived", "went"].contains(&r.raw(i - 1))) { continue }
+        r.take(i, 1);
+        if let Some(k) = near { r.take(k, 1) }
+        against(&mut r, m, "over", d);
+        later = Some(m);
+    }
+
+    // What was paid stands beside what was asked for: "not paid" is then less than that, also where a part was paid.
+    let money = |c: usize| moneyed(&cols[c], &r.stems[c]) && cols[c].mine();
+    let paid: Vec<usize> = (0..cols.len()).filter(|&c| money(c) && r.stems[c].iter().any(|s| s == "paid")).collect();
+    let billed: Vec<usize> = (0..cols.len()).filter(|&c| money(c) && !paid.contains(&c) && r.stems[c].iter().all(|s| ["amount", "total", "invoic", "bill", "charg", "due"].iter().any(|d| s.starts_with(d)))).collect();
+    let mut rest = None;
+    if let ([p], [b]) = (&paid[..], &billed[..]) {
+        for i in 0..n {
+            if !["paid", "outstanding", "owe", "owed"].contains(&r.raw(i)) || !r.free(i) || r.named(i, &[]).is_some_and(|x| x.1 > 1) { continue }
+            let not = r.denied(i);
+            if r.raw(i) == "paid" && !not { continue }
+            let (p, b) = (*p, *b);
+            r.take(i, 1);
+            r.seen.extend([p, b]);
+            r.add(p, json!({"column": cols[p].name, "is": "under", "other": cols[b].name, "blank": true}), format!("{} is less than {}", cols[p].name, cols[b].name));
+            rest = Some((b, p));
+            break;
         }
     }
 
@@ -192,11 +313,20 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
     }
 
     // Dates. The column is the one that is named, or the one that the verb means, or the only one that isn't about being done.
-    let days: Vec<usize> = (0..cols.len()).filter(|&c| cols[c].kind == "date").collect();
     let open: Vec<usize> = days.iter().copied().filter(|&c| !finished(&r.stems[c])).collect();
     let mut about = None;
     for i in 0..n { if about.is_none() { if let Some((c, long)) = r.named(i, &["date"]).or_else(|| r.kin(i, &["date"])) { about = Some((c, i, long)) } } }
-    let which = about.map(|a| a.0).or(open.first().copied()).or(days.first().copied());
+    let own = |all: &[usize]| all.iter().copied().find(|&c| cols[c].mine());
+    let mut which = force.or(about.map(|a| a.0)).or(later).or(own(&open)).or(own(&days));
+    // "Whose leases are up in the next 60 days" is about the end, and "leases in January" could be either.
+    let is = |c: usize, words: &[&str]| r.stems[c].iter().any(|s| words.iter().any(|w| s.starts_with(w)));
+    let mine: Vec<usize> = days.iter().copied().filter(|&c| cols[c].mine()).collect();
+    let (starts, ends): (Vec<usize>, Vec<usize>) = (mine.iter().copied().filter(|&c| is(c, &["start", "begin", "from"])).collect(), mine.iter().copied().filter(|&c| is(c, &["end", "expir", "until", "through"])).collect());
+    if force.is_none() && later.is_none() && let ([a], [b]) = (&starts[..], &ends[..]) && !about.is_some_and(|x| x.0 != *a && x.0 != *b || ["start", "begin", "from", "end", "expir", "until"].iter().any(|w| r.stem(x.1).starts_with(w))) {
+        let says = |words: &[&str]| (0..n).any(|i| r.free(i) && words.contains(&r.raw(i)));
+        which = if says(&["up", "out", "over", "expire", "expires", "expiring", "end", "ends", "ending", "ended", "expired", "lapse", "lapses", "lapsed"]) { Some(*b) } else if says(&["new", "start", "starts", "starting", "started", "begin", "begins", "began"]) { Some(*a) } else { None };
+        about = None;
+    }
     if step.is_some() { by = which }
     // "Over 2000" is an amount wherever there is one to compare, and "ended in January" is the last January and not the next.
     let counts = cols.iter().any(|c| ["number", "whole"].contains(&c.kind.as_str()));
@@ -207,10 +337,17 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
         let mut hit = false;
         while i < n {
             if r.used[i] { i += 1; continue }
-            let past = match r.raw(i) { "overdue" | "late" | "expired" | "lapsed" => 1, "past" if r.stem(i + 1) == "due" => 2, _ => 0 };
+            // A day that is over makes something late only where it was a deadline.
+            let due = cols[c].ahead || r.stems[c].iter().any(|s| ["due", "ow", "deadlin", "need", "promis", "requir", "end", "expir", "valid", "until", "deliver", "ship"].iter().any(|d| s.starts_with(d)));
+            let past = if !due { 0 } else { match r.raw(i) { "overdue" | "late" | "expired" | "lapsed" => 1, "past" if r.stem(i + 1) == "due" => 2, "run" | "ran" if r.raw(i + 1) == "out" && (r.raw(i) == "ran" || (0..i).any(|k| ["has", "have", "already"].contains(&r.raw(k)))) => 2, _ => 0 } };
             if past > 0 {
                 r.take(i, past);
                 r.add(c, json!({"column": cols[c].name, "is": "between", "to": crate::supply::date(today - 1)}), format!("{} was before today", cols[c].name));
+                // What was delivered isn't late any more.
+                if let Some((_, m)) = pair_of.filter(|p| p.0 == c && !r.conds.iter().any(|k| k.0 == p.1)) {
+                    let name = &cols[m].name;
+                    if cols[m].kind == "yes" { r.add(m, json!({"column": name, "is": "not yes"}), format!("{name} isn't Yes")) } else { r.add(m, json!({"column": name, "is": "empty"}), format!("{name} is empty")) }
+                }
                 hit = true;
             } else if let Some((s, long)) = span(&r.w[i..], today).filter(|(_, long)| (i..i + long).all(|k| r.free(k)) && !bare(&r, i, *long)) {
                 let Span { from, to, words, .. } = if s.ahead.is_some() && cols[c].ahead && !gone { let (a, b) = s.ahead.unwrap_or((s.from, s.to)); Span { from: a, to: b, ahead: None, words: String::new() } } else { s };
@@ -227,17 +364,19 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
             i += 1;
         }
         if let Some((_, i, long)) = about { if hit { r.take(i, long) } }
-        if hit && about.is_none() && open.len() > 1 { r.notes.push(format!("There are several dates. This goes by {}.", cols[c].name)) }
+        if hit && about.is_none() && open.iter().filter(|&&c| cols[c].mine()).count() > 1 { r.notes.push(format!("There are several dates. This goes by {}.", cols[c].name)) }
     }
 
     // Empty and filled places: "without a phone", "missing an end date", "with no email".
     for i in 0..n {
         if !r.free(i) { continue }
-        let empty = match r.raw(i) { "without" | "missing" | "lacking" | "blank" | "empty" => true, "no" => true, "with" => false, _ => continue };
+        let empty = match r.raw(i) { "without" | "missing" | "lacking" | "blank" => true, "need" | "needs" => true, "empty" if i == 0 || !["many", "much"].contains(&r.raw(i - 1)) => true, "no" => true, "with" => false, _ => continue };
         let mut k = i + 1;
         while ["a", "an", "any", "the", "no"].contains(&r.raw(k)) && r.free(k) { k += 1 }
         let no = (i + 1..k).any(|j| r.raw(j) == "no");
         if let Some((c, long)) = r.named(k, &[]).or_else(|| r.kin(k, &[])) {
+            // "With a rate over 50" is about the amount, and that there is one goes without saying.
+            if !empty && !no && NUMBERS.contains(&cols[c].kind.as_str()) && (k + long..n.min(k + long + 3)).any(|j| compares(r.raw(j), r.raw(j + 1)).is_some()) { r.take(i, 1); continue }
             r.take(i, k - i + long);
             let empty = empty || no;
             r.add(c, json!({"column": cols[c].name, "is": if empty { "empty" } else { "filled" }}), format!("{} is {}", cols[c].name, if empty { "empty" } else { "filled in" }));
@@ -245,7 +384,7 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
     }
 
     // Lengths of time: "longer than 2 minutes", "over 3 hours". The one column for them, in whatever unit it is.
-    let times: Vec<usize> = (0..cols.len()).filter(|&c| timed(&cols[c], &r.stems[c])).collect();
+    let times: Vec<usize> = (0..cols.len()).filter(|&c| cols[c].mine() && timed(&cols[c], &r.stems[c])).collect();
     let bare: Vec<usize> = times.iter().copied().filter(|&c| r.stems[c].len() == 1).collect();
     let time = if let [one] = times[..] { Some(one) } else if let [one] = bare[..] { Some(one) } else { None };
     let mut paced = false;
@@ -264,12 +403,26 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
     }
 
     // Numbers: "over 5,000", "at least 3 hours". The column is named, or there is one for money, or there is only one.
-    let amounts: Vec<usize> = (0..cols.len()).filter(|&c| NUMBERS.contains(&cols[c].kind.as_str())).collect();
+    let amounts: Vec<usize> = (0..cols.len()).filter(|&c| NUMBERS.contains(&cols[c].kind.as_str()) && !label(&cols[c])).collect();
     let money: Vec<usize> = amounts.iter().copied().filter(|&c| moneyed(&cols[c], &r.stems[c])).collect();
+    // "A price over 20 and a cost under 5": each belongs to the column that is named right before it, or right after its number.
+    for i in 0..n {
+        let Some((is, long, false)) = compares(r.raw(i), r.raw(i + 1)) else { continue };
+        if !r.free(i) || i + long >= n { continue }
+        let Some((v, m)) = number(&r.w[i + long..]) else { continue };
+        let mut k = i;
+        while k > 0 && ["is", "are", "of", "was", "be"].contains(&r.raw(k - 1)) { k -= 1 }
+        let before = (0..k).rev().take(5).filter_map(|j| r.named(j, &NUMBERS).filter(|(_, l)| j + l == k).map(|(c, l)| (c, j, l))).last();
+        let Some((c, j, l)) = before.or_else(|| r.named(i + long + m, &NUMBERS).map(|(c, l)| (c, i + long + m, l))) else { continue };
+        r.take(j, l);
+        r.take(k, i - k + long + m);
+        r.compare(c, is, v);
+        if j > 0 && ["a", "an", "the"].contains(&r.raw(j - 1)) { r.take(j - 1, 1) }
+    }
     let mut chosen = None;
     let mut also = vec![];
     let mut what = "rows";
-    for i in 0..n { if chosen.is_none() { if let Some((c, long)) = r.named(i, &NUMBERS).or_else(|| r.kin(i, &NUMBERS)) {
+    for i in 0..n { if chosen.is_none() { if let Some((c, long)) = r.named(i, &NUMBERS).or_else(|| r.kin(i, &NUMBERS).filter(|_| r.raw(i) != "total" || !(i + 1..n).any(|j| r.named(j, &NUMBERS).is_some()))).filter(|(c, _)| !label(&cols[*c])) {
         also = r.alike(c, i, long, &NUMBERS);
         let c = also.remove(0);
         chosen = Some(c);
@@ -278,7 +431,8 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
         if ["worth", "total", "value"].contains(&r.raw(i)) || i > 1 && r.raw(i - 2) == "how" && r.raw(i - 1) == "many" { what = "sum" }
         r.take(i, long)
     } } }
-    let mut amount = chosen.or(money.first().copied()).or(if let [one] = amounts[..] { Some(one) } else { None });
+    let mine: Vec<usize> = amounts.iter().copied().filter(|&c| cols[c].mine()).collect();
+    let mut amount = chosen.or(own(&money)).or(if let [one] = mine[..] { Some(one) } else { None });
     if let Some(c) = amount {
         for i in 0..n {
             let Some((is, long, false)) = compares(r.raw(i), r.raw(i + 1)) else { continue };
@@ -290,19 +444,36 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
     let mut order: Option<(usize, bool)> = None;
     let mut few: Option<u64> = None;
     let mut rank = None;
+    let mut distinct = None;
     for i in 0..n {
         if !r.free(i) { continue }
         let (a, b) = (r.raw(i).to_string(), r.raw(i + 1).to_string());
+        // "The most open matters": what is said of the matters was read before.
+        let after = (i + 1..n).find(|&k| !r.used[k]).unwrap_or(i + 1);
         // "Which site has the most contracts": the rows are counted for each site, and the site with the most of them is meant.
-        if ["most", "fewest", "least"].contains(&a.as_str()) && r.free(i + 1) && r.named(i + 1, &[]).is_none() && (titles.iter().any(|t| same(t, r.stem(i + 1))) || stems(NOUNS).iter().any(|x| x == r.stem(i + 1)) || i + 2 == n && b.ends_with('s')) {
+        // "Worked on the most units": each unit counts once, however many rows it has.
+        let each = if ["most", "fewest", "least"].contains(&a.as_str()) && !titles.iter().any(|t| same(t, r.stem(i + 1))) { r.named(i + 1, &TEXTS).filter(|(c, long)| *long == r.stems[*c].len()) } else { None };
+        if let Some((c, long)) = each {
+            if by.is_none() { if let Some((g, k, long)) = (0..i).find_map(|k| r.named(k, &TEXTS).or_else(|| r.kin(k, &TEXTS)).filter(|(g, _)| *g != c).map(|(g, long)| (g, k, long))) { by = Some(g); r.seen.push(g); r.take(k, long) } }
+            if by.is_some() { what = "count"; distinct = Some(c); rank = Some(if a == "most" { "most" } else { "fewest" }); r.take(i, 1 + long) }
+            continue;
+        }
+        if ["most", "fewest", "least"].contains(&a.as_str()) && (r.free(i + 1) && r.named(i + 1, &NUMBERS).is_none() || r.free(after)) && (titles.iter().any(|t| same(t, r.stem(after))) || r.named(i + 1, &[]).is_none() && (stems(NOUNS).iter().any(|x| x == r.stem(i + 1)) || i + 2 == n && b.ends_with('s'))) || i + 1 == n && ["most", "fewest", "least"].contains(&a.as_str()) && amount.is_none() && r.free(i) {
             if by.is_none() { if let Some((c, k, long)) = (0..i).find_map(|k| r.named(k, &["text", "choice", "yes"]).or_else(|| r.kin(k, &["text", "choice"])).map(|(c, long)| (c, k, long))) { by = Some(c); r.take(k, long) } }
             // The title of the table stays, since it says which one is meant.
-            if by.is_some() { what = "count"; rank = Some(if a == "most" { "most" } else { "fewest" }); r.take(i, if titles.iter().any(|t| same(t, r.stem(i + 1))) { 1 } else { 2 }) }
+            if by.is_some() { what = "count"; rank = Some(if a == "most" { "most" } else { "fewest" }); r.take(i, if titles.iter().any(|t| same(t, r.stem(after))) { 1 } else { 2 }) }
             continue;
         }
         match (a.as_str(), b.as_str()) {
             ("bring" | "brings" | "earn" | "earns", _) => { if !money.is_empty() { what = "sum"; r.take(i, 1) } }
-            ("how", "many") => { if what != "sum" { what = "count" } r.take(i, 2) }
+            ("how", "many") => {
+                if what != "sum" { what = "count" }
+                // "How many customers": each of them once, if that is what a column names and not what the rows are.
+                let k = i + 2 + usize::from(["different", "distinct"].contains(&r.raw(i + 2)));
+                if what == "count" && !titles.iter().any(|t| same(t, r.stem(k))) { distinct = r.named(k, &TEXTS).filter(|(c, long)| *long == r.stems[*c].len()).map(|f| f.0) }
+                r.take(i, 2)
+            }
+            ("come" | "comes" | "came" | "add" | "adds" | "added", "to" | "up") if amount.is_some() => { what = "sum"; r.take(i, 2) }
             ("how", "long") if time.is_some() => { what = "average"; amount = time; paced = true; r.take(i, 2) }
             (word, _) if time.is_some() && (LONG.contains(&word) || SHORT.contains(&word)) => {
                 let down = LONG.contains(&word);
@@ -315,6 +486,7 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
             ("how", "much") => { what = "sum"; r.take(i, 2) }
             ("number", _) if r.raw(i + 1) == "of" => { what = "count"; r.take(i, 2) }
             ("sum", _) | ("total", _) | ("altogether", _) | ("worth", _) => { if amount.is_some() { what = "sum"; r.take(i, 1) } }
+            ("average" | "mean", "number") => {} // An average of counts would have to know what counts as none.
             ("average", _) | ("mean", _) => { if amount.is_some() { what = "average"; r.take(i, 1) } }
             ("top" | "highest" | "biggest" | "largest" | "most" | "lowest" | "smallest" | "cheapest" | "least", _) => { if let Some(c) = amount {
                 let (up, dear) = (["lowest", "smallest", "cheapest", "least"].contains(&a.as_str()), b == "expensive");
@@ -346,15 +518,19 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
 
     // Columns that are only named, the title of the table, and words that carry nothing.
     let mut shown = vec![];
-    for i in 0..n { if let Some((c, long)) = r.named(i, &[]).or_else(|| r.kin(i, &[])) { shown.push(c); r.seen.push(c); r.take(i, long) } }
+    for i in 0..n { if let Some((c, long)) = r.named(i, &[]).or_else(|| if titles.iter().any(|t| same(t, r.stem(i))) { None } else { r.kin(i, &[]) }) { shown.push(c); r.seen.push(c); r.take(i, long) } }
     let nouns = roots(NOUNS);
     let small: Vec<String> = roots(FILLER).into_iter().chain(roots(MORE)).chain(SOFT.split(' ').map(String::from)).collect();
     // A column that is called by its whole name of several words says which table is meant, as well as the table's own name does.
-    let mut named = !shown.is_empty() || r.stems.iter().any(|name| name.len() > 1 && (0..n).any(|i| i + name.len() <= n && name.iter().enumerate().all(|(k, p)| same(&r.w[i + k].stem, p))));
+    let mut named = !shown.is_empty() || (0..n).any(|i| !nouns.iter().any(|x| x == r.stem(i)) && titles.iter().any(|t| same(t, r.stem(i)))) || r.stems.iter().any(|name| name.len() > 1 && (0..n).any(|i| i + name.len() <= n && name.iter().enumerate().all(|(k, p)| same(&r.w[i + k].stem, p))));
+    // "Current leases", where a lease can be Current, isn't a filler. Better no answer than one about all leases.
+    let state = |r: &Reader, i: usize| !titles.iter().any(|t| same(t, r.stem(i))) && titles.iter().any(|t| same(t, r.stem(i + 1))) && cols.iter().any(|c| c.mine() && ["text", "choice"].contains(&c.kind.as_str()) && c.values.len() <= 12 && c.values.iter().any(|v| roots(v)[..] == [r.stem(i).to_string()]));
+    let states: Vec<bool> = (0..n).map(|i| i + 1 < n && state(&r, i)).collect();
     for i in 0..n {
-        if r.used[i] { continue }
+        if r.used[i] || states[i] { continue }
         let stem = r.stem(i).to_string();
         if titles.iter().any(|t| same(t, &stem) || stem.len() >= 5 && apart(t, &stem) <= 1) { named = true; r.used[i] = true }
+        else if ["or", "nothing", "none", "nobody", "never", "no", "not"].contains(&r.raw(i)) {} // Without them, the answer would be another one.
         else if nouns.contains(&stem) || small.contains(&stem) || small.iter().any(|s| s == r.raw(i)) || ["list", "show", "find", "give", "be", "have", "do", "and"].contains(&stem.as_str()) { r.used[i] = true }
     }
     let mut unknown: Vec<(usize, String)> = (0..n).filter(|&i| !r.used[i]).map(|i| (i, r.raw(i).to_string())).collect();
@@ -364,14 +540,14 @@ pub fn read(question: &str, title: &str, cols: &[Col], today: i64) -> Value {
     let mut seen: Vec<String> = r.seen.iter().map(|&c| cols[c].name.clone()).collect();
     seen.sort();
     seen.dedup();
-    json!({"where": r.conds.iter().map(|c| c.1.clone()).collect::<Vec<_>>(), "said": r.conds.iter().map(|c| c.2.clone()).collect::<Vec<_>>(), "what": what, "amount": if ["sum", "average", "highest", "lowest"].contains(&what) { amount.map(|c| cols[c].name.clone()) } else { None }, "also": also.iter().map(|&c| cols[c].name.clone()).collect::<Vec<_>>(), "step": step, "seen": seen, "money": money.first().map(|c| cols[*c].name.clone()),
+    json!({"where": r.conds.iter().map(|c| c.1.clone()).collect::<Vec<_>>(), "said": r.conds.iter().map(|c| c.2.clone()).collect::<Vec<_>>(), "what": what, "amount": if ["sum", "average", "highest", "lowest"].contains(&what) { match rest { Some((b, p)) if amount.is_none_or(|a| a == b || a == p) => json!({"a": cols[b].name, "op": "minus", "b": cols[p].name}), _ => json!(amount.map(|c| cols[c].name.clone())) } } else { Value::Null }, "also": also.iter().map(|&c| cols[c].name.clone()).collect::<Vec<_>>(), "step": step, "seen": seen, "money": own(&money).map(|c| cols[c].name.clone()), "day": which.map(|c| cols[c].name.clone()), "distinct": distinct.map(|c| cols[c].name.clone()),
         "by": by.map(|c| cols[c].name.clone()), "sort": order.map(|o| cols[o.0].name.clone()), "down": order.is_some_and(|o| o.1), "few": few, "rank": rank, "unknown": unknown.into_iter().map(|u| u.1).collect::<Vec<_>>(), "rows": rows_are, "named": named, "notes": r.notes})
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn col(name: &str, kind: &str, values: &[&str], ahead: bool) -> Col { Col { name: name.into(), kind: kind.into(), values: values.iter().map(|v| v.to_string()).collect(), ahead } }
+    fn col(name: &str, kind: &str, values: &[&str], ahead: bool) -> Col { Col { name: name.into(), kind: kind.into(), values: values.iter().map(|v| v.to_string()).collect(), ahead, core: None, also: vec![] } }
     fn contracts(q: &str) -> Value {
         let cols = [col("Customer", "text", &["Rudy's Diner", "Keller Pump Co"], false), col("Site", "choice", &["Memorial Dr", "Main"], false), col("Yearly Amt", "number", &[], false), col("End Date", "date", &[], true), col("Renewed on", "date", &[], false), col("Phone", "text", &[], false)];
         read(q, "Contracts", &cols, crate::base::days("2026-12-23").unwrap())

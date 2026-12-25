@@ -1,0 +1,48 @@
+{
+ "complaint": [
+  "The seat arrived with a crack in the frame and nobody answers the phone.",
+  "This is the third late delivery this month.",
+  "You charged us twice for invoice 2041.",
+  "The welds on bracket 7 are rough and two of them broke.",
+  "Your driver left the pallets out in the rain.",
+  "We asked for black and got gray again.",
+  "I have been waiting for a call back since Monday.",
+  "The door handle came off on the first day.",
+  "Half of the parts in box 12 are missing.",
+  "The new pump is louder than the old one, and that isn’t acceptable.",
+  "Nobody told us that the delivery was moved.",
+  "The coating is peeling after two weeks.",
+  "Our line stood still for four hours because of your parts.",
+  "The boxes were open when they got here."
+ ],
+ "question": [
+  "Do you ship to Canada?",
+  "What is the lead time for 200 brackets?",
+  "Can the frame take 300 kg?",
+  "Is the pump available with a brass housing?",
+  "Who do I talk to about a drawing?",
+  "Do you have a price list for 2027?",
+  "Which steel do you use for the mounts?",
+  "Can we pick the parts up ourselves?",
+  "Are you open between the years?",
+  "What is the smallest quantity that you make?",
+  "Does the bracket fit an M8 bolt?",
+  "Could you send me the data sheet of the filter?",
+  "Is the old handle still made?"
+ ],
+ "order": [
+  "Please send 40 brackets to our plant in Dayton.",
+  "We need another 12 pump housings by January 20.",
+  "Same as last time, 500 clips.",
+  "I’d like to order two seats, model C.",
+  "Put us down for 100 mounts in February.",
+  "Go ahead with the quote from Tuesday.",
+  "Send 25 more of the gray ones.",
+  "We take the 300 at the price that you offered.",
+  "Our purchase order 7781 is attached, 60 frames.",
+  "Add 10 filters to the order for next week.",
+  "Ship 5 samples to my office, please.",
+  "We want 80 of part 4417, delivered in one go.",
+  "Reorder the hinges, 200 pieces."
+ ]
+}

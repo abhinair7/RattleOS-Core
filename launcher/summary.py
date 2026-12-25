@@ -143,6 +143,10 @@ class Summaries:
             self.desk.meter.leave(self.errands[ident])
         return self.view(body)
 
+    def stop_all(self):
+        for errand in list(self.errands.values()):
+            self.desk.meter.leave(errand)
+
     def under_way(self):
         return [{"kind": "documents", "what": f"{run['what']} of {run['name']}", "began": run["began"], "now": "Waiting for the model" if not run["share"] else f"{run['share']:.0%} read", "model": run["model"]}
                 for run in list(self.running.values()) if not run["error"]]

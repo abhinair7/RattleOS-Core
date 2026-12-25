@@ -55,6 +55,18 @@ READY = [
 ]
 
 
+# Makers of models that a person may have an account with. Nothing here needs one. The addresses were looked up on 2026-12-24.
+MAKERS = {
+    "openai": {"name": "OpenAI", "about": "The models behind ChatGPT", "url": "https://api.openai.com", "keys": "https://platform.openai.com/api-keys"},
+    "xai": {"name": "xAI", "about": "Grok", "url": "https://api.x.ai", "keys": "https://console.x.ai"},
+    "google": {"name": "Google", "about": "Gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai", "keys": "https://aistudio.google.com/apikey"},
+    "mistral": {"name": "Mistral", "about": "Mistral and its smaller models", "url": "https://api.mistral.ai", "keys": "https://console.mistral.ai/api-keys"},
+}
+# A maker lists everything it has. These are for sound, pictures, search or older programs, and can't hold a conversation.
+MUTE = re.compile(r"embed|moderation|whisper|transcri|tts|audio|realtime|speech|voxtral|image|imagine|dall-e|sora|veo|video|ocr|davinci|babbage|turbo-instruct|aqa|live|research", re.I)
+DAY = re.compile(r"-\d{4}-\d\d-\d\d$")
+
+
 # Programs that fetch a package and run it. For those that do more, the words that make them do it.
 RUNNERS = {"npx": None, "bunx": None, "pnpx": None, "uvx": None, "npm": {"exec", "x", "create", "init", "install", "i", "add"}, "pnpm": {"dlx", "exec", "create", "add", "install", "i"}, "yarn": {"dlx", "create", "add"},
            "bun": {"x", "create", "add", "install"}, "pipx": {"run", "install"}, "pip": {"install"}, "uv": {"tool", "run", "add", "pip"}, "deno": {"run"}}
@@ -706,6 +718,7 @@ class Connections:
             "ready": [{**r, "missing": missing(r["id"]) if r.get("needs") else None} for r in READY if r["id"] not in have],
             "apps": {app: self.own(app, held) for app in APPS}, "sealed": self.sealed(),
             "servers": [{**{k: v for k, v in s.items() if k != "secrets"}, "key": bool(s.get("secrets"))} for s in held["servers"]],
+            "makers": [{"id": k, "name": m["name"], "about": m["about"], "keys": m["keys"], "there": any(s.get("maker") == k for s in held["servers"])} for k, m in MAKERS.items()],
             "removed": [r["what"]["name"] for r in held["removed"][-1:] if time.time() - r["when"] < KEEP],
         }
 
@@ -943,10 +956,18 @@ class Connections:
         self.stays()
         with self.lock:
             held = self.load()
-            url = re.sub(r"/v1/?$", "", text(body.get("url"), "An address", 1000).rstrip("/"))
+            maker = MAKERS.get(str(body.get("maker"))) if body.get("maker") else None
+            if body.get("maker"):
+                if not maker:
+                    raise ValueError("There is no such maker here. Add it as a model server with its address.")
+                if any(x.get("maker") == body["maker"] for x in held["servers"]):
+                    raise ValueError(f"{maker['name']} is connected already. Remove it under Servers and accounts first to use another key.")
+                if not body.get("key"):
+                    raise ValueError(f"{maker['name']} needs an API key.")
+            url = maker["url"] if maker else re.sub(r"/v1/?$", "", text(body.get("url"), "An address", 1000).rstrip("/"))
             place(url)
-            name = text(body.get("name"), "A name", 60)
-            s = {"id": slug(name, {x["id"] for x in held["servers"]} | {r["what"]["id"] for r in held["removed"]}), "name": name, "url": url}
+            name = maker["name"] if maker else text(body.get("name"), "A name", 60)
+            s = {"id": slug(name, {x["id"] for x in held["servers"]} | {r["what"]["id"] for r in held["removed"]}), "name": name, "url": url, **({"maker": body["maker"]} if maker else {})}
             if body.get("key"):
                 self.key(s, "SERVER_KEY", body["key"], body.get("days", 90))
             try:
@@ -962,13 +983,23 @@ class Connections:
         headers = {"Content-Type": "application/json"}
         if s.get("secrets"):
             headers["Authorization"] = f"Bearer {vault.get(s['secrets']['SERVER_KEY'])}"
-        with Call("GET", s["url"] + "/v1/models", headers, timeout=15) as call:
+        base = s["url"] + ("" if s["url"].endswith("/openai") else "/v1")  # Google has its own way of writing it.
+        with Call("GET", base + "/models", headers, timeout=15) as call:
+            if s.get("maker") and call.status == 400:  # xAI and Google say it this way. The list takes nothing else that could be wrong.
+                raise Failed(f"{s['name']} refused the key.", 400)
             try:
-                names = [str(m["id"]) for m in json.loads(call.check().read(4_000_000))["data"]][:200]
+                found = json.loads(call.check().read(4_000_000))["data"]
+                if s.get("maker"):  # The newest first. A name with a day in it is left out if the same model stands there without one.
+                    found = sorted(found, key=lambda m: -(m.get("created") or 0))
+                    every = {str(m["id"]) for m in found}
+                    found = [m for m in found if not MUTE.search(str(m["id"])) and not (DAY.search(str(m["id"])) and DAY.sub("", str(m["id"])) in every)]
+                names = [str(m["id"]).removeprefix("models/") for m in found][:200]
             except (ValueError, KeyError, TypeError):
                 raise Failed("It answered, but not with a list of models.") from None
+        if s.get("maker") and names:
+            return names
         # An empty request costs nothing, and shows whether the assistant can talk to it.
-        with Call("POST", s["url"] + "/v1/chat/completions", headers, b"{}", 15) as call:
+        with Call("POST", base + "/chat/completions", headers, b"{}", 15) as call:
             if call.status in (404, 405, 501):
                 raise Failed("It has models, but nothing answers at /v1/chat/completions, which the assistant uses. vLLM, SGLang, llama.cpp and Ollama have it.", call.status)
             if call.status in (401, 403):
@@ -983,7 +1014,7 @@ class Connections:
             held = self.load()
         except ValueError:
             return []
-        return [{"id": f"{s['id']}:{m}", "label": f"{m} on {s['name']}", "cloud": False, "place": "server", "remote": True, "server": s["id"], "model": m}
+        return [{"id": f"{s['id']}:{m}", "label": f"{m} on {s['name']}", "cloud": False, "place": "server", "remote": True, "server": s["id"], "model": m, **({"maker": s["maker"]} if s.get("maker") else {})}
                 for s in held["servers"] for m in s.get("models", [])]
 
     def server(self, ident):

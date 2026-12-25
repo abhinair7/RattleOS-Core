@@ -40,7 +40,7 @@ if sys.platform == "darwin":
     swift = ["swiftc", "-O", "-target", target, "-module-cache-path", ".build/swift-cache", "-file-prefix-map", f"{ROOT}=rattleos"]
     # Only macOS 26 has the speech model that "hear" and "listen" use. On an older one they say so.
     for name, source, *more in (("metal", "infra/fabric/metal.swift"), ("hear", "infra/voice/hear.swift", "-parse-as-library"),
-                                ("read", "infra/documents/read.swift"), ("listen", "infra/documents/listen.swift", "-parse-as-library")):
+                                ("read", "infra/documents/read.swift"), ("listen", "infra/documents/listen.swift", "-parse-as-library"), ("alike", "infra/words/alike.swift")):
         subprocess.run([*swift, *more, source, "-o", folder / name], cwd=ROOT, check=True)
         subprocess.run(["strip", folder / name], check=True)
         subprocess.run(["codesign", "--force", "--sign", "-", folder / name], check=True)

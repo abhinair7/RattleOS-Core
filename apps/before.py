@@ -92,6 +92,7 @@ def told(db, seen, money):
         "faults": ("fault", lambda r: f"{r['kind']}, {of('products', r['product'])}", [("pieces", "Pieces", count), ("outcome", "What became of them", states(rework="Reworked", scrap="Scrapped", customer="Came back from a customer")), ("cost", "Cost", lambda v: money(v) if v is not None else "Not said")]),
         "measures": ("measure", lambda r: r["name"], [("low", "The least", lambda v: "No limit" if v is None else f"{v:g}"), ("high", "The most", lambda v: "No limit" if v is None else f"{v:g}"), ("unit", "Unit", same), ("since", "Limits drawn from", lambda v: v.replace("T", " ") or "The first readings")]),
         "readings": ("measure", lambda r: of("measures", r["measure"]), [("found", "Readings", lambda v: ", ".join(f"{x:g}" for x in json.loads(v)))]),
+        "facts": ("fact", lambda r: f"Fact {r['id']}", [("text", "Remembered", same), ("until", "Until", lambda v: v or ""), ("stays", "Who may read it", lambda v: "Only this computer" if v else "Any model you agree to"), ("ended", "State", lambda v: f"Replaced on {v}" if v else "")]),
         "kept": ("customer", lambda r: of("customers" if r["kind"] == "customer" else "suppliers", r["record"]) if r["record"] else f"All {r['kind']}s", []),
     }
     out = []

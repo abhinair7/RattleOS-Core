@@ -54,7 +54,7 @@ class Care:
 
     def stores(self):
         """Every file that holds data, as [id, name, file, if it has copies]."""
-        out = [("company", "Company records", self.records, True), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "AI answers", self.home / "traces.sqlite", False)]
+        out = [("company", "Company records", self.records, True), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "AI answers", self.home / "traces.sqlite", False), ("prompts", "Prompt tests", self.home / "prompts.sqlite", False)]
         names = {b["id"]: b["name"] for b in self.bases.view()["bases"]}
         # One that lives on a server is checked whenever a backup of it is made. Its file here only says where it is.
         out += [(f"base:{f.parent.name}", names.get(f.parent.name, f.parent.name), f, True) for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite")) if not self.bases.away(f)]

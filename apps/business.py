@@ -12,7 +12,7 @@ import random
 import re
 import sqlite3
 
-from . import before, bring, decisions, making, recall, store, supply
+from . import before, bring, decisions, facts, making, recall, store, supply
 from .records import MONEY, Refused, cents, day, field, find, hushed, moment, named_in, numbered, rows, sheet, stems, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
@@ -53,7 +53,7 @@ CREATE INDEX lines_of ON lines(sale);
 CREATE INDEX jobs_for ON jobs(sale);
 CREATE INDEX steps_of ON steps(product);
 """
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE, WANTED)  # Only ever add to the end. A step that shipped never changes.
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE, WANTED, facts.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -84,7 +84,7 @@ CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purch
 CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
 CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
     UNION SELECT material FROM main.purchase_lines WHERE purchase NOT IN (SELECT id FROM temp.purchases)) THEN 0 ELSE cost END AS cost, stock, reorder FROM main.materials;
-""" + decisions.VEIL + making.VEIL
+""" + decisions.VEIL + making.VEIL + facts.VEIL
 
 
 def staying(db):
@@ -677,6 +677,7 @@ OPERATIONS = {
     **supply.OPERATIONS,
     **decisions.OPERATIONS,
     **making.OPERATIONS,
+    **facts.OPERATIONS,
 }
 
 
@@ -690,14 +691,15 @@ PERSONAL = {
         take_back, True, "Take a change back", "Put every record back as it was before one change, if nothing else altered it since.",
         {"change": field("integer", "Its number in the change log")}, ["change"],
     ),
+    **facts.PERSONAL,
 }
 # Papers that others may have in their hands by now, and what a model elsewhere may have read. The other changes can be taken back.
-STAYS_DONE = {"create_invoice", "create_purchase", "keep_here"}
+STAYS_DONE = {"create_invoice", "create_purchase", "keep_here", "forget", "share_fact"}
 
 
 def final(name, exact):
     """What a person is told before something that is meant to stay as it is, or None."""
-    if name == "keep_here" and exact["stays"] is False:
+    if name in ("keep_here", "share_fact") and exact["stays"] is False:
         return "What a model elsewhere has read once can't be taken back."
     return FINAL.get(name)
 
@@ -724,7 +726,7 @@ def step(db, name, arguments, approved, who):
     before.watch(db)
     result = work(db, **arguments)
     seen = before.touched(db)
-    entry = store.note(db, who, name, arguments, result["done"])
+    entry = store.note(db, who, name, facts.logged(name, arguments, result) if name in facts.OPERATIONS or name in facts.PERSONAL else arguments, result["done"])
     if name not in STAYS_DONE:
         before.keep(db, entry, seen)
     if who != "person":  # A model learns what it was told before, and no more.
@@ -812,6 +814,7 @@ LINES = {
     **supply.LINES,
     **decisions.LINES,
     **making.LINES,
+    **facts.LINES,
 }
 
 
@@ -819,6 +822,7 @@ LINES = {
 FINAL = {
     "create_purchase": "It can’t be changed afterwards. Nobody is told yet: you send it to the supplier yourself.",
     "create_invoice": "It can’t be changed afterwards. It isn’t sent to anyone.",
+    "forget": facts.FINAL,
 }
 
 
@@ -844,6 +848,8 @@ def details(db, name, arguments):
         exact = supply.details(db, name, arguments, show, amount)
     elif name in making.OPERATIONS:
         exact = making.details(db, name, arguments, show, amount)
+    elif name in facts.OPERATIONS or name in facts.PERSONAL:
+        exact = facts.details(db, name, arguments, show)
     elif name in decisions.OPERATIONS:
         exact = decisions.details(db, name, arguments, show, currency)
     elif name == "add_customer":
@@ -1111,6 +1117,7 @@ def invent(db):
     recall.invent(db, today)
     making.invent(db, today)
     decisions.invent(db, today)
+    facts.invent(db, today)
     db.execute("DELETE FROM moves")
     db.execute("INSERT INTO moves(kind,record,day,change) VALUES('start',0,?,0)", ((today - timedelta(days=750)).isoformat(),))
     db.execute("INSERT INTO stops(machine,reason,began) VALUES(2,'Spindle too hot',?)", (began,))

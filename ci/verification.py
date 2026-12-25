@@ -12,7 +12,6 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / ".build/evidence"
 REPO = "abhinair7/RattleOS-Core"
-BUILD_REPO = "abhinair7-rattleos/RattleOS-Core"
 
 
 def publish(name, data):
@@ -115,16 +114,6 @@ def proof_job(repo, run):
         if job.get("name") == "proof":
             return dict(
                 assigned=bool(job.get("runner_id")),
-                runner=next(
-                    (
-                        label
-                        for label in job.get("labels", [])
-                        if re.fullmatch(
-                            r"(depot|blacksmith|warp)-[a-zA-Z0-9.-]{1,64}", label
-                        )
-                    ),
-                    None,
-                ),
                 steps=[
                     dict(name=s["name"], status=s["conclusion"] or s["status"])
                     for s in job.get("steps", [])
@@ -156,36 +145,19 @@ def github(repo=REPO):
     runs = json.loads(output)
     current = runs[0] if runs else None
     queue = None
-    if (
-        repo != BUILD_REPO
-        and current
-        and current["status"] == "queued"
-        and current.get("databaseId")
-    ):
+    if current and current["status"] == "queued" and current.get("databaseId"):
         try:
             queue = queue_info(current["databaseId"], repo)
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
             print("No runner inventory available", flush=True)
     report = dict(run=current, queue=queue, repo=repo)
-    if repo == BUILD_REPO and current:
+    if current and current.get("databaseId"):
         try:
             job = proof_job(repo, current["databaseId"])
             if job:
                 report["job"] = job
         except (subprocess.SubprocessError, ValueError, KeyError, TypeError):
             print("No native job details available", flush=True)
-        try:
-            note = json.loads((OUT / "runner-review.json").read_text())
-            if note["run"] == current["databaseId"] and type(note["sampled"]) is int:
-                report["review"] = dict(
-                    sampled=note["sampled"],
-                    requiresVerification=current["status"] == "queued"
-                    and note.get("requiresVerification") is True,
-                    submitted=note["submitted"] is True,
-                    zeroBlock=note["zeroBlock"] is True,
-                )
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
     publish("native-run", report)
     print(current, flush=True)
     return current and current["status"] != "completed"
@@ -214,7 +186,7 @@ if __name__ == "__main__":
         "--github", action="store_true", help="read latest main proof run"
     )
     parser.add_argument("--watch", action="store_true", help="poll until the run ends")
-    parser.add_argument("--repo", choices=[REPO, BUILD_REPO], default=REPO)
+    parser.add_argument("--repo", default=REPO, help="your own copy, as owner/name")
     args = parser.parse_args()
     if not (args.local or args.github) or (args.watch and not args.github):
         parser.error("choose --local or --github, with --github required for --watch")

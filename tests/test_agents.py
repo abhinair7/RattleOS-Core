@@ -274,6 +274,20 @@ class AgentsTest(Stage, test_documents.Case):
         written = b"".join(f.read_bytes() for f in self.desk.home.rglob("*") if f.is_file())
         self.assertNotIn(double.password.encode(), written)
 
+    def test_a_column_kept_from_ai_is_nowhere_in_a_run(self):
+        self.desk.bases.do({"do": "column", "id": self.base, "table": "Stock", "column": {"name": "Our cost", "kind": "number"}})
+        self.desk.bases.do({"do": "edit", "id": self.base, "table": "Stock", "row": 1, "values": {"Our cost": 41.37}})
+        self.desk.bases.apart({"id": self.base, "table": "Stock", "column": "Our cost", "yes": True})
+        looks = [[("find_rows", {"table": "Stock", "sort": "Part"})], [("find_rows", {"table": "Stock", "where": [{"column": "Our cost", "is": "over", "value": "40"}]})],
+                 [("change_row", {"table": "Stock", "id": 1, "values": {"Our cost": 1}})], "Done."]
+        self.go(looks, tables={self.base: {"Stock": ["find", "edit"]}})
+        asked = [part for call in Model.asked for part in call if isinstance(part, dict)]
+        self.assertGreaterEqual(len(asked), 4)
+        heard = json.dumps([m for a in asked for m in a["messages"] if m["role"] != "assistant"] + [a.get("tools") for a in asked], default=str)
+        self.assertIn("SKF-7014", heard)
+        self.assertNotIn("41.37", heard)
+        self.assertIn("41.37", json.dumps(self.desk.bases.do({"do": "rows", "id": self.base, "table": "Stock"})["rows"]))
+
     def test_a_long_run_fits_the_model_and_loses_nothing(self):
         for i in range(60):
             self.desk.bases.do({"do": "add", "id": self.base, "table": "Stock", "values": {"Part": f"BRG-{1000 + i} deep groove bearing, sealed on both sides", "Count": i}})

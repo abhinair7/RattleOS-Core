@@ -90,6 +90,21 @@ fn from_setup(jobs: &[Job], machines: &[Machine], plan: &[Placed]) -> Vec<f64> {
     }).collect()
 }
 
+/// What sets the day on which a job is done: for each step the time that it waits for material, the time that it waits for its machine, and
+/// the time that it runs with setting up. All of them together are the time from now to its end. The last number is when each ends.
+fn sets(jobs: &[Job], machines: &[Machine], plan: &[Placed], job: usize) -> Vec<(&'static str, Placed, f64, f64)> {
+    let mut mine: Vec<(Placed, f64)> = plan.iter().copied().zip(from_setup(jobs, machines, plan)).filter(|(p, _)| p.job == job).collect();
+    mine.sort_by_key(|(p, _)| p.step);
+    let (mut ready, mut out) = (0.0f64, vec![]);
+    for (p, from) in mine {
+        let there = ready.max(jobs[job].from).max(jobs[job].steps[p.step].from);
+        let start = from.max(there);
+        out.extend([("material", p, there - ready, there), ("machine", p, start - there, start), ("work", p, p.end - start, p.end)].into_iter().filter(|s| s.2 > 1e-9));
+        ready = p.end;
+    }
+    out
+}
+
 /// What lateness costs: for each job its weight, times how long after its day it is done. Being done sooner decides between equals.
 fn late(jobs: &[Job], plan: &[Placed]) -> f64 {
     let mut done = vec![0.0f64; jobs.len()];
@@ -260,6 +275,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
                 v.sort_by(f64::total_cmp);
                 (one["chance"], one["safe"]) = (json!(chance(&v, due)), json!(hours.clock(at(&v, 0.9))));
             }
+            one["sets"] = sets(&all, &machines, &plan, n).into_iter().map(|(what, p, time, until)| json!({ "what": what, "key": all[n].steps[p.step].key, "machine": machines[p.machine].id, "time": time, "until": hours.opens(until) })).collect();
             one["others"] = jobs.iter().enumerate().filter_map(|(i, j)| {
                 let (was, is) = if sure { (chance(&drawn[i], j.due), chance(&after[i], j.due)) } else { (f64::from(out["jobs"][i]["late"] == false), f64::from(ends[i] <= j.due + 1e-9)) };
                 ((was - is).abs() >= 0.02).then(|| json!({ "id": j.id, "was": was, "is": is, "end": hours.clock(ends[i]) }))
@@ -372,6 +388,17 @@ mod tests {
         assert!(way("ahead")["chance"].as_f64().unwrap() > 0.99);
         assert_eq!(way("ahead")["others"][0]["id"], 10);
         assert!(way("shared")["chance"].as_f64().unwrap() > 0.2 || way("shared")["others"] == json!([]));
+        // Behind the others it is the machine that sets the day, and in front of them its own work.
+        let most = |w: &str| way(w)["sets"].as_array().unwrap().iter().max_by(|a, b| num(&a["time"]).total_cmp(&num(&b["time"]))).unwrap()["what"].clone();
+        assert_eq!((most("behind"), most("ahead")), (json!("machine"), json!("work")));
+        // With material that comes late, nothing else matters, whoever goes first. The parts add up to the time until it is done.
+        g["ask"]["steps"][0]["from"] = json!(3000);
+        let said = run(&g).unwrap();
+        for w in said["ask"].as_array().unwrap() {
+            assert_eq!(w["sets"][0]["what"], "material", "{w}");
+            let hours = Hours::read(&g["open"]).unwrap();
+            assert!((sum(list(w, "sets").iter().map(|s| num(&s["time"]))) - hours.worked(num(&w["end"]))).abs() < 1e-6, "{w}");
+        }
     }
 
     #[test]

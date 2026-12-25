@@ -169,6 +169,16 @@ class Plan(Base):
         said = self.desk.plan({"product": "Frame", "quantity": 9, "day": until})
         self.assertEqual((said["asked"]["free"], said["asked"]["make"]), (5, 4))
         self.assertTrue(said["ask"] and not said["ask"][0]["late"])
+        self.assertEqual({s["what"] for way in said["ask"] for s in way["sets"]} & {"work"}, {"work"})
+        # What sets the date is named: the paint that has to be ordered, and the day on which nobody works.
+        self.do("count_material", material="Paint", stock=0)
+        off = (date.today() + timedelta(days=1)).isoformat()
+        self.do("set_closed", name="Fair", first=off)
+        said = self.desk.plan({"product": "Frame", "quantity": 9, "day": until})
+        for way in said["ask"]:
+            wait = next(s for s in way["sets"] if s["what"] == "material")
+            self.assertEqual((wait["material"], wait["time"] > 0), (["Paint"], True))
+        self.assertEqual([(d["name"], d["first"]) for d in said["asked"]["off"]], [("Fair", off)])
         for wrong in ({"quantity": 0}, {"day": "soon"}, {"product": "Moon"}):
             with self.assertRaises(ValueError):
                 self.desk.plan({"product": "Frame", "quantity": 1, "day": until, **wrong})

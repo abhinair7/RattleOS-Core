@@ -1,0 +1,184 @@
+"""What people told RattleOS to remember: kept as it was said, asked about, replaced, and gone for good once it is forgotten."""
+
+from contextlib import closing
+from datetime import date, timedelta
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest import mock
+
+from apps import business, facts
+from launcher import memory
+from launcher.desk import Desk
+from tests.test_documents import Policy
+
+MODEL = {"id": "small", "label": "Small", "model": "small", "place": "here", "remote": False, "cloud": False, "tools": True}
+SECRET = "Marlow's gate code is Quillfeather-7741"
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        held = tempfile.TemporaryDirectory()
+        self.addCleanup(held.cleanup)
+        self.home = Path(held.name).resolve()
+        self.desk = Desk(self.home, Policy(True), lambda: [MODEL], lambda model, consent: None)
+        self.addCleanup(self.desk.close)
+        self.desk.start({"name": "Sample", "sample": True})
+        with closing(business.connect(self.desk.file)) as db:
+            db.execute("DELETE FROM facts")  # Each test tells its own.
+
+    def do(self, name, **arguments):
+        return business.run(self.desk.file, name, arguments)
+
+    def say(self, text, **more):
+        return self.desk.say({"text": text, **more})
+
+    def yes(self, meant):
+        self.assertEqual(meant["kind"], "do", meant)
+        return self.desk.confirm({"id": meant["id"], "yes": True})
+
+    def pick(self, meant, label):
+        """What clicking one of the choices does."""
+        then = next(o["then"] for o in meant["options"] if o["label"] == label)
+        return self.say("1", context={"options": [{"label": "1", "then": then}]})
+
+    def kept(self):
+        return [f["text"] for f in self.do("facts")]
+
+
+class Facts(Case):
+    def test_a_sentence_is_kept_as_it_was_said_after_a_yes(self):
+        meant = self.say("Remember that Hartwell wants paper invoices in the box")
+        self.assertEqual(self.kept(), [])  # Nothing is kept before the yes.
+        self.assertIn(["Remember", "Hartwell wants paper invoices in the box"], [list(d) for d in meant["details"]])
+        self.yes(meant)
+        self.assertEqual(self.kept(), ["Hartwell wants paper invoices in the box"])
+        said = self.say("How does Hartwell want their invoices?")
+        self.assertEqual(said["kind"], "answer")
+        self.assertIn("paper invoices", said["say"])
+
+    def test_a_new_one_takes_the_place_of_the_old_one_if_the_person_says_so(self):
+        self.yes(self.say("Remember that Kestrel wants deliveries at the side gate"))
+        meant = self.say("Remember that Kestrel wants deliveries at the front dock now")
+        self.assertEqual(meant["kind"], "choose")
+        self.assertIn("side gate", meant["question"])
+        self.yes(self.pick(meant, "Replace it"))
+        self.assertEqual(self.kept(), ["Kestrel wants deliveries at the front dock now"])
+        self.assertNotIn("side gate", self.say("Where does Kestrel want deliveries?")["say"])
+        self.assertEqual({f["state"] for f in self.do("facts", past=True)}, {"now", "replaced"})
+
+    def test_both_can_stay(self):
+        self.yes(self.say("Remember that Kestrel wants deliveries at the side gate"))
+        self.yes(self.pick(self.say("Remember that Kestrel wants deliveries at the front dock now"), "Keep both"))
+        self.assertEqual(len(self.kept()), 2)
+
+    def test_a_statement_without_the_word_is_offered(self):
+        meant = self.say("Hartwell's new bookkeeper wants every bill on paper")
+        self.assertEqual((meant["kind"], meant["question"]), ("choose", "Should RattleOS remember this?"))
+        self.yes(self.pick(meant, "Remember it"))
+        self.assertEqual(self.kept(), ["Hartwell's new bookkeeper wants every bill on paper"])
+
+    def test_a_task_is_not_a_fact(self):
+        meant = self.say("Remember to call Hartwell tomorrow")
+        self.assertEqual(meant["kind"], "help")
+        self.assertIn("can't remind", meant["say"])
+
+    def test_one_that_has_run_out_is_said_to_have(self):
+        self.do("remember", text="The threader is down, send threading to Ridley's shop", until=date.today().isoformat())
+        with closing(business.connect(self.desk.file)) as db:
+            db.execute("UPDATE facts SET until=?, day=?", ((date.today() - timedelta(days=2)).isoformat(), (date.today() - timedelta(days=9)).isoformat()))
+        self.assertEqual(self.kept(), [])
+        self.assertTrue(self.say("Where do we send threading jobs?")["say"].startswith("Nothing that still holds. Until "))
+        self.assertEqual(memory.told(self.desk, "Where do we send threading jobs?", False), ("", []))
+
+    def test_what_cannot_be_kept_is_said(self):
+        self.do("remember", text="The audit is on January 8")
+        for arguments, why in (({"text": " "}, "missing"), ({"text": "x" * 501}, "longer"), ({"text": "the audit is on january 8"}, "already"),
+                               ({"text": "Old news", "until": "2020-01-01"}, "passed"), ({"text": "New", "replaces": 99}, "no fact")):
+            with self.subTest(why), self.assertRaisesRegex(business.Refused, why):
+                self.do("remember", **arguments)
+
+    def test_correcting_goes_back_and_a_wrong_time_can_be_set_right(self):
+        ident = self.do("remember", text="The audit is on January 8")["id"]
+        change = self.do("correct_fact", fact=ident, text="The audit is on January 9")["change"]
+        self.assertEqual(self.kept(), ["The audit is on January 9"])
+        business.run(self.desk.file, "take_back", {"change": change})
+        self.assertEqual(self.kept(), ["The audit is on January 8"])
+
+
+class Forgetting(Case):
+    def everywhere(self, words):
+        """Every file of this desktop that still holds the words."""
+        return [f.name for f in self.home.rglob("*") if f.is_file() and words.encode() in f.read_bytes()]
+
+    def test_the_words_are_gone_from_every_file(self):
+        self.do("remember", text="Marlow's gate code is Umberlight-5520")
+        old = self.do("facts")[0]["id"]
+        ident = self.do("remember", text=SECRET, replaces=old)["id"]
+        self.do("correct_fact", fact=ident, text=SECRET + ", ask for Pete")
+        self.assertTrue(self.everywhere("Quillfeather"))
+        meant = self.say("Forget Marlow's gate code")
+        self.assertIn("can’t be brought back", meant["final"])
+        self.assertFalse(meant["back"])
+        self.assertEqual(len([d for d in meant["details"] if "gate code" in str(d[1])]), 2)  # The older one goes with it, and that is said before.
+        self.yes(meant)
+        self.assertEqual(self.do("facts", past=True), [])
+        self.assertEqual(self.everywhere("Quillfeather"), [])
+        self.assertEqual(self.everywhere("Umberlight"), [])
+
+    def test_the_log_never_holds_the_words_and_still_checks(self):
+        ident = self.do("remember", text=SECRET)["id"]
+        self.do("share_fact", fact=ident, stays=False)
+        self.do("forget", fact=ident)
+        with closing(business.connect(self.desk.file)) as db:
+            log = db.execute("SELECT operation, arguments, result FROM changes WHERE operation IN ('remember','forget','share_fact')").fetchall()
+        self.assertEqual(len(log), 3)
+        self.assertNotIn("7741", str([tuple(r) for r in log]))
+        self.assertTrue(all(json.loads(r[1])["fact"] == ident for r in log))
+
+    def test_an_answer_that_rested_on_it_is_not_told_again(self):
+        ident = self.do("remember", text=SECRET)["id"]
+        turn = {"who": "assistant", "text": "The code is 7741", "facts": [ident], "app": "assistant"}
+        self.desk.chat += [turn, {"who": "person", "text": "Thanks", "app": "assistant"}]
+        self.assertIn(turn, self.desk.told(False))
+        self.yes(self.say("Forget Marlow's gate code"))
+        self.assertNotIn(turn, self.desk.told(False))
+
+    def test_forgetting_something_unknown_stays_what_it_was(self):
+        self.assertNotEqual(self.say("Forget the old limits of the bore, the tool is new").get("name"), "forget")
+
+
+class Models(Case):
+    def test_a_model_here_is_told_what_fits_and_one_elsewhere_is_not(self):
+        ident = self.do("remember", text=SECRET)["id"]
+        self.do("remember", text="The audit is on January 8")
+        text, ids = memory.told(self.desk, "What is the gate code of Marlow?", False)
+        self.assertIn("7741", text)
+        self.assertIn(ident, ids)
+        self.assertEqual(memory.told(self.desk, "What is the gate code of Marlow?", True), ("", []))
+        self.do("share_fact", fact=ident, stays=False)
+        self.assertIn("7741", memory.told(self.desk, "What is the gate code of Marlow?", True)[0])
+
+    def test_one_that_names_a_kept_customer_never_leaves(self):
+        who = self.do("customers")[0]
+        ident = self.do("remember", text=f"{who['name']} pays late in summer")["id"]
+        self.do("share_fact", fact=ident, stays=False)
+        self.assertTrue(memory.told(self.desk, f"When does {who['name']} pay late?", True)[1])
+        self.do("keep_here", customer=who["id"], stays=True)
+        self.assertEqual(memory.told(self.desk, f"When does {who['name']} pay late?", True)[1], [])
+        self.assertNotIn("summer", str(business.run_veiled(self.desk.file, "facts", {"past": True})))
+
+    def test_what_an_assistant_wants_to_keep_waits_for_a_person(self):
+        shown = business.propose_all(self.desk.file, [("remember", {"text": "The audit is on January 8"})])[0]
+        self.assertIn(["Remember", "The audit is on January 8"], [list(d) for d in shown[2]])
+        self.assertEqual(self.kept(), [])
+
+    def test_the_engine_failing_is_said_and_keeps_nothing(self):
+        with mock.patch.object(facts, "engine", side_effect=business.Refused("The engine gave no answer.")), self.assertRaises(business.Refused):
+            memory.heard(self.desk, "Remember that the audit is on January 8")
+        self.assertEqual(self.kept(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

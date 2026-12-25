@@ -173,6 +173,16 @@ fn form(word: &str) -> String {
     same.into()
 }
 
+/// "Between now and the end of February" runs from today until the February that comes.
+pub(crate) fn from_now(text: &str) -> String {
+    let mut text = text.to_lowercase();
+    for (now, then) in [("between now and ", "from today until "), ("from now until ", "from today until "), ("from now to ", "from today until "), ("from now till ", "from today until ")] { text = text.replace(now, then) }
+    for first in ["until", "till", "by", "before"] { for end in ["the end of ", "end of "] { let (long, first) = (format!("{first} {end}"), if first == "before" { "by" } else { first });
+        while let Some(i) = text.find(&long) { let rest = text[i + long.len()..].trim_start_matches("the ").to_string(); let unit = ["week", "month", "quarter", "year"].iter().any(|u| rest.split(|c: char| !c.is_alphanumeric()).next() == Some(u)); text = format!("{}{first} {}{rest}", &text[..i], if unit { "this " } else { "" }) }
+    } }
+    text
+}
+
 pub(crate) fn split(text: &str) -> Vec<Word> {
     let mut text = text.to_lowercase().replace(['’', '‘'], "'").replace("won't", "not").replace("can't", "can not").replace("cannot", "can not").replace("e-mail", "email");
     for (short, long) in [("n't", " not"), ("what's", "what is"), ("who's", "who is"), ("where's", "where is"), ("how's", "how is"), ("when's", "when is"), ("that's", "that is"), ("it's", "it is"), ("there's", "there is"), ("'s", ""), ("s'", "s"), ("we've", "we have"), ("'ve", " have"), ("'re", " are"), ("'ll", " will")] {
@@ -298,8 +308,9 @@ pub(crate) fn span(w: &[Word], today: i64) -> Option<(Span, usize)> {
             if let Some((a, n)) = date(&w[1.min(w.len())..], today).or_else(|| span(&w[1.min(w.len())..], today).filter(|_| matches!(raw(1), "last" | "yesterday" | "today" | "this" | "tomorrow"))) {
                 if matches!(raw(0), "from" | "between") {
                     if matches!(raw(1 + n), "to" | "until" | "till" | "and" | "through") {
-                        let (b, m) = date(&w[2 + n..], today).or_else(|| span(&w[2 + n..], today).filter(|_| raw(2 + n) == "today"))?;
-                        return make(a.from, b.to, format!("from {} to {}", say(a.from, today), say(b.to, today)), 2 + n + m);
+                        let (b, m) = date(&w[2 + n..], today).or_else(|| span(&w[2 + n..], today).filter(|_| matches!(raw(2 + n), "today" | "this" | "next")))?;
+                        let end = if a.from == today { b.ahead.map_or(b.to, |x| x.1) } else { b.to };
+                        return make(a.from, end, format!("from {} to {}", say(a.from, today), say(end, today)), 2 + n + m);
                     }
                     if raw(0) == "between" { return None }
                 }

@@ -173,7 +173,7 @@ class Industry:
         by = {i["id"]: i for i in said["ideas"]}
         return {
             "industry": {**{k: found.get(k) for k in ("code", "name", "short")}, **self.uses(found["code"])}, **self.work(held), "kinds": [{"id": k, "name": self.kind(k)} for k in held["kinds"]],
-            **{k: said[k] for k in ("order", "year", "low", "high", "pays", "month", "all", "time", "hours", "apart", "together", "months", "cost", "ask", "team")}, "guessed": "team" not in held,
+            **{k: said[k] for k in ("order", "year", "low", "high", "pays", "month", "least", "most", "all", "time", "hours", "apart", "together", "months", "cost", "ask", "team")}, "guessed": "team" not in held,
             "ideas": [{**{("what" if k == "does" else k): v for k, v in i.items() if k not in ("loses", "ways", "upkeep", "model", "each", "by")}, **by.get(i["id"], {"does": "out"})} for i in ideas],
             "bases": [{**b, **next(x for x in said["bases"] if x["id"] == b["id"])} for b in bases],
             "numbers": [{**{k: a.get(k) for k in ("key", "ask", "unit")}, **n, "from": "you" if a["key"] in held.get("known", {}) else "records" if a["key"] in known else None} for a, n in ((a, next(n for n in said["numbers"] if n["key"] == a["key"])) for a in asks)],

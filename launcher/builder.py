@@ -4,6 +4,7 @@ The engine (engine/src/plan.rs) does the thinking with rules and statistics. No 
 computer. Nothing is made before a person says so, and a workflow that it makes runs only when a person starts it."""
 
 import json
+import re
 import subprocess
 
 from .bases import ENGINE
@@ -37,12 +38,40 @@ def say(desk, body):
     given = {"talk": body.get("talk"), "text": body.get("text") or "", "pick": body.get("pick"), "here": here(desk)}
     if not isinstance(given["text"], str):
         raise ValueError("That can't be read.")
-    return think(given)
+    said = think(given)
+    return {**said, "there": there(desk, said)}
+
+
+def there(desk, said):
+    """The tables that are here already, go by the name that the plan has for its own, and hold what it needs. The largest comes first."""
+    plan = said.get("plan") or {}
+    if not plan.get("source") or not plan.get("table"):
+        return []
+    words = lambda name: {w[:-1] if len(w) > 3 and w.endswith("s") else w for w in re.findall(r"[a-z]+", name.lower())}  # noqa: E731
+    wanted, out = words(plan["table"]["name"]), []
+    for base in desk.bases.view()["bases"]:
+        for t in base.get("tables", ()) if not base.get("kept") else ():
+            if t["rows"] and wanted & words(t["name"] if len(base["tables"]) > 1 else f"{t['name']} {base['name']}"):
+                try:
+                    think({"talk": said["talk"], "text": "", "here": here(desk), "columns": t["columns"]})
+                except ValueError:  # It is called the same and holds something else.
+                    continue
+                out.append({"base": base["id"], "table": t["name"], "rows": t["rows"], "name": base["name"]})
+    return sorted(out, key=lambda t: -t["rows"])[:3]
+
+
+def held(desk, use):
+    """The table that a person picked, as it is now."""
+    base = next((b for b in desk.bases.view()["bases"] if isinstance(use, dict) and b["id"] == use.get("base") and not b.get("kept")), {})
+    found = next((t for t in base.get("tables", ()) if t["name"] == use.get("table")), None)
+    if not found:
+        raise ValueError("That table isn't there any more.")
+    return base, found
 
 
 def fits(desk, body):
-    """Does this file have what the plan needs? Nothing is kept yet."""
-    seen = look(desk, body.get("csv"))
+    """Does this file, or this table, have what the plan needs? Nothing is kept yet."""
+    seen = {"columns": held(desk, body["use"])[1]["columns"], "notes": []} if body.get("use") else look(desk, body.get("csv"))
     columns = seen["columns"]
     said = think({"talk": body.get("talk"), "text": "", "here": here(desk), "columns": columns})
     used = set(said["plan"]["columns"].values())
@@ -54,9 +83,12 @@ def fits(desk, body):
 def build(desk, body):
     if desk.halted():
         raise ValueError("All AI is stopped. Start it again first.")
-    csv = body.get("csv") or None
+    csv, use = body.get("csv") or None, body.get("use") or None
     given = {"talk": body.get("talk"), "text": "", "here": here(desk)}
-    if csv:
+    if use:
+        base, own = held(desk, use)
+        given["columns"] = own["columns"]
+    elif csv:
         given["columns"] = look(desk, csv)["columns"]
     plan = think(given)["plan"]
     if plan["way"] == "none":
@@ -66,11 +98,20 @@ def build(desk, body):
             raise ValueError("The Rattle kernel refuses this.")
     made = {"way": plan["way"], "name": plan["name"], "base": None, "flow": None, "agent": plan["agent"], "app": plan["app"], "asks": 0}
     table = plan["table"]
-    if table:
+    if table and use:  # The workflow goes to the person's own table, which gets the columns that it lacks.
+        for step in plan["flow"]["steps"] if plan["flow"] else ():
+            if (step.get("with") or {}).get("table") == table["name"]:
+                step["with"]["table"] = own["name"]
+        table = {"name": own["name"], "columns": [*own["columns"], *plan["adds"]]}
+    elif table:
         if csv:  # The file's own columns. Where one is still empty, the plan knows what will go in it.
             table = {"name": table["name"], "columns": [*({"name": c["name"], "kind": plan["kinds"].get(c["name"], "text")} if c.get("empty") else c for c in given["columns"]), *plan["adds"]]}
-    agreed = Acceptance.before(table, csv, plan["flow"])
-    if table:
+    agreed = Acceptance.before(table, csv, plan["flow"], own["rows"] if use else None)
+    if table and use:
+        for column in plan["adds"]:
+            desk.bases.do({"do": "column", "id": base["id"], "table": own["name"], "column": column})
+        made["base"] = {"id": base["id"], "name": base["name"], "table": own["name"], "rows": own["rows"]}
+    elif table:
         what = {"name": plan["name"], "tables": [table], "csv": csv} if csv else {"name": plan["name"], "tables": [table]}
         said = desk.bases.do({"do": "create", **what})
         base = next(b for b in said["bases"] if b["id"] == said["id"])

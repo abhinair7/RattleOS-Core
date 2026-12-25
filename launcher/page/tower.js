@@ -2,7 +2,7 @@
 /* All AI work at once, the way a control tower keeps its flights: a strip for each, in the bay where it stands. Running, waiting for you, done. */
 const lasted = s => s == null ? '' : s < 60 ? `${Math.max(0, Math.round(s))} s` : s < 3600 ? `${Math.floor(s / 60)} min ${String(Math.floor(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${String(Math.floor(s % 3600 / 60)).padStart(2, '0')}`;
 const clockAt = t => new Date(t * 1000).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
-const WHERE = { assistant: ['assistant'], agents: ['agents'], flows: ['flows'], tune: ['tune'], trials: ['compute', 'compare'], attack: ['shield'], change: ['assistant'] };
+const WHERE = { assistant: ['assistant'], agents: ['agents'], flows: ['flows'], tune: ['tune'], trials: ['compute', 'compare'], attack: ['shield'], prompts: ['prompts'], documents: ['documents'], change: ['assistant'] };
 // What a person is asked to allow: everything that was asked for, and the records before and after. Nothing is left out or cut short.
 const asked = (touched, details) => [details.length > 0 && facts(details), touched?.length > 0 && effect(touched)];
 // A model fills a gap with something that sounds right. What nobody said was left out, or stands here for the person to check.
