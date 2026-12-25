@@ -169,6 +169,44 @@ class Models(Case):
         self.assertEqual(memory.told(self.desk, f"When does {who['name']} pay late?", True)[1], [])
         self.assertNotIn("summer", str(business.run_veiled(self.desk.file, "facts", {"past": True})))
 
+    def test_a_private_fact_alone_is_enough_to_hold_back(self):
+        """No customer is kept here, only a fact. A model elsewhere still doesn't get it by looking."""
+        self.assertFalse(self.desk.holds_back())
+        self.assertFalse(self.desk.veiled(True))
+        ident = self.do("remember", text=SECRET)["id"]
+        self.assertEqual((self.desk.veiled(True), self.desk.veiled(False)), (True, False))
+        self.assertEqual(business.run_veiled(self.desk.file, "facts", {"past": True}), [])
+        self.assertNotIn("memory", self.desk.open())
+        self.do("share_fact", fact=ident, stays=False)
+        self.assertFalse(self.desk.veiled(True))
+
+    def test_new_words_need_a_new_yes_before_they_leave(self):
+        ident = self.do("remember", text="Deliveries go to dock 7")["id"]
+        self.do("share_fact", fact=ident, stays=False)
+        for change in (("correct_fact", {"fact": ident, "text": SECRET}), ("remember", {"text": SECRET, "replaces": ident})):
+            card, = business.propose_all(self.desk.file, [change])
+            self.assertTrue(any(d[0] == "Who may read it" and "Only this computer" in d[1] for d in card[2]), card)
+        self.do("correct_fact", fact=ident, until="2030-01-01")
+        self.assertFalse(self.do("facts")[0]["stays"])  # The same words, only until when they hold.
+        self.do("correct_fact", fact=ident, text=SECRET)
+        self.assertTrue(self.do("facts")[0]["stays"])
+        self.do("share_fact", fact=ident, stays=False)
+        self.do("remember", text="The gate code of Marlow is 1234", replaces=ident)
+        self.assertTrue(self.do("facts")[0]["stays"])
+
+    def test_an_answer_remembers_which_facts_a_model_looked_up(self):
+        ident = self.do("remember", text=SECRET)["id"]
+        asked, answer = {"who": "person", "text": "What is the code?", "app": "assistant"}, {"who": "assistant", "text": "7741", "app": "assistant"}
+        self.desk.chat += [asked, answer]
+        self.desk.recalled(answer, json.dumps(self.do("facts")))
+        self.assertEqual((answer["facts"], answer["private"], asked["private"]), ([ident], True, True))
+        self.desk.chat.append({"who": "person", "text": "Thanks", "app": "assistant"})
+        self.assertEqual((self.desk.told(True), self.desk.told(False)), ([], [asked, answer]))
+        self.yes(self.say("Forget Marlow's gate code"))
+        self.assertNotIn(answer, self.desk.told(False))
+        self.desk.recalled(answer, "not what it should be")
+        self.assertTrue(answer["private"])
+
     def test_what_an_assistant_wants_to_keep_waits_for_a_person(self):
         shown = business.propose_all(self.desk.file, [("remember", {"text": "The audit is on January 8"})])[0]
         self.assertIn(["Remember", "The audit is on January 8"], [list(d) for d in shown[2]])

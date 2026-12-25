@@ -226,6 +226,25 @@ class KeptTest(Case):
         self.bases.do({"do": "backups", "id": self.id, "restore": copy})
         self.assertEqual(self.bases.kept_apart(self.file), [("Customers", "Card number")])
 
+    def test_a_copy_opens_nothing_when_what_was_kept_cant_be_read_or_set(self):
+        self.bases.apart({"id": self.id, "table": "Customers", "column": "Card number", "yes": False})
+        copy = self.bases.do({"do": "backups", "id": self.id, "make": True})["made"]
+        self.bases.apart({"id": self.id, "table": "Customers", "column": "Card number", "yes": True})
+        ask = self.bases.ask
+        def fails(file, body, *more, **others):
+            if body["do"] == "apart":
+                raise ValueError("no")
+            return ask(file, body, *more, **others)
+        with mock.patch.object(self.bases, "ask", fails), self.assertRaisesRegex(ValueError, "wasn't brought back"):
+            self.bases.do({"do": "backups", "id": self.id, "restore": copy})
+        self.assertEqual(self.bases.kept_apart(self.file), [("Customers", "Card number")])
+        self.file.write_bytes(b"broken" * 1000)
+        with self.assertRaises(ValueError):
+            self.bases.kept_apart(self.file)
+        self.assertTrue(self.bases.do({"do": "backups", "id": self.id, "restore": copy})["closed"])
+        every = [(t["name"], c["name"]) for t in self.bases.ask(self.file, {"do": "view"})["tables"] for c in t["columns"]]
+        self.assertEqual(self.bases.kept_apart(self.file), every)
+
     def test_an_answer_about_it_is_told_to_no_model(self):
         self.desk.chat += [{"who": "person", "text": "Whose card is 4111 1111?", "apart": True}, {"who": "assistant", "text": "Harbor Dental has 4111 1111.", "apart": True},
                            {"who": "person", "text": "And now?"}, {"who": "assistant", "text": ""}]

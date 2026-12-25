@@ -254,18 +254,30 @@ class Bases:
         return self.ask(file, {"do": "apart", "table": body.get("table"), "column": body.get("column"), "yes": body.get("yes") is True})
 
     def kept_apart(self, file):
-        """The columns that no AI gets to see, as (table, column)."""
-        return [(t["name"], c["name"]) for t in self.seen(file).get("tables", []) for c in t["columns"] if c.get("apart")]
+        """The columns that no AI gets to see, as (table, column). If they can't be read, that is an error and never an empty list."""
+        return [(t["name"], c["name"]) for t in self.ask(file, {"do": "view"}, seconds=60)["tables"] for c in t["columns"] if c.get("apart")]
 
     def go_back(self, file, wanted):
         """Restore a copy. What a person has kept from AI since then stays kept, or an old copy would open it without a word."""
-        held = self.kept_apart(file)
+        failed = (ValueError, RuntimeError, subprocess.TimeoutExpired)
+        try:
+            held = self.kept_apart(file)
+        except failed:
+            if self.away(file):  # The server doesn't answer, so nothing can be restored there either.
+                raise
+            held = None  # Too damaged to say. Then every column is kept from AI, until a person opens it again.
         said = self.restore(file, wanted)
-        there = {(t["name"], c["name"]) for t in self.seen(file).get("tables", []) for c in t["columns"]}
-        for table, column in held:
-            if (table, column) in there:
-                self.ask(file, {"do": "apart", "table": table, "column": column, "yes": True})
-        return said
+        try:
+            for t in self.ask(file, {"do": "view"}, seconds=60)["tables"]:
+                for c in t["columns"]:
+                    if not c.get("apart") and (held is None or (t["name"], c["name"]) in held):
+                        self.ask(file, {"do": "apart", "table": t["name"], "column": c["name"], "yes": True})
+        except failed as error:
+            if held is not None and said.get("kept"):
+                self.restore(file, said["kept"])
+            raise ValueError(f"The copy wasn't brought back, because the columns that are kept from AI couldn't be kept from it there: {error}" if held is not None
+                             else f"The copy is back, but its columns couldn't all be kept from AI: {error}") from None
+        return {**said, **({"closed": True} if held is None else {})}
 
     def restore(self, file, wanted):
         if not self.away(file):

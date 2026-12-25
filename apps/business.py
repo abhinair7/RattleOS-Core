@@ -104,6 +104,12 @@ def holds_back(path):
         return {kind: "all" if every else "some" for kind, every in db.execute("SELECT kind, max(record=0) FROM main.kept GROUP BY kind")}
 
 
+def facts_stay(path):
+    """Whether anything that people said to remember stays on this computer. It does until a person says otherwise."""
+    with closing(connect(path)) as db:
+        return bool(db.execute("SELECT 1 FROM main.facts WHERE stays=1 LIMIT 1").fetchone())
+
+
 # What a person decided about AI is kept in files beside the records, and one of those can be changed without RattleOS. So the change log
 # has each rule as well. It can only grow, and each entry holds the one before it, so nobody can quietly put an old rule back.
 AGAIN = {"stopped": "AI may work again.", "leaves": "AI may send something out of this computer again, once a person agrees to it.", "fresh": "A new AI model may work at once again."}

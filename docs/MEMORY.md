@@ -37,6 +37,10 @@ At the veterinary practice, 3 of 3 wishes to forget found the right facts. Of 13
 - **Closeness of words from macOS** (`infra/words/alike.swift`) helps to find "supplier" for "vendor". Below a closeness of 0.55 it did more harm than good, so it isn't used there.
 - **What only the world knows**, such as that the lawyers are Harrow & Vale, isn't found without a model.
 
+## What a review found
+
+A review after the first push found that a model elsewhere could look a private fact up, as long as no customer or supplier was kept here. That is fixed, with a test. New words for a fact that was allowed to leave stay here until a person allows them again.
+
 ## Do it again
 
 ```bash

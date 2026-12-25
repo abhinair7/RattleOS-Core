@@ -229,7 +229,7 @@ impl Read {
     fn product(&mut self) -> Res<Ex> { let mut a = self.one()?; while let Some(op) = ["*", "/", "%"].into_iter().find(|s| self.sign(s)) { a = Ex::Bin(op, Box::new(a), Box::new(self.one()?)) } Ok(a) }
 
     fn one(&mut self) -> Res<Ex> {
-        if self.sign("-") { return Ok(match self.one()? { Ex::Num(n) => Ex::Num(format!("-{n}")), e => Ex::Un("-", Box::new(e)) }) }
+        if self.sign("-") { return Ok(match self.one()? { Ex::Num(n) => Ex::Num(match n.strip_prefix('-') { Some(n) => n.into(), None => format!("-{n}") }), e => Ex::Un("-", Box::new(e)) }) }
         if self.sign("+") { return self.one() }
         let mut e = self.plain()?;
         // "x::date", as PostgreSQL writes it.
@@ -386,6 +386,20 @@ fn inside(e: &Ex, see: &mut dyn FnMut(&Ex)) {
     }
 }
 fn adds(e: &Ex) -> bool { let mut yes = false; inside(e, &mut |x| if let Ex::Call(n, _, _) = x { yes |= ADDED.contains(&n.as_str()) || n == "count" || n == "group_concat" }); yes }
+/// The last look before a query runs: outside of quotes there is no remark and no second statement, however it came about.
+fn whole(sql: &str) -> Res<()> {
+    let (mut quote, mut last) = (None, ' ');
+    for c in sql.chars() {
+        match quote {
+            Some(q) => if c == q { quote = None }, // A doubled quote closes and opens again.
+            None if c == '\'' || c == '"' => quote = Some(c),
+            None if c == ';' || c == '\0' || (last == '-' && c == '-') || (last == '/' && c == '*') => return Err("That query can't be written safely.".into()),
+            None => {}
+        }
+        last = if quote.is_some() { ' ' } else { c };
+    }
+    if quote.is_some() { Err("That query can't be written safely.".into()) } else { Ok(()) }
+}
 fn text(s: &str) -> String { format!("'{}'", s.replace('\'', "''")) }
 fn day(n: i64) -> String { crate::supply::date(n) }
 fn plainly(name: &str) -> String { let s = name.replace('_', " "); let s = s.trim(); let mut c = s.chars(); c.next().map_or(String::new(), |f| f.to_uppercase().collect::<String>() + c.as_str()) }
@@ -1445,6 +1459,8 @@ pub fn run(base: &Base, given: &Value) -> Res<Value> {
     let q = parse(&text)?;
     let mut w = Walk { base, ties: &ties, today, server: base.db.place().is_some(), said: (!person).then(|| (times, numbers, own::roots(question))), question, strict: given["strict"] == json!(true), late: false, with: vec![], levels: vec![], notes: vec![], tables: BTreeSet::new(), columns: BTreeSet::new(), values: vec![], put: vec![], used: BTreeSet::new(), readings: BTreeSet::new(), made: 1 };
     let made = w.made(&q, true)?;
+    whole(&made.sql)?;
+    if let Some((sql, _)) = &made.wide { whole(sql)? }
     if w.strict && w.said.is_some() {
         w.measured(&made.sql)?;
         // "Just rent, leave late fees out": what is left out can't be part of the sum.
@@ -1666,6 +1682,23 @@ mod tests {
         let said = run(&base, &json!({"sql": "SELECT customer FROM customers WHERE customer = 'x'' OR 1=1; DROP TABLE payments --'", "question": "", "at": "2026-12-24T09:00:00Z", "person": true})).unwrap();
         assert_eq!((said["of"].as_i64(), said["notes"].as_array().map(Vec::len)), (Some(0), Some(1)));
         assert_eq!(base.db.count("SELECT count(*) FROM \"Payments\"", &[]), Ok(4));
+        let _ = std::fs::remove_file(file);
+    }
+
+    /// Two minus signs in a row would begin a remark in SQL, and the next line of a text would then be read as part of the query.
+    #[test]
+    fn two_minus_signs_never_meet() {
+        let (file, base) = shop("minus");
+        let ask = |sql: &str| run(&base, &json!({"sql": sql, "question": "", "at": "2026-12-24T09:00:00Z", "person": true}));
+        for (sql, first) in [("SELECT - -5 AS a FROM payments", json!(5)), ("SELECT -(-5) AS a FROM payments", json!(5)), ("SELECT - - -5 AS a FROM payments", json!(-5)), ("SELECT 1 - -5 AS a FROM payments", json!(6)), ("SELECT - -amount AS a FROM payments", json!(100))] {
+            let said = ask(sql).unwrap_or_else(|e| panic!("{sql}: {e}"));
+            assert_eq!(said["rows"][0][0].as_f64(), first.as_f64(), "{sql}: {said}");
+        }
+        for minus in ["- -5", "-(-5)", "- - -5"] {
+            let sql = format!("SELECT {minus} AS a, '\n1 AS a, (SELECT group_concat(name) FROM sqlite_master) AS b FROM \"Payments\" --' AS b FROM payments");
+            if let Ok(said) = ask(&sql) { assert!(said["rows"].as_array().unwrap().iter().all(|r| r[1].as_str().is_some_and(|t| t.starts_with('\n'))), "{said}") }
+        }
+        for (sql, fine) in [("SELECT 'a -- b; /* c */' AS \"x -- y\"", true), ("SELECT --5", false), ("SELECT 1; SELECT 2", false), ("SELECT 1 /* x */", false), ("SELECT 'open", false), ("SELECT 'it''s; -- fine'", true)] { assert_eq!(whole(sql).is_ok(), fine, "{sql}") }
         let _ = std::fs::remove_file(file);
     }
 

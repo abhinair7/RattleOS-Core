@@ -122,7 +122,7 @@ def remember(db, text, until=None, replaces=None):
     today = date.today().isoformat()
     if old:
         db.execute("UPDATE facts SET ended=? WHERE id=?", (today, old["id"]))
-    ident = db.execute("INSERT INTO facts(text, day, until, stays, took) VALUES(?,?,?,?,?)", (said, today, last, old["stays"] if old else 1, old and old["id"])).lastrowid
+    ident = db.execute("INSERT INTO facts(text, day, until, stays, took) VALUES(?,?,?,?,?)", (said, today, last, 1, old and old["id"])).lastrowid
     return {"done": "Remembered, in place of an older one." if old else "Remembered.", "id": ident}
 
 
@@ -131,7 +131,8 @@ def correct_fact(db, fact, text=None, until=None):
     if text is None and until is None:
         raise Refused("Say what it should be.")
     said, last, _ = prepared(db, old["text"] if text is None else text, old["until"] if until is None else until)
-    db.execute("UPDATE facts SET text=?, until=? WHERE id=?", (said, last, old["id"]))
+    # New words were never shown to anyone who said that models elsewhere may read them.
+    db.execute("UPDATE facts SET text=?, until=?, stays=max(stays, ?) WHERE id=?", (said, last, int(said != old["text"]), old["id"]))
     return {"done": "Corrected what is remembered.", "id": old["id"]}
 
 
@@ -184,6 +185,7 @@ PERSONAL = {
     "share_fact": (share_fact, True, "Change who may read this fact", "Keep a fact away from models on other computers, or let them read it.", {"fact": FACT, "stays": field("boolean", "Whether it stays here")}, ["fact", "stays"]),
 }
 LINES = {"remember": {"text": "Remember", "until": "Until", "replaces": "In place of"}, "correct_fact": {"fact": "Now", "text": "Then", "until": "Until"}, "forget": {"fact": "Forget"}}
+ONLY = "Only this computer. You can let models elsewhere read it again in Memory"
 FINAL = "It can’t be brought back. Backups that were made before still have it."
 
 
@@ -195,6 +197,8 @@ def details(db, name, arguments, show):
             show("Until", last)
         if old:
             show("In place of", old["text"])
+            if not old["stays"]:
+                show("Who may read it", ONLY)
         return {**arguments, "text": said, **({"until": last} if last else {})}
     row = numbered(db, "facts", arguments["fact"], "Fact")
     if name == "correct_fact":
@@ -203,6 +207,8 @@ def details(db, name, arguments, show):
         show("Then", said)
         if last:
             show("Until", last)
+        if not row["stays"] and said != row["text"]:
+            show("Who may read it", ONLY)
     elif name == "forget":
         show("Forget", row["text"])
         for older in line(db, row["id"])[1:]:

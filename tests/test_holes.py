@@ -121,7 +121,7 @@ class Holes(unittest.TestCase):
         # Nothing is kept yet, so nothing is left out. Only what people said to remember stays here until they say otherwise.
         self.assertEqual({n for n in reads if everything[n] != here[n]}, {n for n in reads if n in facts.OPERATIONS})
         self.assertEqual({everything[n] for n in reads if n in facts.OPERATIONS}, {"[]"})
-        self.assertFalse(self.desk.veiled(True))
+        self.assertTrue(self.desk.veiled(True))  # The example company remembers things, and those stay here.
         self.person("keep_here", customer=who["id"], stays=True)
         self.person("keep_here", supplier=seller["id"], stays=True)
         self.assertEqual((self.desk.veiled(True), self.desk.veiled(False)), (True, False))  # The kernel's answer.
