@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import sqlite3
+import tempfile
 
 from . import clean
 
@@ -192,12 +193,25 @@ def due(path):
         return backup(path)
 
 
-def restore(path, name):
-    """Put a copy back. What was there before is kept: as a backup, or set aside if it is too damaged for that."""
+def restore(path, name, ready=None):
+    """Put a copy back. What was there before is kept: as a backup, or set aside if it is too damaged for that. `ready` may change a draft
+    of the copy first. If it fails, nothing has happened."""
     if not isinstance(name, str) or not NAME.fullmatch(name) or not (folder(path) / name).is_file():
         raise ValueError("There is no such backup.")
     chosen, path = folder(path) / name, Path(path)
     verify(chosen)
+    if ready:
+        with tempfile.TemporaryDirectory(dir=path.parent, prefix=".draft-") as aside:
+            draft = Path(aside) / path.name
+            with closing(sqlite3.connect(draft)) as new, closing(reading(chosen)) as source:
+                source.backup(new)
+            ready(draft)
+            verify(draft)
+            return put_back(path, name, draft)
+    return put_back(path, name, chosen)
+
+
+def put_back(path, name, chosen):
     # Copied first, since making room for the backup of today's records may remove the one that was chosen.
     with closing(sqlite3.connect(":memory:")) as held:
         with closing(reading(chosen)) as source:
@@ -216,5 +230,5 @@ def restore(path, name):
             held.backup(live)  # One transaction, so others see the old records or the new ones.
     os.chmod(path, 0o600)
     verify(path)
-    clean.start(folder(path), name if chosen.is_file() else backup(path).name)
+    clean.start(folder(path), name if chosen == folder(path) / name and chosen.is_file() else backup(path).name)
     return {"kept": kept}

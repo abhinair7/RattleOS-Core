@@ -230,14 +230,15 @@ class KeptTest(Case):
         self.bases.apart({"id": self.id, "table": "Customers", "column": "Card number", "yes": False})
         copy = self.bases.do({"do": "backups", "id": self.id, "make": True})["made"]
         self.bases.apart({"id": self.id, "table": "Customers", "column": "Card number", "yes": True})
-        ask = self.bases.ask
+        ask, before = bases.ask, self.file.read_bytes()
         def fails(file, body, *more, **others):
             if body["do"] == "apart":
+                self.assertNotEqual(Path(file), self.file)  # It is done in a draft, while the tables that everyone reads are as they were.
                 raise ValueError("no")
             return ask(file, body, *more, **others)
-        with mock.patch.object(self.bases, "ask", fails), self.assertRaisesRegex(ValueError, "wasn't brought back"):
+        with mock.patch.object(bases, "ask", fails), self.assertRaisesRegex(ValueError, "wasn't brought back"):
             self.bases.do({"do": "backups", "id": self.id, "restore": copy})
-        self.assertEqual(self.bases.kept_apart(self.file), [("Customers", "Card number")])
+        self.assertEqual((self.bases.kept_apart(self.file), self.file.read_bytes(), list(self.file.parent.glob(".draft-*"))), ([("Customers", "Card number")], before, []))
         self.file.write_bytes(b"broken" * 1000)
         with self.assertRaises(ValueError):
             self.bases.kept_apart(self.file)

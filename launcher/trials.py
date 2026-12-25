@@ -250,7 +250,7 @@ class Trials:
                 if self._stopped():
                     raise RuntimeError("Evaluation stopped.")
                 allowed = desk.allowed() & READS
-                desk.write_routes(route, [dict(name=n, arguments="*") for n in sorted(allowed)], veil=veil)
+                desk.write_routes(route, [dict(name=n, arguments="*") for n in sorted(allowed)], veil=veil, away=chosen["remote"])
                 if desk.veiled(chosen["remote"]) and not veil:
                     self.cancel.set()
                     raise RuntimeError("Evaluation stopped.")

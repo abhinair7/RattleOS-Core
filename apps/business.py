@@ -8,6 +8,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 import hashlib
 import json
+from pathlib import Path
 import random
 import re
 import sqlite3
@@ -104,10 +105,11 @@ def holds_back(path):
         return {kind: "all" if every else "some" for kind, every in db.execute("SELECT kind, max(record=0) FROM main.kept GROUP BY kind")}
 
 
-def facts_stay(path):
-    """Whether anything that people said to remember stays on this computer. It does until a person says otherwise."""
+def keeps_any(path):
+    """Whether anything stays on this computer: a record that a person keeps here, or something they said to remember. That does until a
+    person says otherwise."""
     with closing(connect(path)) as db:
-        return bool(db.execute("SELECT 1 FROM main.facts WHERE stays=1 LIMIT 1").fetchone())
+        return bool(db.execute("SELECT EXISTS(SELECT 1 FROM main.kept) OR EXISTS(SELECT 1 FROM main.facts WHERE stays=1)").fetchone()[0])
 
 
 # What a person decided about AI is kept in files beside the records, and one of those can be changed without RattleOS. So the change log
@@ -743,6 +745,30 @@ def step(db, name, arguments, approved, who):
 def run(path, name, arguments, approved=None, who="person", call=None):
     """Do one operation, entirely or not at all. `approved` is the seal of what a person saw and agreed to."""
     return run_all(path, [(name, arguments, approved)], who, call)[0]
+
+
+def restore(path, name):
+    """Go back to a copy of the records. What stays on this computer goes on staying here, also if the copy is older than that decision.
+    If today's records are too damaged to say, everything stays here until a person decides again."""
+    if not Path(path).is_file():
+        return store.restore(path, name)
+    closed = False
+    try:
+        with closing(connect(path)) as db:
+            kept, free = {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}, {tuple(r) for r in db.execute("SELECT id, text FROM facts WHERE stays=0")}
+    except Exception:  # Whatever is wrong with them.
+        kept, free, closed = {("customer", 0), ("supplier", 0)}, set(), True
+
+    def ready(draft):
+        with closing(connect(draft)) as db:
+            there = {("customer", 0), ("supplier", 0), *(("customer", i) for i, in db.execute("SELECT id FROM customers")), *(("supplier", i) for i, in db.execute("SELECT id FROM suppliers"))}
+            missing = (kept & there) - {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}
+            told = [i for i, text in db.execute("SELECT id, text FROM facts WHERE stays=0") if (i, text) not in free]
+        changes = [("keep_here", {"stays": True, **({kind: record} if record else {"every": kind})}) for kind, record in sorted(missing, reverse=True)]
+        if changes := changes + [("share_fact", {"fact": i, "stays": True}) for i in told]:
+            run_all(draft, [(*c, None) for c in changes])
+
+    return {**store.restore(path, name, ready), "closed": closed}
 
 
 def happened(path, call):

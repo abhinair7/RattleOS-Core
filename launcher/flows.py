@@ -212,7 +212,7 @@ class Flows:
             job["servers"] = []
             if COMPANY in used:
                 may = self.desk.allowed()
-                self.desk.write_routes(routes, [{"name": n, "arguments": "*"} for n in sorted(may - WRITES if veil else may)], veil=veil)
+                self.desk.write_routes(routes, [{"name": n, "arguments": "*"} for n in sorted(may - WRITES if veil else may)], veil=veil, away=remote)
                 job["servers"].append({"id": COMPANY, "name": "Company", "words": self.desk.gate(routes, talk), "remote": False, "reads": sorted(may - WRITES)})
             if used - {COMPANY}:
                 reading = self.desk.links.reading()

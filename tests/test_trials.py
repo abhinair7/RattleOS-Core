@@ -80,7 +80,7 @@ class FakeDesk:
     def allowed(self):
         return {"products", "set_stock", "add_customer"}
 
-    def write_routes(self, path, allowed, veil=False):
+    def write_routes(self, path, allowed, veil=False, away=False):
         self.routes.append(path)
         self.veils.append(veil)
         path.write_text(json.dumps(allowed))

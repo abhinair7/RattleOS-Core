@@ -361,7 +361,7 @@ class Desk:
 
     def veiled(self, remote):
         """Whether this model gets the records without those that stay here. The kernel decides if they are released to it."""
-        if not self.holds_back() and not (self.file.is_file() and business.facts_stay(self.file)):
+        if not (self.file.is_file() and business.keeps_any(self.file)):
             return False
         with self.policy.port() as port:
             return port.call("release_data", 1, int(bool(remote)), 1) != 1
@@ -373,9 +373,10 @@ class Desk:
                 raise ValueError("AI sends nothing out of this computer, so it can't open web pages. Change that in Permissions first." if self.bounds.sealed()
                                  else f"The data of {app.capitalize()} stays on this computer, so it can't open web pages. Change that in Tools first.")
 
-    def write_routes(self, path, allow, *approved, veil=False, only=None):
+    def write_routes(self, path, allow, *approved, veil=False, only=None, away=False):
+        """What the gate lets through to the records. For a model elsewhere, `away` makes the server look anew at each call whether something stays here."""
         self.profile.mkdir(mode=0o700, parents=True, exist_ok=True)
-        route = {"argv": [sys.executable, str(PROJECT / "apps/server.py"), str(self.file), *["--veil"] * veil, *([f"--only={','.join(sorted(only))}"] if only is not None else []), *approved], "env": {}, "allow": allow, "changes": sorted(WRITES),
+        route = {"argv": [sys.executable, str(PROJECT / "apps/server.py"), str(self.file), *["--veil"] * veil, *["--away"] * bool(away), *([f"--only={','.join(sorted(only))}"] if only is not None else []), *approved], "env": {}, "allow": allow, "changes": sorted(WRITES),
                  "cell": ours(write=database(self.file))}
         fresh = path.with_suffix(f".{secrets.token_hex(4)}")
         fresh.write_text(json.dumps({"business": route}, indent=2) + "\n")
@@ -755,9 +756,9 @@ class Desk:
             message["private"] = message["private"] or any(turn.get("private") for turn in told)
             talk = ["--run", talking, *(["--seen", *message["seen"]] if message["seen"] else [])]
             routes, veil = self.profile / "routes.json", self.veiled(model["remote"])
-            if veil:
-                routes = self.profile / "veiled.json"
-                self.write_routes(routes, [{"name": name, "arguments": "*"} for name in sorted(self.allowed() - set(WRITES))], veil=True)
+            if model["remote"]:
+                routes = self.profile / "elsewhere.json"
+                self.write_routes(routes, [{"name": name, "arguments": "*"} for name in sorted(self.allowed() - set(WRITES) if veil else self.allowed())], veil=veil, away=True)
             command, *args = self.gate(routes, talk)
             servers = {"business": {"command": command, "args": args}}
             if readable:

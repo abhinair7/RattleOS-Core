@@ -14,7 +14,7 @@ import statistics
 import threading
 import time
 
-from apps import clean, store
+from apps import business, clean, store
 from .workbench import replace
 
 SOON, DAY, WEEK = 600, 86400, 7 * 86400
@@ -161,9 +161,9 @@ class Care:
             plan = self.plan(file)
             if not plan["copy"] or plan["copy"] != body.get("copy"):
                 raise ValueError("The copies changed. Look at the repair again.")
-            said = store.restore(file, plan["copy"])
+            said = self.bases.go_back(file, plan["copy"]) if ident.startswith("base:") else business.restore(file, plan["copy"])
             self.check(ident, file, copied)
-            return {**self.view(), "kept": said["kept"]}
+            return {**self.view(), "kept": said["kept"], "closed": said.get("closed", False)}
         raise ValueError("Unknown action")
 
     @staticmethod

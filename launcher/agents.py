@@ -507,7 +507,7 @@ class Agents:
     def own(self, route, records, chosen, run):
         """The company's records behind a gate of this run's own. For this agent no other operation exists, so it can't ask for one."""
         with self.desk.rules:
-            self.desk.write_routes(route, [{"name": n, "arguments": "*"} for n in records if n in self.desk.allowed()], veil=self.desk.veiled(chosen["remote"]), only=records)
+            self.desk.write_routes(route, [{"name": n, "arguments": "*"} for n in records if n in self.desk.allowed()], veil=self.desk.veiled(chosen["remote"]), only=records, away=chosen["remote"])
         return {"id": "business", "name": "Records", "words": self.desk.gate(route, ["--run", run["id"], "--seen", "outside", "records"]), "remote": False, "reads": records}
 
     def see(self, event, run, job, wanted):

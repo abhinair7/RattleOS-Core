@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from apps import business, facts
+from apps import business, facts, server, store
 from launcher import memory
 from launcher.desk import Desk
 from tests.test_documents import Policy
@@ -179,6 +179,32 @@ class Models(Case):
         self.assertNotIn("memory", self.desk.open())
         self.do("share_fact", fact=ident, stays=False)
         self.assertFalse(self.desk.veiled(True))
+
+    def test_a_model_elsewhere_that_is_already_at_work_doesnt_get_a_new_fact(self):
+        self.assertFalse(self.desk.veiled(True))
+        self.desk.write_routes(self.desk.profile / "elsewhere.json", [{"name": "facts", "arguments": "*"}], away=True)
+        self.assertIn("--away", (self.desk.profile / "elsewhere.json").read_text())
+        look = lambda **more: json.loads(server.answer(str(self.desk.file), "tools/call", {"name": "facts", "arguments": {}}, **more)["content"][0]["text"])
+        self.assertEqual(look(away=True), [])
+        self.do("remember", text=SECRET)  # It was started before this, and asks after it.
+        self.assertEqual((look(away=True), len(look())), ([], 1))
+        self.do("share_fact", fact=look()[0]["id"], stays=False)
+        self.assertEqual(len(look(away=True)), 1)
+
+    def test_an_older_copy_of_the_records_lets_nothing_out(self):
+        ident, who, other = self.do("remember", text=SECRET)["id"], *self.do("customers")[:2]
+        self.do("share_fact", fact=ident, stays=False)
+        copy = store.backup(self.desk.file).name
+        self.do("share_fact", fact=ident, stays=True)
+        self.do("keep_here", customer=who["id"], stays=True)
+        self.do("keep_here", every="supplier", stays=True)
+        business.restore(self.desk.file, copy)
+        self.assertEqual((self.desk.holds_back(), [c["id"] for c in business.kept(self.desk.file)["customer"]], self.do("facts")[0]["stays"]), ({"customer": "some", "supplier": "all"}, [who["id"]], True))
+        store.verify(self.desk.file)
+        self.desk.file.write_bytes(b"broken" * 5000)
+        self.assertTrue(business.restore(self.desk.file, copy)["closed"])
+        self.assertEqual((self.desk.holds_back(), self.do("facts")[0]["stays"]), ({"customer": "all", "supplier": "all"}, True))
+        self.assertEqual(business.run_veiled(self.desk.file, "customers", {}), [])
 
     def test_new_words_need_a_new_yes_before_they_leave(self):
         ident = self.do("remember", text="Deliveries go to dock 7")["id"]

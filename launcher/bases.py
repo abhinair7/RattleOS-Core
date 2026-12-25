@@ -266,28 +266,28 @@ class Bases:
             if self.away(file):  # The server doesn't answer, so nothing can be restored there either.
                 raise
             held = None  # Too damaged to say. Then every column is kept from AI, until a person opens it again.
-        said = self.restore(file, wanted)
-        try:
-            for t in self.ask(file, {"do": "view"}, seconds=60)["tables"]:
-                for c in t["columns"]:
-                    if not c.get("apart") and (held is None or (t["name"], c["name"]) in held):
-                        self.ask(file, {"do": "apart", "table": t["name"], "column": c["name"], "yes": True})
-        except failed as error:
-            if held is not None and said.get("kept"):
-                self.restore(file, said["kept"])
-            raise ValueError(f"The copy wasn't brought back, because the columns that are kept from AI couldn't be kept from it there: {error}" if held is not None
-                             else f"The copy is back, but its columns couldn't all be kept from AI: {error}") from None
-        return {**said, **({"closed": True} if held is None else {})}
 
-    def restore(self, file, wanted):
+        def ready(draft):
+            """In the copy itself, before anyone can read from it."""
+            try:
+                for t in ask(draft, {"do": "view"}, 60)["tables"]:
+                    for c in t["columns"]:
+                        if not c.get("apart") and (held is None or (t["name"], c["name"]) in held):
+                            ask(draft, {"do": "apart", "table": t["name"], "column": c["name"], "yes": True})
+            except failed as error:
+                raise ValueError(f"The copy wasn't brought back, because the columns that are kept from AI couldn't be kept from it there: {error}") from None
+        return {**self.restore(file, wanted, ready), **({"closed": True} if held is None else {})}
+
+    def restore(self, file, wanted, ready):
         if not self.away(file):
-            return store.restore(file, wanted)
+            return store.restore(file, wanted, ready)
         if not isinstance(wanted, str) or not store.NAME.fullmatch(wanted) or not (store.folder(file) / wanted).is_file():
             raise ValueError("There is no such backup.")
         store.verify(store.folder(file) / wanted)
         chosen = file.with_name("chosen.sqlite")  # Making room for today's copy may remove the one that was chosen.
         shutil.copyfile(store.folder(file) / wanted, chosen)
         try:
+            ready(chosen)
             kept = self.copy(file).name
             self.ask(file, {"do": "refill", "from": str(chosen)})
             clean.start(store.folder(file), wanted if (store.folder(file) / wanted).is_file() else self.copy(file).name)

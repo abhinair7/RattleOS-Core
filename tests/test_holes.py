@@ -145,7 +145,7 @@ class Holes(unittest.TestCase):
             said = server.answer(str(self.file), "tools/call", {"name": name, "arguments": args}, veil=True)
             self.assertEqual((said["isError"], said["content"][0]["text"]), (True, "A person decides about each change."), name)  # The same whether the name is taken or not.
         # The route that a model elsewhere gets really is the veiled one, through the gate.
-        route = self.desk.profile / "veiled.json"
+        route = self.desk.profile / "elsewhere.json"
         self.desk.write_routes(route, [{"name": n, "arguments": "*"} for n in reads], veil=True)
         self.assertNotIn(who["name"], json.dumps(self.call("customers", words=self.desk.gate(route))))
         # Neither does a change that it asks for find the record, not by a part of its name and not by its number.

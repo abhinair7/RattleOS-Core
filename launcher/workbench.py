@@ -9,7 +9,7 @@ import threading
 import time
 import urllib.request
 
-from apps import store
+from apps import business, store
 from . import bench, capacity, nodes, placement, proofs, reports
 
 PANELS = ("production", "dispatch", "stock", "stops", "invoices", "calls", "sales", "models", "bench", "health")
@@ -116,7 +116,7 @@ class Workbench:
         elif body and body.get("ours") is True:  # A person says that what stood out was the company itself.
             store.clean.agree(store.folder(self.records), store.backup(self.records).name, body.get("seen"))
         elif body:
-            said = store.restore(self.records, body.get("restore"))
+            said = business.restore(self.records, body.get("restore"))
         return {**said, "folder": str(store.folder(self.records)), "copies": store.backups(self.records), **store.seen(store.odd(self.records)), "trouble": self.trouble}
 
     def changes(self):
