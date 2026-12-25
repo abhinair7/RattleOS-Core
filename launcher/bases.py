@@ -258,25 +258,37 @@ class Bases:
         return [(t["name"], c["name"]) for t in self.ask(file, {"do": "view"}, seconds=60)["tables"] for c in t["columns"] if c.get("apart")]
 
     def go_back(self, file, wanted):
-        """Restore a copy. What a person has kept from AI since then stays kept, or an old copy would open it without a word."""
-        failed = (ValueError, RuntimeError, subprocess.TimeoutExpired)
+        """Restore a copy. What a person has kept from AI since then stays kept, or an old copy would open it without a word. A column that
+        the tables of today don't have, and that was kept when they last had it, is in `apart.json` beside them: a list, or null if nobody knows."""
+        failed, beside = (ValueError, RuntimeError, subprocess.TimeoutExpired), file.with_name("apart.json")
         try:
-            held = self.kept_apart(file)
+            live = {(t["name"], c["name"]): bool(c.get("apart")) for t in self.ask(file, {"do": "view"}, seconds=60)["tables"] for c in t["columns"]}
         except failed:
             if self.away(file):  # The server doesn't answer, so nothing can be restored there either.
                 raise
-            held = None  # Too damaged to say. Then every column is kept from AI, until a person opens it again.
+            live = None  # Too damaged to say. Then every column is kept from AI, until a person opens it again.
+        try:
+            gone = {(t, c) for t, c in json.loads(beside.read_text())} if beside.exists() else set()
+        except (OSError, ValueError, TypeError):
+            gone = None
+        left = None if live is None or gone is None else {k for k, apart in live.items() if apart} | (gone - set(live))
+        note = lambda names: replace(beside, None if names is None else sorted(names))
 
         def ready(draft):
             """In the copy itself, before anyone can read from it."""
             try:
-                for t in ask(draft, {"do": "view"}, 60)["tables"]:
-                    for c in t["columns"]:
-                        if not c.get("apart") and (held is None or (t["name"], c["name"]) in held):
-                            ask(draft, {"do": "apart", "table": t["name"], "column": c["name"], "yes": True})
+                there = [(t["name"], c["name"], c.get("apart")) for t in ask(draft, {"do": "view"}, 60)["tables"] for c in t["columns"]]
+                for table, column, apart in there:
+                    if not apart and (live is None or live.get((table, column), gone is None or (table, column) in gone)):
+                        ask(draft, {"do": "apart", "table": table, "column": column, "yes": True})
             except failed as error:
                 raise ValueError(f"The copy wasn't brought back, because the columns that are kept from AI couldn't be kept from it there: {error}") from None
-        return {**self.restore(file, wanted, ready), **({"closed": True} if held is None else {})}
+            note(left)  # All of them, in case this ends halfway.
+            if left is not None:
+                left.difference_update((t, c) for t, c, _ in there)
+        said = self.restore(file, wanted, ready)
+        note(left)
+        return {**said, **({"closed": True} if live is None else {})}
 
     def restore(self, file, wanted, ready):
         if not self.away(file):

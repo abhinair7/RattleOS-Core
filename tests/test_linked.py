@@ -246,6 +246,29 @@ class KeptTest(Case):
         every = [(t["name"], c["name"]) for t in self.bases.ask(self.file, {"do": "view"})["tables"] for c in t["columns"]]
         self.assertEqual(self.bases.kept_apart(self.file), every)
 
+    def test_a_column_that_a_copy_doesnt_have_stays_kept_in_the_next(self):
+        self.bases.apart({"id": self.id, "table": "Customers", "column": "Card number", "yes": False})
+        copy = lambda: self.bases.do({"do": "backups", "id": self.id, "make": True})["made"]
+        without = copy()
+        self.bases.do({"do": "column", "id": self.id, "table": "Customers", "column": {"name": "Birthday", "kind": "text"}})
+        time.sleep(1.1)  # Copies are named by the second.
+        with_it = copy()
+        self.bases.apart({"id": self.id, "table": "Customers", "column": "Birthday", "yes": True})
+        self.bases.do({"do": "backups", "id": self.id, "restore": without})
+        self.assertEqual(self.bases.kept_apart(self.file), [])
+        self.bases.do({"do": "backups", "id": self.id, "restore": with_it})
+        self.assertEqual(self.bases.kept_apart(self.file), [("Customers", "Birthday")])
+        # Opened by a person, it is open. Once the tables were too damaged to say, what they don't have counts as kept.
+        self.bases.apart({"id": self.id, "table": "Customers", "column": "Birthday", "yes": False})
+        self.bases.do({"do": "backups", "id": self.id, "restore": with_it})
+        self.assertEqual(self.bases.kept_apart(self.file), [])
+        self.file.write_bytes(b"")
+        self.assertTrue(self.bases.do({"do": "backups", "id": self.id, "restore": without})["closed"])
+        for table, column in self.bases.kept_apart(self.file):
+            self.bases.apart({"id": self.id, "table": table, "column": column, "yes": False})
+        self.bases.do({"do": "backups", "id": self.id, "restore": with_it})
+        self.assertEqual(self.bases.kept_apart(self.file), [("Customers", "Birthday")])
+
     def test_an_answer_about_it_is_told_to_no_model(self):
         self.desk.chat += [{"who": "person", "text": "Whose card is 4111 1111?", "apart": True}, {"who": "assistant", "text": "Harbor Dental has 4111 1111.", "apart": True},
                            {"who": "person", "text": "And now?"}, {"who": "assistant", "text": ""}]

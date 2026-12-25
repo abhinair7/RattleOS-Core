@@ -201,10 +201,26 @@ class Models(Case):
         business.restore(self.desk.file, copy)
         self.assertEqual((self.desk.holds_back(), [c["id"] for c in business.kept(self.desk.file)["customer"]], self.do("facts")[0]["stays"]), ({"customer": "some", "supplier": "all"}, [who["id"]], True))
         store.verify(self.desk.file)
-        self.desk.file.write_bytes(b"broken" * 5000)
-        self.assertTrue(business.restore(self.desk.file, copy)["closed"])
-        self.assertEqual((self.desk.holds_back(), self.do("facts")[0]["stays"]), ({"customer": "all", "supplier": "all"}, True))
-        self.assertEqual(business.run_veiled(self.desk.file, "customers", {}), [])
+        for spoil in (lambda f: f.write_bytes(b"broken" * 5000), lambda f: f.write_bytes(b""), lambda f: f.unlink()):  # Damaged, empty or gone.
+            for beside in ("-wal", "-shm"):
+                self.desk.file.with_name(self.desk.file.name + beside).unlink(missing_ok=True)
+            spoil(self.desk.file)
+            self.assertTrue(business.restore(self.desk.file, copy)["closed"])
+            self.assertEqual((self.desk.holds_back(), self.do("facts")[0]["stays"]), ({"customer": "all", "supplier": "all"}, True))
+            self.assertEqual(business.run_veiled(self.desk.file, "customers", {}), [])
+
+    def test_a_decision_outlives_a_copy_that_doesnt_know_the_record(self):
+        before = store.backup(self.desk.file).name
+        late = business.run(self.desk.file, "add_customer", {"name": "Quillfeather Optics"})["id"]
+        with_it = store.backup(self.desk.file).name
+        self.do("keep_here", customer=late, stays=True)
+        business.restore(self.desk.file, before)
+        self.assertNotIn("Quillfeather Optics", [c["name"] for c in self.do("customers")])
+        self.assertTrue(self.desk.veiled(True))
+        self.assertEqual(business.kept(self.desk.file).get("customer", []), [])
+        business.restore(self.desk.file, with_it)
+        self.assertEqual([c["id"] for c in business.kept(self.desk.file)["customer"]], [late])
+        store.verify(self.desk.file)
 
     def test_new_words_need_a_new_yes_before_they_leave(self):
         ident = self.do("remember", text="Deliveries go to dock 7")["id"]

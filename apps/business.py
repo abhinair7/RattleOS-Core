@@ -749,12 +749,13 @@ def run(path, name, arguments, approved=None, who="person", call=None):
 
 def restore(path, name):
     """Go back to a copy of the records. What stays on this computer goes on staying here, also if the copy is older than that decision.
-    If today's records are too damaged to say, everything stays here until a person decides again."""
-    if not Path(path).is_file():
-        return store.restore(path, name)
+    If today's records are gone, empty or too damaged to say, everything stays here until a person decides again."""
     closed = False
     try:
-        with closing(connect(path)) as db:
+        store.verify(path)
+        with closing(store.reading(path)) as db:  # Not with `connect`, which would make good tables out of an empty file.
+            if not db.execute("SELECT 1 FROM company").fetchone():
+                raise ValueError("Nobody's records.")
             kept, free = {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}, {tuple(r) for r in db.execute("SELECT id, text FROM facts WHERE stays=0")}
     except Exception:  # Whatever is wrong with them.
         kept, free, closed = {("customer", 0), ("supplier", 0)}, set(), True
@@ -762,7 +763,10 @@ def restore(path, name):
     def ready(draft):
         with closing(connect(draft)) as db:
             there = {("customer", 0), ("supplier", 0), *(("customer", i) for i, in db.execute("SELECT id FROM customers")), *(("supplier", i) for i, in db.execute("SELECT id FROM suppliers"))}
-            missing = (kept & there) - {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}
+            held = {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}
+            missing = (kept & there) - held
+            with db:  # Someone who isn't in this copy may be in the next one that is brought back. So the decision stays, by its number.
+                db.executemany("INSERT INTO kept VALUES(?,?)", sorted(kept - there - held))
             told = [i for i, text in db.execute("SELECT id, text FROM facts WHERE stays=0") if (i, text) not in free]
         changes = [("keep_here", {"stays": True, **({kind: record} if record else {"every": kind})}) for kind, record in sorted(missing, reverse=True)]
         if changes := changes + [("share_fact", {"fact": i, "stays": True}) for i in told]:
