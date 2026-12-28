@@ -129,7 +129,11 @@ class Door(TestCase):
             talk.close()
 
     def test_it_opens_goes_on_and_keeps_others_out(self):
-        first, port, key = self.start("--app")
+        # Don't compete with a parallel desktop test for the default port on takeover.
+        with socket.socket() as spare:
+            spare.bind(("127.0.0.1", 0))
+            requested = spare.getsockname()[1]
+        first, port, key = self.start("--app", "--port", str(requested))
         # The app's window has a key that no browser ever gets, and that signs none in. The link for browsers is another one.
         self.assertEqual((self.ask(port, "/api/desk", key)[0], self.ask(port, "/api/browser", key, {"do": "let"})[0], self.ask(port, "/api/browser", key, {"do": "window"})[0]), (200, 400, 400))
         link = json.loads((self.root / "running.json").read_text())["key"]
@@ -167,15 +171,20 @@ class Door(TestCase):
         kept = json.loads(self.ask(port, "/api/browser", json.loads((self.root / "running.json").read_text())["key"], {"do": "let"}, User_Agent="Chrome/1 Mac OS")[1])
         first.stdin.close()
         self.assertEqual(first.wait(20), 0)
-        until = time.time() + 20
-        while time.time() < until:
-            try:
-                if self.ask(port, "/api/desk", mine)[0] == 401 and self.ask(port, "/api/desk", enter())[0] == self.ask(port, "/api/desk", other)[0] == 200:
-                    break  # The pass of the first one ended with it, and the browser got a new one without a click.
-            except OSError:
-                time.sleep(0.1)
+        # Wait for the replacement process to publish readiness before sending any keys.
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            self.assertIsNone(second.poll(), "The replacement process exited during takeover.")
+            ready = browsers.noted(self.root)
+            if ready and ready[2] == second.pid:
+                self.assertEqual(ready[0], port, "Takeover changed the browser origin.")
+                break
+            time.sleep(.1)
         else:
-            self.fail("The second one didn't go on.")
+            self.fail("The second process never announced readiness.")
+        self.assertEqual(self.ask(port, "/api/desk", mine)[0], 401)
+        self.assertEqual(self.ask(port, "/api/desk", enter())[0], 200)
+        self.assertEqual(self.ask(port, "/api/desk", other)[0], 200)
         second.stdin.close()
         self.assertEqual(second.wait(20), 0)
         self.assertFalse((self.root / "running.json").exists())

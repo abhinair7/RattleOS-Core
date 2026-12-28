@@ -17,6 +17,7 @@ from datetime import date, timedelta
 import http.client
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -207,13 +208,19 @@ class Desk:
         self.env = {"HOME": str(home), "TMPDIR": str(self.box / "temporary"), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "PYTHONPATH": str(self.box / "guard"), "RATTLEOS_GUARD": str(self.tried), **(more or {})}
         self.on = subprocess.Popen([sys.executable, "launch.py", "--port", str(self.port), "--no-open", "--home", str(work)], cwd=folder, env=self.env, stdout=open(self.out, "w"), stderr=subprocess.STDOUT, start_new_session=True)
         atexit.register(end, self.on)
-        for _ in range(80):
-            if "#" in self.out.read_text():
+        # Match only this launcher's loopback URL. Never print its bearer link on failure.
+        deadline = time.monotonic() + 120
+        while time.monotonic() < deadline:
+            status = self.on.poll()
+            if status is not None:
+                sys.exit(f"Offline launcher exited before readiness (status {status}).")
+            match = re.search(rf"(?m)^RattleOS is at http://127[.]0[.]0[.]1:{self.port}/#([A-Za-z0-9_-]+)$", self.out.read_text())
+            if match:
+                self.token = match[1]
                 break
             time.sleep(.25)
         else:
-            sys.exit(f"RattleOS didn't start: {self.out.read_text()[-600:]}")
-        self.token = self.out.read_text().split("#", 1)[1].split()[0]
+            sys.exit("Offline launcher did not announce its loopback URL within 120 seconds.")
 
     def give(self, file):
         line = http.client.HTTPConnection("127.0.0.1", self.port, timeout=90)
