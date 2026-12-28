@@ -907,6 +907,25 @@ def interpret(text, state, context):
         if len(picks) == 1 and picks[0]["kind"] not in ("yes", "no"):
             return picks[0]
         return reply("choose", "Which one?", question="Which one?", options=options)
+    # These precise creation intents prepare drafts. They never start tools or send messages.
+    if re.fullmatch(r"(?:make|build|create|set up) (?:a |an |my |our )?(?:ticketing system|help ?desk|ticket tracker)", s):
+        return reply("solve", "Preparing a ticketing system.", text="Build a ticket system for incoming requests, with urgency, assignment and resolution dates.", explicit_build=True)
+    if re.fullmatch(r"(?:make|build|create) (?:a |an |my |our )?(?:mcp|m c p|model context protocol)(?: server| tool)?", s):
+        return show("mcpdraft")
+    if (re.search(r"\b(?:e ?mails?|inbox)\b", s) or "@" in raw) and re.search(r"\b(?:consolidat\w*|summari[sz]\w*|findings)\b", s) and re.search(r"\b(?:month\w*|report\w*)\b", s):
+        # Preserve explicit addresses and dates from the original utterance. Never guess
+        # the identity of a named person; the import shows exact addresses for review.
+        senders = list(dict.fromkeys(re.findall(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}", raw)))[:50]
+        month = re.search(r"\b\d{4}-(?:0[1-9]|1[0-2])\b", raw)
+        period = month[0] if month else "last" if re.search(r"\b(?:last|previous) month\b", s) else "current"
+        return dict(show("mailreport", "monthly"), given={"senders": senders, "period": period})
+    if re.fullmatch(r"automate (?:my |our |the )?(?:e ?mails?|inbox)", s):
+        return choose([
+            ("Consolidate monthly findings from selected senders", show("mailreport")),
+            ("Track incoming requests", reply("solve", "Preparing an inbox request tracker.", text="Requests come in by email and some get forgotten. Build a ticket system to track them.", explicit_build=True)),
+            ("Extract orders from emails", reply("solve", "Preparing an order intake workflow.", text="We retype purchase orders from emails. Build a review workflow.", explicit_build=True)),
+            ("Prepare draft replies (no sending)", reply("solve", "Preparing a draft-only workflow.", text="Build a support ticket workflow to read approved incoming requests and draft replies for human review.", explicit_build=True)),
+        ], "What should happen to incoming email? Nothing is connected or sent yet.")
     # Explicit local requests stay here even when a model is available.
     m = re.fullmatch(r"(?:search|look in|search in) (?:my |the |company )?(?:documents|manuals|files)(?: for)? (.+)", s)
     if m:

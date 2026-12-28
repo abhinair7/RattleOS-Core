@@ -23,7 +23,7 @@ import threading
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from infra import install  # noqa: E402
+from infra import install, export_guard  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER, SHIP = ".build/cargo/release/antt", ".build/cargo-ship/release/antt"  # The second is built for others, without the paths of this computer.
@@ -59,13 +59,25 @@ def gb(size):
     return f"{size / 1e9:.1f} GB" if size >= 1e8 else f"{max(size, 1e5) / 1e6:.1f} MB"
 
 
+INVENTORY = "release-files.json"
+
+
 def shipped():
-    """Every file of this RattleOS: what Git knows in a checkout, or what is there in a download."""
-    if (ROOT / ".git").exists():
-        done = subprocess.run(["git", "ls-files", "-co", "--exclude-standard"], cwd=ROOT, check=True, capture_output=True, text=True)
-        names = [n for n in done.stdout.splitlines() if (ROOT / n).is_file()]
-    else:
-        names = [p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not {".build", ".local", ".tools", "dist", "__pycache__"} & set(p.relative_to(ROOT).parts)]
+    """Only tracked source or the original packaged inventory, never arbitrary neighboring files."""
+    if not (ROOT / ".git").exists():
+        inventory = ROOT / INVENTORY
+        if not inventory.is_file() or inventory.is_symlink() or inventory.stat().st_size > 1000000:
+            raise ValueError("Missing release inventory. Use a fresh RattleOS download to make the kit.")
+        names = json.loads(inventory.read_text())
+        if (not isinstance(names, list) or not all(isinstance(n, str) for n in names)
+                or CHECKER not in names or "launch.py" not in names or INVENTORY in names
+                or len(set(names)) != len(names)):
+            raise ValueError("Invalid release inventory.")
+        return {n: ROOT / n for n in names}
+    if subprocess.check_output(["git", "ls-files", "-o", "-z", "--exclude-standard"], cwd=ROOT):
+        raise ValueError("Untracked files found. Build from a clean checkout.")
+    paths = subprocess.check_output(["git", "ls-files", "-z"], cwd=ROOT)
+    names = [os.fsdecode(n) for n in paths.split(b"\0") if n]
     files = {n: ROOT / n for n in names}
     files[CHECKER] = ROOT / (SHIP if (ROOT / SHIP).is_file() else CHECKER)
     files.update({n: ROOT / n for n in (f"{LIBRARY}/LICENSE", f"{LIBRARY}/NOTICE", f"{LIBRARY}/antt/lib/antt-project.json")})
@@ -183,6 +195,7 @@ def make(folder, models=(), app=True, tools=(), say=lambda text, done=0, total=0
     if unknown:
         raise ValueError(f"There is no tool called {sorted(unknown)[0]}.")
     folder = folder / "RattleOS kit"
+    project = shipped()
     files = model_files(models)
     sums = {}
     size = sum(p.stat().st_size for p in files.values())
@@ -211,9 +224,13 @@ def make(folder, models=(), app=True, tools=(), say=lambda text, done=0, total=0
             there.unlink()
             raise ValueError("A model on this computer is damaged. Remove it and download it again.")
     say("Packing RattleOS")
-    with zipfile.ZipFile(folder / "RattleOS.zip", "w", zipfile.ZIP_DEFLATED) as out:
-        for name, path in sorted(shipped().items()):
-            out.write(path, f"RattleOS-Core/{name}")
+    with tempfile.TemporaryDirectory(dir=folder) as temp:
+        candidate = Path(temp) / "RattleOS.zip"
+        with zipfile.ZipFile(candidate, "w", zipfile.ZIP_DEFLATED) as out:
+            for name, path in sorted(project.items()):
+                export_guard.archive_entry(out, ROOT, name, path)
+            out.writestr("RattleOS-Core/" + INVENTORY, json.dumps(sorted(project)))
+        candidate.replace(folder / "RattleOS.zip")
     ollama = None
     if app and APP.is_dir():
         say("Packing Ollama")

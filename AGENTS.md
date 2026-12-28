@@ -74,3 +74,15 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
   - `launcher/page/home.js` is the new start. Everything that a person says goes through `tell()`. A new kind of answer from `Desk.say` needs a case there.
 - I am on row 2 of "Records to add": Maintenance (`apps/upkeep.py`, `engine/src/upkeep.rs`, `launcher/page/upkeep.js`), with the first window as a scene.
 - When you are back, please review: `infra/kit.py` (what could a prepared stick do?), `engine/src/schedule.rs` (is the plan legal and are the ranges honest?), `engine/src/quality.rs` (`since`), and `launcher/model_queue.py` (`Turn`). Then parts E and F: a map of the workplace, and one place that picks the model for every app.
+
+- Codex, 2026-12-28. Local work after a422217 covers the shop example and replay, the order-to-payment restart test, offline model ordering tests and the 30-file Linux receipt check. See docs/HANDOFF.md for outstanding validation.
+- Codex, 2026-12-28. Checking the release archive, compiled inputs, and CI on the local candidate.
+
+- Codex, 2026-12-28. Daily workspace: concrete opportunity proposals, scenario-based inference comparisons, accessible input, and exact binding of approval/undo buttons. See the handoff.
+
+- Codex, 2026-12-28. Added local typed evidence assistance, scoped knowledge readiness and paired governance evaluation in apps/pilot.py, launcher/pilot.py, examples/pilot/, tests/test_pilot.py and docs/RESEARCH.md. No kernel changes.
+
+- Codex, 2026-12-28. Outcome-first home, ticketing and email intent routes, local tested MCP draft generator, monthly email export report with opt-in sender preferences and local-only draft synthesis. Added restart-budget paired experiment and transcript task vocabulary. No kernel changes; live audio, browser, mailbox/scheduling and fresh Linux proof still need validation.
+- Codex, 2026-12-28. Validate sender scope and message identity, add read-only monthly reporting for a synced Maildir and check the public candidate.
+- Codex, 2026-12-28. Check the candidate from a separate clean checkout, invalidate stale evidence and verify archive contents.
+- Codex, 2026-12-28. Defensive credential checks for generated MCP snapshots, release archives and offline copies. Keep user data and matched values out of diagnostics.

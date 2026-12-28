@@ -76,7 +76,7 @@ class TuneTest(Bench, test_documents.Case):
         self.assertEqual((r["verdict"], run["models"][r["best"]["model"]], r["new"]["right"], r["kept"], r["chose"]), ("better", "large", 16, 16, 24))
         self.assertLess(r["p"], .01)
         self.assertTrue(0 < r["low"] < r["gap"] < r["high"] <= 1)
-        said = self.tune.do({"do": "use"})
+        said = self.tune.do({"do": "use", "run": self.tune.run["id"]})
         self.assertEqual((said["now"]["model"], said["now"]["old"], self.agents.view()["best"]["model"]), ("large", False, "large"))
         self.add("new.txt", "Station 41 takes 60 Nm. " * 20)
         self.docs.govern({"id": self.docs.view()["rows"][0]["id"], "apps": ["agents"], "stays": True})
@@ -95,7 +95,7 @@ class TuneTest(Bench, test_documents.Case):
         self.assertEqual((r["verdict"], r["best"]["tell"], r["cost"]), ("better", 1, 3))
         self.assertEqual((r["new"]["right"], r["new"]["silent"], r["now"]["silent"]), (r["now"]["right"], r["kept"] - r["new"]["right"], 0))
         self.assertEqual(r["now"]["points"], r["now"]["right"] - 3 * (r["kept"] - r["now"]["right"]))
-        self.assertIn("more than 75% sure", self.tune.do({"do": "use"})["now"]["rules"])
+        self.assertIn("more than 75% sure", self.tune.do({"do": "use", "run": self.tune.run["id"]})["now"]["rules"])
         # Without a cost nothing is said to the model, and there is nothing to win.
         self.tune.do({"do": "back"})
         r = self.run_tuning(("small",))["result"]

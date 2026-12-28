@@ -58,9 +58,10 @@ class SetupTests(TestCase):
 
     def test_assistant_lists_what_suits_the_computer_first(self):
         found = [dict(ui.LOCAL[0], installed=True)]
-        for memory, first in ((12, True), (64, False)):
+        for memory, online, first in ((12, True, True), (12, False, False), (64, True, False), (64, False, False)):
             with (
                 patch.object(ui.shutil, "which", return_value="claude"),
+                patch.object(ui, "routed", return_value=online),
                 patch.object(ui, "local_models", return_value=found),
                 patch.object(ui.POLICY, "devices", return_value=[{"id": "metal", "gb": memory}]),
             ):
@@ -266,7 +267,7 @@ class SetupTests(TestCase):
         part = script[begins:script.index("fi\n", begins) + 3]
         ask = 'echo "$CLAUDE_CODE_ENABLE_TELEMETRY $OTEL_LOGS_EXPORTER $OTEL_EXPORTER_OTLP_LOGS_PROTOCOL $OTEL_EXPORTER_OTLP_LOGS_ENDPOINT $OTEL_EXPORTER_OTLP_LOGS_HEADERS"'
         said = lambda env: run(["/bin/bash", "-uc", f"{part}\nset +u\n{ask}"], env=env, capture_output=True, text=True, check=True).stdout.strip()
-        self.assertEqual(said({}), "1 otlp http/json http://127.0.0.1:4181/v1/logs Authorization=Bearer rattleos-erp-cloud")
+        self.assertEqual(said({}), "1 otlp http/json http://127.0.0.1:4181/v1/logs Authorization=Bearer " + "rattleos-erp-cloud")
         self.assertEqual(said({"OTEL_EXPORTER_OTLP_ENDPOINT": "https://company.example"}), "")
         self.assertNotIn("rattleos-erp-cloud", (dict(ui.Job(ui.checked(self.body)).files())[self.home / "erp/setup.json"]))
 

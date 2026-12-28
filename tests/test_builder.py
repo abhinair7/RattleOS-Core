@@ -46,6 +46,20 @@ class Builder(unittest.TestCase):
             time.sleep(0.05)
         self.fail("The workflow didn't end")
 
+    def test_spoken_ticketing_goal_builds_and_runs_a_real_workflow(self):
+        before = len(self.desk.bases.view()["bases"])
+        intent = self.desk.say({"text": "Make a ticketing system"})
+        self.assertEqual(intent["kind"], "solve")
+        said = self.do("say", text=intent["text"])
+        self.assertEqual(said["plan"]["table"]["name"], "Tickets")
+        self.assertEqual(len(self.desk.bases.view()["bases"]), before)
+        csv = "What is needed,From,Urgency,Opened,Who takes it,Solved\nPrinter broken,Alice,Stops work,2020-01-01,,\n"
+        made = self.do("build", talk=said["talk"], csv=csv)
+        self.assertEqual(made["issue"], "")
+        result = self.run_flow(made["flow"])
+        self.assertEqual(result["end"], "done", result["said"])
+        self.assertIn("1 ticket has nobody", result["result"]["text"])
+
     def test_a_file_becomes_an_answer_without_any_model(self):
         said = self.do("say", text="our suplliers deliver late")
         fits = self.do("fits", talk=said["talk"], csv=LATE)

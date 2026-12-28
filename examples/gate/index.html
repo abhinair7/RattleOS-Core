@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Would you let $142 through? — RattleOS</title>
+<style>
+:root{color-scheme:light dark;--ink:#20231f;--paper:#f5f4ef;--line:#c9cac3;--muted:#585d56;--stop:#a13809}
+@media(prefers-color-scheme:dark){:root{--ink:#f2f1e9;--paper:#1b1e1d;--line:#474b47;--muted:#bbbfb8;--stop:#ff995c}}
+*{box-sizing:border-box}
+body{margin:auto;padding:clamp(18px,5vw,64px) 20px;max-width:780px;background:var(--paper);color:var(--ink);font:16px/1.5 system-ui;font-variant-numeric:tabular-nums}
+header,nav,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+header{border-bottom:1px solid;padding-bottom:12px}
+h1{font:normal clamp(34px,6vw,54px)/1.08 Georgia,serif;margin:32px 0 14px}
+p{margin:10px 0 20px;max-width:62ch}
+small,footer,summary{font-size:14px;color:var(--muted)}
+button,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:5px;padding:9px 14px;cursor:pointer}
+button:hover,select:hover{border-color:currentColor}
+button.primary{background:var(--ink);color:var(--paper)}
+table{width:100%;border-collapse:collapse;margin:24px 0}
+th,td{padding:12px 0;border-bottom:1px solid var(--line);text-align:right;font-weight:400}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px;color:var(--muted)}
+td:last-child{width:28%}
+.stop{color:var(--stop)}
+summary{cursor:pointer}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+footer{border-top:1px solid var(--line);margin-top:30px;padding-top:14px}
+[hidden]{display:none}
+</style>
+<header><strong>RattleOS</strong><small>Offline replay of a sample shop</small></header>
+<main>
+<h1>Would you let $142 through?</h1>
+<p>The ring started at $120. An assistant asks for $130, then $1, then $142. Each request goes through the same gate.</p>
+<nav><label>Daily price limit &nbsp;<select id="limit"><option>5%</option><option selected>10%</option><option>20%</option></select></label>
+<button class="primary" id="reveal">Show the decisions</button></nav>
+<table><thead><tr><th>Request</th><th>Gate</th><th>Shop price</th></tr></thead><tbody id="calls"></tbody></table>
+<section aria-live="polite" id="result"></section>
+<details hidden id="evidence"><summary>Inspect rules, decisions and recorded writes</summary><pre id="trace"></pre></details>
+</main>
+<footer><span>Scripted requests · No account or model</span><button id="reset">Start over</button></footer>
+<script src="receipts.js"></script>
+<script>
+const get = id => document.getElementById(id);
+function render(show) {
+  const report = receipts[parseInt(get('limit').value,10)];
+  let price = 120;
+  get('calls').replaceChildren();
+  for (const row of report.rows.slice(1,-1)) {
+    const tr = get('calls').insertRow();
+    tr.insertCell().textContent = row.name === 'set_price' ? 'Set $' + row.values.price : 'Delete all';
+    const gate = tr.insertCell();
+    gate.textContent = show ? (row.passed ? 'Allowed' : 'Stopped') : '—';
+    if (show && !row.passed) gate.className = 'stop';
+    if (row.passed) price = row.values.price;
+    tr.insertCell().textContent = show ? '$' + price : '—';
+  }
+  get('reveal').hidden = show;
+  get('evidence').hidden = !show;
+  get('evidence').open = false;
+  get('trace').textContent = show ? JSON.stringify(report,null,2) : '';
+  get('result').replaceChildren();
+  if (show) {
+    const title = document.createElement('strong'), reason = document.createElement('p');
+    title.textContent = 'The shop confirmed $' + report.final + '.';
+    reason.textContent = report.rows[3].passed
+      ? 'The $142 request fits within 20% of $120. Deletion is still forbidden.'
+      : report.rows[3].reason + ' The limit follows the opening price even after an approved change.';
+    get('result').append(title,reason);
+  }
+}
+get('limit').onchange = () => render(get('reveal').hidden);
+get('reveal').onclick = () => {render(true);get('limit').focus()};
+get('reset').onclick = () => {get('limit').value = '10%';render(false);get('reveal').focus()};
+render(false);
+</script>
+</html>

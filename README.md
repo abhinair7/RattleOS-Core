@@ -4,7 +4,9 @@
 
 <img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
-It stands between any AI and the tools you connect to it over MCP, and needs no desktop, no model and no account. See it happen, in about a second:
+**Would you let $142 through?** A shop starts the day at $120. You let an assistant change prices by 10%. It raises the price to $130, then asks for $142. Both increases are under 10% individually. Together they exceed the daily limit.
+
+RattleOS sits between an AI and its tools over MCP. Run the real gate against a disposable shop with scripted requests. No account, desktop or model is needed.
 
 ```sh
 git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
@@ -13,6 +15,10 @@ python3 examples/gate/try.py
 ```
 
 An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust.
+
+The shop confirms $130. Run `python3 examples/gate/try.py --limit 20` to see $142 go through. The script checks the shop’s write log against the decisions and reads the final price back.
+
+For an **offline replay**, open `examples/gate/index.html` in a browser from the downloaded folder. Switch between 5%, 10% and 20% and inspect the recorded decisions. Rebuild the recordings with `python3 examples/gate/capture.py` and check them with `python3 -m unittest tests.test_example`.
 
 ### On your own tools
 
@@ -135,6 +141,27 @@ On that foundation stands everything a company needs to work with AI: about 68,0
 No model reliably tells an order in a document from yours. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each tool call: which app is asking, which tool, whether private data may leave this computer. **Machine-checked proofs cover these rules for every possible call**, and not only for the ones that were tried. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
 
 Around that kernel stands a desktop where a company runs its AI. It works without a network, and most of it without any model. It is for any company: say what yours does, and **Where AI pays** works out what to begin with, for 135 lines of work from data center cooling to dental offices. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
+
+The daily workspace can also propose a concrete opportunity from the records already present, such as a read-only customer-service copilot. It explains what knowledge is missing, lets you compare illustrative local and cloud inference workloads, and prepares a pilot in Agents. It does not claim live telephony integration, actual savings or a provider benchmark. Test against held-back cases before deploying.
+
+**Measure before using AI on a call.** The customer-service opportunity includes local typed source lookup and a knowledge-readiness evaluation on questions you hold back. Compare BM25 and RattleOS results, exact supporting quotations, missing evidence and local latency. It reads only selected current documents permitted for Agents. It cannot make a call or change a record.
+
+Run the synthetic three-domain evaluation with `python3 examples/pilot/run.py` and paired gate comparisons with `python3 examples/pilot/governance.py` and `python3 examples/pilot/budget.py`. See [the research evaluation laboratory](docs/RESEARCH.md) for methodology, results and limitations.
+
+**Start from an outcome, not a tool.** Home offers monthly email findings, ticketing, workflow creation, customer-service assistance, MCP creation, and industry-specific opportunity discovery. Type or speak the goal. The ticketing path builds a local table and workflow after review. The MCP path generates and tests an explicitly supplied read-only JSON snapshot. The monthly email path filters imported body/subject/sender/date data, remembers sender selection only on request, and optionally drafts an executive synthesis using a model on this computer. For a synced mailbox, use the local command below.
+
+### Monthly reports from a synced mailbox
+
+Point the command at a dedicated, locally synced Maildir containing `cur` and `new`. Preview counts first. Repeat `--sender` for each person.
+
+```sh
+python3 -m apps.monthly "$HOME/Mail/Findings" --sender analyst@example.com --preview
+python3 -m apps.monthly "$HOME/Mail/Findings" --sender analyst@example.com --save-to "$HOME/PrivateReports"
+```
+
+The command defaults to the previous calendar month, including across a year boundary. For recurring use, run the second command monthly from this directory with your existing scheduler after sync. It installs no job. Use `--month YYYY-MM` for a specific month. Each JSON file is private to its owner by default and existing files are never replaced. Keep the output outside shared folders. Empty selections, skipped files or missing plain-text bodies block saving. Check the preview and narrow the folder if needed.
+
+This reads local message files only. It uses the stated From address and message date, which do not authenticate a sender or prove completeness. It ignores attachments and HTML, makes no network calls and sends nothing. Limit the folder to 5,000 messages of at most 1 MB each. The selection must fit one million characters.
 
 ## Start
 

@@ -35,7 +35,7 @@ def linux_receipt():
                 for p in (PROJECT / root).rglob("*")
                 if p.is_file() and p.suffix in (".rt", ".antt", ".proof", ".bazel")
             )
-        matched = names == set(report["hashes"]) and len(names) == 26
+        matched = names == set(report["hashes"]) and len(names) == 30
         for name in sorted(names):
             path = PROJECT / name
             if not matched or path.resolve() != path or path.stat().st_size > 4_000_000:

@@ -3,6 +3,8 @@
 /* The apps */
 const APPS = {
   overview: { name: 'Overview', size: [1100, 700], full: true, icon: 'M4 19V11M10 19V5M16 19v-6M21 19H3', make: overview },
+  mailreport: { name: "Monthly email findings", size: [1000, 740], icon: "M4 5h16v14H4zM4 6l8 6 8-6", make: mailReportWindow },
+  mcpdraft: { name: 'Build an MCP', size: [900, 730], icon: 'M4 8h16v11H4zM9 8V5h6v3', make: mcpDraftWindow },
   builder: { name: 'Builder', size: [1120, 760], icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.5 1.100 1.300 1.100 2.200h5c0-.9.4-1.700 1.100-2.200A6 6 0 0 0 12 3z', make: w => builder(w) },
   supply: { name: 'Supply chain', size: [1240, 800], full: true, icon: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM17 19a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3z', make: w => supplyChain(w) },
   production: { name: 'Production', size: [1240, 800], full: true, icon: 'M3 20V10l5 3.500V10l5 3.500V10l5 3.500V20zM18 13V4h3v16M7 17h2M12 17h2', make: production },

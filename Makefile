@@ -96,6 +96,10 @@ clean:
 
 .PHONY: check
 check: ## Every test, the page and a search for leaked keys
+	@if [ -z "$(ONLY)" ] && [ ! -x .build/cargo/release/antt ]; then \
+		if [ -e release-files.json ]; then echo "Missing release checker. Restore a verified download."; exit 1; fi; \
+		$(MAKE) refs models || exit 1; \
+	fi
 	$(PYTHON) ci/check.py $(ONLY)
 
 .PHONY: check-edit

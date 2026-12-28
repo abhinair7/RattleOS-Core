@@ -28,6 +28,7 @@ def sources_digest():
     paths = [
         *sorted((ROOT / "kernel").glob("*.rt")),
         *sorted((ROOT / "engine").glob("src/*.rs")),
+        ROOT / "engine/src/plan.json",  # Compiled into the engine by plan.rs.
         ROOT / "engine/Cargo.toml",
         ROOT / "engine/Cargo.lock",
         ROOT / "runtime/src/main.rt",
@@ -51,10 +52,13 @@ def install_prebuilt():
         programs = manifest["platforms"][PLATFORM]
         if manifest["sources"] != sources_digest():
             return False
+        required = set(INSTALLED) if PLATFORM.startswith("darwin-") else {"policy-host", "engine"}
+        if not isinstance(programs, dict) or not required <= programs.keys() <= INSTALLED.keys():
+            return False
         for name, expected in programs.items():
             if digest(PREBUILT / PLATFORM / name) != expected:
                 return False
-    except (OSError, ValueError, KeyError):
+    except (OSError, ValueError, KeyError, TypeError):
         return False
     for name, expected in programs.items():
         target = ROOT / INSTALLED[name]

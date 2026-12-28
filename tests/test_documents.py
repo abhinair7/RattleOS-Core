@@ -21,6 +21,18 @@ SECRET = "The Falcon alloy cures at 412 °C."
 W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 
 
+class IsolatedReader(unittest.TestCase):
+    def test_failed_start_does_not_blame_the_file_or_retry_outside_the_sandbox(self):
+        executable = Path(sys.executable)
+        with patch.object(documents, "CAGE", [str(executable), "-p", "test"]), patch.object(
+            documents, "bounded", return_value=(71, b"")
+        ) as invoke:
+            with self.assertRaisesRegex(ValueError, "isolated reader"):
+                documents.program(executable, "text", HERE / "procedure.pdf")
+            invoke.assert_called_once()
+            self.assertEqual(invoke.call_args.args[0][:3], documents.CAGE)
+
+
 def docx(body, extra=""):
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as box:

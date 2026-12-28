@@ -13,7 +13,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-KEYS = re.compile(rb"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/]{40}|\bAKIA[0-9A-Z]{16}\b|\bgh[pousr]_[A-Za-z0-9]{36}\b|\bsk-(ant-|proj-)[A-Za-z0-9_-]{24,}|\bhf_[A-Za-z0-9]{34}\b|/Users/(?!you\b)[a-z][a-z0-9]+/")
+from infra.export_guard import KEYS  # noqa: E402
 
 
 def tests(name):

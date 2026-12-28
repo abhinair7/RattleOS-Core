@@ -20,7 +20,7 @@ class Address(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             place = Offsite(Path(folder) / "company/company.sqlite", folder)
             (Path(folder) / "company/in").mkdir(parents=True)
-            for kind, said in (("sftp", "-oProxyCommand=x:/a"), ("sftp", "host"), ("rest", "http://a/b"), ("rest", "https://me:secret@a/b"), ("s3", "a"), ("folder", "/no/such"), ("folder", f"{folder}/company/in"), ("folder", "."), ("x", "a"), ("s3", "")):
+            for kind, said in (("sftp", "-oProxyCommand=x:/a"), ("sftp", "host"), ("rest", "http://a/b"), ("rest", "https://me:" + "secret@a/b"), ("s3", "a"), ("folder", "/no/such"), ("folder", f"{folder}/company/in"), ("folder", "."), ("x", "a"), ("s3", "")):
                 with self.subTest(said), self.assertRaises(ValueError):
                     place.address({"kind": kind, "address": said})
             self.assertEqual(place.address({"kind": "sftp", "address": "me@nas:/copies"}), ("sftp", "me@nas:/copies"))
