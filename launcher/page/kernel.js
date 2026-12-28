@@ -79,7 +79,7 @@ function shield(w) {
   async function drill() {
     if (busy) return; busy = true; s.open(''); s.model?.bolts.forEach((b, i) => s.model.mark(i, '')); s.model?.draw(); draw();
     try { d = await api('/api/desk/shield', {}); const list = d.drill.tries, m = s.model; list.forEach((x, i) => { if (m?.bolts[i]) m.bolts[i].g.userData.name = x.what; }); m?.throwBolts(); if (m && !quiet) { await wait(650); for (n = 0; n < list.length && w.el.isConnected; n++) { m.mark(n, bolt(list[n])); draw(); await wait(85); } } else bolts(); }
-    catch (e) { toast(e.message, true); } busy = false; n = 0; draw(); if (!S.drilled) refresh();
+    catch (e) { toast(e.message, true); } busy = false; n = 0; draw(); if (!S.drilled) refresh().then(under);
   }
   // Everything someone needs who has to look into it later, with a print that shows whether the file was changed.
   const evidence = oops(async () => { const { recent, counts } = await api('/api/desk/kernel', {}), rules = await api('/api/desk/rulings'), held = { made: new Date().toISOString(), engine: d.engine, projection: d.projection, cell: d.cage, computer: d.machine, attempts: d.drill, cases: d.cases, connections: d.cells, refusals: d.alarms, journal: d.journal, flaws: d.flaws, decisions: { counts, recent }, rules }, text = JSON.stringify(held), print = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(x => x.toString(16).padStart(2, '0')).join(''); save(`security-evidence-${held.made.slice(0, 10)}.json`, text); toast(`Saved. Its SHA-256 starts with ${print.slice(0, 16)}. Keep that somewhere else.`); });

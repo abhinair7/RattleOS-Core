@@ -30,8 +30,9 @@ function home() {
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
 async function index() {
   let d; try { d = await api('/api/desk/front'); } catch { return; }
-  const open_ = d.parts.filter(p => p.state !== 'ok');
-  $('index').replaceChildren(...open_.map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, open_.length ? 'The rest' : 'Everything'), h('span', {}, 'Tested, and it works')));
+  const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], news = first && problem(null, first);
+  // The day in a sentence, before anything else.
+  $('index').replaceChildren(...news ? [h('button', { class: 'news', onclick: () => launch('overview') }, h('b', {}, news.head), h('small', {}, news.text))] : [], ...open_.filter(p => !news || p.app !== 'overview').map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, open_.length ? 'Everything else' : 'Everything'), h('span', {}, 'Tested, and it works')));
 }
 function settle() { clearInterval(talk.timer); if (talk.run?.busy) api('/api/desk/agents', { do: 'stop' }).catch(() => {}); if (talk.pending) api('/api/desk/confirm', { id: talk.pending, yes: false }).catch(() => {}); Object.assign(talk, { before: null, options: null, into: null, pending: null, run: null }); talk.turns.replaceChildren(); document.body.classList.remove('talking'); under(); need.focus(); }
 

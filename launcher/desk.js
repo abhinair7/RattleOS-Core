@@ -92,7 +92,7 @@ const TOOLS = Object.fromEntries([
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
 // The desktop holds what people open every day. Start and search have everything.
-const DESKTOP = ['industry', 'builder', 'overview', 'supply', 'reports', 'documents', 'assistant', 'health', 'tools', 'flows', 'bases'];
+const DESKTOP = ['overview', 'assistant', 'documents', 'reports', 'industry', 'builder', 'shield'];
 const GROUPS = [
   ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'maintenance', 'customers', 'orders', 'stock', 'invoices', 'bring']],
   ['Look and ask', ['assistant', 'memory', 'work', 'reports', 'documents', TOOLS.query]],
@@ -111,17 +111,29 @@ function menu() {
   const fill = words => grid.replaceChildren(...(S.company ? GROUPS : [['', ['setup']]]).map(([name, all]) => [name, name.toLowerCase().includes(words.trim().toLowerCase()) ? all : all.filter(x => fits(x, words.trim()))]).filter(([, all]) => all.length).map(group)), find = h('input', { type: 'search', placeholder: 'Find an app or tool', 'aria-label': 'Find an app or tool', style: 'width:100%', oninput: () => fill(find.value), onkeydown: e => e.key === 'Enter' && grid.querySelector('button')?.click() });
   fill(''); box.replaceChildren(find, grid, h('footer', {}, h('span', { class: 'dim' }, S.company?.name || 'RattleOS'), h('button', { class: 'plain', onclick: () => { menu(); film(); } }, 'Play the film'))); find.focus();
 }
-// The first question is what the company does, in its own words. The start comes next, whatever they came to do. The plan that fits their work is one click away.
+// The money of the place where this browser is.
+function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean); return /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '') ? 'EUR' : away[here] || 'USD'; }
+// What anybody sees first is what RattleOS does, and no form. The form for their own company is one click away.
 function hello() {
-  const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean), euro = /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '');
-  const does = h('input', { maxLength: 400, placeholder: 'We service rooftop units, 40 technicians', autocomplete: 'off' }), name = h('input', { maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', { selected: c === (euro ? 'EUR' : away[here] || 'USD') }, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), error = h('p', { class: 'error', role: 'alert' });
-  const setUp = async sample => {
-    error.textContent = ''; if (!sample && !name.value.trim()) { error.textContent = 'Give your company a name first.'; return name.focus(); }
-    try { S = await api('/api/desk/start', { name: name.value.trim() || 'Example company', currency: currency.value, tax: tax.value || '0', sample }); } catch (x) { return error.textContent = x.message; }
+  const error = h('p', { class: 'error', role: 'alert' }), into = then => async e => {
+    const all = [...e.target.closest('form').querySelectorAll('button')]; all.forEach(b => { b.disabled = true; });
+    try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true }); } catch (x) { all.forEach(b => { b.disabled = false; }); return error.textContent = x.message; }
+    $('hello').hidden = true; ready(); then?.();
+  };
+  $('hello').replaceChildren(h('form', { onsubmit: e => e.preventDefault() }, h('h1', {}, 'An AI turns against its company.'), h('p', {}, 'In a made-up factory, an assistant tries to get the records out and to rewrite its own rules. Watch what stops it.'), error,
+    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: into() }, 'Look around first'), h('button', { class: 'do main', type: 'button', onclick: into(() => launch('shield', { at: 'drill' })) }, 'Watch it happen')),
+    h('p', { class: 'dim' }, 'It all runs on this computer, without an account. ', h('button', { class: 'plain', type: 'button', onclick: ownCompany }, 'Set up your own company')))); $('hello').hidden = false; if ($('film').hidden) $('hello').querySelector('.main').focus(); onSticks($('hello'));
+}
+// What the company does, in its own words. The plan that fits its work is one click away after that.
+function ownCompany() {
+  const does = h('input', { maxLength: 400, placeholder: 'We service rooftop units, 40 technicians', autocomplete: 'off' }), name = h('input', { maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', { selected: c === money5() }, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), error = h('p', { class: 'error', role: 'alert' });
+  const setUp = async () => {
+    error.textContent = ''; if (!name.value.trim()) { error.textContent = 'Give your company a name first.'; return name.focus(); }
+    try { S = await api('/api/desk/start', { name: name.value.trim(), currency: currency.value, tax: tax.value || '0', sample: false }); } catch (x) { return error.textContent = x.message; }
     if (does.value.trim()) await api('/api/desk/industry', { do: 'say', text: does.value }).catch(() => null); $('hello').hidden = true; ready();
   };
-  $('hello').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); setUp(false); } }, h('h1', {}, 'What does your company do?'), h('label', {}, 'In your own words', does), h('label', {}, 'Company name', name), h('details', {}, h('summary', {}, 'Currency and sales tax'), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax))), error,
-    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: () => setUp(true) }, 'Try it with a made-up factory'), h('button', { class: 'do main' }, 'Start')), h('p', { class: 'dim' }, 'Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) does.focus(); onSticks($('hello'));
+  $('hello').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); setUp(); } }, h('h1', {}, 'What does your company do?'), h('label', {}, 'In your own words', does), h('label', {}, 'Company name', name), h('details', {}, h('summary', {}, 'Currency and sales tax'), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax))), error,
+    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: hello }, 'Back'), h('button', { class: 'do main' }, 'Start')), h('p', { class: 'dim' }, 'Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) does.focus(); onSticks($('hello'));
 }
 // A browser that was never signed in takes one click. The signed-in page then opens the way it does at every start, and this one follows it.
 function locked() {
@@ -137,7 +149,7 @@ const group = ([name, all]) => h('section', { 'aria-label': name }, h('h3', {}, 
 const tool = t => h('button', { title: t.about, 'data-tool': t.id, onclick: t.go }, h('img', { class: 'thing', src: `/art/icons/${t.id}.webp`, alt: '', draggable: false }), h('span', {}, t.name));
 function ready() { scenery(); if (S.company) { seek(); home(); } $('icons').replaceChildren(...(S.company ? DESKTOP.map(entry) : [])); dock(); tray(); }
 function film() {
-  const box = $('film'), v = box.querySelector('video'), end = () => { if (box.classList.contains('over')) return; box.classList.add('over'); document.body.classList.remove('opening'); removeEventListener('keydown', end); setTimeout(() => { box.hidden = true; v.pause(); }, 1100); ($('hello').querySelector('input') || document.body.classList.contains('bare') && need)?.focus?.(); };
+  const box = $('film'), v = box.querySelector('video'), end = () => { if (box.classList.contains('over')) return; box.classList.add('over'); document.body.classList.remove('opening'); removeEventListener('keydown', end); setTimeout(() => { box.hidden = true; v.pause(); }, 1100); ($('hello').querySelector('input, .main') || document.body.classList.contains('bare') && need)?.focus?.(); };
   if (calm) return; box.classList.remove('over'); box.hidden = false; document.body.classList.add('opening'); v.onended = v.onerror = end; v.src ||= '/art/film.mp4'; v.currentTime = 0; v.play().catch(end); box.onclick = end; addEventListener('keydown', end);
 }
 $('start').onclick = () => { panelShut(); menu(); }; const cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+';

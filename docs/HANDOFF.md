@@ -32,7 +32,7 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 ## What changed last
 - The seven abilities are built. New: questions across linked tables with checked SQL (`docs/TABLES.md`), a memory that forgets (`docs/MEMORY.md`), prompt tests on scales (`docs/PROMPTS.md`). Each page has the numbers on data that nobody had looked at, also where they are poor: with a 7B model, 19 of 48 hard questions to unknown tables are answered right, and the usual way gets 10.
 - What the first four users still missed: a promise names what sets its date, the Builder works with a table that is already here, the start is the one question and no longer a page of ideas, and "Where AI pays" gives a range while its numbers are guesses.
-- The README and the first screen lead to the break-in drill. The start offers it until somebody has run it.
+- What anybody sees first is the break-in drill, one click away, and no form (`hello` in `launcher/desk.js`). Setting up a company of one's own is a link below it. The start offers the drill until somebody has run it, and begins with what needs a person today, in one sentence.
 - Documents takes notes, photos, recordings and videos beside files, and folders that it reads along. A search leads to the page or the second. A summary comes from a model, and each point is held against what was said (`docs/RECORDINGS.md`, with what didn't work).
 - Of the models on a computer, the one that was measured fastest comes first. A model below 3 words a second comes last.
 - Every call to a model goes through one meter, also those of a terminal session and of other programs that are let in. It counts what the maker of the model bills, adds under a millisecond, and has the button that stops all AI and the dial for the monthly limit. `python3 ci/meter.py` compares it with a made-up maker's bill.
@@ -64,7 +64,8 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 2. The next four users: a GPU cloud engineer, a farm owner, a trucking dispatcher and a law firm. Later the first four again.
 3. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
 4. Records for installed equipment. The window Maintenance is there (`launcher/upkeep.py`, `engine/src/upkeep.rs`). It knows stops, not yet the parts that were changed in time.
-5. The other notes in PLAN.md.
+5. Supply chain: holidays of the company and of suppliers, size and space, expiry dates. After that several warehouses, price breaks, freight.
+6. The other notes in PLAN.md.
 
 ## Rules that were learned the hard way
 - Nothing may stand between opening RattleOS and using it.

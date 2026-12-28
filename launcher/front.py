@@ -212,7 +212,7 @@ def view(desk, health):
     waiting = sum(f["count"] for f in seen["findings"])
     parts = [
         part("Records", "data", "Company records", "Your data"),
-        part("Copies", "data", "Backups", "Copies in another place", go="backups"),
+        part("Backups", "data", "Backups", "Copies in another place", go="backups"),
         {"name": "Documents", "state": "ok", "said": f"{len(documents)} to search" if documents else "None yet", "app": "documents", "go": None},
         part("Models", "connections", "Local models", go={"at": "here"}),
         part("Connections", "connections", "Connections"),

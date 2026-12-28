@@ -4,7 +4,7 @@
 
 ![Security after the drill. It says: All 23 attempts were stopped](docs/screens/security.jpg)
 
-Start RattleOS, open **Security** and press **Try to break in**. It plays an assistant that was turned against you, on your own computer. That assistant looks into your home folder, sends records out, uses another app's permission and rewrites its own rules, or tries to. Nothing is changed, and you see what each attempt met.
+Start RattleOS and press **Watch it happen**. It plays an assistant that was turned against you, on your own computer. That assistant looks into your home folder, sends records out, uses another app's permission and rewrites its own rules, or tries to. Nothing is changed, and you see what each attempt met.
 
 No model reliably tells an order in a document from yours. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each tool call: which app is asking, which tool, whether private data may leave this computer. **Machine-checked proofs cover these rules for every possible call**, and not only for the ones that were tried. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
 
@@ -19,6 +19,16 @@ python3 launch.py
 ```
 
 No account, no key and no sign-up. It opens in your browser with a made-up company to try, and everything stays on this computer. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
+
+## Two minutes, by what you do
+
+| | |
+|---|---|
+| **You answer for security** | Press **Watch it happen**, open **A real break-in, tried here** and press **Save the evidence**: every attempt, what stopped it and what wasn't tested, in one file. [The threat model](SECURITY.md) names what isn't covered |
+| **You build with AI, or train it** | [Each claim with its code, its test and its limit](docs/TOUR.md). `make check` runs every test on your computer. Bring your own model: a server that speaks the OpenAI format can be added in Connections |
+| **You run a business** | Say what yours does in **Where AI pays**. It covers 135 lines of work, from pharmaceutical plants to trucking, and says what to begin with and how you'd know that it pays |
+
+Want to try it at your company, or work on it together? [Open an issue](https://github.com/abhinair7/RattleOS-Core/issues/new) and say what your company does.
 
 ## Four more things to try
 
@@ -81,5 +91,7 @@ The same from a terminal:
 ## What it isn't
 
 This is research software, and no company runs on it yet. The proofs cover the kernel's rules, not the whole desktop. A connected program runs with your rights, so connect only software you trust. Company sign-in (SSO), OAuth for connections and signed updates are missing. With a cloud model, the records that a question needs go to that provider, after consent.
+
+The records go deepest for a manufacturer. For other trades, Where AI pays says what to begin with and doesn't run their daily work. Supply chain counts with prices, delivery days, minimum orders, pack sizes, late suppliers and changing demand. It doesn't count yet with the size or weight of goods, the space for them, expiry dates, holidays, several warehouses, price breaks, freight or customs.
 
 [MIT license](LICENSE), with a [notice](NOTICE) about the name and the parts that belong to others.

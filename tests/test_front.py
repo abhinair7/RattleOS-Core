@@ -114,7 +114,7 @@ class FrontTests(test_agents.Stage, test_documents.Case):
 
     def test_the_index_tells_what_was_tested_just_now(self):
         seen = front.view(self.desk, self.desk.health)
-        self.assertEqual([p["name"] for p in seen["parts"]], ["Records", "Copies", "Documents", "Models", "Connections", "Rules", "For you"])
+        self.assertEqual([p["name"] for p in seen["parts"]], ["Records", "Backups", "Documents", "Models", "Connections", "Rules", "For you"])
         self.assertTrue(all(p["state"] in front.WORDS and p["said"] and p["app"] for p in seen["parts"]), seen)
 
 
