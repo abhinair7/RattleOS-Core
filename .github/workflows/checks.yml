@@ -44,8 +44,24 @@ jobs:
           shasum -a 256 -c RattleOS-darwin-arm64.zip.sha256
           unzip -q RattleOS-darwin-arm64.zip -d "$RUNNER_TEMP/download"
           python3 ../ci/offline.py "$RUNNER_TEMP/download/RattleOS-Core"
+      - name: Retain the tested Mac archive and checksum
+        uses: actions/upload-artifact@v4
+        with:
+          name: mac-candidate
+          path: |
+            dist/RattleOS-darwin-arm64.zip
+            dist/RattleOS-darwin-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+      - name: Exercise Chromium with the Mac binaries
+        run: |
+          python3 -m pip install playwright==1.56.0
+          python3 -m playwright install chromium
+          python3 ci/browser_smoke.py
+  # Compile the test projection on Linux so the browser job does not queue
+  # for a second Mac. Native Linux proofs remain in proofs.yml.
   browser:
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -61,9 +77,9 @@ jobs:
           CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
         run: |
           python3 -m pip install -r requirements.txt playwright==1.56.0
-          python3 -m playwright install chromium
-          make refs models
-          python3 -c 'import launch; assert launch.install_prebuilt(), "Prebuilt programs must match the sources"'
+          python3 -m playwright install --with-deps chromium
+          make refs models host
+          CARGO_TARGET_DIR="$PWD/.build/engine" cargo build --release --locked --manifest-path engine/Cargo.toml
       - name: Click through real local desktop and policy replay
         run: python3 ci/browser_smoke.py
       - name: Preserve screenshot evidence
