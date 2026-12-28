@@ -141,7 +141,11 @@ class ReceiptTests(TestCase):
         with TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             receipt = "docs/linux-verdict.json"
-            names = list(json.loads((reports.PROJECT / receipt).read_text())["hashes"])
+            names = ["rattle_contract_spec.json", "rattle_repo_architecture.json"]
+            for folder in ("kernel", "proofs", "runtime"):
+                names.extend(f.relative_to(reports.PROJECT).as_posix() for f in (reports.PROJECT / folder).rglob("*")
+                             if f.is_file() and f.suffix in (".bazel", ".rt", ".antt", ".proof"))
+            self.assertEqual(len(names), 30)
             for name in names + [receipt]:
                 (root / name).parent.mkdir(exist_ok=True, parents=True)
                 shutil.copyfile(reports.PROJECT / name, root / name)
@@ -150,7 +154,12 @@ class ReceiptTests(TestCase):
             report["hashes"] = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
             (root / receipt).write_text(json.dumps(report))
             with patch.object(reports, "PROJECT", root):
-                self.assertIn("51008272505", reports.linux_receipt())
+                self.assertIn(str(report["run"]), reports.linux_receipt())
+                missing = root / "kernel/proofs/Once.antt"
+                original = missing.read_bytes()
+                missing.unlink()
+                self.assertIsNone(reports.linux_receipt())
+                missing.write_bytes(original)
                 extra = root / "kernel/unreviewed.rt"
                 extra.write_text("change")
                 self.assertIsNone(reports.linux_receipt())

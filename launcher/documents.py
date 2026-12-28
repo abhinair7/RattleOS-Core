@@ -614,6 +614,8 @@ def program(tool, *words, limit=600, each=None):
             each(lines[-1])
 
     code, _ = bounded([*cage, str(tool), *map(str, words)], limit, take)
+    if cage and code == 71 and not lines:
+        raise ValueError("The isolated reader could not run. Check whether macOS allows it to start.")
     if code or any("error" in line for line in lines):
         raise ValueError(next((line["error"] for line in lines if "error" in line), "This file can't be read. It may be damaged."))
     return lines

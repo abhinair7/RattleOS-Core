@@ -9,7 +9,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   desktop:
-    runs-on: macos-14  # The prebuilt kernel is for Apple silicon.
+    runs-on: macos-15  # The prebuilt kernel is for Apple silicon.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
@@ -21,4 +21,41 @@ jobs:
       - run: python3 -m pip install -r requirements.txt
       - name: Build the proof checker
         run: make refs models
-      - run: make check
+      - name: Check contracts, proof declarations and negative controls
+        run: make check-contracts check-models
+      - name: Run the engine tests
+        run: cargo test --release --locked --manifest-path engine/Cargo.toml
+      - name: Check the desktop and offline workflows
+        run: make check
+      - name: Test the actual download
+        run: |
+          make package
+          cd dist
+          shasum -a 256 -c RattleOS-darwin-arm64.zip.sha256
+          unzip -q RattleOS-darwin-arm64.zip -d "$RUNNER_TEMP/download"
+          python3 ../ci/offline.py "$RUNNER_TEMP/download/RattleOS-Core"
+  browser:
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Prepare isolated browser runner
+        run: |
+          python3 -m pip install -r requirements.txt playwright==1.56.0
+          python3 -m playwright install chromium
+          make refs models
+          python3 -c 'import launch; assert launch.install_prebuilt(), "Prebuilt programs must match the sources"'
+      - name: Click through real local desktop and policy replay
+        run: python3 ci/browser_smoke.py
+      - name: Preserve screenshot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-evidence
+          path: .build/evidence/browser/
+          if-no-files-found: warn

@@ -58,9 +58,10 @@ class SetupTests(TestCase):
 
     def test_assistant_lists_what_suits_the_computer_first(self):
         found = [dict(ui.LOCAL[0], installed=True)]
-        for memory, first in ((12, True), (64, False)):
+        for memory, online, first in ((12, True, True), (12, False, False), (64, True, False), (64, False, False)):
             with (
                 patch.object(ui.shutil, "which", return_value="claude"),
+                patch.object(ui, "routed", return_value=online),
                 patch.object(ui, "local_models", return_value=found),
                 patch.object(ui.POLICY, "devices", return_value=[{"id": "metal", "gb": memory}]),
             ):

@@ -17,6 +17,7 @@ class PrebuiltTests(TestCase):
         self.shipped = self.root / "prebuilt/test-cpu/policy-host"
         self.shipped.parent.mkdir(parents=True)
         self.shipped.write_text("program")
+        self.shipped.with_name("engine").write_text("engine")
         self.installed = self.root / ".build/host/policy-host"
         for name, value in [
             ("ROOT", self.root),
@@ -30,7 +31,7 @@ class PrebuiltTests(TestCase):
         self.manifest(sources="now")
 
     def manifest(self, sources):
-        programs = {"policy-host": launch.digest(self.shipped)}
+        programs = {file.name: launch.digest(file) for file in self.shipped.parent.iterdir()}
         (self.root / "prebuilt/manifest.json").write_text(
             json.dumps({"sources": sources, "platforms": {"test-cpu": programs}})
         )
@@ -57,3 +58,19 @@ class PrebuiltTests(TestCase):
             launch, "has_rust", return_value=None
         ), patch.object(launch.os, "chdir"), self.assertRaisesRegex(SystemExit, "needs Rust"):
             launch.main()
+
+
+    def test_missing_or_extra_programs_are_rejected_before_install(self):
+        path = self.root / "prebuilt/manifest.json"
+        for programs in ({}, {"policy-host": launch.digest(self.shipped)}, {"unknown": "bad"}, None):
+            path.write_text(json.dumps({"sources": "now", "platforms": {"test-cpu": programs}}))
+            self.assertFalse(launch.install_prebuilt())
+            self.assertFalse(self.installed.exists())
+
+
+class CompiledInputs(TestCase):
+    def test_recipes_change_the_fingerprint(self):
+        original = launch.digest
+        before = launch.sources_digest()
+        with patch.object(launch, "digest", side_effect=lambda f: "changed" if f.name == "plan.json" else original(f)):
+            self.assertNotEqual(before, launch.sources_digest())

@@ -368,14 +368,19 @@ class Session:
 
     def why(self):
         """What the server itself said last, without our own trace after it."""
-        self.child.wait(5) if self.child.poll() is None else None
-        time.sleep(.05)
+        try:
+            status = self.child.wait(5) if self.child.poll() is None else self.child.returncode
+        except subprocess.TimeoutExpired:
+            status = None
+        if status is not None:
+            self.reader.join(timeout=.5)
         lines = []
         for line in self.said:
             if line.startswith("Traceback"):
                 break
             lines.append(line.strip())
-        last = next((line for line in reversed(lines) if line), "It gave no reason.")
+        fallback = "No error output. The process is still running." if status is None else f"No error output. Process exited with status {status}."
+        last = next((line for line in reversed(lines) if line), fallback)
         return f"It didn't start, or stopped. {last.split('error: ', 1)[-1][-300:]}"
 
     def ask(self, method, params, raw=False):
