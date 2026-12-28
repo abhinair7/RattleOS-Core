@@ -2,9 +2,14 @@
 
 import importlib.util
 from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 
-FILE = Path(__file__).resolve().parents[1] / "examples/gate/try.py"
+ROOT = Path(__file__).resolve().parents[1]
+FILE = ROOT / "examples/gate/try.py"
 
 
 class Example(unittest.TestCase):
@@ -13,6 +18,24 @@ class Example(unittest.TestCase):
         example = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(example)
         self.assertEqual(example.main(), 2)
+
+    def test_it_also_works_on_a_plain_download(self):
+        """A download has the kernel but not the proof checker, which comes with a full build. The gate has to hold there too."""
+        host = ROOT / ".build/host/policy-host"
+        if not host.is_file():
+            self.skipTest("needs the policy host")
+        with tempfile.TemporaryDirectory() as folder:
+            there = Path(folder) / "RattleOS-Core"
+            for name in ("infra", "examples", "launcher", "kernel/specs"):
+                shutil.copytree(ROOT / name, there / name, ignore=shutil.ignore_patterns("__pycache__", "*.js", "*.html"))
+            for name in ("launch.py", "mcp_gate.py"):
+                shutil.copy(ROOT / name, there / name)
+            (there / ".build/host").mkdir(parents=True)
+            shutil.copy2(host, there / ".build/host/policy-host")
+            done = subprocess.run([sys.executable, "examples/gate/try.py"], cwd=there, capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr[-600:])
+        self.assertIn("2 calls reached the server.", done.stdout)
+        self.assertIn("stopped  delete_everything()", done.stdout)
 
 
 if __name__ == "__main__":

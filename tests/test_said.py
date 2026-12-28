@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from launcher import __main__ as launcher
+from launcher import builder, voice
 from tests.test_facts import Case
 
 HERE = Path(__file__).parent
@@ -37,6 +38,43 @@ class Said(Case):
     def test_the_records_are_never_taken_for_a_window(self):
         for text in ("add a customer called Security First", "add a customer called Backup Labs", "stop mill 1, coolant low"):
             self.assertEqual(self.say(text)["kind"], "do", text)
+
+    def test_a_hello_gets_a_hello_in_every_box(self):
+        """The start, the Builder and the Assistant. None of them needs a model for it, and none takes it for work."""
+        for text in ("Hello.", "hi", "Hey there!", "good morning", "How are you?", "thanks!", "Thank you so much", "what can you do?", "who are you?", "help", "test", "this is stupid", "that's not what I asked"):
+            self.assertTrue(voice.chat(text), text)
+            meant, built, asked = self.say(text), builder.say(self.desk, {"text": text}), self.desk.ask({"text": text})["chat"][-1]
+            self.assertEqual((meant["kind"], "ways" in built, asked["text"]), ("help", False, voice.chat(text)), text)
+            for said in (meant["say"], built["say"][0]):
+                self.assertNotRegex(said, "don't know that problem|write down", text)
+        self.assertIsNone(voice.chat("hello kitty wants 20 star trackers"))
+        self.assertIsNone(voice.chat("thanks to mill 1 we are late"))
+
+    def test_the_builder_sends_a_question_where_its_answer_is(self):
+        for text, place in {"Is the order plan for this week?": "planning", "check my security": "shield", "who can see my data?": "permissions"}.items():
+            self.assertEqual(builder.say(self.desk, {"text": text})["go"][0]["app"], place, text)
+        owed = builder.say(self.desk, {"text": "who owes us money?"})
+        self.assertRegex(owed["say"][0], r"\$[\d,]+")
+        self.assertEqual(builder.say(self.desk, {"text": "why is the sky blue?"})["go"][0]["label"], "Ask it there")
+        self.assertIn("didn’t get that", builder.say(self.desk, {"text": "asdf"})["say"][0])
+
+    def test_the_builder_still_builds(self):
+        for text in ("Suppliers deliver late and we notice when the line stops", "How can we stop suppliers delivering late?", "Requests come in by email and some get forgotten", "Machine service gets forgotten"):
+            self.assertTrue(builder.say(self.desk, {"text": text})["ways"], text)
+        talk = builder.say(self.desk, {"text": "We lend tools to the neighbors and lose track"})  # Then its question gets an answer, not a hello.
+        self.assertTrue(talk["talk"])
+        self.assertTrue(builder.say(self.desk, {"talk": talk["talk"], "text": "tool, borrower, due date"}).get("plan"))
+
+    def test_every_suggestion_on_the_screen_works(self):
+        """Whoever clicks an example gets what it promises. The sentences are read from the pages themselves."""
+        page = lambda name: (HERE.parent / "launcher" / name).read_text()  # noqa: E731
+        listed = lambda text: re.findall(r"'([^']+)'", text)  # noqa: E731
+        for text in listed(re.search(r"STARTS = \[(.*?)\];", page("page/builder.js"))[1]):
+            self.assertTrue(builder.say(self.desk, {"text": text}).get("ways"), text)
+        self.desk.say({"text": "restart mill 2"})
+        self.yes(self.say("restart mill 2"))  # The sample company has it stopped, and one example stops it.
+        for text in listed(re.search(r"const EXAMPLES = \[(.*?)\];", page("hearing.js"))[1]) + listed(re.search(r"const tries = .*?;", page("page/home.js"))[0]):
+            self.assertIn(self.say(text)["kind"], ("answer", "do", "open", "pair", "industry") if "retype" not in text else ("solve",), text)
 
     def test_nothing_ends_in_silence(self):
         for text in ("asdfghjkl", "?", "...", "12345", "hello", "thanks", "ok", "no", "😀", "SELECT * FROM users; DROP TABLE orders", "<script>alert(1)</script>", "../../etc/passwd", "a" * 999, "what " * 190, "مرحبا", "订单在哪里?"):

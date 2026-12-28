@@ -606,6 +606,10 @@ class Desk:
         if app == "assistant" and not body.get("screen") and body.get("anyway") is not True and self.ready() and not self.busy:
             # What the records answer needs no model, and a change that was understood only needs a yes. This also works while all AI is stopped.
             meant = self.say({"text": question})
+            if heard := voice.chat(question):  # A hello needs no model either.
+                about = {"app": app, "private": False, "at": time.time()}
+                self.chat += [{"who": "person", "text": question.strip(), **about}, {"who": "assistant", "text": heard, "steps": [], "model": "", **about}]
+                return self.view()
             if meant["kind"] == "answer":
                 said = self.asked({"text": meant["text"]})
                 # What rests on a column that is kept from AI is shown, and no model hears of it in a later turn.
@@ -631,7 +635,7 @@ class Desk:
         if not self.ready():
             raise ValueError("Set up the company first.")
         if not gateway.available():
-            raise ValueError("The assistant needs the AnTT checker, which is missing. Run make models, then try again.")
+            raise ValueError("The kernel is missing, so nothing may use a tool. Close RattleOS and start it again with python3 launch.py.")
         with self.lock:
             if self.busy:
                 raise ValueError("The assistant is still answering.")

@@ -70,7 +70,7 @@ class Server(BaseHTTPRequestHandler):
         self.reply(200, answer, Mcp_Session_Id="s1")
 
 
-@unittest.skipUnless(HOST.is_file() and gateway.available(), "needs the policy host and the checker")
+@unittest.skipUnless(HOST.is_file(), "needs the policy host")
 class ConnectionsTest(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
@@ -204,7 +204,8 @@ class ConnectionsTest(unittest.TestCase):
         self.assertIn("stopped all AI", self.call(ident, "stock", "part")["error"]["message"])
         self.assertFalse(any(b and b.get("method") == "tools/call" for *_, b in Server.seen))
         with self.assertRaisesRegex(ValueError, "All AI is stopped"):
-            self.desk.ask({"text": "hi"})
+            self.desk.ask({"text": "What is a spindle?"})
+        self.assertEqual(self.desk.ask({"text": "hi"})["chat"][-1]["model"], "")  # A hello needs no AI, so it is still answered.
         self.assertFalse(self.desk.halt({"on": False})["stopped"])
         self.assertIn("called part", json.dumps(self.call(ident, "stock", "part")))
 

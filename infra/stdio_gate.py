@@ -36,9 +36,15 @@ VERSIONS = (VERSION, "2025-06-18", "2025-03-26", "2024-11-05")
 
 
 def check_antt(arguments, result, rule="sys_mcp_call"):
-    """Check the exact numeric call against the unmodified AnTT gate specification."""
+    """Check the exact numeric call against the unmodified AnTT gate specification.
+
+    This is a second opinion on what the kernel just said, and the proof checker for it comes with a full build. A plain download has the
+    kernel, whose rules were proven when it was built, but not the checker. There the kernel's answer stands alone.
+    """
     require(result in (0, 1) and len(arguments) == {"sys_mcp_call": 8, "release_data": 3, "admit_trace": 8, "prefer_workflow": 8}[rule])
     require(all(type(x) is int and 0 <= x < 2**64 for x in arguments))
+    if not CHECKER.is_file():
+        return False
     lib = ROOT / "references/rattle/antt/lib"
     spec = (ROOT / "kernel/specs/Gate.antt").read_text()
     expr = " ".join(map(str, arguments))
@@ -67,6 +73,7 @@ def check_antt(arguments, result, rule="sys_mcp_call"):
             check=True,
             timeout=10,
         )
+    return True
 
 
 def parse(raw):

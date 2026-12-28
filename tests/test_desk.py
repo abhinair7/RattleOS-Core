@@ -321,9 +321,9 @@ class Assistant(unittest.TestCase):
 
     def test_cloud_needs_consent_and_stopping_ends_everything(self):
         with self.assertRaisesRegex(ValueError, "Anthropic"):
-            self.desk.ask({"text": "hi", "model": "away"})
+            self.desk.ask({"text": "What is a spindle?", "model": "away"})
         with self.assertRaisesRegex(ValueError, "isn't there any more"):
-            self.desk.ask({"text": "hi", "model": "other"})
+            self.desk.ask({"text": "What is a spindle?", "model": "other"})
         shell = subprocess.Popen(["sh", "-c", "sleep 60 & echo $!; wait"], stdout=subprocess.PIPE, text=True, start_new_session=True)
         inner = int(shell.stdout.readline())
         self.desk.child = shell

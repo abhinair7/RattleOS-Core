@@ -110,7 +110,7 @@ def health(policy, records):
         return ("ok" if times[494] < .005 else "warn"), f"p50 {times[249] * 1e6:.0f} µs, p99 {times[494] * 1e6:.0f} µs, over 500 decisions"
 
     def checker():
-        return ("ok", "Checks every tool call against the specification before it is sent") if CHECKER.is_file() else ("bad", "Missing, so the assistant can't use tools")
+        return ("ok", "Checks every tool call against the specification before it is sent") if CHECKER.is_file() else ("warn", "Not here, since it comes with a full build. The kernel decides alone, with the rules that were proven when it was built")
 
     def data():
         if not Path(records).is_file():

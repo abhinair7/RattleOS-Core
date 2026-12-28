@@ -69,7 +69,7 @@ The model asked 4 times. 2 calls reached the server.
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,113 tests.
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,118 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 

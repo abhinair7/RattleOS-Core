@@ -420,7 +420,7 @@ def checked(body):
     )
     need(
         gateway.available() or len(plan["custom"]) + len(plan["mcps"]) == direct_servers(plan["custom"]),
-        "Tools need the AnTT checker, which is missing. Run make models, then try again.",
+        "The kernel is missing, so nothing may use a tool. Start RattleOS again with python3 launch.py.",
     )
     plan["direct"] = direct_servers(plan["custom"])
     for key in ("direct_consent", "cloud_consent"):

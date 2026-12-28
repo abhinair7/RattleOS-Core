@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 from infra import install
-from infra.stdio_gate import CHECKER, VERSION
+from infra.stdio_gate import VERSION
 from .policy import PROJECT
 
 PROFILES = PROJECT / ".local"
@@ -120,4 +120,5 @@ class Profile:
 
 
 def available():
-    return CHECKER.is_file()
+    """Whether the kernel is here, so that a gate can ask it. The proof checker is a second opinion, which only a full build has."""
+    return any((PROJECT / name).is_file() for name in (".build/host/policy-host", "bazel-bin/runtime/rattleos_runtime"))

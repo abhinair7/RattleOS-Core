@@ -39,7 +39,7 @@ OURS = sorted(p for name in ("apps", "infra", "launcher", "runtime") for p in (R
 EVIL = "x'); DROP TABLE customers;--"
 
 
-@unittest.skipUnless(CHECKER.is_file() and ENGINE.is_file(), "needs make models and make engine")
+@unittest.skipUnless(ENGINE.is_file(), "needs make engine")
 class Holes(unittest.TestCase):
     def setUp(self):
         held = tempfile.TemporaryDirectory()

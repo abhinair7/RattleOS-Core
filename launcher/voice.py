@@ -368,7 +368,9 @@ def business(s, state, original):
         value = (raw[1] if raw else m[3]).split(" to ")[-1]
         return named(state, "customer", m[2], lambda c: change("update_customer", customer=c, **{m[1].split()[0]: value}))
 
-    m = re.fullmatch(r"(?:we have|there are) (.+?) (?:left|in stock|on hand)", s)
+    m = re.fullmatch(r"(?:(?:we have|there are|there is|we ve got|only|just) )*(.+?) (?:left(?: in stock| on hand)?|in stock|on hand)", s)
+    if m and s.startswith(m[1]) and number(m[1].split()[0]) is None:
+        m = None  # Without "we have" it is a count only if it begins with one.
     if m:
         words = m[1].split()
         n, used = count(words)
@@ -701,6 +703,26 @@ def spelt(s):
     return " ".join(w if len(w) < 7 or w in LONG else (difflib.get_close_matches(w, LONG, 1, .8) or [w])[0] for w in s.split())
 
 
+# What people say to anybody. It gets an answer like from anybody, and never a search, a model or a thing to build.
+TALK = [(re.compile(rf"^(?:{pattern})$"), said) for pattern, said in (
+    (r"(?:hi+|hello+|hey+|hiya|yo|greetings|good (?:morning|afternoon|evening|day)|namaste|hola|bonjour|salut|hallo)(?: (?:there|again|everyone|rattle|rattleos|assistant|computer))*", "Hello. What do you need?"),
+    (r"(?:hi |hello |hey )?how (?:are|r) (?:you|u)(?: doing| today)?|(?:what is|what s|whats) up|how is it going|how s it going", "Fine, and ready to work. What do you need?"),
+    (r"(?:ok |okay )?(?:thanks|thank you|thank u|thx|ty|cheers)(?: (?:a lot|so much|very much|again))?|(?:great|good|nice|perfect|cool|awesome|well done|good job)", "Gladly. What is next?"),
+    (r"(?:bye|goodbye|good night|see you|see you later|bye bye)", "Goodbye. Everything is saved."),
+    (r"(?:who|what) are you|what is your name|what s your name|who is this|are you (?:an ai|a bot|a robot|human|real|there|chatgpt|claude)", "I’m RattleOS. I keep your company’s records, answer questions about them, and watch over every AI that works here."),
+    (r"what (?:can|do) you do|what can i (?:do|ask)(?: here| you)?|how does (?:this|it) work|what is (?:this|rattleos)|how do i (?:use|start)(?: this| it)?|where do i (?:start|begin)|(?:help|help me)(?: please)?|i need help|what now", "Ask about your orders, stock or money. Say what should change, or what takes too long. Nothing changes before you say yes."),
+    (r"(?:test|testing|test test|testing testing|hello world|1 2 3|are you listening|can you hear me)", "I can read you. What do you need?"),
+    (r"(?:you|this|it|that)(?: is| are| s| re)? (?:so |really |just )?(?:stupid|useless|dumb|bad|terrible|wrong|awful|crap|not helpful|not working)|(?:(?:that|this|it)(?: is| s)? )?(?:not|isn t) what i (?:asked|meant|wanted|said)(?: for)?|(?:wtf|what the hell|this sucks)", "That wasn’t good enough. Tell me in your own words what you expected, and I’ll show what comes closest."),
+)]
+
+
+def chat(text):
+    """The answer to small talk, or None for anything else."""
+    s = re.sub(r"[^\w\s]", " ", str(text or "").casefold().replace("’", " ").replace("'", " "))
+    s = " ".join(s.split())
+    return next((said for pattern, said in TALK if pattern.match(s)), None)
+
+
 def guarding(s):
     """Whatever is asked about security opens Security or Permissions at once. It never waits for a model and never becomes a thing to build."""
     ai = r"(?:ais?|assistants?|agents?|models?|bots?)"
@@ -852,6 +874,8 @@ def interpret(text, state, context):
     s = clean(text)
     if not s:
         return repeat()
+    if not context.get("options") and (said := chat(text)):
+        return reply("help", said)
     s = re.sub(r"^(?:(?:please|hey rattle|rattle|um+|uh+|er+|(?:can|could|would) you) )+", "", s)
     s = re.sub(r" (?:please|thanks|thank you)$", "", s)
     s = s.replace("the the ", "the ").replace("workorder", "work order")

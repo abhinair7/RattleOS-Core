@@ -7,6 +7,7 @@ import json
 import re
 import subprocess
 
+from . import voice
 from .bases import ENGINE
 from .inspection import Acceptance
 
@@ -38,8 +39,37 @@ def say(desk, body):
     given = {"talk": body.get("talk"), "text": body.get("text") or "", "pick": body.get("pick"), "here": here(desk)}
     if not isinstance(given["text"], str):
         raise ValueError("That can't be read.")
+    if (heard := voice.chat(given["text"])) and not given["pick"]:
+        return {"talk": given["talk"], "say": [heard if given["talk"] else HELLO.get(heard, heard)]}
+    first = not given["talk"] and not given["pick"] and given["text"].strip()
+    other = aside(desk, given["text"]) if first else None
+    if other and other.pop("sure"):
+        return other  # The person wanted something else than a thing to build.
     said = think(given)
+    if first and not said.get("ways"):
+        if other:
+            return other
+        if len(re.findall(r"[^\W\d_]{2,}", given["text"])) < 3:
+            return {"talk": None, "say": ["I didn’t get that. Say in a sentence what goes wrong or takes too long, such as “Requests come in by email and some get forgotten”."]}
     return {**said, "there": there(desk, said)}
+
+
+HELLO = {"Hello. What do you need?": "Hello. Tell me what goes wrong or takes too long, and I’ll build something that does it for you."}
+ASKS = re.compile(r"(?i)\s*(?:(?:who|whose|whom|what|which|when|where|why|how|is|are|was|were|do|does|did|can|could|will|would|should|has|have|show|list|open|find|search)\b|.*\?\s*$)")
+
+
+def aside(desk, text):
+    """A question, or a wish for a window, that was typed here. It is answered here, or gets a button to where the answer is."""
+    if not text.strip() or not ASKS.match(text) and voice.interpret(text, {}, {})["kind"] != "open":
+        return None
+    meant = desk.say({"text": text})
+    if meant["kind"] == "answer":
+        return {"sure": True, "talk": None, "say": [meant["say"]], "go": [{"ask": text, "label": "Show it all"}]}
+    if meant["kind"] == "open":
+        return {"sure": True, "talk": None, "say": ["That is in another window."], "go": [{"app": meant["app"], "find": meant.get("find")}]}
+    if meant["kind"] == "choose":
+        return {"sure": True, "talk": None, "say": [meant["say"]], "go": [{"ask": text, "label": o["label"], "app": o["then"].get("app"), "find": o["then"].get("find")} for o in meant["options"]]}
+    return {"sure": False, "talk": None, "say": ["That is a question, and here I build things. On the start, everything can answer it: your records, your documents and your agents."], "go": [{"ask": text, "label": "Ask it there"}]}
 
 
 def there(desk, said):

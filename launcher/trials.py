@@ -122,7 +122,7 @@ class Trials:
         if not self.desk.ready():
             raise ValueError("Set up the company first.")
         if not gateway.available():
-            raise ValueError("The assistant needs the AnTT checker.")
+            raise ValueError("The kernel is missing, so nothing may use a tool.")
         path = body.get("suite")
         if path is not None and not isinstance(path, (str, Path)):
             raise ValueError("Give a suite file.")
