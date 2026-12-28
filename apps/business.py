@@ -8,9 +8,11 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 import hashlib
 import json
+import os
 from pathlib import Path
 import random
 import re
+import secrets
 import sqlite3
 
 from . import before, bring, decisions, facts, making, recall, store, supply
@@ -749,30 +751,48 @@ def run(path, name, arguments, approved=None, who="person", call=None):
 
 def restore(path, name):
     """Go back to a copy of the records. What stays on this computer goes on staying here, also if the copy is older than that decision.
-    If today's records are gone, empty or too damaged to say, everything stays here until a person decides again."""
-    closed = False
+    If today's records are gone, empty or too damaged to say, everything stays here until a person decides again. A record that stays here
+    and isn't in the copy is written down beside the records, by number and name, for the next copy that has it. A new customer may get
+    the same number, and is someone else."""
+    closed, beside, every = False, Path(path).with_name("staying.json"), {("customer", 0, ""), ("supplier", 0, "")}
     try:
         store.verify(path)
         with closing(store.reading(path)) as db:  # Not with `connect`, which would make good tables out of an empty file.
             if not db.execute("SELECT 1 FROM company").fetchone():
                 raise ValueError("Nobody's records.")
-            kept, free = {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}, {tuple(r) for r in db.execute("SELECT id, text FROM facts WHERE stays=0")}
+            kept = {tuple(r) for r in db.execute("""SELECT kind, record, coalesce(CASE kind WHEN 'customer' THEN (SELECT name FROM customers WHERE id=record)
+                                                    ELSE (SELECT name FROM suppliers WHERE id=record) END, '') FROM kept""")}
+            free = {tuple(r) for r in db.execute("SELECT id, text FROM facts WHERE stays=0")}
+        gone = {(str(kind), int(record), str(called)) for kind, record, called in json.loads(beside.read_text())} if beside.exists() else set()
     except Exception:  # Whatever is wrong with them.
-        kept, free, closed = {("customer", 0), ("supplier", 0)}, set(), True
+        kept, free, gone, closed = every, set(), set(), True
+    left = kept | gone
+
+    def note():
+        fresh = beside.with_suffix(f".{secrets.token_hex(4)}")
+        fresh.write_text(json.dumps(sorted(left)) + "\n")
+        os.replace(fresh, beside)
 
     def ready(draft):
         with closing(connect(draft)) as db:
-            there = {("customer", 0), ("supplier", 0), *(("customer", i) for i, in db.execute("SELECT id FROM customers")), *(("supplier", i) for i, in db.execute("SELECT id FROM suppliers"))}
+            there = [(kind, *r) for kind in ("customer", "supplier") for r in db.execute(f"SELECT id, name FROM {kind}s")]
             held = {tuple(r) for r in db.execute("SELECT kind, record FROM kept")}
-            missing = (kept & there) - held
-            with db:  # Someone who isn't in this copy may be in the next one that is brought back. So the decision stays, by its number.
-                db.executemany("INSERT INTO kept VALUES(?,?)", sorted(kept - there - held))
             told = [i for i, text in db.execute("SELECT id, text FROM facts WHERE stays=0") if (i, text) not in free]
-        changes = [("keep_here", {"stays": True, **({kind: record} if record else {"every": kind})}) for kind, record in sorted(missing, reverse=True)]
+        # The same number or the same name is enough to stay here. Only the same name is enough to be done with it.
+        numbers, names = {(k, i) for k, i, _ in left}, {(k, n.casefold()) for k, _, n in left if n}
+        missing = {(k, 0) for k, i, _ in left if not i} | {(k, i) for k, i, n in there if (k, i) in numbers or (k, n.casefold()) in names}
+        changes = [("keep_here", {"stays": True, **({kind: record} if record else {"every": kind})}) for kind, record in sorted(missing - held, reverse=True)]
         if changes := changes + [("share_fact", {"fact": i, "stays": True}) for i in told]:
             run_all(draft, [(*c, None) for c in changes])
+        if not closed:
+            note()  # All of them, in case this ends halfway.
+            found = {(k, n.casefold()) for k, _, n in there}
+            left.difference_update({r for r in left if not r[1] or (r[0], r[2].casefold()) in found})
 
-    return {**store.restore(path, name, ready), "closed": closed}
+    said = store.restore(path, name, ready)
+    if not closed:
+        note()
+    return {**said, "closed": closed}
 
 
 def happened(path, call):

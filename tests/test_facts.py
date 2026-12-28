@@ -216,8 +216,11 @@ class Models(Case):
         self.do("keep_here", customer=late, stays=True)
         business.restore(self.desk.file, before)
         self.assertNotIn("Quillfeather Optics", [c["name"] for c in self.do("customers")])
-        self.assertTrue(self.desk.veiled(True))
         self.assertEqual(business.kept(self.desk.file).get("customer", []), [])
+        other = business.run(self.desk.file, "add_customer", {"name": "Umberlight Glass"})["id"]
+        self.assertEqual((other, business.kept(self.desk.file).get("customer", [])), (late, []))  # The same number, and someone else.
+        self.do("keep_here", customer=other, stays=True)
+        self.do("keep_here", customer=other, stays=False)  # That was about the other one.
         business.restore(self.desk.file, with_it)
         self.assertEqual([c["id"] for c in business.kept(self.desk.file)["customer"]], [late])
         store.verify(self.desk.file)
