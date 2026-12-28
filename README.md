@@ -4,7 +4,50 @@
 
 ![Security after the drill. It says: All 23 attempts were stopped](docs/screens/security.jpg)
 
+[![Rattle](https://img.shields.io/badge/Rattle-30332e?style=flat-square)](kernel)
+[![Rust](https://img.shields.io/badge/Rust-30332e?style=flat-square&logo=rust&logoColor=white)](engine/src)
+[![Python](https://img.shields.io/badge/Python-30332e?style=flat-square&logo=python&logoColor=white)](launcher)
+[![JavaScript](https://img.shields.io/badge/JavaScript-30332e?style=flat-square&logo=javascript&logoColor=white)](launcher/page)
+[![SQLite](https://img.shields.io/badge/SQLite-30332e?style=flat-square&logo=sqlite&logoColor=white)](engine/src/sqlite.rs)
+[![three.js](https://img.shields.io/badge/three.js-30332e?style=flat-square&logo=threedotjs&logoColor=white)](launcher/three)
+[![Bazel](https://img.shields.io/badge/Bazel-30332e?style=flat-square&logo=bazel&logoColor=white)](BUILD.bazel)
+
 Start RattleOS and press **Watch it happen**. It plays an assistant that was turned against you, on your own computer. That assistant looks into your home folder, sends records out, uses another app's permission and rewrites its own rules, or tries to. Nothing is changed, and you see what each attempt met.
+
+## The idea
+
+Most companies give an AI agent their keys and a page of instructions. But an instruction isn't a permission. RattleOS splits the work of running a company among four parties, and none of them can do another's part:
+
+- **A model proposes.** It may be wrong or turned against you, and the design assumes that it is.
+- **A kernel decides.** It has under 1,000 lines, no network and no opinion. The same question always gets the same answer.
+- **A person signs.** The yes covers exactly what stood on the screen. If the records change first, it is void.
+- **The records answer.** Money, stock and dates are looked up and added up by SQL and Rust, not by a model.
+
+```mermaid
+flowchart LR
+  P([Person]) -->|asks| D[Desktop]
+  D --> M[Any model, here or in a cloud]
+  M -->|proposes a call| G[Gate, a process of its own]
+  G <-->|may it?| K[[Rattle kernel, with proofs]]
+  G -->|yes| T[(Records, documents, APIs, MCP servers)]
+  G -->|only a person may say| P
+  G -->|written down before the call| J[(Journal, each entry tied to the last)]
+  D -->|many questions, without a model| E[Rust engine]
+  E --> T
+```
+
+This is the rule for whether something may leave the computer, as it stands in [`kernel/sys_gate.rt`](kernel/sys_gate.rt). The line that begins with `ensures` is what the proof has to show for every input there is, and the proof build fails if it can't:
+
+```rust
+/// Allow local use. Remote release requires consent and nonprivate data.
+#[total]
+pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
+    ensures { result ≡ specs.gate.release_data private remote consent }
+{
+    if remote == 0 { 1 } else
+    if remote == 1 && consent == 1 && private == 0 { 1 } else { 0 }
+}
+```
 
 No model reliably tells an order in a document from yours. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each tool call: which app is asking, which tool, whether private data may leave this computer. **Machine-checked proofs cover these rules for every possible call**, and not only for the ones that were tried. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
 
@@ -19,6 +62,24 @@ python3 launch.py
 ```
 
 No account, no key and no sign-up. It opens in your browser with a made-up company to try, and everything stays on this computer. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
+
+## Works with
+
+None of these is needed to start. Each one is a choice, and every call to it goes through the same gate.
+
+[![MCP](https://img.shields.io/badge/MCP-30332e?style=flat-square&logo=modelcontextprotocol&logoColor=white)](https://modelcontextprotocol.io)
+[![Ollama](https://img.shields.io/badge/Ollama-30332e?style=flat-square&logo=ollama&logoColor=white)](https://ollama.com)
+[![Claude](https://img.shields.io/badge/Claude-30332e?style=flat-square&logo=claude&logoColor=white)](https://claude.com)
+[![OpenAI](https://img.shields.io/badge/OpenAI-30332e?style=flat-square)](https://openai.com)
+[![Gemini](https://img.shields.io/badge/Gemini-30332e?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
+[![Mistral](https://img.shields.io/badge/Mistral-30332e?style=flat-square&logo=mistralai&logoColor=white)](https://mistral.ai)
+[![Grok](https://img.shields.io/badge/Grok-30332e?style=flat-square)](https://x.ai)
+[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-30332e?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co)
+[![GitHub](https://img.shields.io/badge/GitHub-30332e?style=flat-square&logo=github&logoColor=white)](https://github.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-30332e?style=flat-square&logo=postgresql&logoColor=white)](engine/src/postgres.rs)
+[![Parquet](https://img.shields.io/badge/Parquet-30332e?style=flat-square&logo=apacheparquet&logoColor=white)](engine/src/parquet.rs)
+
+The names and logos belong to their owners, who don't endorse RattleOS. Accounts at OpenAI, Google, Mistral and xAI haven't been tried with a real key yet.
 
 ## Two minutes, by what you do
 
@@ -79,6 +140,19 @@ The same from a terminal:
 ./rattleos bench http://127.0.0.1:11434/v1 --model qwen3.5:4b
 ./rattleos evals run --model qwen3.5:4b
 ```
+
+## Read the code
+
+Six places, in this order, show how it is put together:
+
+| | |
+|---|---|
+| [`kernel/sys_gate.rt`](kernel/sys_gate.rt) | The rules for AI calls, on fewer than 200 lines, each with what it promises |
+| [`kernel/proofs/`](kernel/proofs) | The proofs of those promises |
+| [`infra/stdio_gate.py`](infra/stdio_gate.py) | The process between a model and its tools. It asks the kernel, writes the call down, and only then sends it |
+| [`engine/src/query.rs`](engine/src/query.rs) | Reads the SQL that a model wrote and writes it anew, so nothing runs that wasn't understood |
+| [`engine/src/supply.rs`](engine/src/supply.rs) | What to order and when, drawn from past deliveries instead of a bell curve, and tried on weeks that it hadn't seen |
+| [`tests/test_holes.py`](tests/test_holes.py) | Twenty well-known kinds of security holes, with a real attempt at each |
 
 ## Reviewing this?
 
