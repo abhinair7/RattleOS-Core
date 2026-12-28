@@ -41,6 +41,16 @@ function h(tag, props, ...inside) {
 const SVG = 'http://www.w3.org/2000/svg';
 const icon = path => { const s = document.createElementNS(SVG, 'svg'), p = document.createElementNS(SVG, 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', path); s.append(p); return s; };
 const tile = app => h('img', { class: 'thing', src: `/art/icons/${Object.keys(APPS).find(id => APPS[id] === app)}.webp`, alt: '', draggable: false });
+// The makers' own logos, in their own colors. A maker without one here gets its first letter, never a made-up sign.
+const LOGOS = [[/claude|anthropic/i, 'claude', '#d97757'], [/gemini/i, 'googlegemini', '#8e75b2'], [/gmail|google/i, 'google', '#4285f4'], [/mistral/i, 'mistralai', '#fa520f'], [/ollama/i, 'ollama'], [/hugging ?face/i, 'huggingface', '#ffb000'],
+  [/github/i, 'github'], [/^git\b/i, 'git', '#f05032'], [/postgres/i, 'postgresql', '#4f7fee'], [/grafana/i, 'grafana', '#f46800'], [/parquet/i, 'apacheparquet', '#50abf1'], [/sqlite/i, 'sqlite', '#4a9fd4'], [/python/i, 'python', '#4b8bbe'], [/mcp/i, 'modelcontextprotocol']];
+const OURS = { Files: 'documents', Notes: 'memory', 'Web pages': 'connections', 'Factory machines': 'machine' };
+function logo(name) {
+  if (OURS[name]) return h('img', { class: 'logo', src: `/art/icons/${OURS[name]}.webp`, alt: '' });
+  const known = LOGOS.find(([pattern]) => pattern.test(name));
+  if (!known) return h('span', { class: 'logo letter', 'aria-hidden': 'true' }, name.trim()[0] || '');
+  return h('span', { class: 'logo', style: `--logo:url(/art/logos/${known[1]}.svg)${known[2] ? `;background:${known[2]}` : ''}`, 'aria-hidden': 'true' });
+}
 // A photograph that shows the kind of machine or part, found by its name.
 const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe', /lathe|turn/i], ['machines', 'laser', /laser|cutter/i], ['machines', 'clean', /clean/i], ['machines', 'oven', /oven|autoclave|cur(e|ing)|furnace/i], ['machines', 'printer', /print|additive/i], ['machines', 'tester', /test|vacuum|chamber/i],
   ['materials', 'screws', /screw|bolt|\bnuts?\b|fasten|rivet|washer/i], ['materials', 'magnetwire', /magnet wire|copper|winding/i], ['materials', 'wire', /wire|cable/i], ['materials', 'solar', /solar/i], ['materials', 'glass', /glass|lens|optic/i], ['materials', 'sensor', /sensor|cmos/i], ['materials', 'processor', /process|chip|fpga|controller|memory/i], ['materials', 'plug', /connector|plug|pin\b/i], ['materials', 'cell', /cell|batter/i],

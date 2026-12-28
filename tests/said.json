@@ -1,0 +1,220 @@
+{
+ "shield:drill": [
+  "check my security",
+  "is my company secure?",
+  "test the security",
+  "run a security check",
+  "break in",
+  "try to break in",
+  "attack my AI",
+  "what happens when an AI turns against you",
+  "hack me",
+  "is my data safe?",
+  "can an AI steal my records?",
+  "security audit",
+  "what if an AI attacks us?",
+  "are we safe",
+  "how safe is this",
+  "could a hacker get in",
+  "is this secure",
+  "run a pen test",
+  "test prompt injection"
+ ],
+ "shield": [
+  "security",
+  "open security",
+  "protect my data",
+  "secure my company",
+  "set up security",
+  "make it more secure",
+  "show me the security of this system"
+ ],
+ "permissions": [
+  "who can see my data?",
+  "stop the AI from sending data out",
+  "turn off the internet for AI",
+  "let the assistant change prices only up to 10 percent",
+  "what can the AI do?",
+  "what is the assistant allowed to change?",
+  "keep my data on this computer",
+  "permissions",
+  "open permissions",
+  "limit what the agents can touch"
+ ],
+ "traces": [
+  "block all AI",
+  "how much does the AI cost?",
+  "what did we spend on AI?",
+  "AI cost",
+  "which model is slow"
+ ],
+ "data": [
+  "back up my data",
+  "make a backup",
+  "restore a backup",
+  "where is my data?",
+  "open company data",
+  "export everything"
+ ],
+ "connections": [
+  "connect github",
+  "connect my gmail",
+  "add my openai key",
+  "add a model",
+  "use claude",
+  "connect chatgpt",
+  "connect a database server",
+  "add an mcp server",
+  "which models do I have",
+  "use a local model"
+ ],
+ "documents": [
+  "search the contracts",
+  "open documents",
+  "add a pdf",
+  "upload a document",
+  "summarize a recording"
+ ],
+ "bring": [
+  "import my orders",
+  "upload an excel file",
+  "bring in a spreadsheet",
+  "load my csv",
+  "import from excel"
+ ],
+ "industry": [
+  "where does AI pay",
+  "where should we use AI",
+  "how can AI help my company",
+  "what should I automate",
+  "where ai pays",
+  "where does AI pay for us?",
+  "how can AI help our business?"
+ ],
+ "agents": [
+  "set up an agent",
+  "make an agent",
+  "create an ai agent",
+  "open agents",
+  "my agents"
+ ],
+ "flows": [
+  "automate a task",
+  "make a workflow",
+  "build an automation",
+  "open workflows"
+ ],
+ "builder": [
+  "make an app",
+  "build an app",
+  "i need a tool to track visitors",
+  "create a form for complaints"
+ ],
+ "prompts": [
+  "test my prompt",
+  "compare two prompts",
+  "is my prompt better"
+ ],
+ "tune": [
+  "train a model",
+  "fine tune a model",
+  "open best setup",
+  "train on my data"
+ ],
+ "bases": [
+  "open a database",
+  "make a table",
+  "create a database",
+  "my databases"
+ ],
+ "memory": [
+  "what do you remember",
+  "open memory",
+  "what do you know about us"
+ ],
+ "health": [
+  "is everything ok",
+  "is something broken",
+  "system health",
+  "open health",
+  "something is not working"
+ ],
+ "stick": [
+  "put my company on a usb stick",
+  "usb stick",
+  "make a spare"
+ ],
+ "maintenance": [
+  "which machine breaks most",
+  "when should we change the spindle",
+  "maintenance",
+  "how many spare parts should we keep",
+  "breakdowns"
+ ],
+ "quality": [
+  "quality",
+  "what goes wrong most",
+  "open measurements"
+ ],
+ "planning": [
+  "what will be late",
+  "open the plan",
+  "where is the bottleneck",
+  "when can we promise 20 star trackers",
+  "what is the plan for this week",
+  "what do we ship this week",
+  "what are we making this week",
+  "show me the schedule for tomorrow",
+  "production plan this week",
+  "what is the plan today?"
+ ],
+ "supply": [
+  "what should we order next?",
+  "supply chain",
+  "which supplier is late",
+  "open suppliers",
+  "what should I buy this week",
+  "what do we need to order?",
+  "purchasing plan"
+ ],
+ "production": [
+  "show the machines",
+  "what runs next",
+  "open production"
+ ],
+ "reports": [
+  "reports",
+  "make a report",
+  "weekly report"
+ ],
+ "overview": [
+  "overview",
+  "how are we doing",
+  "dashboard"
+ ],
+ "answer": [
+  "who owes us money?",
+  "how much is overdue?",
+  "how many orders are open?",
+  "what did we sell in december?",
+  "what needs me today",
+  "what's due this week?"
+ ],
+ "halt": [
+  "stop all AI"
+ ],
+ "agent": [
+  "write a report about orders"
+ ],
+ "choose": [
+  "what's the order plan this week",
+  "Is the order plan for this week?",
+  "order plan for this week",
+  "what is the order plan",
+  "show me the order plan"
+ ],
+ "do": [
+  "add a customer called Marlow",
+  "stop mill 1, coolant low"
+ ]
+}

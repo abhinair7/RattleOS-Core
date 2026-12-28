@@ -20,6 +20,7 @@ Python 3.9 is enough for the desktop on an Apple silicon Mac. Changing the kerne
 | `apps/` | Records, documents and the servers that a model may call. Every one is behind the gate |
 | `infra/` | The gate, the key store and what installs other projects' tools |
 | `kernel/` | The Rattle rules and their proofs |
+| `examples/` | The gate and the kernel in front of a tool server, without the desktop |
 | `tests/` | One file for each part, no test framework to install |
 
 ## Add a production tool

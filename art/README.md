@@ -38,6 +38,12 @@ Cinematic still in the manner of Denis Villeneuve with Greig Fraser or Roger Dea
 
 Cinematic still in the manner of Denis Villeneuve with Greig Fraser or Roger Deakins: overwhelming scale, dense atmospheric haze, a single hard source of light, very few elements, strict geometry, muted near-monochrome colour, deep but detailed shadows, a great deal of quiet empty space. Large format digital, spherical lens, 16:9 landscape, largest size available. The cold aisle of an enormous data hall, one-point perspective, monolithic black server racks receding into haze on both sides, a single overhead strip of cool white light, tiny status lights, one technician far away as a silhouette. Real perforated doors, cable trays, floor tiles with scuffs.
 
+## `logos/`
+
+The makers' own logos, as drawn by [Simple Icons](https://github.com/simple-icons/simple-icons/tree/16.42.0) 16.42.0, whose files are free to use (CC0). They only show what RattleOS can be
+connected to. The names and logos belong to their owners, and none of them has endorsed RattleOS. A maker whose logo isn't in that set, such as
+OpenAI, xAI or Microsoft, is shown with its first letter.
+
 ## `listen.jpg`
 
 Photograph: inside a vast anechoic chamber at an aerospace test facility. Deep rows of dark charcoal foam wedges recede on the walls, floor and ceiling. One real measurement microphone on a thin steel stand, small, at the right third of the frame, sharp. A single large soft light from high above right catches the wedge tips, the left two thirds fall into deep shadow, nearly black, calm and uncluttered so white text can sit there. Shot on a large format cinema camera, 50 mm, T2, fine haze in the air, muted steel blue and warm grey, restrained contrast, monumental scale. Real materials, real dust, real lens falloff. No people, no text, no logos, no screens, no neon.

@@ -77,6 +77,7 @@ DENIED = "RattleOS sys_mcp_call denied"
 WRITES = {name for name, operation in business.OPERATIONS.items() if operation[1]}
 PEOPLE = WRITES | set(business.PERSONAL)  # What a person may do on the desktop. No model is offered the rest.
 RULES = """You are the assistant inside RattleOS, helping people at {company} with their customers, stock, orders, invoices, suppliers and purchases.
+What counts is what helps this company and its customers. Keep politics of any kind out of it.
 Use the tools for every fact and figure. Never guess one, never forecast one from memory, and never do arithmetic that a tool already did.
 If a change is refused with "{denied}", the person now sees a card with exactly that change and can approve it. Don't try \
 again or look for another way. Say in one sentence what is waiting for them.
@@ -103,6 +104,7 @@ without Markdown. Copy figures exactly, with a unit only if it shows one. If it 
 OPEN = {"overview", "supply", "maintenance", "production", "planning", "quality", "reports", "customers", "orders", "stock", "invoices", "bring", "compute", "data", "tools", "health", "connections", "permissions", "proof", "accounts"}
 RECORDS = {"overview", "supply", "maintenance", "production", "planning", "quality", "reports", "customers", "orders", "stock", "invoices", "bring", "data", "health"}  # Of those, the ones that show the company's records, or a file on its way there.
 QUIT = "It was stopped, because you pressed Stop. Ask again."
+SMOOTH = 10  # Tokens a second. An answer then comes about as fast as people read.
 SLOW = 3  # Tokens a second. Below that, a short answer takes a minute and more.
 DECIDED = "decided on this computer. The person sees what came of it"  # All that a model elsewhere hears of a change that it asked for.
 LOOKS = {"search_documents": "Search the documents", "read_page": "Read a page"}
@@ -262,7 +264,7 @@ class Desk:
                 return {"kind": "answer", "say": told, "text": found["text"]}
             if found["documents"] and not found["documents"][0]["missing"] and (meant["kind"] == "ask" or found["question"]):
                 return {"kind": "answer", "say": found["documents"][0]["quote"], "text": found["text"]}
-        if meant["kind"] == "open" and QUESTION.match(str(body.get("text")).strip()) and (found := self.asked({"text": body["text"]}))["records"]:
+        if meant["kind"] == "open" and not meant.get("sure") and QUESTION.match(str(body.get("text")).strip()) and (found := self.asked({"text": body["text"]}))["records"]:
             return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
         if not body.get("into"):
             was, said = meant, str(body.get("text")).strip()
@@ -544,12 +546,50 @@ class Desk:
         return [{"place": "cloud" if m["cloud"] else "here", "remote": m["cloud"], **m} for m in self.models()] + self.links.models()
 
     def choices(self):
-        """Those of them that may work here. On this computer, a model that was found to be quick comes first and one that takes minutes for an answer last."""
-        held, speeds = self.bounds.read(), self.meter.speeds()
+        """Those of them that may work here. On this computer the largest model that keeps up with reading comes first, then the quickest of
+        the others, then those that weren't measured, and one that takes minutes for an answer comes last."""
+        held, speeds = self.bounds.read(), {**self.meter.speeds(), **self.paces()}
         fit = [m for m in self.every() if not self.bounds.against(m, held)]
-        rank = lambda m: 1 if (pace := speeds.get(m.get("label") or m["id"], speeds.get(m["id"]))) is None else 0 if pace >= SLOW else 2
+
+        def rank(m):
+            pace = speeds.get(m["id"], speeds.get(m.get("label")))
+            return (2, 0) if pace is None else (0, -m.get("gb", 0)) if pace >= SMOOTH else (1, -pace) if pace >= SLOW else (3, -pace)
+
         here = iter(sorted((m for m in fit if m["place"] == "here"), key=rank))
         return [next(here) if m["place"] == "here" else m for m in fit]
+
+    def paces(self):
+        """How many tokens a second each model on this computer wrote when nothing else was going on, by its name."""
+        try:
+            return {k: v["pace"] for k, v in json.loads((self.profile / "paces.json").read_text()).items()}
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            return {}
+
+    def pace(self, rest=60):
+        """Measure each model on this computer once, while nobody needs one, so that this computer works with what suits it best."""
+        tries = {}
+        while True:
+            time.sleep(rest)
+            known = self.paces()
+            left = [m for m in self.every() if m["place"] == "here" and m["id"] not in known and tries.get(m["id"], 0) < 3]
+            if not left:
+                return
+            if self.busy or self.halted() or not self.fits(left[0]["id"]):
+                tries[left[0]["id"]] = tries.get(left[0]["id"], 0) + (not self.busy)
+                continue
+            self.clock(left[0], tries)
+
+    def clock(self, model, tries):
+        """One short answer, against the clock. The model leaves the memory right after it."""
+        ident = model["id"]
+        tries[ident] = tries.get(ident, 0) + 1
+        request = {"messages": [{"role": "user", "content": "Count from one to thirty in words."}], "think": False, "keep_alive": 0, "options": {"temperature": 0, "num_predict": 48}}
+        try:
+            said = self.meter.ask("traces", model, request, 90, "Speed test", 0, whole=True, background=True)
+        except (OSError, ValueError):
+            return  # It is tried again later, and three times at most.
+        if (said.get("wrote") or 0) >= 8 and said["seconds"] > 0:
+            replace(self.profile / "paces.json", {**{k: {"pace": v} for k, v in self.paces().items()}, ident: {"pace": round(said["wrote"] / said["seconds"], 1)}})
 
     def barred(self, *idents):
         """Why one of these models may not work here, or of any if none is named."""

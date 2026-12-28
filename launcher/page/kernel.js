@@ -129,7 +129,7 @@ function shield(w) {
       ['model', 'Attack your AI model', test.note(), test.bad() ? 'bad' : '', () => test.box], ['skill', 'Read a skill before you use it', read ? read.agreed ? 'You agreed to it' : SAID[read.verdict][1] : '', read?.verdict === 'stop' && !read.agreed ? 'bad' : '', skill], ['itself', 'RattleOS itself', d.journal.broken || d.flaws?.open.length ? 'Look at this' : 'Its log is whole', d.journal.broken || d.flaws?.open.length ? 'bad' : '', itself], doors.length > 0 && ['doors', 'Who is signed in', many(doors.length, 'browser'), '', entries], ['cells', 'What each connection can reach', d.cage ? `${d.cells.filter(c => c.held && !c.loose).length} of ${d.cells.length} fully held` : 'Not held', d.cage ? '' : 'bad', cells], ['limits', 'What it can’t stop', '', '', limits]]);
   }
   async function update() { try { const first = !d; d = await api('/api/desk/shield'); local = await api('/api/desk/decoys'); doors = (await api('/api/browser')).browsers; if (!busy) draw(); test.look(); if (first) s.ready.then(() => { if (due) { due = false; drill(); } else bolts(); }); } catch (e) { s.say('Security can’t be read.', e.message); } }
-  return { show: s.root, update, go: k => { if (k.at === 'drill') { if (d) drill(); else due = true; } else if (k.at && d) s.open(k.at); } };
+  return { show: s.root, update, go: k => { const to = k.at || k.find; if (to === 'drill') { if (d) drill(); else due = true; } else if (to && d) s.open(to); } };
 }
 
 /* The part of Health about the data itself */

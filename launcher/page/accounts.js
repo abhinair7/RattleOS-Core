@@ -5,7 +5,7 @@ const visit = url => window.open(url, '_blank', 'noopener,noreferrer');
 const own = () => { try { return JSON.parse(localStorage.getItem('links')) || []; } catch { return []; } };
 function accounts(w) {
   const body = h('div', { class: 'question object small' }); let signed = {};
-  const card = (name, note, go) => h('button', { class: 'service', onclick: go }, h('b', {}, name), note);
+  const card = (name, note, go) => h('button', { class: 'service', onclick: go }, logo(name), h('span', {}, h('b', {}, name), note));
   const tool = (id, name) => card(name, { in: mark('ok', 'Signed in'), out: mark('warn', 'Sign in'), missing: h('small', {}, 'Not installed') }[signed[id]] || h('small', {}, 'Checking…'), async () => { if (signed[id] === 'missing') return visit(id === 'claude' ? 'https://claude.com/product/claude-code' : 'https://cli.github.com'); if (signed[id] === 'in') return visit(id === 'claude' ? 'https://claude.ai' : 'https://github.com'); try { await api('/api/desk/signin', { id }); toast('Finish signing in there, then come back here.'); } catch (e) { toast(e.message, true); } });
   const site = ([name, url]) => card(name, null, () => visit(url));
   const add = () => sheet(w, 'Add an account', [['name', 'Name', { required: true, maxLength: 40 }], ['url', 'Address', { required: true, type: 'url', placeholder: 'https://', pattern: 'https://.+' }]], async v => { if (!/^https:\/\//.test(v.url)) throw Error('Use an address that starts with https://'); localStorage.setItem('links', JSON.stringify([...own(), [v.name, v.url]])); paint(); }, 'Add');

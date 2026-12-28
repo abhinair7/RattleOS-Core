@@ -1,6 +1,7 @@
 """One transcript in, one suggestion out. Only the desktop can approve a change."""
 
 from datetime import date
+import difflib
 import re
 import unicodedata
 
@@ -692,6 +693,64 @@ LISTS = (("purchases", r"purchase orders?|purchases|deliveries"), ("orders", r"o
          ("customers", r"customers?|clients?|accounts"), ("machines", r"machines?|equipment"), ("steps", r"steps|routings?|operations"), ("suppliers", r"suppliers?|vendors?"))
 
 
+# Long words that people often mistype. They are set right only to find a window, never in what goes into the records.
+LONG = ("security", "permissions", "schedule", "workflow", "database", "maintenance", "automate", "production", "purchasing")
+
+
+def spelt(s):
+    return " ".join(w if len(w) < 7 or w in LONG else (difflib.get_close_matches(w, LONG, 1, .8) or [w])[0] for w in s.split())
+
+
+def guarding(s):
+    """Whatever is asked about security opens Security or Permissions at once. It never waits for a model and never becomes a thing to build."""
+    ai = r"(?:ais?|assistants?|agents?|models?|bots?)"
+    if re.search(rf"\b(?:stop|pause|block|turn off|switch off|shut down|disable|kill) (?:all |the |every |any |my |our )*{ai}(?: now| at once| calls| at work)?$", s):
+        return show("traces")
+    if re.search(rf"^(?:who|what|which|how)\b.*\b(?:can|may|allowed to|has access|have access)\b.*\b(?:see|read|open|access|change|touch|do)\b", s) and re.search(rf"\b(?:{ai}|data|records|documents|files|apps?)\b", s) or (
+            re.search(rf"\b(?:let|allow|forbid|limit|restrict|keep|prevent|stop|block)\b.*\b{ai}\b.+", s)) or (
+            re.search(r"\bturn off the internet\b|\bnothing (?:may |should |can )?leaves?\b|\bkeep (?:everything|all|(?:my|our|the) (?:data|records|files|documents)) (?:here|private|local|on this computer|inside)\b|\bpermissions?\b", s)):
+        return show("permissions")
+    if re.search(r"\b(?:break(?:ing)? in(?:to)?|hack(?:ed|ing|ers?|s)?|attack(?:ed|ing|ers?|s)?|pen(?:etration)? ?tests?|jailbreaks?|prompt injections?|red ?team(?:ing)?|break in drill)\b|\bturn(?:s|ed)? (?:against|on) (?:me|us|you|its|my|our)\b", s):
+        return show("shield", "drill")
+    if re.search(r"\b(?:secur\w*|safe|safely|protect\w*|steal|stolen|leak\w*|breach\w*|cyber\w*|threats?|malware|virus)\b", s) and not re.search(r"\bsafe(?:ty)? (?:stock|level)|\bto promise\b|\bleak(?:s|ing|y)? (?:in|at|from|on)\b", s):
+        return show("shield", "drill" if re.match(r"(?:run|test|check|try|audit|scan|verify|prove|is|are|am|how|can|could|will|would|do)\b", s) or re.search(r"\b(?:audit|check|test|scan)$", s) else None)
+
+
+# What people ask for in their own words, and the window that has it. The first that fits counts. Each is a whole sentence or says plainly
+# what it is about, so that an order for the records ("add 20 star trackers") is never taken for one of these.
+TOOLS_ = r"github|gitlab|gmail|google|drive|calendar|slack|teams|outlook|notion|jira|openai|chatgpt|gpt|claude|anthropic|gemini|mistral|grok|xai|ollama|hugging ?face|grafana|apis?|mcp|postgres\w*|mysql|snowflake|supabase|database server|api key|webhooks?|crm|erp|sap|salesforce"
+MY = r"(?:(?:a|an|the|my|our|another|new|some|all) )*"
+PLACES = [(re.compile(pattern), *there) for pattern, *there in (
+    (r"\b(?:ai|models?)\b.*\b(?:costs?|spen[dt]|spending|slow|slowest|fast|fastest|speed|tokens?)\b|\b(?:costs?|spen[dt]|spending|pay|paid)\b.*\b(?:on|for) " + MY + r"(?:ai|models?)\b", "traces"),
+    (r"^back ?up\b|\bbackups?\b|^restore " + MY + r"(?:copy|data|records)|^export " + MY + r"(?:everything|data|records|company)$|^export everything|^where (?:is|are) " + MY + r"(?:data|records)(?: kept| stored)?$|^(?:open |show )?" + MY + r"company data$", "data"),
+    (r"^(?:(?:how (?:do|can) (?:i|we)|i want to|we want to) )?(?:connect|hook up|link|integrate|sign in to|log in to|use|add|set up|install|plug in)\b.*\b(?:" + TOOLS_ + r")\b|^(?:add|use|connect|set up|install) " + MY + r"(?:(?:local|own|ai|language) )*models?$|^(?:which|what) models? (?:do|have|can|are)\b|^(?:connect|add) " + MY + r"(?:tools?|connections?|accounts?)$", "connections"),
+    (r"^(?:search|look in|look through|go through) " + MY + r"(?:contracts?|documents?|manuals?|files|pdfs?|papers?|policies)$|^(?:add|attach|upload) " + MY + r"(?:pdfs?|documents?|contracts?|manuals?|photos?|recordings?)$|\b(?:summari[sz]e|transcribe|listen to)\b.*\b(?:recording|meeting|audio|video)\b", "documents"),
+    (r"^where ai pays$|^what (?:should|can|could) (?:we|i) automate(?: first)?$", "industry"),
+    (r"^(?:(?:set up|make|create|build|add|start|open|show) )?" + MY + r"(?:ai )?agents?$", "agents"),
+    (r"^(?:(?:set up|make|create|build|add|start|open|show) )?" + MY + r"(?:workflows?|automations?)$|^automate " + MY + r"(?:task|process|step|work)s?$", "flows"),
+    (r"^(?:test|compare|improve|score|check|which|is|are)\b.*\bprompts?\b", "prompts"),
+    (r"^(?:train|fine ?tune|finetune|teach)\b.*\b(?:models?|data|records|examples|network)\b", "tune"),
+    (r"^(?:(?:open|make|create|build|add|start|show) )?" + MY + r"(?:databases?|tables?)$", "bases"),
+    (r"^(?:is|are) (?:everything|all|it|things) (?:ok|okay|fine|working|running|all right|alright)$|\b(?:something|anything|it|this|nothing|rattleos)\b.{0,14}\b(?:broken|wrong|working|work|works|stuck|crashed)$|^(?:system |check )?(?:health|status|health check|self test)$", "health"),
+    (r"\b(?:usb|memory|thumb) (?:stick|drive|key)\b|^(?:make|create) (?:a |the )?spare(?: stick)?$", "stick"),
+    (r"^(?:which|what) machines? (?:breaks?|fails?|stops?)(?: down)? (?:the )?(?:most|often|more)|^when (?:should|do|must) (?:we|i) (?:change|replace|service|swap)\b|\bspare parts?\b|\bbreak ?downs?\b|\bwear(?:s|ing)? out\b|^(?:open |show )?(?:the )?maintenance\b", "maintenance"),
+    (r"^when (?:can|could) (?:we|i) (?:promise|deliver|make|finish) \d", "planning", "promise"),
+    (r"^(?:(?:make|create|write|open|show|show me|give me|i need) )?" + MY + r"(?:(?:daily|weekly|monthly|quarterly|yearly|status|management) )?reports?$", "reports"),
+    (r"^how (?:are|is) (?:we|things|business|the company)(?: doing| going)?(?: today| this week)?$|^what needs (?:attention|doing)", "overview"),
+)]
+WHEN = r"(?: (?:for |of )?(?:today|tomorrow|now|(?:this|next|the) (?:week|month)|the day))"
+
+
+def places(s):
+    if re.fullmatch(rf"(?:(?:what is|what s|whats|is|show|show me|open|give me|what are) )?(?:(?:the|our|my) )*(?:order(?:ing)? ?plan|orders? plan|plan for (?:the )?orders?){WHEN}?", s):
+        return choose([("What we make and ship", show("planning", "jobs")), ("What we have to buy", show("supply", "order"))], "Which plan do you mean?")
+    if re.fullmatch(rf"(?:(?:what is|what s|whats|is|show|show me|open|give me) )?(?:(?:the|our|my) )*(?:(?:production|work|weekly|week s|daily) )?(?:plan|schedule|planning){WHEN}?|what (?:are we|do we|should we|will we|are we going to) (?:making|make|doing|do|running|run|ship|shipping|produce|producing){WHEN}|what is (?:due|planned|scheduled|coming up){WHEN}", s):
+        return dict(show("planning", "jobs"), sure=True)
+    if re.fullmatch(rf"what (?:should|do|must) (?:we|i) (?:have to |need to )?(?:buy|order|purchase|reorder){WHEN}?|(?:the |our |my )?(?:buying|purchasing|purchase|shopping) (?:plan|list){WHEN}?", s):
+        return dict(show("supply", "order"), sure=True)
+    return next((dict(show(*there), sure=True) for pattern, *there in PLACES if pattern.search(s)), None)
+
+
 def bringing(s):
     """"Import my machines and orders" opens the window that reads files, for that kind of list if a single one is named."""
     m = re.fullmatch(r"(?:(?:i|we) (?:want|need|would like|have) to |let (?:me|us) |how (?:do|can) (?:i|we) |where (?:do|can) (?:i|we) )?(?:(import|upload|bring in|read in)|load|open|add|use|get|put|bring)(?: in)?(?: (.+))?", s)
@@ -801,6 +860,9 @@ def interpret(text, state, context):
         return reply("stop", "Stopped.")
     if s in ("help", "what can i say", "voice help", "help me"):
         return reply("help", "Try opening an app or naming a machine.")
+    if not context.get("options") and not context.get("waiting") and (known := guarding(plain := spelt(s)) or places(plain)):  # Also "what if", which would be taken for a change of mind below.
+        altered = floor(s, state, text) or business(s, state, text)  # A customer may be called Security First.
+        return altered if altered and altered["kind"] == "do" else known
     if re.search(r"\b(?:yes|yeah|yep|okay|ok|confirm|approve|nope|reject)\b", s):
         return repeat()
     if re.search(r"\b(?:cancel that|scratch that|never mind|hold off|forget it)\b", s):

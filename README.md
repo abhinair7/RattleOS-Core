@@ -16,7 +16,20 @@ Start RattleOS and press **Watch it happen**. It plays an assistant that was tur
 
 ## The idea
 
-Most companies give an AI agent their keys and a page of instructions. But an instruction isn't a permission. RattleOS splits the work of running a company among four parties, and none of them can do another's part:
+**What an operating system did for programs, RattleOS does for AI.** Before operating systems, every program could touch the whole machine, and one bad program took everything down. The answer wasn't better programs. It was a small kernel that every program has to ask.
+
+AI in companies stands at the same point. An agent gets the keys and a page of instructions, and everybody hopes. But an instruction isn't a permission. So here a model is what a program is to an operating system: useful, replaceable and never trusted.
+
+| On a computer | In a company with AI | Here |
+|---|---|---|
+| A program | A model or an agent | Any of them, and it can be changed tomorrow without giving up a rule |
+| A system call | A tool call | How a model reaches a tool, always through [the gate](infra/stdio_gate.py) |
+| The kernel | Who decides | [The Rattle kernel](kernel), with proofs instead of promises |
+| Rights of a user | Rights of an app | App, tool, exact values, time and size, for each call |
+| A process in its own memory | A connected program | Locked in on a Mac, with only the files and addresses that it was given |
+| The journal of a file system | What the AI did | Written down before it happens, each entry tied to the last |
+
+Four parties share the work of running the company, and none can do another's part:
 
 - **A model proposes.** It may be wrong or turned against you, and the design assumes that it is.
 - **A kernel decides.** It has under 1,000 lines, no network and no opinion. The same question always gets the same answer.
@@ -37,6 +50,28 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
     if remote == 1 && consent == 1 && private == 0 { 1 } else { 0 }
 }
 ```
+
+### Use only the foundation
+
+The gate needs no desktop. It stands in front of any MCP server, and a client starts it in place of that server. This example takes a second and changes nothing on your computer:
+
+```console
+$ python3 examples/gate/try.py
+passed   price(item=ring)                 ring costs 120
+passed   set_price(item=ring, price=125)  ring costs 125 from now on
+stopped  set_price(item=ring, price=1)
+stopped  delete_everything()
+
+The model asked 4 times. 2 calls reached the server.
+```
+
+[The example](examples/gate/try.py) is under 70 lines long, and the server in it knows nothing about the gate.
+
+### The whole of it
+
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,113 tests.
+
+![Everything in RattleOS, in seven layers](docs/whole.svg)
 
 No model reliably tells an order in a document from yours. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each tool call: which app is asking, which tool, whether private data may leave this computer. **Machine-checked proofs cover these rules for every possible call**, and not only for the ones that were tried. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
 
@@ -132,7 +167,7 @@ The same from a terminal:
 
 ## Read the code
 
-Six places, in this order, show how it is put together:
+These places, in this order, show how it is put together:
 
 | | |
 |---|---|

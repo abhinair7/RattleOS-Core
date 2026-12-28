@@ -32,7 +32,7 @@ from .workbench import replace
 
 APP, SILENT = "agents", 60
 SITE = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
-BASE = "You work for {company}. Answer in plain, short sentences. Never guess a fact or a figure."
+BASE = "You work for {company} and keep politics out of it. Answer in plain, short sentences. Never guess a fact or a figure."
 # Each: what it is, the words that point to it, its instructions, and the settings that differ from USUAL.
 USUAL = {"way": "both", "count": 6, "size": 1200, "rerank": False, "steps": 8, "seconds": 600, "temperature": 0.2, "top_p": 1, "max_tokens": 1500, "context": 16384, "think": False, "search": True}
 CASES = [
@@ -344,9 +344,10 @@ class Agents:
             return {}
 
     def awake(self, models):
-        """The models in the order in which they are asked: those that answered, the quickest first, then new ones, then the silent."""
-        held = self.tried()
-        return sorted(models, key=lambda m: (1, 0) if (was := held.get(m["id"])) is None else (0, was["seconds"]) if was["ok"] else (2, 0))
+        """The models in the order in which they are asked: those that were measured, the best for this computer first, then those
+        that answered, the quickest first, then new ones, then the silent."""
+        held, timed = self.tried(), self.desk.paces()
+        return sorted(models, key=lambda m: (3, 0) if (was := held.get(m["id"])) and not was["ok"] else (0, 0) if m["id"] in timed else (2, 0) if was is None else (1, was["seconds"]))
 
     def attempt(self, one, job, run, body, wanted, turn):
         """Whether this model said anything. If not, nothing of the run has happened yet."""

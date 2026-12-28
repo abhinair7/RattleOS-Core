@@ -47,6 +47,7 @@ PUBLIC = {
     **{f"/page/{file.name}": (file, "text/javascript") for file in (HERE / "page").glob("*.js")},
     **{f"/three/{file.name}": (file, "text/javascript") for file in (HERE / "three").glob("*.js")},
     "/art/film.mp4": (HERE.parent / "art/film.mp4", "video/mp4"),
+    **{f"/art/logos/{file.name}": (file, "image/svg+xml") for file in (HERE.parent / "art/logos").glob("*.svg")},
     **{f"/{file.relative_to(HERE.parent).as_posix()}": (file, "image/webp" if file.suffix == ".webp" else "image/jpeg") for file in (HERE.parent / "art").rglob("*") if file.suffix in (".jpg", ".webp")},
 }
 # Latency targets and request rates may have decimals. Nothing that reaches the kernel does.
@@ -764,7 +765,7 @@ def list_assistant_models():
     device = POLICY.devices()[0]
     # Measured on a 16 GB M4: a small model needs 10 seconds to several minutes, depending on what else is open.
     slow = device["id"] == "cpu" or device["gb"] < 20
-    here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow, **({"tools": False} if m.get("tools") is False else {})) for m in local_models() if m.get("installed")]
+    here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow, gb=m["gb"], **({"tools": False} if m.get("tools") is False else {})) for m in local_models() if m.get("installed")]
     # The quickest first, which suits short questions. Claude answers through Claude Code, so without that there is only what is here.
     away = [dict(id=m["id"], label=m["label"], cloud=True, price=m["price"]) for m in reversed(CLOUD)] if shutil.which("claude") else []
     return away + here if slow and routed() else here + away
@@ -781,6 +782,13 @@ def admit_assistant(model, consent):
 def known(page):
     """The scripts that a page itself holds, by fingerprint. Anything else that ends up in the page doesn't run."""
     return "".join(f" 'sha256-{base64.b64encode(hashlib.sha256(x).digest()).decode()}'" for x in re.findall(rb"<script>(.*?)</script>", page, re.S))
+
+
+class Server(ThreadingHTTPServer):
+    def handle_error(self, request, client_address):
+        """A browser that closes a page in the middle of an answer is no fault, so it leaves nothing in the terminal. Anything else does."""
+        if not isinstance(sys.exc_info()[1], (ConnectionError, TimeoutError)):
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1162,12 +1170,12 @@ if __name__ == "__main__":
         if own == key:  # An older RattleOS gave no key of its own to a window, and its link may have been in a browser.
             Handler.windows = {}
     try:
-        server = ThreadingHTTPServer(("127.0.0.1", options.port or 4180), Handler)
+        server = Server(("127.0.0.1", options.port or 4180), Handler)
     except OSError:
         if options.port and not options.app:
             sys.exit(f"Another program uses port {options.port}. Close it, or start RattleOS without --port.")
         # Whatever has the old address now may have heard the keys that were used there.
-        TOKEN, Handler.windows, server = secrets.token_urlsafe(24), {}, ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        TOKEN, Handler.windows, server = secrets.token_urlsafe(24), {}, Server(("127.0.0.1", 0), Handler)
     if Handler.preview is None:
         Handler.browsers = Browsers(ROOT)
 
@@ -1179,6 +1187,7 @@ if __name__ == "__main__":
         if Handler.preview is None:
             threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.bases.due,), daemon=True).start()
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
+            threading.Thread(target=Handler.desk.pace, daemon=True).start()
 
     def strip():
         """End the desktop, and everything that it started."""
