@@ -103,3 +103,19 @@ class MailReport(unittest.TestCase):
             self.assertNotEqual(result.get("app"), "mailreport")
             report = voice.understand("Summarize emails in a report for " + period, {})
             self.assertEqual(report["kind"], "help")
+
+    def test_only_selected_findings_can_enable_synthesis(self):
+        agent = Mock()
+        desk = SimpleNamespace(agents=agent)
+        agent.models.return_value = [{"remote": False, "place": "here", "id": "local"}]
+        empty = CSV.replace("Check completed", "   ")
+        with self.assertRaisesRegex(ValueError, "No findings"):
+            synthesize(desk, {**self.body(), "csv": empty})
+        agent.models.assert_not_called()
+        agent.start.assert_not_called()
+        for claim, opposite in (("Passed inspection", "Failed inspection"), ("Failed inspection", "Passed inspection")):
+            synthesize(desk, {**self.body(), "csv": CSV.replace("Check completed", claim)})
+            prompt = agent.start.call_args.args[0]["ask"]
+            self.assertIn(claim, prompt)
+            self.assertNotIn(opposite, prompt)
+            self.assertNotIn("Restricted", prompt)
