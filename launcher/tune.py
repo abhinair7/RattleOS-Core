@@ -224,7 +224,7 @@ class Tune:
                 raise ValueError("It is already testing.")
             self.why = None
             self.job, self.asked = job, chosen
-            run = self.run = {"id": secrets.token_hex(8), "at": datetime.now().isoformat(timespec="minutes"), "busy": True, "models": [m["label"] for m in chosen], "ids": [m["id"] for m in chosen], "embed": embed, "tells": tells, "documents": self.mark(wanted),
+            run = self.run = {"id": secrets.token_hex(8), "at": datetime.now().isoformat(timespec="minutes"), "busy": True, "models": [m["label"] for m in chosen], "ids": [m["id"] for m in chosen], "embed": embed, "tells": tells, "documents": self.mark(wanted), "tested_ids": wanted, "remote": any(m["remote"] for m in chosen),
                               "count": len(questions), "limit": seconds, "began": time.time(), "stage": "read", "search": None, "plan": None, "rounds": [], "done": 0, "result": None, "failed": None}
         threading.Thread(target=self.work, args=(job, run, wanted, chosen), daemon=True).start()
         return {"run": run}
@@ -249,7 +249,8 @@ class Tune:
             child.stdin.close()
             for line in child.stdout:
                 self.see(json.loads(line), run)
-            child.wait()
+            if child.wait() and not self.why:
+                raise RuntimeError("The model test exited unsuccessfully. Run it again.")
             if self.why or run["failed"] or not run["result"]:
                 raise RuntimeError(self.why or run["failed"] or "The engine ended without a result.")
         except Exception as error:  # Whatever went wrong, the page has to say so.
@@ -318,18 +319,31 @@ class Tune:
             if kept != rows:
                 write(self.home / "questions.json", kept)
 
-    def use(self, _):
+    def use(self, body):
+        with self.lock:
+            self.apply_result(body)
+        return self.view()
+
+    def apply_result(self, body):
         """Agents start from the winner. What they started from before is kept."""
         run = self.run or self.load("result.json", None)
         if not run or not run.get("result"):
             raise ValueError("Test first.")
+        if run.get("busy") or run.get("failed") or self.desk.halted():
+            raise ValueError("Only a completed test can be applied while AI is enabled.")
+        if not body.get("run") or body["run"] != run["id"]:
+            raise ValueError("The test changed. Review the latest result first.")
+        result = run["result"]
+        if result.get("same") or result.get("verdict") not in ("better", "unclear"):
+            raise ValueError("Keep the current setup. This test did not find a usable alternative.")
+        if not run.get("tested_ids") or self.mark(self.may(run["tested_ids"], run["remote"])) != run["documents"]:
+            raise ValueError("Run the test again on the current documents.")
         held, best = self.load("use.json", {"now": None, "before": []}), run["result"]["best"]
         tell = run.get("tells", [""])[best.get("tell", 0)]
         now = {**{k: best[k] for k in KNOBS}, "model": run["ids"][best["model"]], "label": run["models"][best["model"]], "rules": f"{RULE} {tell}".strip(), "tell": tell, "embed": run["embed"], "context": run["result"].get("context"), "at": run["at"], "run": run["id"], "documents": run["documents"],
                "right": run["result"]["new"]["right"], "of": run["result"]["new"]["of"], "low": run["result"]["new"]["low"], "high": run["result"]["new"]["high"], "verdict": run["result"]["verdict"]}
         self.home.mkdir(parents=True, exist_ok=True)
         write(self.home / "use.json", {"now": now, "before": ([held["now"]] + held["before"])[:20]})
-        return self.view()
 
     def back(self, _):
         held = self.load("use.json", {"now": None, "before": []})
