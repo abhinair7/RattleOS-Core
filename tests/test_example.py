@@ -37,7 +37,7 @@ class Example(unittest.TestCase):
                 example.run(bad)
 
     def test_it_also_works_on_a_plain_download(self):
-        """A download has the kernel but not the proof checker, which comes with a full build. The gate has to hold there too."""
+        """A source-only checkout can run the kernel without a checker. Packaged releases require both."""
         host = ROOT / ".build/host/policy-host"
         if not host.is_file():
             self.skipTest("needs the policy host")

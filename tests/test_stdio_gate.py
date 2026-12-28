@@ -63,6 +63,23 @@ class GateTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             check_antt((3, 1, 1, 0, 1, 1, 40, 16384), 1)
 
+    def test_damaged_release_blocks_dispatch_even_on_first_call(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "release-files.json").write_text("[]")
+            checker = root / "antt"
+            with patch.multiple(stdio_gate, ROOT=root, EXPECTED=root / "expected", CHECKER=checker):
+                for state in ("missing", "not executable", "symlink"):
+                    if state == "not executable":
+                        checker.touch(mode=0o600)
+                    if state == "symlink":
+                        checker.unlink()
+                        checker.symlink_to(sys.executable)
+                    with self.subTest(state=state), self.assertRaisesRegex(PermissionError, "release proof checker"):
+                        self.gate("filesystem", [self.call])
+                self.assertFalse((root / "expected").exists())
+                self.exchange.assert_not_called()
+
     def test_no_dispatch_on_antt_failure(self):
         gate = self.gate("filesystem", [self.call])
         with patch(

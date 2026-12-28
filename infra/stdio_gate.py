@@ -39,9 +39,13 @@ VERSIONS = (VERSION, "2025-06-18", "2025-03-26", "2024-11-05")
 def second_opinion():
     """Whether this installation checks each answer of the kernel against its specification too.
 
-    The proof checker for that comes with a full build. A plain download has the kernel, whose rules were proven when it was built, and not
-    the checker. An installation that ever had it is marked, so if it goes missing there, the gate stays shut instead of carrying on with less.
+    Release downloads require the checker even before the first call. Source-only
+    installations remember whether they have ever used it.
     """
+    packaged = os.path.lexists(ROOT / "release-files.json")
+    if packaged:
+        require(CHECKER.is_file() and not CHECKER.is_symlink() and os.access(CHECKER, os.X_OK),
+                "The release proof checker is missing or unusable. Restore a verified download.")
     if CHECKER.is_file():
         if not EXPECTED.is_file():
             EXPECTED.parent.mkdir(parents=True, exist_ok=True)
