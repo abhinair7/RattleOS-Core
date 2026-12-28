@@ -9,6 +9,7 @@ import atexit
 import hashlib
 import json
 from pathlib import Path
+import selectors
 import shutil
 import socket
 import ssl
@@ -52,22 +53,64 @@ def reach(host, port, authority=None):
         raise
 
 
-def pump(one, two):
-    """Carry bytes from one to the other until it ends."""
+def relay(local, remote):
+    """One owner for the TLS session, with at most one chunk queued each way."""
+    read, write = selectors.EVENT_READ, selectors.EVENT_WRITE
+    outgoing = incoming = b""
+    send_on, recv_on = write, read
+    local.setblocking(False)
+    remote.setblocking(False)
     try:
-        while True:
-            part = one.recv(1 << 16)
-            if not part:
-                break
-            two.sendall(part)
+        with selectors.DefaultSelector() as events:
+            events.register(local, read)
+            events.register(remote, read)
+            while True:
+                local_mask = (0 if outgoing else read) | (write if incoming else 0)
+                remote_mask = (send_on if outgoing else 0) | (0 if incoming else recv_on)
+                for sock, mask in ((local, local_mask), (remote, remote_mask)):
+                    if not mask:
+                        if sock in events.get_map():
+                            events.unregister(sock)
+                    elif sock in events.get_map():
+                        events.modify(sock, mask)
+                    else:
+                        events.register(sock, mask)
+                # OpenSSL may have decrypted more than the OS currently reports.
+                buffered = not incoming and recv_on == read and remote.pending()
+                ready = {key.fileobj: mask for key, mask in events.select(0 if buffered else None)}
+                here, there = ready.get(local, 0), ready.get(remote, 0)
+                if here & write:
+                    try:
+                        incoming = incoming[local.send(incoming):]
+                    except BlockingIOError:
+                        pass
+                if here & read:
+                    try:
+                        outgoing = local.recv(65536)
+                        if not outgoing:
+                            return
+                    except BlockingIOError:
+                        pass
+                if outgoing and there & send_on:
+                    try:
+                        outgoing = outgoing[remote.send(outgoing):]
+                        send_on = write
+                    except ssl.SSLWantReadError:
+                        send_on = read
+                    except ssl.SSLWantWriteError:
+                        send_on = write
+                if not incoming and (buffered or there & recv_on):
+                    try:
+                        incoming = remote.recv(65536)
+                        if not incoming:
+                            return
+                        recv_on = read
+                    except ssl.SSLWantReadError:
+                        recv_on = read
+                    except ssl.SSLWantWriteError:
+                        recv_on = write
     except OSError:
-        pass
-    finally:
-        for s in (one, two):
-            try:
-                s.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
+        return  # The caller closes both endpoints on disconnect.
 
 
 class Tunnel:
@@ -97,12 +140,8 @@ class Tunnel:
             except ValueError as error:
                 self.trouble = str(error)
                 return
-            there.settimeout(None)
             with there:
-                back = threading.Thread(target=pump, args=(there, here), daemon=True)
-                back.start()
-                pump(here, there)
-                back.join(5)
+                relay(here, there)
 
     def close(self):
         self.door.close()
