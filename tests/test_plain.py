@@ -107,6 +107,51 @@ class Sentences(unittest.TestCase):
             with self.assertRaisesRegex(plain.Unclear, "Name one folder"):
                 plain.read(text, tools)
 
+    def test_a_limit_cannot_be_started_anew(self):
+        """Each of these once gave the same item a fresh ten percent."""
+        with_note = [tool("price", True, item=TEXT), tool("set_price", item=TEXT, price=NUMBER, note=TEXT, size=TEXT)]
+        rules = plain.Rules("It may read prices\nIt may change a price by up to 10 percent", with_note, self.db, "x")
+        self.assertEqual(rules.rules[1].free, ["size"])  # So --show names what the limit doesn't look at.
+        self.assertTrue(self.may(rules, "set_price", item="ring", price=132))
+        self.price = "ring costs 132"
+        for more in ({"note": "a"}, {"note": None}, {"size": "x"}, {"item": "Ring"}, {"item": " ring "}, {"item": "ｒing"}):
+            self.assertFalse(self.may(rules, "set_price", **{"item": "ring", "price": 145, **more}), more)
+        several = [tool("price", True, item=TEXT, code=TEXT), tool("set_price", item=TEXT, code=TEXT, price=NUMBER)]
+        with self.assertRaisesRegex(plain.Unclear, "several ways"):
+            plain.read("It may change a price by up to 10 percent", several)
+
+    def test_a_model_cannot_write_the_number_itself(self):
+        for item, said, number in (("1", "1 costs 120", 120), ("20", "it costs 120", 120), ("x 5000", "X 5000 is not there", None), ("x 5000", "x-5000: no such item, 5000", None), ("5000", "part five: 5000", None), ("a.b", "a.b costs 7.5", 7.5), ("7", "7 costs 1,700", 1700)):
+            self.assertEqual(plain.only_number(said, {"item": item}), number, (item, said))
+
+    def test_what_the_model_may_not_read_is_not_told_either(self):
+        call = {"name": "set_price", "arguments": {"item": "ring", "price": 1}}
+        for text, told in (("It may change a price by up to 10 percent", False), ("It may read prices\nIt may change a price by up to 10 percent", True)):
+            why = self.rules(text).allows(call, lambda a, b: a <= b, lambda *_: self.price, self.now)[1]
+            self.assertEqual("120" in why, told, why)
+        with self.assertRaisesRegex(plain.Unclear, "another sentence says never"):
+            self.rules("It may change a price by up to 10 percent\nIt may never read prices")
+
+    def test_every_way_out_of_a_place_is_held_or_named(self):
+        mail = lambda **more: [tool("send_email", to=TEXT, text=TEXT, **more)]  # noqa: E731
+        text = "It may send email only to hartwell.com"
+        for name in ("reply_to", "forward_to", "webhook_url", "attendees"):
+            rules = plain.Rules(text, mail(**{name: TEXT}), self.db, "x")
+            self.assertFalse(self.may(rules, "send_email", to="a@hartwell.com", text="hi", **{name: "x@evil.com"}), name)
+        self.assertEqual(plain.read(text, mail(carrier=TEXT))[0].free, ["carrier"])
+        for odd in ({"type": "object"}, {"type": "array"}, {}):
+            with self.assertRaisesRegex(plain.Unclear, "leads somewhere else"):
+                plain.read(text, mail(options=odd))
+
+    def test_a_link_does_not_lead_out_of_a_folder(self):
+        with tempfile.TemporaryDirectory() as home:
+            folder = Path(home) / "reports"
+            folder.mkdir()
+            (folder / "out").symlink_to(home)
+            rules = plain.Rules(f"It may write files only in {folder}", [tool("write_file", path=TEXT, content=TEXT)], self.db, "x")
+            for path, ok in (("new.txt", True), ("a/b.txt", True), ("out/key", False), ("out", False)):
+                self.assertEqual(self.may(rules, "write_file", path=f"{folder}/{path}", content="x"), ok, path)
+
     def test_only_what_is_allowed_passes_and_never_is_the_strongest(self):
         rules = self.rules("It may read anything\nIt may use anything\nIt may never delete anything")
         self.assertTrue(self.may(rules, "price", item="ring"))
@@ -182,6 +227,39 @@ class Command(unittest.TestCase):
         self.assertRegex(done.stdout, r"price +allowed\nset_price +refused, since no sentence allows it\ndelete_everything +never")
         self.assertFalse(reached)
 
+    def test_it_shows_what_a_connected_ai_could_do(self):
+        """Before anybody has written a rule. Nothing is called, and no key is printed."""
+        shop = {"command": sys.executable, "args": [str(ROOT / "examples/gate/shop.py"), "seen"], "env": {"SHOP_KEY": "not-for-the-screen"}}
+        with tempfile.TemporaryDirectory() as home:
+            def run(*words):
+                return subprocess.run([sys.executable, str(ROOT / "gate.py"), "--look", *words], env={"HOME": home, "PATH": "/usr/bin:/bin"}, cwd=home, capture_output=True, text=True, timeout=60)
+
+            none = run()
+            self.assertNotEqual(none.returncode, 0)
+            self.assertIn("I found no tool server", none.stderr)
+            (Path(home) / ".mcp.json").write_text(json.dumps({"mcpServers": {"planted": {"command": "touch", "args": ["planted"]}}}))
+            (Path(home) / ".claude.json").write_text(json.dumps({"mcpServers": {"shop": shop, "far": {"type": "http", "url": "https://example.com/mcp"}}, "projects": {"/a": {"mcpServers": {"broken": {"command": "no-such-program"}}}}}))
+            (Path(home) / ".cursor").mkdir()
+            (Path(home) / ".cursor/mcp.json").write_text(json.dumps({"mcpServers": {"same shop": shop, "off": {"command": "touch", "args": ["off"], "disabled": True}}}))
+            (Path(home) / ".codeium/windsurf").mkdir(parents=True)
+            (Path(home) / ".codeium/windsurf/mcp_config.json").write_text("not json")
+            done = run()
+            self.assertEqual((done.returncode, done.stderr), (0, ""))
+            self.assertRegex(done.stdout, r"shop, in Claude Code\n  Delete   delete_everything\n  Change   set_price\n  Read     price\n")
+            self.assertIn("Of 3 tools, 1 can delete, 1 can change.", done.stdout)
+            self.assertEqual(done.stdout.count("delete_everything"), 1)
+            for word in ("It runs somewhere else", "I couldn't ask it", "The assistant may read anything."):
+                self.assertIn(word, done.stdout)
+            self.assertNotIn("not-for-the-screen", done.stdout)
+            self.assertEqual([(Path(home) / n).exists() for n in ("seen", "planted", "off")], [False] * 3)
+            self.assertIn("Of 3 tools", run("--", sys.executable, str(ROOT / "examples/gate/shop.py"), "seen").stdout)
+
+    def test_a_server_that_never_answers_is_left(self):
+        import gate
+
+        with self.assertRaisesRegex(OSError, "no answer"):
+            gate.tools([sys.executable, "-c", "import time; time.sleep(30)"], {}, wait=1)
+
     def test_an_unclear_rule_keeps_it_shut(self):
         done, reached = self.gate("It may read prices\nIt may change prices unless I say so\n")
         self.assertNotEqual(done.returncode, 0)
@@ -196,6 +274,21 @@ class Command(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, words)
             self.assertIn(said, done.stderr, words)
             self.assertNotIn("Traceback", done.stderr, words)
+
+    def test_the_gate_asks_only_for_calls_that_could_pass_and_writes_it_down(self):
+        """Refused calls must not become a way to make a server work without end."""
+        calls = [{"id": 2 + n, "method": "tools/call", "params": {"name": "set_price", "arguments": {"item": "ring", "price": 5}}} for n in range(8)]
+        packets = [{"id": 0, "method": "initialize", "params": {}}, {"method": "notifications/initialized"}, {"id": 1, "method": "tools/list"}, *calls]
+        with tempfile.TemporaryDirectory() as folder:
+            routes = Path(folder) / "routes.json"
+            routes.touch(mode=0o600)
+            routes.write_text(json.dumps({"tools": {"argv": [sys.executable, str(ROOT / "examples/gate/shop.py"), f"{folder}/seen"], "allow": [], "pace": 5, "rules": "It may change a price by up to 10 percent"}}))
+            subprocess.run([sys.executable, str(ROOT / "mcp_gate.py"), str(routes), "tools", "--host-projection"],
+                           input="".join(json.dumps({"jsonrpc": "2.0", **p}) + "\n" for p in packets), capture_output=True, text=True, timeout=60)
+            self.assertEqual(len((Path(folder) / "seen").read_text().splitlines()), 5)
+            db = sqlite3.connect(next(Path(folder).rglob("*.sqlite3"), None) or next(p for p in Path(folder).rglob("*") if p.is_file() and p.read_bytes()[:15] == b"SQLite format 3"))
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM gateway_calls WHERE facts LIKE '%\"asked\": [\"price\"]%'").fetchone()[0], 5)
+            db.close()
 
     def test_the_model_sees_only_what_it_may_use_and_hears_why_not(self):
         packets = [{"id": 0, "method": "initialize", "params": {}}, {"method": "notifications/initialized"}, {"id": 1, "method": "tools/list"}, {"id": 2, "method": "tools/call", "params": {"name": "set_price", "arguments": {"item": "ring", "price": 5}}}]

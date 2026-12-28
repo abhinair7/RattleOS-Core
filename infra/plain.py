@@ -11,9 +11,11 @@ named. Whatever no sentence allows is refused, and "never" is stronger than "may
 from collections import namedtuple
 from decimal import Decimal, InvalidOperation
 import json
+import os
 import posixpath
 import re
 import time
+import unicodedata
 
 DAY, SCALE = 86400, 10_000  # Amounts reach the kernel as whole numbers, exact to four places.
 VERBS = {
@@ -27,11 +29,12 @@ VERBS = {
 KIND = {word: kind for kind, words in VERBS.items() for word in words.split()}
 NOUNS = set("order message mail email post update change transfer purchase charge refund share reply payment payout checkout".split())  # As in get_order.
 SOFT = set("and or then info content detail metadata by id".split())  # Says nothing about what a tool works on.
-PATHS = {"path", "file", "source", "destination", "target", "folder", "directory", "filename"}
+PATHS = set("path file source destination target folder directory filename dir root cwd output out input dest src from to url uri link".split())
+CONTENT = set("text body content subject title message html description note comment name format encoding mode language".split())
 SUMS = ("pay", "send", "add")  # Many small ones make a large one, so a limit on these is for a day unless the sentence says "each".
 MONEY = {"dollar", "euro", "pound", "usd", "eur", "gbp", "money"}
 FILLER = set("a an the every all any each our my its their of for in to on with only".split())
-PLACE = {"to", "cc", "bcc", "recipient", "address", "channel", "email", "domain"}
+PLACE = set("to cc bcc recipient address channel email domain user phone target destination group audience forward url uri webhook invite attendee member share reply".split())
 WHO = r"(?:(?:the|an|any|every|my|our|no) )?(?:ai|assistant|agent|model|bot|it)s?"
 NUMBER = r"(\d+(?:\.\d+)?)"
 Rule = namedtuple("Rule", "line text way tools low high percent strict sum value reader only inside free")
@@ -180,12 +183,19 @@ def read(text, tools):
             close = [v for v in found if set(words(v)) & (thing | {verb} | set(limit["unit"]) | (PATHS if folder else PLACE - {"cc", "bcc"} if limit["only"] else set()))]
             if not close and set(limit["unit"]) & MONEY:
                 close = [v for v in found if set(words(v)) & {"amount", "price", "total", "sum", "value"}]
+            if limit["only"]:  # Every one of them is held to the rule. This is the one that a call can't leave out.
+                close = sorted(close, key=lambda v: len(words(v)))[:1]
             pick = found if len(found) == 1 else close
             if len(pick) != 1:
-                fail(f"{tool['name']} has " + (f"several values: {', '.join(found)}. Name the one you mean, such as “up to 500 {found[0]}”." if found else f"no {'text' if limit['only'] else 'number'} that I could hold to this."))
+                fail(f"{tool['name']} has " + (f"no value that says where it goes, only {', '.join(found)}." if found and limit["only"] else f"several values: {', '.join(found)}. Name the one you mean, such as “up to 500 {found[0]}”." if found else f"no {'text' if limit['only'] else 'number'} that I could hold to this."))
             value, free = pick[0], [v for v in ((tool.get("inputSchema") or {}).get("properties") or {}) if v != pick[0] and (v in values(tool, "number", "integer") or "currency" in words(v))]
             if folder and re.search(r",| and | or ", folder[1]):
                 fail("Name one folder in a sentence, and write another sentence for the next.")
+            if limit["only"]:  # What could lead somewhere else is held to the rule too, or is named, or keeps the rule from starting.
+                other = [v for v in ((tool.get("inputSchema") or {}).get("properties") or {}) if v != value and not set(words(v)) & ((PATHS if folder else PLACE) | CONTENT)]
+                if odd := [v for v in other if v not in values(tool, "string", "number", "integer", "boolean")]:
+                    fail(f"{tool['name']} also takes {odd[0]}, and I can't tell whether that leads somewhere else. If any place is fine, write “It may use {tool['name']}”.")
+                free = [v for v in other if v in values(tool, "string")]
             if folder:
                 limit["only"] = [place(folder[1].strip("\"'“”")) or fail("Name one folder, without “..”.")]
             if limit["percent"] is not None:
@@ -194,13 +204,20 @@ def read(text, tools):
                 about = [t for t in about if core(t) == thing] or about
                 if len(about) != 1:
                     fail(f"To know what {limit['percent']} percent is, I need exactly one tool that reads the {' '.join(sorted(thing)) or verb}, and there {'is none' if not about else 'are ' + str(len(about))}.")
-                reader = about[0]["name"]
+                reader, asks = about[0]["name"], (about[0].get("inputSchema") or {})
+                ways = needs & set(asks.get("properties") or {})
+                if len(ways) > 1 and not ways <= set(asks.get("required") or ()):
+                    fail(f"{reader} can be asked in several ways ({', '.join(sorted(ways))}), so the same {' '.join(sorted(thing)) or verb} could be counted twice. Its server has to say which of them are required.")
+                free += [v for v in sorted(needs - ways) if v not in free and not set(words(v)) & CONTENT]
         summed = limit["high"] is not None and value and limit["low"] is None and limit["span"] != "each" and (limit["span"] == "day" or kind(hit[0])[0] in SUMS)
         rules.append(Rule(at, line.strip(), "may", [t["name"] for t in hit], limit["low"], limit["high"], limit["percent"], limit["strict"], summed, value, reader, limit["only"], "folder" if folder else None, free))
     # "Never anything" also stops tools that don't say what they do, unless a sentence names such a tool.
     named = {r.tools[0] for r in rules if r.way == "may" and len(r.tools) == 1 and not re.search(r"\b(?:any|every)thing\b", r.text.lower())}
     vague = named & {t["name"] for t in tools if kind(t) == (None, None)}
     rules = [r._replace(tools=[n for n in r.tools if n not in vague]) if r.way == "never" and re.search(r"\b(?:any|every)thing\b", r.text.lower()) else r for r in rules]
+    for r in rules:
+        if r.reader and any(r.reader in other.tools for other in rules if other.way == "never"):
+            raise Unclear(f"Line {r.line}, “{r.text}”: To follow it I have to ask {r.reader} what it is now, and another sentence says never.")
     if not rules:
         raise Unclear("There is no rule yet. Write one, such as “The assistant may read anything”.")
     return rules
@@ -211,6 +228,21 @@ def place(path):
     if not isinstance(path, str) or not path.strip() or path != path.strip() or path.startswith("~") or re.search(r"[\\\x00-\x1f%$*?]", path) or ".." in path.split("/") or re.match(r"[a-zA-Z][\w+.-]*:", path):
         return None
     return posixpath.normpath(re.sub("^/+", "/", path))
+
+
+def inside(path, folder):
+    """Whether a path stays in a folder. If the folder is on this computer, links are followed first, since one could lead out of it."""
+    path = place(path)
+    if path is None:
+        return False
+    if folder.startswith("/") and os.path.isdir(folder) and path.startswith("/"):
+        path, folder = os.path.realpath(path), os.path.realpath(folder)
+    return (path + "/").startswith(folder.rstrip("/") + "/")
+
+
+def same(given):
+    """What a limit is counted for. Another case, more spaces or an empty value don't make it something new."""
+    return json.dumps({k: " ".join(unicodedata.normalize("NFKC", str(v)).casefold().split()) for k, v in sorted(given.items()) if v not in (None, "")})
 
 
 def shown(number):
@@ -224,9 +256,9 @@ def meaning(rule):
     if rule.percent is not None:
         return f"{rule.value} within {shown(rule.percent)} percent of what {rule.reader} says first in 24 hours{free}"
     if rule.inside:
-        return f"{rule.value} only inside {rule.only[0]}"
+        return f"{rule.value} only inside {rule.only[0]}{free}"
     if rule.only:
-        return f"{rule.value} only {' or '.join(rule.only)}"
+        return f"{rule.value} only {' or '.join(rule.only)}{free}"
     if rule.high is not None:
         top = f"{'below' if rule.strict else 'up to'} {shown(rule.high)}"
         return f"{rule.value} " + (f"from {shown(rule.low)} to {shown(rule.high)}" if rule.low is not None else f"{top} in 24 hours, all together" if rule.sum else f"{top} each time") + free
@@ -256,10 +288,15 @@ def exact(value):
 
 def only_number(text, call):
     """The one number in an answer. What was asked for may hold numbers itself, such as a part's name, so it is taken out first."""
-    for said in sorted((str(v) for v in call.values()), key=len, reverse=True):
-        text = text.replace(said, " ") if said else text
-    found = {Decimal(n) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w]|\.\d)", re.sub(r"(?<=\d),(?=\d{3}\b)", "", text))}
-    return found.pop() if len(found) == 1 else None
+    def numbers(s):
+        return {Decimal(n) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w]|\.\d)", re.sub(r"(?<=\d),(?=\d{3}\b)", "", s))}
+
+    asked = [str(v) for v in call.values() if str(v).strip()]
+    for said in sorted(asked, key=len, reverse=True):  # Only as a whole: a part that is called 1 must not turn 120 into 20.
+        text = re.sub(r"(?<![\w.,])" + re.escape(said) + r"(?![\w]|[.,]\d)", " ", text, flags=re.I)
+    found = numbers(text)
+    # A number that the model itself wrote is never taken for the answer.
+    return found.pop() if len(found) == 1 and not found & {n for said in asked for n in numbers(said)} else None
 
 
 SCHEMA = """CREATE TABLE IF NOT EXISTS plain_first(server TEXT, tool TEXT, about TEXT, value TEXT, at INTEGER, PRIMARY KEY(server, tool, about));
@@ -285,7 +322,7 @@ class Rules:
         now, name, given = int(time.time()) if now is None else now, call["name"], call["arguments"]
         mine = [r for r in self.rules if name in r.tools]
         if stop := next((r for r in mine if r.way == "never"), None):
-            return False, f"The rule says “{stop.text}”", None
+            return False, f"The rule says “{stop.text.rstrip('.')}.”", None
         if not mine:
             return False, "No rule allows this.", None
         # A limit holds even if another sentence allows the tool in general, and of several limits each one has to hold.
@@ -318,12 +355,12 @@ class Rules:
     def holds(self, r, name, given, within, ask, now):
         if r.value is None:
             return True, None, None
-        says = f"The rule says “{r.text}”"
+        says = f"The rule says “{r.text.rstrip('.')}.”"
         known = (self.tools[name].get("inputSchema") or {}).get("properties") or {}
         if strange := sorted(set(given) - set(known)):  # It could be the same value under another name.
             return False, f"{says} This call has a value that the tool doesn't list: {strange[0]}.", None
         if r.only:
-            fits = (lambda x: any(((place(x) or "") + "/").startswith(o.rstrip("/") + "/") for o in r.only)) if r.inside else lambda x: isinstance(x, str) and any(x.strip().lower() == o or x.count("@") == 1 and x.strip().lower().endswith("@" + o) for o in r.only)  # noqa: E731
+            fits = (lambda x: any(inside(x, o) for o in r.only)) if r.inside else lambda x: isinstance(x, str) and any(x.strip().lower() == o or x.count("@") == 1 and x.strip().lower().endswith("@" + o) for o in r.only)  # noqa: E731
             for value in dict.fromkeys([r.value, *(v for v in given if set(words(v)) & (PATHS if r.inside else PLACE))]):  # A copy goes somewhere too.
                 said = given.get(value)
                 if said in (None, "", []) and value != r.value:
@@ -335,9 +372,9 @@ class Rules:
         if amount is None:
             return False, f"{says} So {r.value} has to be a plain number that isn't negative.", None
         if r.percent is not None:
-            about = json.dumps({k: v for k, v in given.items() if k != r.value}, sort_keys=True)
+            needs = {k: v for k, v in given.items() if k != r.value and k in ((self.tools[r.reader].get("inputSchema") or {}).get("properties") or {})}
+            about = same(needs)
             row = self.db.execute("SELECT value FROM plain_first WHERE server=? AND tool=? AND about=? AND at>?", (self.server, name, about, now - DAY)).fetchone()
-            needs = {k: v for k, v in json.loads(about).items() if k in ((self.tools[r.reader].get("inputSchema") or {}).get("properties") or {})}
             first = Decimal(row[0]) if row else only_number(ask(r.reader, needs), needs)
             if first is None:
                 return False, f"{says} I couldn't read what it is now, so nothing was changed.", None
@@ -345,6 +382,8 @@ class Rules:
             low, high = max(0, int(-((part - first * SCALE) // 1))), int(first * SCALE + part)
             if within(low, amount) and within(amount, high):
                 return True, None, None if row else ("INSERT OR REPLACE INTO plain_first VALUES(?,?,?,?,?)", (self.server, name, about, str(first), now))
+            if not self.shows(r.reader):  # The model may not read it, so it isn't told here either.
+                return False, f"{says} This is further from what it was.", None
             return False, f"{says} It was {shown(first)}, so {shown(Decimal(low) / SCALE)} to {shown(Decimal(high) / SCALE)} is allowed, and this asks for {shown(Decimal(amount) / SCALE)}.", None
         high = int(r.high * SCALE) - int(r.strict)
         if r.sum:

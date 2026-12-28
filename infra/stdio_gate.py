@@ -255,10 +255,15 @@ class Gate:
         asked.append(args)
         return verdict == 1
 
-    def asks(self, child, tool, given):
-        """What a reading tool says now, for a limit that depends on it. Only the gate hears it."""
+    def busy(self, db, at):
+        """Whether this minute is full. What the gate asked for itself counts too, also if the call was refused then."""
+        return db.execute("SELECT COUNT(*) FROM gateway_calls WHERE started>? AND (admitted=1 OR facts LIKE '%\"asked\": [%')", (at - 60000,)).fetchone()[0] >= self.pace
+
+    def asks(self, child, tool, given, read):
+        """What a reading tool says now, for a limit that depends on it. Only the gate hears it, and the journal says that it asked."""
         if child is None:
             return ""
+        read.append(tool)
         answer = exchange(child, {"jsonrpc": "2.0", "id": f"gate-{secrets.token_hex(4)}", "method": "tools/call", "params": {"name": tool, "arguments": given}}, 30)
         result = answer.get("result") or {}
         return "" if result.get("isError") else " ".join(p.get("text", "") for p in result.get("content", []) if isinstance(p, dict))
@@ -368,9 +373,11 @@ class Gate:
         active = self.port.call(68, self.slot, self.caller, 8, now())
         halted = self.halt is not None and self.halt.exists()
         steered = call["name"] in self.changes and "outside" in self.held()
-        fits, broken, notes, limits = self.approved(call), None, None, []
+        fits, broken, notes, limits, read = self.approved(call), None, None, [], []
         if self.sentences is not None and not halted and call["name"] in self.tools:
-            fits, broken, notes = self.plain.allows(call, lambda small, large: self.within(small, large, limits), lambda tool, given: self.asks(child, tool, given)) if self.plain else (False, None, None)
+            # A server is only asked for a call that everything else would let through.
+            ready = active == 1 and self.caller == self.owner and not steered and len(raw) <= LIMIT and not self.busy(self.journal.db, time.time_ns() // 1000000)
+            fits, broken, notes = self.plain.allows(call, lambda small, large: self.within(small, large, limits), lambda tool, given: self.asks(child, tool, given, read) if ready else "") if self.plain else (False, None, None)
         approved = int(fits and not halted and not steered)
         released, mixed, flow = 1, 1, None
         if self.flow is not None:
@@ -410,7 +417,7 @@ class Gate:
             if verdict == 1 and not all([self.plain.book(db, note) for note in notes or ()]):
                 verdict = 0
             if verdict == 1 and child is not None:
-                fast = db.execute("SELECT COUNT(*) FROM gateway_calls WHERE admitted=1 AND started>?", (at - 60000,)).fetchone()[0] >= self.pace
+                fast = self.busy(db, at)
                 verdict = 0 if fast else 1
             if verdict == 1 and changing and once.waiting(db, self.server, tool):
                 unsure, verdict = True, 0
@@ -426,7 +433,7 @@ class Gate:
                 ("tool", call["name"] not in self.tools),
                 ("permission", True),
             ) if true)
-            facts = json.dumps({"call": args, "flow": flow, "said": said, "checked": self.checked, **({"limits": limits} if limits else {}), "released": released if flow else None, "why": why, **({"changes": True, "gate": os.getpid()} if changing else {})})
+            facts = json.dumps({"call": args, "flow": flow, "said": said, "checked": self.checked, **({"limits": limits} if limits else {}), **({"asked": read} if read else {}), "released": released if flow else None, "why": why, **({"changes": True, "gate": os.getpid()} if changing else {})})
             row = (uid, at, self.server, tool, source, verdict, self.app, self.run, facts)
             last = db.execute("SELECT link FROM gateway_calls ORDER BY rowid DESC LIMIT 1").fetchone()
             db.execute("INSERT INTO gateway_calls(uid,started,server,tool,source,admitted,app,run,facts,link) VALUES(?,?,?,?,?,?,?,?,?,?)", (*row, chain(last and last[0], *row)))

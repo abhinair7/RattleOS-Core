@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Stands between any AI and any MCP server, and holds the AI to rules that are written as sentences.
 
-    python3 gate.py rules.txt -- npx -y some-mcp-server      what a client starts in place of the server
+    python3 gate.py --look                                   what your AI could do today, with every tool it is connected to
     python3 gate.py --show rules.txt -- npx -y some-server   how each sentence is understood, and nothing else
+    python3 gate.py rules.txt -- npx -y some-mcp-server      what a client starts in place of the server
 
 A key that the server needs is passed on by name: --key GITHUB_TOKEN. What was asked, and what became of it, stays in ~/.rattle-gate.
 """
@@ -14,6 +15,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import threading
 
 import launch
 from infra import plain
@@ -21,12 +23,26 @@ from infra import plain
 ROOT = Path(__file__).resolve().parent
 
 
-def tools(command, keys):
+WAIT = 60  # Seconds for a server to say what it can do. Its first start can include a download.
+# Where the programs keep the servers that a person added. The folder's own .mcp.json isn't read: somebody else may have written it.
+CLIENTS = (
+    ("Claude Code", ".claude.json"),
+    ("Claude Desktop", "Library/Application Support/Claude/claude_desktop_config.json"),
+    ("Claude Desktop", ".config/Claude/claude_desktop_config.json"),
+    ("Cursor", ".cursor/mcp.json"),
+    ("Windsurf", ".codeium/windsurf/mcp_config.json"),
+)
+CAN = {"delete": "Delete", "pay": "Pay", "send": "Send", "change": "Change", "add": "Add", None: "Unclear", "read": "Read"}
+
+
+def tools(command, given, wait=WAIT):
     """What the server can do, in its own words."""
     asks = [{"id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "RattleOS", "version": "1"}}}, {"method": "notifications/initialized"}]
     found, cursor = [], None
-    env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home()), **{k: os.environ[k] for k in keys}}
+    env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home()), **given}
     with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env) as server:
+        late = threading.Timer(wait, server.kill)
+        late.start()
         try:
             def say(packet):
                 server.stdin.write(json.dumps({"jsonrpc": "2.0", **packet}) + "\n")
@@ -34,7 +50,7 @@ def tools(command, keys):
                 while "id" in packet:
                     line = server.stdout.readline()
                     if not line:
-                        raise OSError("The server ended without an answer.")
+                        raise OSError("The server gave no answer.")
                     answer = json.loads(line)
                     if answer.get("id") == packet["id"]:
                         return answer.get("result") or {}
@@ -48,11 +64,61 @@ def tools(command, keys):
                     return found
             raise OSError("The server's list of tools has no end.")
         finally:
+            late.cancel()
             server.kill()
+
+
+def connected(home):
+    """The servers that a person's own programs start, each once: who uses it, its name, its command and what it is given."""
+    seen = {}
+    for client, path in CLIENTS:
+        try:
+            said = json.loads((home / path).read_text())
+            groups = [said, *(said.get("projects") or {}).values()]
+            for name, server in ((n, s) for g in groups for n, s in (g.get("mcpServers") or {}).items() if not s.get("disabled")):
+                command = [server["command"], *map(str, server.get("args") or [])] if server.get("command") else None
+                key = json.dumps(command or server.get("url") or name)
+                seen.setdefault(key, (client, name, command, {k: os.path.expandvars(str(v)) for k, v in (server.get("env") or {}).items()}))
+        except (OSError, ValueError, AttributeError, TypeError):  # Not there, or not in a form that I know.
+            continue
+    return list(seen.values())
+
+
+def look(servers):
+    """What an AI could do with these, sorted by what a person would worry about first. Nothing is called."""
+    count = dict.fromkeys(CAN, 0)
+    for client, name, command, given in servers:
+        print(f"\n{name}" + (f", in {client}" if client else ""))
+        if command is None:
+            print("  It runs somewhere else, so I can't ask it from here.")
+            continue
+        try:
+            listed = tools([os.path.expandvars(part) for part in command], given)
+        except (OSError, ValueError) as error:
+            print(f"  I couldn't ask it. {error}")
+            continue
+        for what, word in CAN.items():
+            mine = [t["name"] for t in listed if plain.kind(t)[0] == what]
+            count[what] += len(mine)
+            if mine:
+                print(f"  {word:8} {', '.join(mine[:12])}" + (f" and {len(mine) - 12} more" if len(mine) > 12 else ""))
+    risky = [f"{count[k]} can {word.lower()}" for k, word in CAN.items() if k not in (None, "read") and count[k]]
+    if not any(count.values()):
+        return
+    print(f"\nOf {sum(count.values())} tools, " + (", ".join(risky) if risky else "none says that it changes anything") + (f", and {count[None]} don't say what they do" if count[None] else "") + ".")
+    print("This goes by their names and marks. Nothing was called.")
+    if risky or count[None]:
+        print("\nTo hold an AI to reading, write these two lines in rules.txt:\n\n  The assistant may read anything.\n  It may never change anything.\n\nThen put this in front of the server's command:\n\n  python3 " + str(ROOT / "gate.py") + " rules.txt --")
 
 
 def main():
     words = sys.argv[1:]
+    if words[:1] == ["--look"]:
+        one = words[words.index("--") + 1:] if "--" in words else None
+        servers = [("", " ".join(one), one, dict(os.environ))] if one else connected(Path.home())
+        if not servers:
+            sys.exit("I found no tool server in Claude Code, Claude Desktop, Cursor or Windsurf. To look at one, write its command: python3 gate.py --look -- npx -y some-server")
+        return look(servers)
     if "--" not in words:
         sys.exit(__doc__.strip())
     cut = words.index("--")
@@ -68,7 +134,7 @@ def main():
         sys.exit(f"There is no {missing[0]} in the environment.")
     try:
         text = args.rules.read_text()
-        listed = tools(command, args.key)
+        listed = tools(command, {k: os.environ[k] for k in args.key})
         rules = plain.read(text, listed)
     except (OSError, ValueError) as error:  # Nothing starts on a rule that isn't clear.
         sys.exit(f"The gate stays shut. {error}")
