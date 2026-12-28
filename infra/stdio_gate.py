@@ -211,7 +211,7 @@ class Gate:
         require(self.until is None or type(self.until) is int and 0 < self.until < 2**63)
         # Every gate has a kernel of its own, so servers that a user adds can share a slot number.
         self.slot = SERVERS.index(server) if server in SERVERS else len(SERVERS)
-        self.app, self.pins, self.flow = app, None, None
+        self.app, self.pins, self.flow = app, (route or {}).get("pins"), None
         if app is None:
             self.owner = self.caller = self.slot + 1
         else:
@@ -220,7 +220,6 @@ class Gate:
             require(type(app) is int and 0 < app < 2**32 and all(type(a) is int and 0 < a < 2**32 for a in apps))
             self.caller = app
             self.owner = app if app in apps else (apps or [0])[0]
-            self.pins = route.get("pins")
             self.flow = (int(app in route["private"]), route["remote"], int(app in route["consent"]))
         self.approvals = [canonical(p) for p in approvals]
         self.changes = set((route or {}).get("changes", ()))
@@ -230,6 +229,7 @@ class Gate:
         self.tools = set()
         self.sentences, self.plain, self.items = (route or {}).get("rules"), None, {}
         self.keep, self.place, self.alone = (route or {}).get("keep", ()), (route or {}).get("cwd"), (route or {}).get("alone", ())
+        self.bases = (route or {}).get("bases", ())
         self.stage = 0
         self.grant()
 
@@ -337,7 +337,8 @@ class Gate:
             self.tools |= {item["name"] for item in reply["result"]["tools"]}
             if self.sentences is not None:
                 self.items = {**({} if cursor is None else self.items), **{t["name"]: t for t in reply["result"]["tools"]}}
-                self.plain = None if reply["result"].get("nextCursor") else plain.Rules(self.sentences, list(self.items.values()), self.journal.db, self.server, self.keep, self.place, self.alone)
+                self.plain = None  # If the sentences no longer fit the tools, nothing is let through.
+                self.plain = None if reply["result"].get("nextCursor") else plain.Rules(self.sentences, list(self.items.values()), self.journal.db, self.server, self.keep, self.place, self.alone, self.bases)
                 if self.plain:
                     reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.plain.shows(t["name"])]
             self.reads |= {item["name"] for item in reply["result"]["tools"] if (item.get("annotations") or {}).get("readOnlyHint") is True}

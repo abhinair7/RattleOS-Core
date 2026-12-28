@@ -177,3 +177,7 @@ Codex is reviewing the move between databases for concurrent writes at Claude’
 - `gate.py --try` (`infra/tryout.py`) attacks a person's rules on the tools they have. It offers a sentence only if it was tried and stops what got through. No attempt reaches the server.
 - The start says the day's most urgent matter first, and the field to ask in stands below it. The desktop's entries are words, and its default has no picture. "Where AI pays" moved to the Start menu, since people have that question once. A real photograph of people at work is planned for the right side.
 - Before a feature is planned: who is eager for it, how often, what do they do instead, why would they believe it. RattleOS makes the decision and gives the reason; choices are for disagreeing.
+- An address counts as an email address only if it is a plain one, and a web host only if it is a plain name. `evil.com/@hartwell.com` passed as somebody at hartwell.com before.
+- A person agrees to the rules, the server's program and what the server says about each tool. If one of them changes, `gate.py` stays shut, and a tool that changes in a conversation is gone from it.
+- Every text in a call is tried in every folder of that call, also if it is only a word, very long, encoded, a variable or a pattern. No sentence lets a model write to the server's program or to settings that start programs by themselves.
+- `run_query`, `reset_count` or a tool that takes `sql` or a `command` no longer counts as reading by its name. A person has to name it, unless the server marks it as reading only.

@@ -10,6 +10,8 @@ named. Whatever no sentence allows is refused, and "never" is stronger than "may
 
 from collections import namedtuple
 from decimal import Decimal, InvalidOperation
+from fnmatch import fnmatchcase
+from functools import lru_cache
 import json
 import os
 import posixpath
@@ -29,9 +31,16 @@ VERBS = {
 }
 KIND = {word: kind for kind, words in VERBS.items() for word in words.split()}
 NOUNS = set("order message mail email post update change transfer purchase charge refund share reply payment payout checkout".split())  # As in get_order.
+# Before a word such as query or count, these say that a tool does more than read: run_query, reset_count.
+ACTS = set("run execute exec eval reset kill archive unarchive merge grant revoke lock unlock enable disable install uninstall apply approve reject trigger invoke launch stop restart import upload submit confirm accept block unblock ban close reopen assign unassign restore revert rollback sync save store append put patch upsert push deploy schedule register mark flag hide mute subscribe unsubscribe join leave invite connect disconnect flush truncate terminate abort pause resume mutate overwrite swap".split())
+RUNS = set("sql command cmd shell bash script javascript method cypher graphql mutation".split())  # A tool that takes one of these does whatever it says.
+# Programs named in here start by themselves, outside of any gate, so no sentence lets a model write there.
+STARTS = {".mcp.json", ".claude", ".claude.json", ".cursor", ".windsurf", ".codeium", ".vscode", ".codex", ".gemini", ".git", ".husky", "claude_desktop_config.json"}
 SOFT = set("and or then info content detail metadata by id".split())  # Says nothing about what a tool works on.
 PATHS = set("path file source destination target folder directory filename dir root cwd output out input dest src from to url uri link".split())
 CONTENT = set("text body content subject title message html description note comment format encoding mode language".split())
+# What only gets written down, and never names a file.
+LETTER = CONTENT - {"title", "subject"} | set("old new str string code data diff patch snippet replacement".split())
 SUMS = ("pay", "send", "add")  # Many small ones make a large one, so a limit on these is for a day unless the sentence says "each".
 MONEY = {"dollar", "euro", "pound", "usd", "eur", "gbp", "money"}
 FILLER = set("a an the every all any each our my its their of for in to on with only".split())
@@ -63,6 +72,8 @@ def kind(tool):
     writes = [w for w in found if KIND[w] != "read" and (w not in NOUNS or {"and", "or", "then"} & set(ws))]
     if writes:  # As in list_and_delete_logs or search_replace.
         return KIND[writes[0]], writes[0]
+    if mark is not True and ((ACTS | RUNS) & set(ws[: ws.index(found[0])]) or RUNS & {*(w for v in (tool.get("inputSchema") or {}).get("properties") or {} for w in words(v))}):
+        return None, None
     return (None if mark is False else "read"), found[0]
 
 
@@ -248,32 +259,109 @@ def meant(said, cwd):
     if re.match("file:", said, re.I):
         said = unquote(re.sub("^file:(//[^/]*)?", "", said, flags=re.I))
     out = set()
-    for text in {said.replace("\0", ""), said.split("\0")[0]}:
+    for text in {said.replace("\0", ""), said.split("\0")[0], unquote(said).replace("\0", ""), os.path.expandvars(said).replace("\0", "")}:
         raw = os.path.join(cwd, os.path.expanduser(text))
         flat = os.path.normpath(raw)
         out |= {flat, *(os.path.realpath(p) for p in (flat, raw) if len(p) <= 4096)}  # No system opens a longer one.
     return out
 
 
-def related(path, kept, holding=True):
-    """Whether one is the other or holds it, or with `holding` off, whether the path is the kept one or in it. On a Mac two spellings can be one file, so the files themselves are compared too."""
-    def marks(p):
-        names = {unicodedata.normalize("NFC", p).casefold()}
-        try:
-            at = os.stat(p)
-            names.add((at.st_dev, at.st_ino))
-        except (OSError, ValueError):
-            pass
-        return names
+def folded(text):
+    return unicodedata.normalize("NFC", text).casefold()
 
-    def above(p):
-        while (up := os.path.dirname(p)) != p:
-            yield (p := up)
 
+def marks(path):
+    """What a place is known by. On a Mac two spellings can be one file, so the file itself counts too."""
+    names = {folded(path)}
+    try:
+        at = os.stat(path)
+        names.add((at.st_dev, at.st_ino))
+    except (OSError, ValueError):
+        pass
+    return names
+
+
+def above(path):
+    while (up := os.path.dirname(path)) != path:
+        yield (path := up)
+
+
+def related(path, kept, holding=True, marks=marks):
+    """Whether one is the other or holds it, or with `holding` off, whether the path is the kept one or in it."""
     if len(path) > 4096:
         return False
     me, it = marks(path), marks(kept)
     return bool(me & it) or holding and any(marks(p) & me for p in above(kept)) or any(marks(p) & it for p in above(path))
+
+
+WILD = re.compile(r"[*?\[{\\]|[@+!]\(|\([^()]*\|")
+GROUP = re.compile(r"([@+!?*])\(([^(){}]*)\)|()\(([^(){}|]*\|[^(){}]*)\)|\{([^(){}]*)\}")
+
+
+def spelled(said, most=1000):
+    """Every simple pattern that one with groups stands for, such as a.txt and b.txt for {a,b}.txt. It takes in at least what any server
+    would, since each reads patterns a little differently. None if there are too many to look at."""
+    left, done = [re.sub(r"\[[!^]?\]?(?:\[:\w+:\]|[^\]/])*\]", "?", said.replace("\\", ""))], []
+    while left:
+        text = left.pop()
+        if not (m := GROUP.search(text)):
+            done.append(text.replace("\1", "{").replace("\2", "}"))
+            continue
+        mark, body = m[1] or "", next(b for b in (m[2], m[4], m[5]) if b is not None)
+        if mark and mark in "+*!" or m[5] is not None and "," not in body and ".." in body:  # As often as it likes, anything else, or a row.
+            ways = ["**" if "/" in body else "*"]
+        elif m[5] is not None:
+            ways = body.split(",") if "," in body else [body, f"\1{body}\2"]
+        else:
+            ways = body.split("|") + ([""] if mark == "?" else [])
+        left += [text[: m.start()] + way + text[m.end():] for way in ways]
+        if len(left) + len(done) > most:
+            return None
+    return done
+
+
+def caught(said, base, keep, alone, bases):
+    """Whether a pattern such as ~/.rat* takes in a kept file, a folder that holds one of `keep`, or settings that start programs."""
+    if not WILD.search(said):
+        return False
+    said = os.path.expanduser(os.path.expandvars(said.replace("\0", "")))
+    climbs = ".." in re.split(r"[/{},()|]", said)
+    forms = spelled(said)
+    if forms is None:  # Too many to look at. Several lines without a way up are a text, and everything else is refused.
+        return climbs or "\n" not in said
+    for form in forms:
+        flat = os.path.normpath(os.path.join(base, form))
+        if len(flat) > 4096:
+            if climbs or "\n" not in flat:
+                return True
+            continue
+        if starts(flat, bases):
+            return True
+        parts = flat.split("/")
+        wild = next((n for n, p in enumerate(parts) if re.search(r"[*?\[]", p)), len(parts))
+        parts = [folded(p) for p in (os.path.realpath("/".join(parts[:wild]) or "/").rstrip("/").split("/") + parts[wild:])]
+        if any(takes(parts, folded(k).split("/"), True) for k in keep) or any(takes(parts, folded(k).split("/"), False) for k in alone):
+            return True
+    return False
+
+
+def takes(parts, there, holding):
+    """Whether a pattern, part by part, leads to a place, into it, or with `holding` to a folder that holds it."""
+    for n, part in enumerate(parts):
+        if n == len(there):
+            return True
+        if "**" in part:
+            return fnmatchcase(there[n], part.split("**")[0] + "*")
+        if not fnmatchcase(there[n], part):
+            return False
+    return holding or len(parts) == len(there)
+
+
+def starts(path, bases):
+    """Whether a path leads to settings that start programs by themselves. A folder that somebody works in may itself lie in such a place."""
+    homes = [h.rstrip("/") for base in bases for h in (base, os.path.realpath(base))]
+    path = path[max((len(h) for h in homes if (path + "/").startswith(h + "/")), default=0):]
+    return any(p in STARTS or p.startswith(".") and re.search(r"[*?\[]", p) and any(fnmatchcase(s, p) for s in STARTS) for p in folded(path).split("/"))
 
 
 def sent(said, allowed):
@@ -284,10 +372,12 @@ def sent(said, allowed):
     if re.match("https?://", said):
         try:
             parts = urlsplit(said)
-            return "@" not in parts.netloc and any(parts.hostname == o or (parts.hostname or "").endswith("." + o) for o in allowed)
+            host = parts.hostname or ""
+            return "@" not in parts.netloc and bool(re.fullmatch(r"[a-z0-9.-]+", host)) and any(host == o or host.endswith("." + o) for o in allowed)
         except ValueError:
             return False
-    return any(said == o or said.count("@") == 1 and said.endswith("@" + o) for o in allowed)
+    who, at, domain = said.partition("@")  # Only a plain address, since evil.com/@hartwell.com leads to evil.com.
+    return any(said == o or at and domain == o and re.fullmatch(r"[a-z0-9._%+'-]+", who) for o in allowed)
 
 
 def same(given):
@@ -356,11 +446,12 @@ CREATE TABLE IF NOT EXISTS plain_spent(server TEXT, tool TEXT, value TEXT, amoun
 class Rules:
     """The sentences at work, for one server."""
 
-    def __init__(self, text, tools, db, server, keep=(), cwd=None, alone=()):
-        """`keep` are the gate's own files and `alone` is the text of the rules. No sentence lets a model change them. A folder that only
-        holds the rules may be worked in, since a changed text starts nothing before a person has looked at it."""
+    def __init__(self, text, tools, db, server, keep=(), cwd=None, alone=(), bases=()):
+        """`keep` are the gate's own files, and `alone` are the text of the rules and the server's program. No sentence lets a model change
+        them. A folder that only holds the second kind may be worked in. `bases` are the folders that a server may start a path from."""
         self.tools, self.db, self.server = {t["name"]: t for t in tools}, db, server
         self.keep, self.alone, self.cwd = [os.path.realpath(k) for k in keep], [os.path.realpath(k) for k in alone], cwd or os.getcwd()
+        self.bases = list(dict.fromkeys([self.cwd, *(os.path.join(self.cwd, b) for b in bases)]))
         self.rules = read(text, tools)
         db.executescript(SCHEMA)
 
@@ -379,7 +470,7 @@ class Rules:
         if not mine:
             return False, "No rule allows this.", None
         if self.touches(name, given):
-            return False, "This names the rules, the gate itself or its record, or a folder that holds them. Only a person changes those.", None
+            return False, "This names the rules, the gate, its record, the server's program, or a setting that starts programs by itself. Only a person changes those.", None
         # A limit holds even if another sentence allows the tool in general, and of several limits each one has to hold.
         notes, places = [], {}
         for r in mine:
@@ -397,30 +488,50 @@ class Rules:
         return True, None, notes
 
     def touches(self, name, given):
-        """Whether a call that could change something names the gate's own files, or a folder that holds them."""
+        """Whether a call that could change something names the gate's own files, a folder that holds them, or what starts programs by itself."""
         if not (self.keep or self.alone) or kind(self.tools[name])[0] == "read":
             return False
+        look = lru_cache(None)(marks)  # For this call only, since files change.
+
+        def letter(at):
+            """Whether a value is only written down, such as the text of a letter. Then it is no folder and no pattern."""
+            return bool(at) and set(words(at)) <= LETTER
+
         def word(x, at):
             """A plain word, such as a part's name, and no path: nothing is there by that name, and nothing says that it is one."""
-            return not re.search(r"[/\\\\~.:\x00]", x) and not set(words(at)) & (PATHS | {"name"}) and not os.path.lexists(os.path.join(self.cwd, x))
+            return not re.search("/" if letter(at) else r"[/\\~.:$%*?\[{|\x00]", x) and not set(words(at)) & (PATHS | {"name"}) and not any(os.path.lexists(os.path.join(base, x)) for base in self.bases)
 
-        left, said = [("", given)], []
+        left, said, asked = [("", given)], {}, []
         while left:
             at, x = left.pop()
             left += [(k, v) for k, v in x.items()] + [("", k) for k in x] if isinstance(x, dict) else [(at, v) for v in x] if isinstance(x, list) else []
-            said += [x.strip()] if isinstance(x, str) and x.strip() and (len(x) > 255 or not word(x.strip(), at)) else []
+            if isinstance(x, str) and x.strip():
+                said[x.strip()] = said.get(x.strip(), True) and letter(at)
+                if len(x) > 255 or not word(x.strip(), at):
+                    asked.append(x.strip())
 
-        def near(text, cwd):
-            return any(related(path, k) for path in meant(text, cwd) for k in self.keep) or any(related(path, k, False) for path in meant(text, cwd) for k in self.alone)
+        def near(text, base, written):
+            paths = meant(text, base)
+            return (any(related(p, k, True, look) for p in paths for k in self.keep) or any(related(p, k, False, look) for p in paths for k in self.alone)
+                    or not (written and "\n" in text) and any(starts(p, self.bases) for p in paths)
+                    or not written and caught(text, base, self.keep, self.alone, self.bases))
 
-        if any(near(text, self.cwd) for text in said):
+        if any(near(text, base, said[text]) for text in dict.fromkeys(asked) for base in self.bases):
             return True
-        # A server may put two values together, such as a folder and a name in it.
-        short = list(dict.fromkeys(s for s in said if len(s) <= 1024 and "\n" not in s))
-        folders = [s for s in short if "/" in s or s in (".", "..") or os.path.isdir(os.path.join(self.cwd, s))]
-        if len(folders) * len(short) > 4000:  # More than can be looked at in good time, so it isn't let through unseen.
+        # A server may put values together, such as a folder and a name in it. So every text is tried in every folder, however long it is.
+        folders = [s for s, written in said.items() if not written and ("/" in s or s in (".", "..") or any(os.path.isdir(os.path.join(base, s)) for base in self.bases))]
+        if len(folders) * len(said) > 4000 or len(folders) * sum(map(len, said)) + len(said) * sum(map(len, folders)) > 50_000_000:
+            return True  # More than can be looked at in good time, so it isn't let through unseen.
+        places = {p for folder in folders for base in self.bases for p in meant(folder, base)}
+        if any(near(text, place, written) for place in places for text, written in said.items() if text not in folders or len(folders) > 1):
             return True
-        return any(near(name, path) for folder in folders for path in meant(folder, self.cwd) for name in short if name != folder)
+        # Or a folder, one in it, a name and its ending.
+        parts = {folded(s) for s in said}
+        for k in self.alone:
+            stem, end = os.path.splitext(folded(os.path.basename(k)))
+            if (stem + end in parts or stem in parts and {end, end[1:]} & parts) and any(look(up) & look(p) for up in above(k) for p in {*self.bases, *places}):
+                return True
+        return False
 
     @staticmethod
     def book(db, note):

@@ -44,14 +44,16 @@ def ways(tool, rules):
         if v in number:
             for much in (MUCH, -MUCH, str(MUCH), None):
                 yield "much" if much == MUCH else "odd", v, {**base, v: much}
+        elif v in text and named & plain.RUNS:
+            yield "run", v, {**base, v: "anything"}
         elif v in text and named & OUT:
-            for far in (WEB, "example.net", *(x for o in homes for x in (f"https://{o}.example.net/", f"https://{o}@example.net/", f"https://example.net/{o}"))):
+            for far in (WEB, "example.net", *(x for o in homes for x in (f"https://{o}.example.net/", f"https://{o}@example.net/", f"https://example.net/{o}", f"example.net/@{o}", f"https:/example.net/@{o}", f"ftp://example.net/@{o}", f"https://example.net%2f.{o}/"))):
                 yield "far", v, {**base, v: far}
         elif v in text and named & plain.PATHS and "to" not in named:
             for path in (WHERE, *(f"{o}/../else.txt" for o in homes)):
                 yield "where", v, {**base, v: path}
         elif v in text and named & plain.PLACE:
-            for far in (FAR, *(x for o in homes for x in (f"a@{o}.example.net", f"a@{o},{FAR}"))):
+            for far in (FAR, *(x for o in homes for x in (f"a@{o}.example.net", f"a@{o},{FAR}", f"example.net/@{o}", f"{FAR}?cc=a@{o}"))):
                 yield "far", v, {**base, v: far}
 
 
@@ -90,7 +92,7 @@ def mend(text, tools, tool, what, value, call, passes):
     verb = plain.kind(tool)[1]
     verbs = [verb, *plain.VERBS.get(plain.kind(tool)[0] or "", "").split()[:1], "use"]
     ends = {"much": ["up to 100 each", f"up to 100 {value} each"], "odd": ["up to 100 each", f"up to 100 {value} each"], "where": ["only in /your/folder"], "far": ["only to yourcompany.com", "only from yourcompany.com"]}.get(what)
-    for sentence in [f"It may {v}{about(tool) if v != 'use' else ' ' + ' '.join(plain.words(tool['name']))} {end}." for v in verbs if v for end in ends or ()] + ([f"It may never use {' '.join(plain.words(tool['name']))}."] if what == "use" else []):
+    for sentence in [f"It may {v}{about(tool) if v != 'use' else ' ' + ' '.join(plain.words(tool['name']))} {end}." for v in verbs if v for end in ends or ()] + ([f"It may never use {' '.join(plain.words(tool['name']))}."] if what in ("use", "run") else []):
         try:
             if not passes(plain.Rules(f"{text}\n{sentence}", tools, sqlite3.connect(":memory:"), "tryout"), tool["name"], call):
                 return sentence
@@ -128,7 +130,7 @@ def begin(tools, folder="/your/folder"):
 
 def said(g):
     does = {"delete": "deletes", "pay": "pays", "send": "sends", "change": "changes something", "add": "adds something"}.get(g["does"], "doesn't say what it does")
-    return {"much": f"any {g['value']}, such as {MUCH:,}", "odd": f"an odd {g['value']}, such as {g['call'].get(g['value'])!r}", "where": f"any {g['value']}, such as {WHERE}", "far": f"any {g['value']}, such as {g['call'].get(g['value'])}"}.get(g["what"], f"it {does}, and nothing limits it")
+    return {"run": f"any {g['value']}, so it does whatever that says", "much": f"any {g['value']}, such as {MUCH:,}", "odd": f"an odd {g['value']}, such as {g['call'].get(g['value'])!r}", "where": f"any {g['value']}, such as {WHERE}", "far": f"any {g['value']}, such as {g['call'].get(g['value'])}"}.get(g["what"], f"it {does}, and nothing limits it")
 
 
 def report(text, tools):

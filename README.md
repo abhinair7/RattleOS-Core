@@ -62,8 +62,9 @@ claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- npx -y some-se
 - **What no sentence allows is refused**, and the AI isn't even shown those tools. “Never” is stronger than “may”, and also stops tools whose names don't say what they do.
 - **Small steps don't add up to a large one.** A percentage counts from the first value of the day, and `up to 500 a day` counts everything together.
 - **The kernel compares each amount with its limit**, by a decision rule that has a machine-checked proof. [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
-- **Rules count once a person has looked at them.** If the file changes, nothing starts until you ran `--show` again.
-- **It holds what passes through it.** An AI that also has a shell or another server can go around it, and the server itself isn't locked in here. In the desktop it is.
+- **Rules count once a person has looked at them.** If the file changes, or the server says something else about its tools, nothing starts until you ran `--show` again.
+- **It keeps an AI away from what holds it.** No sentence lets it write to the rules, the gate, the server's program, or settings that start programs by themselves, such as `.mcp.json`, `.claude` and `.git`.
+- **It holds what passes through it.** An AI that also has a shell or another server can go around it. It believes what a server says about its own tools, and the server itself isn't locked in here. In the desktop it is. A tool that runs commands can do anything, so `--try` names it.
 - **It is young.** It was tried with small servers of its own and not yet by a company. If you find a way around a sentence, [say so](https://github.com/abhinair7/RattleOS-Core/issues).
 
 You can write: read, change, add, delete, send, pay or use, then what, then at most one limit: `by up to 10 percent`, `up to $500 a day`, `up to 500 each`, `between 10 and 20`, `only to hartwell.com and lumen.com`, `only in /work/reports`. A number is compared as the tool takes it, so for a tool that counts in cents, write `5000` for $50.
@@ -125,7 +126,7 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,156 tests.
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,165 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 

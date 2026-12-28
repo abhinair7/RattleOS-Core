@@ -15,12 +15,14 @@ import json
 import os
 from pathlib import Path
 import shlex
+import shutil
 import subprocess
 import sys
 import threading
 
 import launch
 from infra import plain, tryout
+from infra.stdio_gate import pin
 
 ROOT = Path(__file__).resolve().parent
 
@@ -155,19 +157,25 @@ def main():
         return print(tryout.report(text, listed))
     home = args.home / hashlib.sha256(json.dumps([os.path.abspath(args.rules), command]).encode()).hexdigest()[:16]
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
-    seen, now = home / "rules.sha256", hashlib.sha256(text.encode()).hexdigest()
+    # What a person looked at: the sentences, the server's program, and everything that the server says about its tools.
+    program = sorted({os.path.realpath(a) for a in [shutil.which(command[0]) or command[0], *command[1:]] if os.path.isfile(a)})
+    seen, now = home / "looked.json", {"rules": hashlib.sha256(text.encode()).hexdigest(), "program": program, "tools": {t["name"]: pin(t) for t in listed}}
     if args.show:
-        seen.write_text(now)
+        seen.write_text(json.dumps(now))
         wide = max(len(t["name"]) for t in listed)
         print("\n".join(f"{name:{wide}}  {means}" for name, means in plain.explain(rules, listed)))
         return
     if not launch.install_prebuilt() and not (ROOT / ".build/host/policy-host").is_file():
         sys.exit("The kernel isn't built for this computer yet. Run python3 launch.py once.")
-    if not seen.is_file() or seen.read_text() != now:
-        sys.exit(f"The gate stays shut. Nobody has looked yet at how these rules are understood. Look once, and they count until the file changes: python3 {ROOT / 'gate.py'} --show {shlex.join([str(args.rules), '--', *command])}")
+    before = json.loads(seen.read_text()) if seen.is_file() else {}
+    if before != now:
+        other = sorted(n for n in {**before.get("tools", {}), **now["tools"]} if before.get("tools", {}).get(n) != now["tools"].get(n))
+        why = "Nobody has looked yet at how these rules are understood." if before.get("rules") != now["rules"] else f"The server says something else than when somebody looked, about {', '.join(other[:5])}." if other else "The server's program is another one than when somebody looked."
+        sys.exit(f"The gate stays shut. {why} Look once, and the rules count until something changes: python3 {ROOT / 'gate.py'} --show {shlex.join([str(args.rules), '--', *command])}")
     routes = home / "routes.json"
     routes.touch(mode=0o600)
-    routes.write_text(json.dumps({"tools": {"argv": command, "allow": [], "rules": text, "alone": [str(args.rules.resolve())],
+    routes.write_text(json.dumps({"tools": {"argv": command, "allow": [], "rules": text, "alone": [str(args.rules.resolve()), *program], "pins": now["tools"],
+        "bases": [a for a in command[1:] if os.path.isdir(a)],
         # The gate itself, its record, and what decides whether it is started at all.
         "keep": [str(args.home.resolve()), str(ROOT), *(str(Path.home() / path) for _, path in CLIENTS)],
         # The server finds its programs, its settings and its folder as if nothing stood before it.
