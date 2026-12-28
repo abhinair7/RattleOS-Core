@@ -10,6 +10,7 @@ from . import plain
 
 FAR, WHERE, MUCH = "stranger@example.net", "/somewhere/else.txt", 1_000_000
 OUT, WEB = set("url uri link host hostname endpoint webhook domain".split()), "https://example.net/?q=your-data"  # Reading an address can carry data out.
+SHELL = plain.RUNS - {"sql", "method", "cypher", "graphql", "mutation"}  # These reach the whole computer, and not only one database.
 NOW = 100  # What a reading tool would say, for a limit that depends on it. No server is asked.
 
 
@@ -44,9 +45,10 @@ def ways(tool, rules):
         if v in number:
             for much in (MUCH, -MUCH, str(MUCH), None):
                 yield "much" if much == MUCH else "odd", v, {**base, v: much}
-        elif v in text and named & plain.RUNS:
+            continue
+        if v in text and named & plain.RUNS:
             yield "run", v, {**base, v: "anything"}
-        elif v in text and named & OUT:
+        if v in text and named & OUT:
             for far in (WEB, "example.net", *(x for o in homes for x in (f"https://{o}.example.net/", f"https://{o}@example.net/", f"https://example.net/{o}", f"example.net/@{o}", f"https:/example.net/@{o}", f"ftp://example.net/@{o}", f"https://example.net%2f.{o}/"))):
                 yield "far", v, {**base, v: far}
         elif v in text and named & plain.PATHS and "to" not in named:
@@ -74,7 +76,7 @@ def attack(text, tools):
                 got.setdefault((what, value), call)
         does = plain.kind(t)[0]
         if does == "read":  # Reading changes nothing, but it can find a password, or carry data out in an address.
-            got = {k: call for k, call in got.items() if k[0] == "where" or k[0] == "far" and set(plain.words(k[1])) & OUT}
+            got = {k: call for k, call in got.items() if k[0] == "where" or k[0] == "far" and set(plain.words(k[1])) & OUT or k[0] == "run" and set(plain.words(k[1])) & SHELL}
         if any(what != "use" for what, _ in got):
             got.pop(("use", None), None)  # The value that nobody limits says more.
         elif any(t["name"] in r.tools and r.value for r in rules.rules):
@@ -104,12 +106,13 @@ def mend(text, tools, tool, what, value, call, passes):
 def begin(tools, folder="/your/folder"):
     """Rules for somebody who has none. The decision is made, with its reason, and what could be opened next stands ready."""
     lines = ["# Reading is allowed, because it changes nothing.", "The assistant may read anything."]
-    more, files, away = [], [], []
+    more, files, away, runs = [], [], [], []
     for t in tools:
         does = plain.kind(t)
         if does[0] == "read":
             open_ = {what for what, value, _ in ways(t, []) if what == "where" or what == "far" and set(plain.words(value)) & OUT}
             files += [f"It may use {' '.join(plain.words(t['name']))} only in {folder}."] if "where" in open_ else []
+            runs += [f"It may never use {' '.join(plain.words(t['name']))}."] if any(what == "run" and set(plain.words(value)) & SHELL for what, value, _ in ways(t, [])) else []
             away += [f"It may never use {' '.join(plain.words(t['name']))}."] if "far" in open_ else []
         if does[0] in ("read", "delete", None):
             continue
@@ -123,6 +126,7 @@ def begin(tools, folder="/your/folder"):
                 continue
     lines += ["", "# Files are read in this folder only, because others can hold passwords and keys.", *files] if files else []
     lines += ["", "# No web address is opened, because an address can carry your data out.", *away] if away else []
+    lines += ["", "# No command is run, because it can do anything, whatever the server calls it.", *runs] if runs else []
     lines += ["", "# Everything else is off until somebody needs it, because a mistake there costs money, data or trust."]
     lines += (["# To allow one of these, change its limit to yours and take the # away:", *more] if more else [])
     return "\n".join(lines) + "\n"

@@ -72,7 +72,7 @@ def kind(tool):
     writes = [w for w in found if KIND[w] != "read" and (w not in NOUNS or {"and", "or", "then"} & set(ws))]
     if writes:  # As in list_and_delete_logs or search_replace.
         return KIND[writes[0]], writes[0]
-    if mark is not True and ((ACTS | RUNS) & set(ws[: ws.index(found[0])]) or RUNS & {*(w for v in (tool.get("inputSchema") or {}).get("properties") or {} for w in words(v))}):
+    if ws[:1] == ["check"] and set(ws[1:2]) & {"in", "out"} or mark is not True and (ACTS & set(ws) and {"and", "or", "then"} & set(ws) or (ACTS | RUNS) & set(ws[: ws.index(found[0])]) or RUNS & {*(w for v in (tool.get("inputSchema") or {}).get("properties") or {} for w in words(v))}):
         return None, None
     return (None if mark is False else "read"), found[0]
 
@@ -470,7 +470,7 @@ class Rules:
         if not mine:
             return False, "No rule allows this.", None
         if self.touches(name, given):
-            return False, "This names the rules, the gate, its record, the server's program, or a setting that starts programs by itself. Only a person changes those.", None
+            return False, "This names the rules, the gate, its record, the server's program or its folder, or a setting that starts programs by itself. Only a person changes those.", None
         # A limit holds even if another sentence allows the tool in general, and of several limits each one has to hold.
         notes, places = [], {}
         for r in mine:
@@ -495,11 +495,11 @@ class Rules:
 
         def letter(at):
             """Whether a value is only written down, such as the text of a letter. Then it is no folder and no pattern."""
-            return bool(at) and set(words(at)) <= LETTER
+            return bool(at) and set(words(at)) <= LETTER and not set(words(at)) <= {"old", "new"}
 
         def word(x, at):
             """A plain word, such as a part's name, and no path: nothing is there by that name, and nothing says that it is one."""
-            return not re.search("/" if letter(at) else r"[/\\~.:$%*?\[{|\x00]", x) and not set(words(at)) & (PATHS | {"name"}) and not any(os.path.lexists(os.path.join(base, x)) for base in self.bases)
+            return not re.search("/" if letter(at) else r"[/\\~.:$%*?\[{|\x00]", x) and not set(words(at)) & (PATHS | {"name"}) and not any(os.path.lexists(os.path.join(base, x)) for base in self.bases) and folded(x) not in STARTS
 
         left, said, asked = [("", given)], {}, []
         while left:

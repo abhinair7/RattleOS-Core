@@ -157,6 +157,9 @@ def now():
     return int(time.time())
 
 
+PINNED = ("name", "description", "inputSchema", "annotations")  # Nothing else that a server says about a tool is passed on.
+
+
 def pin(tool):
     """Changes whenever what a tool says about itself does. Its description is something that a model obeys, and its hints say
     whether it only reads."""
@@ -314,6 +317,8 @@ class Gate:
             require(result["protocolVersion"] in VERSIONS)
             self.stage = 1
             result["capabilities"] = {"tools": {}}
+            if self.pins is not None:  # What a server says to the model here, nobody has looked at.
+                reply["result"] = {k: result[k] for k in ("protocolVersion", "capabilities")} | {"serverInfo": {"name": self.server, "version": "1"}}
             return reply
         require(self.stage == 2)
         if self.security:
@@ -333,7 +338,7 @@ class Gate:
             if cursor is None:
                 self.tools = set()
             if self.pins is not None:  # One that changed since a person looked at it isn't even shown to the model.
-                reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.pins.get(t["name"]) == pin(t)]
+                reply["result"]["tools"] = [{k: t[k] for k in PINNED if k in t} for t in reply["result"]["tools"] if self.pins.get(t["name"]) == pin(t)]
             self.tools |= {item["name"] for item in reply["result"]["tools"]}
             if self.sentences is not None:
                 self.items = {**({} if cursor is None else self.items), **{t["name"]: t for t in reply["result"]["tools"]}}
