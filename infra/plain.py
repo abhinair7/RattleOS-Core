@@ -1,0 +1,357 @@
+"""What an AI may do, written as sentences that anyone can read.
+
+    The assistant may read every price.
+    It may change a price by up to 10 percent.
+    It may never delete anything.
+
+No model reads them. Each sentence has to fit the forms below and the tools that are really there, or nothing starts and the sentence is
+named. Whatever no sentence allows is refused, and "never" is stronger than "may". The comparison with a limit is put to the Rattle kernel.
+"""
+
+from collections import namedtuple
+from decimal import Decimal, InvalidOperation
+import json
+import posixpath
+import re
+import time
+
+DAY, SCALE = 86400, 10_000  # Amounts reach the kernel as whole numbers, exact to four places.
+VERBS = {
+    "read": "read see view show list search find get look lookup fetch query check count browse",
+    "change": "change set update edit correct adjust modify move rename replace",
+    "add": "add create make write insert open start",
+    "delete": "delete remove erase drop clear cancel wipe destroy purge",
+    "send": "send mail email post publish share forward message reply notify",
+    "pay": "pay refund charge transfer spend buy order purchase payment payout checkout",
+}
+KIND = {word: kind for kind, words in VERBS.items() for word in words.split()}
+NOUNS = set("order message mail email post update change transfer purchase charge refund share reply payment payout checkout".split())  # As in get_order.
+SOFT = set("and or then info content detail metadata by id".split())  # Says nothing about what a tool works on.
+PATHS = {"path", "file", "source", "destination", "target", "folder", "directory", "filename"}
+SUMS = ("pay", "send", "add")  # Many small ones make a large one, so a limit on these is for a day unless the sentence says "each".
+MONEY = {"dollar", "euro", "pound", "usd", "eur", "gbp", "money"}
+FILLER = set("a an the every all any each our my its their of for in to on with only".split())
+PLACE = {"to", "cc", "bcc", "recipient", "address", "channel", "email", "domain"}
+WHO = r"(?:(?:the|an|any|every|my|our|no) )?(?:ai|assistant|agent|model|bot|it)s?"
+NUMBER = r"(\d+(?:\.\d+)?)"
+Rule = namedtuple("Rule", "line text way tools low high percent strict sum value reader only inside free")
+
+
+class Unclear(ValueError):
+    """A sentence that can't be taken in one way only. A person has to write it differently."""
+
+
+def words(name):
+    """The words in a tool's or a value's name, each in its singular."""
+    parts = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", name)
+    return [w[:-3] + "y" if w.endswith("ies") and len(w) > 4 else w[:-1] if w.endswith("s") and not w.endswith("ss") and len(w) > 3 else w for w in re.findall(r"[a-z]+", parts.lower())]
+
+
+def kind(tool):
+    """What a tool does, and the word in its name that says so. The kind is None if the name doesn't say, or if the server's own mark
+    says something else. Then a person has to name the tool."""
+    ws, mark = words(tool["name"]), (tool.get("annotations") or {}).get("readOnlyHint")
+    found = [w for w in ws if w in KIND]
+    if not found:
+        return ("read" if mark is True else None), None
+    if KIND[found[0]] != "read":
+        return (None if mark is True else KIND[found[0]]), found[0]
+    writes = [w for w in found if KIND[w] != "read" and (w not in NOUNS or {"and", "or", "then"} & set(ws))]
+    if writes:  # As in list_and_delete_logs or search_replace.
+        return KIND[writes[0]], writes[0]
+    return (None if mark is False else "read"), found[0]
+
+
+def core(tool):
+    """What a tool works on: its name without the word for what it does."""
+    ws = set(words(tool["name"])) - {kind(tool)[1]}
+    return ws - SOFT - FILLER or ws
+
+
+def fits(tool, verb, thing):
+    """Whether a sentence means exactly this tool, either by its kind or by the very word that is in its name."""
+    return kind(tool)[0] == KIND.get(verb, "") and core(tool) == thing or core(tool) == thing | {verb}
+
+
+def stops(tool, verb, thing, anything):
+    """Whether "never" reaches this tool. It reaches wide, and also what doesn't say what it does."""
+    ws, does = set(words(tool["name"])), kind(tool)[0]
+    if not anything and not thing <= ws:
+        return False
+    if verb in ("use", "call", "do") or verb in ws or does is None:
+        return True
+    if verb == "write" or KIND.get(verb) == "change":  # Who may never change anything may only read.
+        return does != "read"
+    return does == KIND.get(verb) or any(KIND.get(w) == KIND.get(verb, "") for w in ws)
+
+
+def values(tool, *types):
+    def shapes(shape):
+        kinds = shape.get("type")
+        return {*(kinds if isinstance(kinds, list) else [kinds]), *(k for s in shape.get("anyOf") or [] if isinstance(s, dict) for k in shapes(s))}
+
+    found = ((tool.get("inputSchema") or {}).get("properties") or {}).items()
+    return [name for name, shape in found if isinstance(shape, dict) and shapes(shape) & set(types)]
+
+
+def plain(line):
+    s = re.sub(r"(?<=\d),(?=\d{3}\b)", "", line.strip().lower().replace("’", "'")).rstrip(".! ")
+    s = re.sub(r"([$€£]) ?(\d+(?:\.\d+)?)", lambda m: f"{m[2]} {dict(zip('$€£', ('dollars', 'euros', 'pounds')))[m[1]]}", s)
+    s = re.sub(r"(\d) ?%", r"\1 percent", s)
+    s = re.sub(r"\b(?:look (?:up|at|into)|find out|ask for)\b", "read", re.sub(r"\s+", " ", s))
+    return re.sub(r"\s+", " ", s.replace("can't", "cannot").replace("mustn't", "must not"))
+
+
+def limits(s, fail):
+    """Take the limit off the end of a sentence."""
+    out = {"low": None, "high": None, "percent": None, "strict": False, "unit": [], "span": None, "only": None}
+    m = re.search(r" (?:only (?:to|for|in|from|at) (.+)|(?:to|for|in|from|at) (.+?) only)$", s)
+    if m:
+        out["only"] = [x.strip(" \"'") for x in re.split(r",| and | or ", m[1] or m[2]) if x.strip(" \"'")]
+        return s[: m.start()], out
+    m = re.search(r" (?:(?:in total )?(?:a|per|every) (day)|(each)(?: time)?|(?:per|at a) (?:call|time))$", s)
+    if m:
+        out["span"], s = "day" if m[1] else "each", s[: m.start()]
+    if m := re.search(rf" by (?:up to|at most|no more than) {NUMBER} percent$", s):
+        out["percent"] = Decimal(m[1])
+        if out["percent"] > 100:
+            fail("More than 100 percent isn't a limit.")
+    elif m := re.search(rf" (?:(?:of|for|worth|to) )?(up to|at most|no more than|under|below|less than) {NUMBER}((?: [a-z_]+){{0,3}})$", s):
+        out["high"], out["strict"], out["unit"] = Decimal(m[2]), m[1] in ("under", "below", "less than"), words(m[3])
+    elif m := re.search(rf" (?:to )?between {NUMBER} and {NUMBER}((?: [a-z_]+){{0,3}})$", s):
+        out["low"], out["high"], out["unit"] = Decimal(m[1]), Decimal(m[2]), words(m[3])
+        if out["low"] > out["high"]:
+            fail("The first number has to be the smaller one.")
+    if m:
+        s = s[: m.start()]
+    elif out["span"]:
+        fail("How much? Write a number, such as “up to 500 a day”.")
+    if re.search(r"\d", s) or re.search(r"\b(?:up to|at most|percent|under|between|unless|except|if|when|but|after|before|until|and|or)\b", s):
+        fail("I only take one limit in a sentence, at its end, such as “by up to 10 percent”, “up to 500 a day”, “between 10 and 20” or “only to hartwell.com”. Split it into two sentences.")
+    return s, out
+
+
+def read(text, tools):
+    """The rules in a text, for these tools. Raises Unclear with the line, if one can't be followed exactly."""
+    rules = []
+    for at, line in enumerate(str(text).splitlines(), 1):
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+
+        def fail(why, at=at, line=line):
+            raise Unclear(f"Line {at}, “{line.strip()}”: {why}")
+
+        m = re.fullmatch(rf"{WHO} (?:(may never|may not|must never|must not|can never|cannot|never)|may|can) ([a-z]+)(?: (.+))?", plain(line))
+        if not m:
+            fail("Begin with “The assistant may …” or “It may never …”.")
+        never, verb, rest = bool(m[1]), m[2], " " + (m[3] or "")
+        anyway = verb in ("use", "call", "do")
+        if verb not in KIND and not anyway and not any(verb in words(t["name"]) for t in tools):
+            fail(f"I don't know the word “{verb}”. Use read, change, add, delete, send, pay or use.")
+        folder = re.search(r" only in (.+?)[\s.!]*$", line, re.I)  # A folder keeps its capital letters.
+        rest, limit = limits(rest, fail)
+        thing = {w for w in words(rest) if w not in FILLER}
+        anything = len(thing) == 1 and thing <= {"anything", "everything", "nothing"}
+        if not thing and not any(verb in words(t["name"]) for t in tools):
+            fail("What? Name it, or write “anything”.")
+        limited = any(limit[k] is not None for k in ("low", "high", "percent", "only"))
+        if never:
+            if limited:
+                fail("“Never” takes no limit. Write what it may do instead.")
+            hit = [t for t in tools if stops(t, verb, thing, anything)]
+            if not hit and not anything:
+                fail("No tool here fits this, so it would stop nothing. There are: " + ", ".join(t["name"] for t in tools[:20]) + ".")
+            rules.append(Rule(at, line.strip(), "never", [t["name"] for t in hit], None, None, None, False, None, None, None, None, None, []))
+            continue
+        if anything:
+            hit = [t for t in tools if anyway or kind(t)[0] == KIND.get(verb, "") or verb not in KIND and verb in words(t["name"])]
+        else:
+            hit = [t for t in tools if (set(words(t["name"])) - FILLER == thing if anyway else fits(t, verb, thing))]
+        if not hit:
+            close = [t["name"] for t in tools if not anything and (thing or {verb}) & set(words(t["name"]))]
+            fail("No tool here does exactly that. " + (f"Close to it: {', '.join(close[:8])}. If you mean one of them, write “It may use {close[0]}”." if close else "There are: " + ", ".join(t["name"] for t in tools[:20]) + "."))
+        value = reader = None
+        free = []
+        if limited:
+            if len(hit) > 1:
+                fail("A limit is for one tool, and this fits " + ", ".join(t["name"] for t in hit) + ". Name the one you mean.")
+            tool = hit[0]
+            found = values(tool, "string", "array") if limit["only"] else values(tool, "number", "integer")
+            close = [v for v in found if set(words(v)) & (thing | {verb} | set(limit["unit"]) | (PATHS if folder else PLACE - {"cc", "bcc"} if limit["only"] else set()))]
+            if not close and set(limit["unit"]) & MONEY:
+                close = [v for v in found if set(words(v)) & {"amount", "price", "total", "sum", "value"}]
+            pick = found if len(found) == 1 else close
+            if len(pick) != 1:
+                fail(f"{tool['name']} has " + (f"several values: {', '.join(found)}. Name the one you mean, such as “up to 500 {found[0]}”." if found else f"no {'text' if limit['only'] else 'number'} that I could hold to this."))
+            value, free = pick[0], [v for v in ((tool.get("inputSchema") or {}).get("properties") or {}) if v != pick[0] and (v in values(tool, "number", "integer") or "currency" in words(v))]
+            if folder and re.search(r",| and | or ", folder[1]):
+                fail("Name one folder in a sentence, and write another sentence for the next.")
+            if folder:
+                limit["only"] = [place(folder[1].strip("\"'“”")) or fail("Name one folder, without “..”.")]
+            if limit["percent"] is not None:
+                needs = set((tool.get("inputSchema") or {}).get("properties") or {}) - {value}
+                about = [t for t in tools if kind(t)[0] == "read" and t is not tool and thing <= set(words(t["name"])) and set((t.get("inputSchema") or {}).get("required") or (t.get("inputSchema") or {}).get("properties") or {}) <= needs]
+                about = [t for t in about if core(t) == thing] or about
+                if len(about) != 1:
+                    fail(f"To know what {limit['percent']} percent is, I need exactly one tool that reads the {' '.join(sorted(thing)) or verb}, and there {'is none' if not about else 'are ' + str(len(about))}.")
+                reader = about[0]["name"]
+        summed = limit["high"] is not None and value and limit["low"] is None and limit["span"] != "each" and (limit["span"] == "day" or kind(hit[0])[0] in SUMS)
+        rules.append(Rule(at, line.strip(), "may", [t["name"] for t in hit], limit["low"], limit["high"], limit["percent"], limit["strict"], summed, value, reader, limit["only"], "folder" if folder else None, free))
+    # "Never anything" also stops tools that don't say what they do, unless a sentence names such a tool.
+    named = {r.tools[0] for r in rules if r.way == "may" and len(r.tools) == 1 and not re.search(r"\b(?:any|every)thing\b", r.text.lower())}
+    vague = named & {t["name"] for t in tools if kind(t) == (None, None)}
+    rules = [r._replace(tools=[n for n in r.tools if n not in vague]) if r.way == "never" and re.search(r"\b(?:any|every)thing\b", r.text.lower()) else r for r in rules]
+    if not rules:
+        raise Unclear("There is no rule yet. Write one, such as “The assistant may read anything”.")
+    return rules
+
+
+def place(path):
+    """A path in its shortest form, or None if it could lead somewhere else."""
+    if not isinstance(path, str) or not path.strip() or path != path.strip() or path.startswith("~") or re.search(r"[\\\x00-\x1f%$*?]", path) or ".." in path.split("/") or re.match(r"[a-zA-Z][\w+.-]*:", path):
+        return None
+    return posixpath.normpath(re.sub("^/+", "/", path))
+
+
+def shown(number):
+    return f"{number.normalize():f}" if isinstance(number, Decimal) else str(number)
+
+
+def meaning(rule):
+    if rule.way == "never":
+        return "never"
+    free = f", {' and '.join(rule.free)} free" if rule.free else ""
+    if rule.percent is not None:
+        return f"{rule.value} within {shown(rule.percent)} percent of what {rule.reader} says first in 24 hours{free}"
+    if rule.inside:
+        return f"{rule.value} only inside {rule.only[0]}"
+    if rule.only:
+        return f"{rule.value} only {' or '.join(rule.only)}"
+    if rule.high is not None:
+        top = f"{'below' if rule.strict else 'up to'} {shown(rule.high)}"
+        return f"{rule.value} " + (f"from {shown(rule.low)} to {shown(rule.high)}" if rule.low is not None else f"{top} in 24 hours, all together" if rule.sum else f"{top} each time") + free
+    return "allowed"
+
+
+def explain(rules, tools):
+    """Each tool with what the sentences mean for it, so that a person sees how they were understood."""
+    out = []
+    for t in tools:
+        mine = [r for r in rules if t["name"] in r.tools]
+        never = any(r.way == "never" for r in mine)
+        out.append((t["name"], "never" if never else ", and ".join(dict.fromkeys(meaning(r) for r in mine if r.value or not any(o.value for o in mine))) or "refused, since no sentence allows it"))
+    return out
+
+
+def exact(value):
+    """A number as the kernel takes it, or None if it isn't one that can be compared exactly."""
+    if type(value) not in (int, float, Decimal):
+        return None
+    try:
+        scaled = Decimal(str(value)) * SCALE
+    except InvalidOperation:
+        return None
+    return int(scaled) if scaled.is_finite() and scaled == scaled.to_integral_value() and 0 <= scaled < 2**62 else None
+
+
+def only_number(text, call):
+    """The one number in an answer. What was asked for may hold numbers itself, such as a part's name, so it is taken out first."""
+    for said in sorted((str(v) for v in call.values()), key=len, reverse=True):
+        text = text.replace(said, " ") if said else text
+    found = {Decimal(n) for n in re.findall(r"(?<![\w.])\d+(?:\.\d+)?(?![\w]|\.\d)", re.sub(r"(?<=\d),(?=\d{3}\b)", "", text))}
+    return found.pop() if len(found) == 1 else None
+
+
+SCHEMA = """CREATE TABLE IF NOT EXISTS plain_first(server TEXT, tool TEXT, about TEXT, value TEXT, at INTEGER, PRIMARY KEY(server, tool, about));
+CREATE TABLE IF NOT EXISTS plain_spent(server TEXT, tool TEXT, value TEXT, amount INTEGER, at INTEGER);"""
+
+
+class Rules:
+    """The sentences at work, for one server."""
+
+    def __init__(self, text, tools, db, server):
+        self.tools, self.db, self.server = {t["name"]: t for t in tools}, db, server
+        self.rules = read(text, tools)
+        db.executescript(SCHEMA)
+
+    def shows(self, name):
+        """A model isn't even shown what it may never use."""
+        mine = [r.way for r in self.rules if name in r.tools]
+        return "may" in mine and "never" not in mine
+
+    def allows(self, call, within, ask, now=None):
+        """Whether the sentences allow this call, and in words why not. `within(small, large)` is the kernel's answer to whether one number is
+        at most the other, and `ask(tool, values)` what a reading tool says. Returns also what to write down if the call goes out."""
+        now, name, given = int(time.time()) if now is None else now, call["name"], call["arguments"]
+        mine = [r for r in self.rules if name in r.tools]
+        if stop := next((r for r in mine if r.way == "never"), None):
+            return False, f"The rule says “{stop.text}”", None
+        if not mine:
+            return False, "No rule allows this.", None
+        # A limit holds even if another sentence allows the tool in general, and of several limits each one has to hold.
+        notes, places = [], {}
+        for r in mine:
+            if r.only:
+                places.setdefault(r.value, []).append(r)
+        for r in mine:
+            if r.only:
+                if r is not places[r.value][0]:
+                    continue
+                r = r._replace(only=[o for other in places[r.value] for o in other.only])
+            ok, why, note = self.holds(r, name, given, within, ask, now)
+            if not ok:
+                return False, why, None
+            notes += [note] if note else []
+        return True, None, notes
+
+    @staticmethod
+    def book(db, note):
+        """Write down what goes out, in one step with letting it out. Another gate may have spent the rest of the day's sum just before."""
+        what, values, *most = note
+        if most:
+            spent = db.execute("SELECT COALESCE(SUM(amount), 0) FROM plain_spent WHERE server=? AND tool=? AND value=? AND at>?", (*values[:3], values[4] - DAY)).fetchone()[0]
+            if spent + values[3] > most[0]:
+                return False
+        db.execute(what, values)
+        return True
+
+    def holds(self, r, name, given, within, ask, now):
+        if r.value is None:
+            return True, None, None
+        says = f"The rule says “{r.text}”"
+        known = (self.tools[name].get("inputSchema") or {}).get("properties") or {}
+        if strange := sorted(set(given) - set(known)):  # It could be the same value under another name.
+            return False, f"{says} This call has a value that the tool doesn't list: {strange[0]}.", None
+        if r.only:
+            fits = (lambda x: any(((place(x) or "") + "/").startswith(o.rstrip("/") + "/") for o in r.only)) if r.inside else lambda x: isinstance(x, str) and any(x.strip().lower() == o or x.count("@") == 1 and x.strip().lower().endswith("@" + o) for o in r.only)  # noqa: E731
+            for value in dict.fromkeys([r.value, *(v for v in given if set(words(v)) & (PATHS if r.inside else PLACE))]):  # A copy goes somewhere too.
+                said = given.get(value)
+                if said in (None, "", []) and value != r.value:
+                    continue
+                if not (said and all(map(fits, said)) if isinstance(said, list) else fits(said)):
+                    return False, f"{says} This asks for {json.dumps(said, ensure_ascii=False)}.", None
+            return True, None, None
+        amount = exact(given.get(r.value))
+        if amount is None:
+            return False, f"{says} So {r.value} has to be a plain number that isn't negative.", None
+        if r.percent is not None:
+            about = json.dumps({k: v for k, v in given.items() if k != r.value}, sort_keys=True)
+            row = self.db.execute("SELECT value FROM plain_first WHERE server=? AND tool=? AND about=? AND at>?", (self.server, name, about, now - DAY)).fetchone()
+            needs = {k: v for k, v in json.loads(about).items() if k in ((self.tools[r.reader].get("inputSchema") or {}).get("properties") or {})}
+            first = Decimal(row[0]) if row else only_number(ask(r.reader, needs), needs)
+            if first is None:
+                return False, f"{says} I couldn't read what it is now, so nothing was changed.", None
+            part = first * SCALE * r.percent / 100
+            low, high = max(0, int(-((part - first * SCALE) // 1))), int(first * SCALE + part)
+            if within(low, amount) and within(amount, high):
+                return True, None, None if row else ("INSERT OR REPLACE INTO plain_first VALUES(?,?,?,?,?)", (self.server, name, about, str(first), now))
+            return False, f"{says} It was {shown(first)}, so {shown(Decimal(low) / SCALE)} to {shown(Decimal(high) / SCALE)} is allowed, and this asks for {shown(Decimal(amount) / SCALE)}.", None
+        high = int(r.high * SCALE) - int(r.strict)
+        if r.sum:
+            spent = self.db.execute("SELECT COALESCE(SUM(amount), 0) FROM plain_spent WHERE server=? AND tool=? AND value=? AND at>?", (self.server, name, r.value, now - DAY)).fetchone()[0]
+            if within(spent + amount, high):
+                return True, None, ("INSERT INTO plain_spent VALUES(?,?,?,?,?)", (self.server, name, r.value, amount, now), high)
+            return False, f"{says} {shown(Decimal(spent) / SCALE)} is used in the last 24 hours, and this asks for {shown(Decimal(amount) / SCALE)} more.", None
+        if within(amount, high) and (r.low is None or within(int(r.low * SCALE), amount)):
+            return True, None, None
+        return False, f"{says} This asks for {shown(Decimal(amount) / SCALE)}.", None

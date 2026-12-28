@@ -66,7 +66,15 @@
   "connect a database server",
   "add an mcp server",
   "which models do I have",
-  "use a local model"
+  "use a local model",
+  "which model should I use?",
+  "do I need Claude?",
+  "local or cloud?",
+  "should I download a model?",
+  "which AI model fits my Mac",
+  "download a model",
+  "do I need internet?",
+  "should we use ChatGPT"
  ],
  "documents": [
   "search the contracts",

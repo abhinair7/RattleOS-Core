@@ -558,6 +558,35 @@ class Desk:
         here = iter(sorted((m for m in fit if m["place"] == "here"), key=rank))
         return [next(here) if m["place"] == "here" else m for m in fit]
 
+    offers = staticmethod(lambda: [])  # The models that RattleOS knows for this computer, also those that aren't here yet.
+
+    def advice(self):
+        """Whether anything is missing for work with AI on this computer, in words, and what to do about it. Always a choice."""
+        here, paces = [m for m in self.choices() if m["place"] == "here" and not m["remote"]], {**self.meter.speeds(), **self.paces()}
+        fits = []
+        for m in self.offers():
+            try:
+                self.admit({**m, "cloud": False}, False)
+                fits.append(m)
+            except ValueError:
+                continue  # The kernel says that this computer hasn't enough memory for it.
+        best = max((m for m in fits if not m.get("installed")), key=lambda m: m["gb"], default=None)
+        load = best and {"id": best["id"], "label": best["label"], "gb": best["gb"]}
+        if not here:
+            if load:
+                return {"way": "load", "load": load, "say": f"{best['label']} is the largest model I know that this computer can hold. It is {best['gb']:g} GB to download, costs nothing, and what you ask it stays here."}
+            return {"way": "away", "load": None, "say": "This computer has too little memory for a useful model. Everything that rests on your records works all the same. For the rest you can use an account or a server of your own."}
+        first = here[0]
+        pace = paces.get(first["id"], paces.get(first.get("label")))
+        if pace is None:
+            return {"way": "wait", "load": None, "say": f"{first['label']} is here. RattleOS measures how fast it is as soon as the computer has a quiet minute."}
+        speed = f"{first['label']} writes about {pace:.0f} tokens a second here"
+        if pace >= SMOOTH:
+            return {"way": "fine", "load": None, "say": f"{speed}, which is as fast as people read. You need nothing else."}
+        small = min((m for m in fits if not m.get("installed") and m["gb"] < first.get("gb", 0)), key=lambda m: -m["gb"], default=None)
+        return {"way": "slow", "load": small and {"id": small["id"], "label": small["label"], "gb": small["gb"]},
+                "say": f"{speed}, which is slower than people read. It is fine for work that may take a while. For long tasks in a hurry, an account of your own is quicker."}
+
     def paces(self):
         """How many tokens a second each model on this computer wrote when nothing else was going on, by its name."""
         try:
@@ -1300,7 +1329,7 @@ class Desk:
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/upkeep": self.upkeep.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.seen, "/api/desk/voice": self.ears.ready, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/memory": lambda: memory.view(self), "/api/desk/pins": lambda: self.pins.view() if self.ready() else {"pins": []}, "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/prompts": self.prompts.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
+            "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/advice": self.advice, "/api/desk/memory": lambda: memory.view(self), "/api/desk/pins": lambda: self.pins.view() if self.ready() else {"pins": []}, "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/prompts": self.prompts.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:

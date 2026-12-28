@@ -51,25 +51,48 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 }
 ```
 
-### Use only the foundation
+### Say what an AI may do
 
-The gate needs no desktop. It stands in front of any MCP server, and a client starts it in place of that server. This example takes a second and changes nothing on your computer:
+This is the part to try first. It needs no desktop, no model and no account. You write what an AI may do, the way you would tell a new colleague:
+
+```text
+The assistant may read every price.
+It may change a price by up to 10 percent.
+It may never delete anything.
+```
+
+One command stands between any AI and any MCP server, and holds the AI to it:
 
 ```console
 $ python3 examples/gate/try.py
 passed   price(item=ring)                 ring costs 120
-passed   set_price(item=ring, price=125)  ring costs 125 from now on
-stopped  set_price(item=ring, price=1)
-stopped  delete_everything()
+passed   set_price(item=ring, price=130)  ring costs 130 from now on
+stopped  set_price(item=ring, price=1)    The rule says “It may change a price by up to 10 percent.” It was 120, so 108 to 132 is allowed, and this asks for 1.
+stopped  set_price(item=ring, price=142)  The rule says “It may change a price by up to 10 percent.” It was 120, so 108 to 132 is allowed, and this asks for 142.
+stopped  delete_everything()              The rule says “It may never delete anything.”
 
-The model asked 4 times. 2 calls reached the server.
+The model asked for 4 changes. 1 reached the server.
 ```
 
-[The example](examples/gate/try.py) is under 70 lines long, and the server in it knows nothing about the gate.
+The 142 is within 10 percent of the 130 from a moment before. The limit counts from the first price of the day, so small steps don't add up to a large one.
+
+To use it, put it in front of a server that you already have. In Claude Code, for example:
+
+```sh
+python3 gate.py --show rules.txt -- npx -y some-mcp-server                          # how each sentence is understood
+claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- npx -y some-mcp-server
+```
+
+- **No model reads the rules.** A sentence that could be taken in two ways starts nothing, and you are told which one and why.
+- **What no sentence allows is refused**, and the AI isn't even shown those tools. “Never” is stronger than “may”, and also stops tools whose names don't say what they do.
+- **The proven kernel compares each amount with its limit.** [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
+- **It holds what passes through it.** An AI that also has a shell or another server can go around it.
+
+You can write: read, change, add, delete, send, pay or use, then what, then at most one limit: `by up to 10 percent`, `up to $500 a day`, `up to 500 each`, `between 10 and 20`, `only to hartwell.com and lumen.com`, `only in /work/reports`. A number is compared as the tool takes it, so for a tool that counts in cents, write `5000` for $50.
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,118 tests.
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,135 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 

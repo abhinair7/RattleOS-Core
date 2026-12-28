@@ -14,12 +14,13 @@ import sys
 import tempfile
 import time
 
-from . import cell, once, vault
+from . import cell, once, plain, vault
 from .decoys import Decoys
 from .core import Port, Journal, canonical, require
 
 ROOT = Path(__file__).resolve().parents[1]
 CHECKER = ROOT / ".build/cargo/release/antt"
+EXPECTED = ROOT / ".build/checker-expected"
 LIMIT = 1048576  # The longest request. The kernel denies a longer one.
 REPLY = 16777216
 def holds(server):
@@ -35,16 +36,25 @@ VERSION = "2025-11-25"
 VERSIONS = (VERSION, "2025-06-18", "2025-03-26", "2024-11-05")
 
 
-def check_antt(arguments, result, rule="sys_mcp_call"):
-    """Check the exact numeric call against the unmodified AnTT gate specification.
+def second_opinion():
+    """Whether this installation checks each answer of the kernel against its specification too.
 
-    This is a second opinion on what the kernel just said, and the proof checker for it comes with a full build. A plain download has the
-    kernel, whose rules were proven when it was built, but not the checker. There the kernel's answer stands alone.
+    The proof checker for that comes with a full build. A plain download has the kernel, whose rules were proven when it was built, and not
+    the checker. An installation that ever had it is marked, so if it goes missing there, the gate stays shut instead of carrying on with less.
     """
+    if CHECKER.is_file():
+        if not EXPECTED.is_file():
+            EXPECTED.parent.mkdir(parents=True, exist_ok=True)
+            EXPECTED.touch()
+        return True
+    require(not EXPECTED.exists(), "The proof checker was here and is missing now, so nothing gets through. Run make models to build it again")
+    return False
+
+
+def check_antt(arguments, result, rule="sys_mcp_call"):
+    """Check the exact numeric call against the unmodified AnTT gate specification."""
     require(result in (0, 1) and len(arguments) == {"sys_mcp_call": 8, "release_data": 3, "admit_trace": 8, "prefer_workflow": 8}[rule])
     require(all(type(x) is int and 0 <= x < 2**64 for x in arguments))
-    if not CHECKER.is_file():
-        return False
     lib = ROOT / "references/rattle/antt/lib"
     spec = (ROOT / "kernel/specs/Gate.antt").read_text()
     expr = " ".join(map(str, arguments))
@@ -73,7 +83,6 @@ def check_antt(arguments, result, rule="sys_mcp_call"):
             check=True,
             timeout=10,
         )
-    return True
 
 
 def parse(raw):
@@ -177,6 +186,7 @@ UNSURE = "No answer came, so nobody knows if this happened. RattleOS sends nothi
 
 class Gate:
     def __init__(self, port, journal, server, approvals, app=None, route=None, halt=None, run=None, seen=()):
+        self.checked = second_opinion()
         """A desktop app has a number, and the route lists the numbers that a person let use this connection.
 
         Without an app, the route belongs to a single setup, which owns its own grant. `run` names one conversation, and `seen`
@@ -218,6 +228,7 @@ class Gate:
         self.over = False
         self.journal.db.executescript(once.SCHEMA)
         self.tools = set()
+        self.sentences, self.plain, self.items = (route or {}).get("rules"), None, {}
         self.stage = 0
         self.grant()
 
@@ -234,6 +245,23 @@ class Gate:
         """The policy names a tool with its exact arguments, or with "*" for any."""
         anything = {"name": call["name"], "arguments": "*"}
         return canonical(call) in self.approvals or canonical(anything) in self.approvals
+
+    def within(self, small, large, asked):
+        """Whether one amount is at most another, as the Rattle kernel sees it. It is the kernel's own comparison of a size with its limit."""
+        args = (3, self.caller, self.caller, 1, 1, 1, small + 1, large + 1)  # One more on both sides, since a size is never nothing.
+        verdict = self.port.call("sys_mcp_call", *args)
+        if self.checked:
+            check_antt(args, verdict)
+        asked.append(args)
+        return verdict == 1
+
+    def asks(self, child, tool, given):
+        """What a reading tool says now, for a limit that depends on it. Only the gate hears it."""
+        if child is None:
+            return ""
+        answer = exchange(child, {"jsonrpc": "2.0", "id": f"gate-{secrets.token_hex(4)}", "method": "tools/call", "params": {"name": tool, "arguments": given}}, 30)
+        result = answer.get("result") or {}
+        return "" if result.get("isError") else " ".join(p.get("text", "") for p in result.get("content", []) if isinstance(p, dict))
 
     def held(self):
         """What this conversation holds so far: the company's records, text from outside, or both.
@@ -301,6 +329,11 @@ class Gate:
             if self.pins is not None:  # One that changed since a person looked at it isn't even shown to the model.
                 reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.pins.get(t["name"]) == pin(t)]
             self.tools |= {item["name"] for item in reply["result"]["tools"]}
+            if self.sentences is not None:
+                self.items = {**({} if cursor is None else self.items), **{t["name"]: t for t in reply["result"]["tools"]}}
+                self.plain = None if reply["result"].get("nextCursor") else plain.Rules(self.sentences, list(self.items.values()), self.journal.db, self.server)
+                if self.plain:
+                    reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.plain.shows(t["name"])]
             self.reads |= {item["name"] for item in reply["result"]["tools"] if (item.get("annotations") or {}).get("readOnlyHint") is True}
             return reply
         if method == "ping":
@@ -335,14 +368,18 @@ class Gate:
         active = self.port.call(68, self.slot, self.caller, 8, now())
         halted = self.halt is not None and self.halt.exists()
         steered = call["name"] in self.changes and "outside" in self.held()
-        approved = int(self.approved(call) and not halted and not steered)
+        fits, broken, notes, limits = self.approved(call), None, None, []
+        if self.sentences is not None and not halted and call["name"] in self.tools:
+            fits, broken, notes = self.plain.allows(call, lambda small, large: self.within(small, large, limits), lambda tool, given: self.asks(child, tool, given)) if self.plain else (False, None, None)
+        approved = int(fits and not halted and not steered)
         released, mixed, flow = 1, 1, None
         if self.flow is not None:
             private, remote, consent = self.flow
             mixed = int(remote and not private and len(self.held()) == 2)
             flow = (private | mixed, remote, consent)
             released = self.port.call("release_data", *flow)
-            check_antt(flow, released, "release_data")
+            if self.checked:
+                check_antt(flow, released, "release_data")
         args = (  # Kept in the journal, so that the same question can be put to the kernel again.
             3,
             self.caller,
@@ -354,7 +391,8 @@ class Gate:
             LIMIT,
         )
         verdict = self.port.call("sys_mcp_call", *args)
-        check_antt(args, verdict)
+        if self.checked:
+            check_antt(args, verdict)
         digest = hashlib.sha256(raw).hexdigest()
         uid = self.journal.reserve(f"{self.server}:{digest}", 0, 0)
         tool = (
@@ -369,6 +407,8 @@ class Gate:
         source = "Policy replay" if child is None else client_label()
         at, fast, unsure, said = time.time_ns() // 1000000, False, False, verdict
         with self.journal.txn() as db:  # Counted and written in one step, so gates that work side by side share one limit.
+            if verdict == 1 and not all([self.plain.book(db, note) for note in notes or ()]):
+                verdict = 0
             if verdict == 1 and child is not None:
                 fast = db.execute("SELECT COUNT(*) FROM gateway_calls WHERE admitted=1 AND started>?", (at - 60000,)).fetchone()[0] >= self.pace
                 verdict = 0 if fast else 1
@@ -386,7 +426,7 @@ class Gate:
                 ("tool", call["name"] not in self.tools),
                 ("permission", True),
             ) if true)
-            facts = json.dumps({"call": args, "flow": flow, "said": said, "released": released if flow else None, "why": why, **({"changes": True, "gate": os.getpid()} if changing else {})})
+            facts = json.dumps({"call": args, "flow": flow, "said": said, "checked": self.checked, **({"limits": limits} if limits else {}), "released": released if flow else None, "why": why, **({"changes": True, "gate": os.getpid()} if changing else {})})
             row = (uid, at, self.server, tool, source, verdict, self.app, self.run, facts)
             last = db.execute("SELECT link FROM gateway_calls ORDER BY rowid DESC LIMIT 1").fetchone()
             db.execute("INSERT INTO gateway_calls(uid,started,server,tool,source,admitted,app,run,facts,link) VALUES(?,?,?,?,?,?,?,?,?,?)", (*row, chain(last and last[0], *row)))
@@ -394,7 +434,7 @@ class Gate:
             db.execute("INSERT INTO counters VALUES('decisions',1) ON CONFLICT(domain) DO UPDATE SET value=value+1")
         if verdict != 1:
             self.journal.transition(uid, 1, 4, 0)
-            why = REFUSED[why].format(pace=self.pace)
+            why = f"RattleOS refused. {broken}" if why == "permission" and broken else REFUSED[why].format(pace=self.pace)
             return {"jsonrpc": "2.0", "id": rid, "error": {"code": -32003, "message": why}}
         ticket = self.journal.increment("ticket")
         binding = int(digest[:15], 16) or 1

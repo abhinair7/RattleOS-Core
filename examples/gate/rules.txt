@@ -1,0 +1,3 @@
+The assistant may read every price.
+It may change a price by up to 10 percent.
+It may never delete anything.

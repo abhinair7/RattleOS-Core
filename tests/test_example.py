@@ -17,7 +17,7 @@ class Example(unittest.TestCase):
         spec = importlib.util.spec_from_file_location("try_gate", FILE)
         example = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(example)
-        self.assertEqual(example.main(), 2)
+        self.assertEqual(example.main(), 1)
 
     def test_it_also_works_on_a_plain_download(self):
         """A download has the kernel but not the proof checker, which comes with a full build. The gate has to hold there too."""
@@ -28,14 +28,21 @@ class Example(unittest.TestCase):
             there = Path(folder) / "RattleOS-Core"
             for name in ("infra", "examples", "launcher", "kernel/specs"):
                 shutil.copytree(ROOT / name, there / name, ignore=shutil.ignore_patterns("__pycache__", "*.js", "*.html"))
-            for name in ("launch.py", "mcp_gate.py"):
+            for name in ("launch.py", "mcp_gate.py", "gate.py"):
                 shutil.copy(ROOT / name, there / name)
             (there / ".build/host").mkdir(parents=True)
             shutil.copy2(host, there / ".build/host/policy-host")
-            done = subprocess.run([sys.executable, "examples/gate/try.py"], cwd=there, capture_output=True, text=True, timeout=60)
+            run = lambda: subprocess.run([sys.executable, "examples/gate/try.py"], cwd=there, capture_output=True, text=True, timeout=60)  # noqa: E731
+            done = run()
+            # Where the checker was once, its absence is no plain download but a loss. Then nothing gets through.
+            (there / ".build/checker-expected").touch()
+            lost = run()
         self.assertEqual(done.returncode, 0, done.stderr[-600:])
-        self.assertIn("2 calls reached the server.", done.stdout)
+        self.assertIn("4 changes. 1 reached the server.", done.stdout)
         self.assertIn("stopped  delete_everything()", done.stdout)
+        self.assertNotEqual(lost.returncode, 0)
+        self.assertNotIn("passed", lost.stdout)
+        self.assertIn("Run make models", lost.stderr)
 
 
 if __name__ == "__main__":

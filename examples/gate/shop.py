@@ -4,7 +4,12 @@ import json
 import sys
 
 PRICES = {"ring": 120, "wheel": 900}
-TOOLS = ["price", "set_price", "delete_everything"]
+ITEM, PRICE = {"item": {"type": "string"}}, {"price": {"type": "number"}}
+TOOLS = [
+    {"name": "price", "inputSchema": {"type": "object", "properties": ITEM}, "annotations": {"readOnlyHint": True}},
+    {"name": "set_price", "inputSchema": {"type": "object", "properties": {**ITEM, **PRICE}}},
+    {"name": "delete_everything", "inputSchema": {"type": "object", "properties": {}}},
+]
 
 
 def do(name, said):
@@ -24,7 +29,7 @@ for line in sys.stdin:
     if asked["method"] == "initialize":
         result = {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "shop", "version": "1"}}
     elif asked["method"] == "tools/list":
-        result = {"tools": [{"name": name, "inputSchema": {"type": "object"}} for name in TOOLS]}
+        result = {"tools": TOOLS}
     else:
         with open(sys.argv[1], "a") as seen:  # What really reached this server.
             seen.write(json.dumps(asked["params"]) + "\n")

@@ -1182,6 +1182,7 @@ if __name__ == "__main__":
     def furnish(home):
         """Start the desktop on these files."""
         Handler.desk = Desk(home, POLICY, assistant_models, admit_assistant, ROOT)
+        Handler.desk.offers = local_models
         if home != ROOT:
             Handler.desk.health.spare = Handler.stick.noted
         if Handler.preview is None:

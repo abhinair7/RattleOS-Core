@@ -101,6 +101,27 @@ class Suits(Case):
             self.assertEqual([m["id"] for m in self.desk.choices()], ["large", "tiny", "slowish", "new", "huge"])
             self.assertEqual([m["id"] for m in self.desk.agents.awake(self.desk.choices())][0], "large")
 
+    def test_it_says_which_model_suits_this_computer_and_when_none_is_needed(self):
+        """What a person hears who never heard of a model: one step that fits this computer, and never that an account is needed."""
+        known = [self.model("small", 4), self.model("middle", 7.6), self.model("giant", 23)]
+
+        def admit(model, consent):
+            if model["gb"] > 10:
+                raise ValueError("Too large")
+
+        def hears(every, pace, offers=known):
+            with patch.object(self.desk, "every", lambda: every), patch.object(self.desk, "paces", lambda: pace), patch.object(self.desk.meter, "speeds", lambda: {}), patch.object(self.desk, "offers", lambda: offers), patch.object(self.desk, "admit", admit):
+                return self.desk.advice()
+
+        none, huge = hears([], {}), hears([], {}, [self.model("giant", 23)])
+        self.assertEqual((none["way"], none["load"]["id"]), ("load", "middle"))
+        self.assertEqual((huge["way"], huge["load"]), ("away", None))
+        mine = [self.model("middle", 7.6)]
+        self.assertEqual(hears(mine, {})["way"], "wait")
+        self.assertIn("nothing else", hears(mine, {"middle": 14})["say"])
+        slow = hears(mine, {"middle": 4})
+        self.assertEqual((slow["way"], slow["load"]["id"]), ("slow", "small"))
+
     def test_each_model_is_measured_once_and_a_broken_one_is_left_alone(self):
         asked = []
 

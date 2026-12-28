@@ -78,7 +78,11 @@ async function agentHere(a, text, show, told) {
   const [top] = a.facts, most = top?.most[0], plain = most && most[1] > 1 && top.of > most[1] ? `${capital(most[0])}, ${most[1]} of ${top.of} times${top.since ? ` since ${day(top.since)}` : ''}.` : null;
   const facts_ = found.length > 0 && [plain && h('h1', {}, plain), h('div', { class: 'founds' }, found)], state = h('p', { class: 'dim' }), words = h('div', { class: 'verdict' }), acts = h('div', { class: 'ends' });
   if (a.stopped) return show(facts_, h('p', {}, 'All AI is stopped, so this is what the records say.'), h('div', { class: 'ends' }, button('Let AI work again', () => halt(false), '')));
-  if (!a.models.length) return show(facts_ || h('h1', {}, 'The records don’t say.'), h('p', {}, found.length ? 'That is what the records say. To read more into it, RattleOS needs a model on this computer.' : 'A model on this computer could read your documents and records for this. There is none yet.'), h('div', { class: 'ends' }, button('Get a model', () => launch('connections', { at: 'here' }), 'main'), button('Build something for it', () => solveFor(text), '')));
+  if (!a.models.length) {
+    // The records come first. Then what a model would add, and which one suits this computer.
+    const more = await api('/api/desk/advice').catch(() => null), load = async id => { try { await api('/api/desk/pulls', { name: id }); launch('connections', { at: 'here' }); } catch (e) { toast(e.message, true); } };
+    return show(facts_ || h('h1', {}, 'The records don’t say.'), h('p', {}, found.length ? 'That is what your records say. A model could read more into it.' : 'A model could read your documents and records for this.'), more && advised(more, load), h('div', { class: 'ends' }, button('Build something for it', () => solveFor(text), '')));
+  }
   const reads = [...a.reads.map(r => r.label.toLowerCase()), a.documents.length && 'your documents'].filter(Boolean); show(facts_, words, state, acts); state.textContent = 'Starting…';
   if (talk.run?.busy) await api('/api/desk/agents', { do: 'stop' });
   let run; for (let n = 0; ; n++) try { ({ run } = await api('/api/desk/agents', { do: 'spawn', text, before: talk.before })); break; } catch (e) { if (n > 20 || !/still working/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); }
