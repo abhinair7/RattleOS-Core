@@ -7,10 +7,12 @@ permissions:
 concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
+# Avoid whole-program linking in the test checker. The packaged checker keeps
+# upstream release settings, including overflow checks.
 jobs:
   desktop:
     runs-on: macos-15  # The prebuilt kernel is for Apple silicon.
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
         with:
@@ -20,8 +22,16 @@ jobs:
           python-version: "3.12"
       - run: python3 -m pip install -r requirements.txt
       - name: Build the proof checker
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
         run: make refs models
       - name: Check contracts, proof declarations and negative controls
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
         run: make check-contracts check-models
       - name: Run the engine tests
         run: cargo test --release --locked --manifest-path engine/Cargo.toml
@@ -36,7 +46,7 @@ jobs:
           python3 ../ci/offline.py "$RUNNER_TEMP/download/RattleOS-Core"
   browser:
     runs-on: macos-15
-    timeout-minutes: 25
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -45,6 +55,10 @@ jobs:
         with:
           python-version: "3.12"
       - name: Prepare isolated browser runner
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "false"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "1"
         run: |
           python3 -m pip install -r requirements.txt playwright==1.56.0
           python3 -m playwright install chromium

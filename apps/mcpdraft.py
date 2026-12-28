@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 from pathlib import Path
+from infra.export_guard import snapshot
 
 TEMPLATE = '''#!/usr/bin/env python3
 # Read-only local snapshot. Never put secrets in this file.
@@ -65,6 +66,7 @@ def build(body):
         raise ValueError("Enter valid finite JSON.") from error
     if not isinstance(data, (dict, list)):
         raise ValueError("Use a JSON object or array for the snapshot.")
+    snapshot(name, desc, data)
     source = TEMPLATE.format(name=repr(name), description=repr(desc.strip()), data=repr(encoded))
     if len(source.encode()) > 500000:
         raise ValueError("The encoded snapshot is too large. Split it into smaller approved snapshots.")

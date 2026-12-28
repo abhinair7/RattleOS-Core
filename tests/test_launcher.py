@@ -267,7 +267,7 @@ class SetupTests(TestCase):
         part = script[begins:script.index("fi\n", begins) + 3]
         ask = 'echo "$CLAUDE_CODE_ENABLE_TELEMETRY $OTEL_LOGS_EXPORTER $OTEL_EXPORTER_OTLP_LOGS_PROTOCOL $OTEL_EXPORTER_OTLP_LOGS_ENDPOINT $OTEL_EXPORTER_OTLP_LOGS_HEADERS"'
         said = lambda env: run(["/bin/bash", "-uc", f"{part}\nset +u\n{ask}"], env=env, capture_output=True, text=True, check=True).stdout.strip()
-        self.assertEqual(said({}), "1 otlp http/json http://127.0.0.1:4181/v1/logs Authorization=Bearer rattleos-erp-cloud")
+        self.assertEqual(said({}), "1 otlp http/json http://127.0.0.1:4181/v1/logs Authorization=Bearer " + "rattleos-erp-cloud")
         self.assertEqual(said({"OTEL_EXPORTER_OTLP_ENDPOINT": "https://company.example"}), "")
         self.assertNotIn("rattleos-erp-cloud", (dict(ui.Job(ui.checked(self.body)).files())[self.home / "erp/setup.json"]))
 

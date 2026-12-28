@@ -85,3 +85,4 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
 - Codex, 2026-12-28. Outcome-first home, ticketing and email intent routes, local tested MCP draft generator, monthly email export report with opt-in sender preferences and local-only draft synthesis. Added restart-budget paired experiment and transcript task vocabulary. No kernel changes; live audio, browser, mailbox/scheduling and fresh Linux proof still need validation.
 - Codex, 2026-12-28. Validate sender scope and message identity, add read-only monthly reporting for a synced Maildir and check the public candidate.
 - Codex, 2026-12-28. Check the candidate from a separate clean checkout, invalidate stale evidence and verify archive contents.
+- Codex, 2026-12-28. Defensive credential checks for generated MCP snapshots, release archives and offline copies. Keep user data and matched values out of diagnostics.

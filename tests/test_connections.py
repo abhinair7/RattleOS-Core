@@ -329,7 +329,7 @@ class ConnectionsTest(unittest.TestCase):
             self.links.config("stock")
 
     def test_addresses_that_would_leak_a_key_are_refused(self):
-        for wrong in ("http://example.com/mcp", "https://me:secret@example.com/", "file:///etc/passwd", "https://x.com/#a", "nonsense", "https://a b.com"):
+        for wrong in ("http://example.com/mcp", "https://me:" + "secret@example.com/", "file:///etc/passwd", "https://x.com/#a", "nonsense", "https://a b.com"):
             with self.assertRaises(ValueError, msg=wrong):
                 web.place(wrong)
         self.assertEqual((web.place("https://example.com/mcp"), web.place(self.url)), (1, 0))

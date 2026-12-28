@@ -12,7 +12,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import launch  # noqa: E402
-from infra import kit  # noqa: E402
+from infra import kit, export_guard  # noqa: E402
 
 SHIP = ROOT / ".build/cargo-ship"
 LIBRARY = ROOT / "references/rattle"
@@ -67,7 +67,8 @@ with tempfile.TemporaryDirectory(dir=target.parent) as folder:
                         and resolved.relative_to(LIBRARY).as_posix() in library_files)
             if (resolved != path and not internal) or ROOT not in resolved.parents or not resolved.is_file():
                 sys.exit(f"Unexpected release input: {name}")
-            out.write(resolved, f"RattleOS-Core/{name}")
+            export_guard.archive_entry(out, ROOT, name, resolved)
+        out.writestr("RattleOS-Core/" + kit.INVENTORY, json.dumps(sorted(files)))
     with zipfile.ZipFile(candidate) as archive:
         damaged = archive.testzip()
         if damaged:
