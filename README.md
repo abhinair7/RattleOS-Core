@@ -1,6 +1,6 @@
 # RattleOS
 
-**Tell an AI what it may do, the way you would tell a new colleague. A small kernel holds it to that.**
+**Tell an AI what it may do, the way you would tell a new colleague. A small kernel, written in [Rattle](https://github.com/anthropics/rattle) with machine-checked proofs, holds it to that.**
 
 <img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
@@ -123,6 +123,8 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
     if remote == 1 && consent == 1 && private == 0 { 1 } else { 0 }
 }
 ```
+
+**Why GitHub shows Python and Rust, and no Rattle.** GitHub doesn't know the language yet, so it counts the kernel as Rust. The kernel is also small on purpose: under 1,000 lines of Rattle, with another 600 for its specifications and proofs. What you have to trust should be short enough to read in an afternoon. Python and Rust gather the facts and do the work, and the kernel says yes or no. Those facts are tested, not proven, so a wrong fact can still lead to a wrong yes.
 
 ### The whole of it
 
