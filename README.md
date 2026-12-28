@@ -23,18 +23,7 @@ Most companies give an AI agent their keys and a page of instructions. But an in
 - **A person signs.** The yes covers exactly what stood on the screen. If the records change first, it is void.
 - **The records answer.** Money, stock and dates are looked up and added up by SQL and Rust, not by a model.
 
-```mermaid
-flowchart LR
-  P([Person]) -->|asks| D[Desktop]
-  D --> M[Any model, here or in a cloud]
-  M -->|proposes a call| G[Gate, a process of its own]
-  G <-->|may it?| K[[Rattle kernel, with proofs]]
-  G -->|yes| T[(Records, documents, APIs, MCP servers)]
-  G -->|only a person may say| P
-  G -->|written down before the call| J[(Journal, each entry tied to the last)]
-  D -->|many questions, without a model| E[Rust engine]
-  E --> T
-```
+![A model proposes a call to the gate. The gate asks the Rattle kernel, writes the call down, and passes it on only after a yes](docs/design.svg)
 
 This is the rule for whether something may leave the computer, as it stands in [`kernel/sys_gate.rt`](kernel/sys_gate.rt). The line that begins with `ensures` is what the proof has to show for every input there is, and the proof build fails if it can't:
 

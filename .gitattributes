@@ -1,0 +1,5 @@
+# So that GitHub counts and colours the right languages. Rattle looks like Rust.
+*.rt linguist-language=Rust
+*.nc linguist-language=G-code
+launcher/three/** linguist-vendored
+docs/screens/** linguist-documentation
