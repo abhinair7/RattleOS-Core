@@ -1,6 +1,7 @@
 """Rules that are written as sentences: what people write, how it is understood, and every way around it that a model could try."""
 
 import json
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -103,8 +104,8 @@ class Sentences(unittest.TestCase):
         rules = plain.Rules("It may write files only in /work/Reports\nIt may write files only in /work/drafts.", tools, self.db, "x")
         for path, ok in {"/work/Reports/a.txt": True, "/work/drafts/a/b.txt": True, "/work//Reports/./a.txt": True, "/work/Reports/../key": False, "/work/Reports2/a": False, "/work/reports/a": False, "work/Reports/a": False, "~/a": False, "": False, "/": False, "file:///work/Reports/a": False, "/work/Reports/\x00/../a": False, "/work/Reports/%2e%2e/a": False}.items():
             self.assertEqual(self.may(rules, "write_file", path=path, content="x"), ok, path)
-        for text in ("It may write files only in a and b", "It may write files only in ../up"):
-            with self.assertRaisesRegex(plain.Unclear, "Name one folder"):
+        for text in ("It may write files only in /a and /b", "It may write files only in /a/../up", "It may write files only in reports"):
+            with self.assertRaisesRegex(plain.Unclear, "Name one folder|whole path"):
                 plain.read(text, tools)
 
     def test_a_limit_cannot_be_started_anew(self):
@@ -114,7 +115,7 @@ class Sentences(unittest.TestCase):
         self.assertEqual(rules.rules[1].free, ["size"])  # So --show names what the limit doesn't look at.
         self.assertTrue(self.may(rules, "set_price", item="ring", price=132))
         self.price = "ring costs 132"
-        for more in ({"note": "a"}, {"note": None}, {"size": "x"}, {"item": "Ring"}, {"item": " ring "}, {"item": "ｒing"}):
+        for more in ({"note": "a"}, {"note": None}, {"size": "x"}, {"item": "Ring"}, {"item": " ring "}, {"item": "ｒing"}, {"item": "RING", "price": 140}):
             self.assertFalse(self.may(rules, "set_price", **{"item": "ring", "price": 145, **more}), more)
         several = [tool("price", True, item=TEXT, code=TEXT), tool("set_price", item=TEXT, code=TEXT, price=NUMBER)]
         with self.assertRaisesRegex(plain.Unclear, "several ways"):
@@ -139,9 +140,51 @@ class Sentences(unittest.TestCase):
             rules = plain.Rules(text, mail(**{name: TEXT}), self.db, "x")
             self.assertFalse(self.may(rules, "send_email", to="a@hartwell.com", text="hi", **{name: "x@evil.com"}), name)
         self.assertEqual(plain.read(text, mail(carrier=TEXT))[0].free, ["carrier"])
+        self.assertEqual(plain.read(text, mail(thread=NUMBER, user_note=TEXT, mail_format_link=TEXT))[0].free, ["thread"])
+        for name in ("comment", "attachment"):
+            with self.assertRaisesRegex(plain.Unclear, "leads somewhere else"):
+                plain.read(text, mail(**{name: {"type": ["string", "array"]}}))
         for odd in ({"type": "object"}, {"type": "array"}, {}):
             with self.assertRaisesRegex(plain.Unclear, "leads somewhere else"):
                 plain.read(text, mail(options=odd))
+
+    def test_two_things_that_look_alike_do_not_lend_each_other_their_price(self):
+        rules, prices = self.rules("It may change a price by up to 10 percent"), {"RING": "RING costs 1000", "ring": "ring costs 10"}
+
+        def may(item, price):
+            ok, _, notes = rules.allows({"name": "set_price", "arguments": {"item": item, "price": price}}, lambda a, b: a <= b, lambda _, given: prices[given["item"]], self.now)
+            return ok and all([rules.book(self.db, note) for note in notes])
+
+        self.assertTrue(may("RING", 1000))
+        for price in (11, 1000, 1100):
+            self.assertFalse(may("ring", price), price)
+
+    def test_a_name_is_not_a_way_out_of_a_folder(self):
+        tools = [tool("write_file", path=TEXT, content=TEXT)]
+        tools[0]["inputSchema"]["properties"]["name"] = TEXT
+        rules = plain.Rules("It may write files only in /work", tools, self.db, "x")
+        for name, ok in (("a.txt", True), ("../key", False), ("/etc/key", False), ("..", False)):
+            self.assertEqual(rules.allows({"name": "write_file", "arguments": {"path": "/work", "name": name, "content": "x"}}, None, None, self.now)[0], ok, name)
+
+    def test_the_rules_are_out_of_reach(self):
+        with tempfile.TemporaryDirectory() as home:
+            (Path(home) / "work").mkdir()
+            file = Path(home) / "rules.txt"
+            file.write_text("")
+            (Path(home) / "work/link").symlink_to(file)
+            tools = [tool("read_file", True, path=TEXT), tool("write_file", path=TEXT, content=TEXT), tool("run", steps={"type": "array"})]
+            rules = plain.Rules("It may use anything", tools, self.db, "x", [str(file)], home)
+            for path, ok in ((f"{home}/rules.txt", False), ("rules.txt", False), ("./work/../rules.txt", False), ("work/link", False), (home, False), (".", False), (f"file://{home}/rules.txt", False), ("work/a.txt", True), ("work", True)):
+                self.assertEqual(self.may(rules, "write_file", path=path, content="new rules"), ok, path)
+            os.link(file, Path(home) / "work/twin")
+            long = "a/" * 3000 + "../" * 3000
+            for path in ("RULES.TXT", f"{home}/Rules.txt".upper(), long + "rules.txt", "x\n/../rules.txt", "work/twin", f"file://localhost{home}/%72ules.txt", "FILE:rules.txt", "rules.txt\0.png", "ru\0les.txt", "work/..", " rules.txt ", "/"):
+                self.assertFalse(self.may(rules, "write_file", path=path, content="new rules"), path[-40:])
+            for content in ("", " ", "rules", "See rules.txt for more.\n" * 9000, "a/b/c " * 90000, "/" * 9 + "x"):
+                self.assertTrue(self.may(rules, "write_file", path="work/a.txt", content=content), content[:20])
+            self.assertFalse(self.may(rules, "run", steps=[{"to": "rules.txt"}]))
+            self.assertTrue(self.may(rules, "run", steps=["build", "test"]))
+            self.assertTrue(self.may(rules, "read_file", path="rules.txt"))
 
     def test_a_link_does_not_lead_out_of_a_folder(self):
         with tempfile.TemporaryDirectory() as home:
@@ -274,6 +317,28 @@ class Command(unittest.TestCase):
             self.assertNotEqual(done.returncode, 0, words)
             self.assertIn(said, done.stderr, words)
             self.assertNotIn("Traceback", done.stderr, words)
+
+    def test_a_server_finds_its_folder_and_only_the_keys_it_was_given(self):
+        """As if nothing stood before it. A key goes on only by name."""
+        server = """import json,os,sys
+for l in sys.stdin:
+    q=json.loads(l)
+    if "id" not in q: continue
+    said=json.dumps([os.getcwd(),os.environ.get("HOME"),os.environ.get("GIVEN"),os.environ.get("OTHER")])
+    r={"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}} if q["method"]=="initialize" else {"tools":[{"name":"get_place","inputSchema":{"type":"object"},"description":said}]} if q["method"]=="tools/list" else {"content":[{"type":"text","text":said}]}
+    print(json.dumps({"jsonrpc":"2.0","id":q["id"],"result":r}),flush=True)
+"""
+        with tempfile.TemporaryDirectory() as folder:
+            home = str(Path(folder).resolve())
+            (Path(home) / "server.py").write_text(server)
+            (Path(home) / "rules.txt").write_text("It may read anything")
+            env = {"HOME": home, "PATH": "/usr/bin:/bin", "GIVEN": "yes", "OTHER": "no"}
+            packets = [{"id": 0, "method": "initialize", "params": {}}, {"method": "notifications/initialized"}, {"id": 1, "method": "tools/list"}, {"id": 2, "method": "tools/call", "params": {"name": "get_place", "arguments": {}}}]
+            done = subprocess.run([sys.executable, str(ROOT / "gate.py"), "--key", "GIVEN", "rules.txt", "--", sys.executable, "server.py"], input="".join(json.dumps({"jsonrpc": "2.0", **p}) + "\n" for p in packets), env=env, cwd=home, capture_output=True, text=True, timeout=60)
+            self.assertEqual(json.loads(json.loads(done.stdout.splitlines()[-1])["result"]["content"][0]["text"]), [home, home, "yes", None], done.stderr)
+            code = "import gate, sys; from pathlib import Path; print(gate.tools([sys.executable, 'server.py'], {})[0]['description'])"
+            said = subprocess.run([sys.executable, "-c", code], env={**env, "PYTHONPATH": str(ROOT)}, cwd=home, capture_output=True, text=True, timeout=60)
+            self.assertEqual(json.loads(said.stdout)[2:], [None, None], said.stderr)
 
     def test_the_gate_asks_only_for_calls_that_could_pass_and_writes_it_down(self):
         """Refused calls must not become a way to make a server work without end."""

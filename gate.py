@@ -114,8 +114,13 @@ def look(servers):
 def main():
     words = sys.argv[1:]
     if words[:1] == ["--look"]:
-        one = words[words.index("--") + 1:] if "--" in words else None
-        servers = [("", " ".join(one), one, dict(os.environ))] if one else connected(Path.home())
+        cut = words.index("--") if "--" in words else len(words)
+        one, keys = words[cut + 1:], argparse.ArgumentParser(prog="gate.py --look")
+        keys.add_argument("--key", action="append", default=[])
+        keys = keys.parse_args(words[1:cut]).key
+        if missing := [k for k in keys if k not in os.environ]:
+            sys.exit(f"There is no {missing[0]} in the environment.")
+        servers = [("", " ".join(one), one, {k: os.environ[k] for k in keys})] if one else connected(Path.home())
         if not servers:
             sys.exit("I found no tool server in Claude Code, Claude Desktop, Cursor or Windsurf. To look at one, write its command: python3 gate.py --look -- npx -y some-server")
         return look(servers)
@@ -148,7 +153,9 @@ def main():
     home.mkdir(parents=True, exist_ok=True, mode=0o700)
     routes = home / "routes.json"
     routes.touch(mode=0o600)
-    routes.write_text(json.dumps({"tools": {"argv": command, "allow": [], "rules": text, **({"secrets": {k: f"env:{k}" for k in args.key}} if args.key else {})}}))
+    routes.write_text(json.dumps({"tools": {"argv": command, "allow": [], "rules": text, "keep": [str(args.rules.resolve()), str(args.home.resolve())],
+        # The server finds its programs, its settings and its folder as if nothing stood before it.
+        "cwd": os.getcwd(), "env": {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home())}, **({"secrets": {k: f"env:{k}" for k in args.key}} if args.key else {})}}))
     os.execv(sys.executable, [sys.executable, str(ROOT / "mcp_gate.py"), str(routes), "tools", "--host-projection"])
 
 

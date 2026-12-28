@@ -229,6 +229,7 @@ class Gate:
         self.journal.db.executescript(once.SCHEMA)
         self.tools = set()
         self.sentences, self.plain, self.items = (route or {}).get("rules"), None, {}
+        self.keep, self.place = (route or {}).get("keep", ()), (route or {}).get("cwd")
         self.stage = 0
         self.grant()
 
@@ -336,7 +337,7 @@ class Gate:
             self.tools |= {item["name"] for item in reply["result"]["tools"]}
             if self.sentences is not None:
                 self.items = {**({} if cursor is None else self.items), **{t["name"]: t for t in reply["result"]["tools"]}}
-                self.plain = None if reply["result"].get("nextCursor") else plain.Rules(self.sentences, list(self.items.values()), self.journal.db, self.server)
+                self.plain = None if reply["result"].get("nextCursor") else plain.Rules(self.sentences, list(self.items.values()), self.journal.db, self.server, self.keep, self.place)
                 if self.plain:
                     reply["result"]["tools"] = [t for t in reply["result"]["tools"] if self.plain.shows(t["name"])]
             self.reads |= {item["name"] for item in reply["result"]["tools"] if (item.get("annotations") or {}).get("readOnlyHint") is True}
@@ -549,7 +550,7 @@ def main(gate_factory=Gate):
             **cfg.get("env", {}),
             **keys,
         }
-        argv, place = cfg["argv"], args.config.parent
+        argv, place = cfg["argv"], cfg.get("cwd") or args.config.parent
         if "cell" in cfg:
             # A folder that is there only for this run. The program never sees the one that holds the rules and the journal.
             own = stack.enter_context(tempfile.TemporaryDirectory(prefix="rattleos-cell-"))

@@ -49,8 +49,8 @@ claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- npx -y some-mc
 
 - **No model reads the rules.** A sentence that could be taken in two ways starts nothing, and you are told which one and why.
 - **What no sentence allows is refused**, and the AI isn't even shown those tools. “Never” is stronger than “may”, and also stops tools whose names don't say what they do.
-- **The proven kernel compares each amount with its limit.** [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
-- **It holds what passes through it.** An AI that also has a shell or another server can go around it, and the server itself isn't locked in here. In the desktop it is.
+- **The kernel compares each amount with its limit**, by a decision rule that has a machine-checked proof. [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
+- **It holds what passes through it.** No sentence lets an AI change the rules file itself through a tool. An AI that also has a shell or another server can go around it, and the server itself isn't locked in here. In the desktop it is.
 
 You can write: read, change, add, delete, send, pay or use, then what, then at most one limit: `by up to 10 percent`, `up to $500 a day`, `up to 500 each`, `between 10 and 20`, `only to hartwell.com and lumen.com`, `only in /work/reports`. A number is compared as the tool takes it, so for a tool that counts in cents, write `5000` for $50.
 
@@ -109,7 +109,7 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,143 tests.
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,147 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 

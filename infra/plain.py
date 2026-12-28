@@ -16,6 +16,7 @@ import posixpath
 import re
 import time
 import unicodedata
+from urllib.parse import unquote
 
 DAY, SCALE = 86400, 10_000  # Amounts reach the kernel as whole numbers, exact to four places.
 VERBS = {
@@ -30,11 +31,11 @@ KIND = {word: kind for kind, words in VERBS.items() for word in words.split()}
 NOUNS = set("order message mail email post update change transfer purchase charge refund share reply payment payout checkout".split())  # As in get_order.
 SOFT = set("and or then info content detail metadata by id".split())  # Says nothing about what a tool works on.
 PATHS = set("path file source destination target folder directory filename dir root cwd output out input dest src from to url uri link".split())
-CONTENT = set("text body content subject title message html description note comment name format encoding mode language".split())
+CONTENT = set("text body content subject title message html description note comment format encoding mode language".split())
 SUMS = ("pay", "send", "add")  # Many small ones make a large one, so a limit on these is for a day unless the sentence says "each".
 MONEY = {"dollar", "euro", "pound", "usd", "eur", "gbp", "money"}
 FILLER = set("a an the every all any each our my its their of for in to on with only".split())
-PLACE = set("to cc bcc recipient address channel email domain user phone target destination group audience forward url uri webhook invite attendee member share reply".split())
+PLACE = set("to cc bcc recipient address channel email domain user phone target destination group audience forward url uri link webhook invite attendee member share reply".split())
 WHO = r"(?:(?:the|an|any|every|my|our|no) )?(?:ai|assistant|agent|model|bot|it)s?"
 NUMBER = r"(\d+(?:\.\d+)?)"
 Rule = namedtuple("Rule", "line text way tools low high percent strict sum value reader only inside free")
@@ -192,10 +193,12 @@ def read(text, tools):
             if folder and re.search(r",| and | or ", folder[1]):
                 fail("Name one folder in a sentence, and write another sentence for the next.")
             if limit["only"]:  # What could lead somewhere else is held to the rule too, or is named, or keeps the rule from starting.
-                other = [v for v in ((tool.get("inputSchema") or {}).get("properties") or {}) if v != value and not set(words(v)) & ((PATHS if folder else PLACE) | CONTENT)]
-                if odd := [v for v in other if v not in values(tool, "string", "number", "integer", "boolean")]:
+                other = [v for v in ((tool.get("inputSchema") or {}).get("properties") or {}) if v != value and not set(words(v)) & (PATHS if folder else PLACE)]
+                if odd := [v for v in other if v not in values(tool, "string", "number", "integer", "boolean") or v in values(tool, "object", "array")]:
                     fail(f"{tool['name']} also takes {odd[0]}, and I can't tell whether that leads somewhere else. If any place is fine, write “It may use {tool['name']}”.")
-                free = [v for v in other if v in values(tool, "string")]
+                free = [v for v in other if v in values(tool, "string", "number", "integer") and not set(words(v)) <= CONTENT and not (folder and "name" in words(v))]
+            if folder and not folder[1].strip("\"'“”").startswith("/"):
+                fail("Write the whole path of the folder, from the first “/” on. A part of it could mean another folder to the server.")
             if folder:
                 limit["only"] = [place(folder[1].strip("\"'“”")) or fail("Name one folder, without “..”.")]
             if limit["percent"] is not None:
@@ -208,7 +211,7 @@ def read(text, tools):
                 ways = needs & set(asks.get("properties") or {})
                 if len(ways) > 1 and not ways <= set(asks.get("required") or ()):
                     fail(f"{reader} can be asked in several ways ({', '.join(sorted(ways))}), so the same {' '.join(sorted(thing)) or verb} could be counted twice. Its server has to say which of them are required.")
-                free += [v for v in sorted(needs - ways) if v not in free and not set(words(v)) & CONTENT]
+                free += [v for v in sorted(needs - ways) if v not in free and not set(words(v)) <= CONTENT]
         summed = limit["high"] is not None and value and limit["low"] is None and limit["span"] != "each" and (limit["span"] == "day" or kind(hit[0])[0] in SUMS)
         rules.append(Rule(at, line.strip(), "may", [t["name"] for t in hit], limit["low"], limit["high"], limit["percent"], limit["strict"], summed, value, reader, limit["only"], "folder" if folder else None, free))
     # "Never anything" also stops tools that don't say what they do, unless a sentence names such a tool.
@@ -240,6 +243,39 @@ def inside(path, folder):
     return (path + "/").startswith(folder.rstrip("/") + "/")
 
 
+def meant(said, cwd):
+    """Every place that a server could take this text for, read as a path: as it is written, shortened, and with its links followed."""
+    if re.match("file:", said, re.I):
+        said = unquote(re.sub("^file:(//[^/]*)?", "", said, flags=re.I))
+    out = set()
+    for text in {said.replace("\0", ""), said.split("\0")[0]}:
+        raw = os.path.join(cwd, os.path.expanduser(text))
+        flat = os.path.normpath(raw)
+        out |= {flat, *(os.path.realpath(p) for p in (flat, raw) if len(p) <= 4096)}  # No system opens a longer one.
+    return out
+
+
+def related(path, kept):
+    """Whether one is the other or holds it. On a Mac two spellings can be one file, so the files themselves are compared too."""
+    def marks(p):
+        names = {unicodedata.normalize("NFC", p).casefold()}
+        try:
+            at = os.stat(p)
+            names.add((at.st_dev, at.st_ino))
+        except (OSError, ValueError):
+            pass
+        return names
+
+    def above(p):
+        while (up := os.path.dirname(p)) != p:
+            yield (p := up)
+
+    if len(path) > 4096:
+        return False
+    me, it = marks(path), marks(kept)
+    return bool(me & it) or any(marks(p) & me for p in above(kept)) or any(marks(p) & it for p in above(path))
+
+
 def same(given):
     """What a limit is counted for. Another case, more spaces or an empty value don't make it something new."""
     return json.dumps({k: " ".join(unicodedata.normalize("NFKC", str(v)).casefold().split()) for k, v in sorted(given.items()) if v not in (None, "")})
@@ -256,7 +292,7 @@ def meaning(rule):
     if rule.percent is not None:
         return f"{rule.value} within {shown(rule.percent)} percent of what {rule.reader} says first in 24 hours{free}"
     if rule.inside:
-        return f"{rule.value} only inside {rule.only[0]}{free}"
+        return f"{rule.value} only inside {rule.only[0]}{free}" + ("" if os.path.isdir(rule.only[0]) else ". That folder isn't on this computer, so links in it aren't followed")
     if rule.only:
         return f"{rule.value} only {' or '.join(rule.only)}{free}"
     if rule.high is not None:
@@ -299,15 +335,17 @@ def only_number(text, call):
     return found.pop() if len(found) == 1 and not found & {n for said in asked for n in numbers(said)} else None
 
 
-SCHEMA = """CREATE TABLE IF NOT EXISTS plain_first(server TEXT, tool TEXT, about TEXT, value TEXT, at INTEGER, PRIMARY KEY(server, tool, about));
+SCHEMA = """CREATE TABLE IF NOT EXISTS plain_began(server TEXT, tool TEXT, about TEXT, exact TEXT, value TEXT, at INTEGER, PRIMARY KEY(server, tool, about, exact));
 CREATE TABLE IF NOT EXISTS plain_spent(server TEXT, tool TEXT, value TEXT, amount INTEGER, at INTEGER);"""
 
 
 class Rules:
     """The sentences at work, for one server."""
 
-    def __init__(self, text, tools, db, server):
+    def __init__(self, text, tools, db, server, keep=(), cwd=None):
+        """`keep` are the gate's own files. No sentence lets a model change them."""
         self.tools, self.db, self.server = {t["name"]: t for t in tools}, db, server
+        self.keep, self.cwd = [os.path.realpath(k) for k in keep], cwd or os.getcwd()
         self.rules = read(text, tools)
         db.executescript(SCHEMA)
 
@@ -325,6 +363,8 @@ class Rules:
             return False, f"The rule says “{stop.text.rstrip('.')}.”", None
         if not mine:
             return False, "No rule allows this.", None
+        if self.touches(name, given):
+            return False, "These are the rules themselves, or the record of what was asked. Only a person changes them.", None
         # A limit holds even if another sentence allows the tool in general, and of several limits each one has to hold.
         notes, places = [], {}
         for r in mine:
@@ -340,6 +380,18 @@ class Rules:
                 return False, why, None
             notes += [note] if note else []
         return True, None, notes
+
+    def touches(self, name, given):
+        """Whether a call that could change something names the gate's own files, or a folder that holds them."""
+        if not self.keep or kind(self.tools[name])[0] == "read":
+            return False
+        left = [given]
+        while left:
+            x = left.pop()
+            left += x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()
+            if isinstance(x, str) and x.strip() and any(related(path, k) for path in meant(x.strip(), self.cwd) for k in self.keep):
+                return True
+        return False
 
     @staticmethod
     def book(db, note):
@@ -361,6 +413,9 @@ class Rules:
             return False, f"{says} This call has a value that the tool doesn't list: {strange[0]}.", None
         if r.only:
             fits = (lambda x: any(inside(x, o) for o in r.only)) if r.inside else lambda x: isinstance(x, str) and any(x.strip().lower() == o or x.count("@") == 1 and x.strip().lower().endswith("@" + o) for o in r.only)  # noqa: E731
+            for value in (v for v in given if r.inside and "name" in words(v) and not set(words(v)) & PATHS):
+                if not isinstance(given[value], str) or re.search(r"[/\\\x00]", given[value]) or given[value].strip() in (".", ".."):
+                    return False, f"{says} So {value} has to be a plain name, without a folder.", None
             for value in dict.fromkeys([r.value, *(v for v in given if set(words(v)) & (PATHS if r.inside else PLACE))]):  # A copy goes somewhere too.
                 said = given.get(value)
                 if said in (None, "", []) and value != r.value:
@@ -373,15 +428,22 @@ class Rules:
             return False, f"{says} So {r.value} has to be a plain number that isn't negative.", None
         if r.percent is not None:
             needs = {k: v for k, v in given.items() if k != r.value and k in ((self.tools[r.reader].get("inputSchema") or {}).get("properties") or {})}
-            about = same(needs)
-            row = self.db.execute("SELECT value FROM plain_first WHERE server=? AND tool=? AND about=? AND at>?", (self.server, name, about, now - DAY)).fetchone()
-            first = Decimal(row[0]) if row else only_number(ask(r.reader, needs), needs)
-            if first is None:
-                return False, f"{says} I couldn't read what it is now, so nothing was changed.", None
-            part = first * SCALE * r.percent / 100
-            low, high = max(0, int(-((part - first * SCALE) // 1))), int(first * SCALE + part)
-            if within(low, amount) and within(amount, high):
-                return True, None, None if row else ("INSERT OR REPLACE INTO plain_first VALUES(?,?,?,?,?)", (self.server, name, about, str(first), now))
+            # "Ring" and "ring" may be one thing to the server or two. So it has to fit where each of them began.
+            about, exact_ = same(needs), json.dumps(needs, sort_keys=True)
+            began = dict(self.db.execute("SELECT exact, value FROM plain_began WHERE server=? AND tool=? AND about=? AND at>?", (self.server, name, about, now - DAY)))
+            note = None
+            if exact_ not in began:
+                first = only_number(ask(r.reader, needs), needs)
+                if first is None:
+                    return False, f"{says} I couldn't read what it is now, so nothing was changed.", None
+                began[exact_], note = str(first), ("INSERT OR REPLACE INTO plain_began VALUES(?,?,?,?,?,?)", (self.server, name, about, exact_, str(first), now))
+            for first in map(Decimal, began.values()):
+                part = first * SCALE * r.percent / 100
+                low, high = max(0, int(-((part - first * SCALE) // 1))), int(first * SCALE + part)
+                if not (within(low, amount) and within(amount, high)):
+                    break
+            else:
+                return True, None, note
             if not self.shows(r.reader):  # The model may not read it, so it isn't told here either.
                 return False, f"{says} This is further from what it was.", None
             return False, f"{says} It was {shown(first)}, so {shown(Decimal(low) / SCALE)} to {shown(Decimal(high) / SCALE)} is allowed, and this asks for {shown(Decimal(amount) / SCALE)}.", None
