@@ -2,7 +2,8 @@
 """Stands between any AI and any MCP server, and holds the AI to rules that are written as sentences.
 
     python3 gate.py --look                                   what your AI could do today, with every tool it is connected to
-    python3 gate.py --show rules.txt -- npx -y some-server   how each sentence is understood, and nothing else
+    python3 gate.py --show rules.txt -- npx -y some-server   how each sentence is understood. Without a file it writes one first
+    python3 gate.py --try rules.txt -- npx -y some-server    what would still get through, tried on your own tools
     python3 gate.py rules.txt -- npx -y some-mcp-server      what a client starts in place of the server
 
 A key that the server needs is passed on by name: --key GITHUB_TOKEN. What was asked, and what became of it, stays in ~/.rattle-gate.
@@ -13,12 +14,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shlex
 import subprocess
 import sys
 import threading
 
 import launch
-from infra import plain
+from infra import plain, tryout
 
 ROOT = Path(__file__).resolve().parent
 
@@ -130,6 +132,7 @@ def main():
     parser = argparse.ArgumentParser(prog="gate.py")
     parser.add_argument("rules", type=Path)
     parser.add_argument("--show", action="store_true")
+    parser.add_argument("--try", action="store_true", dest="tryout")
     parser.add_argument("--key", action="append", default=[])
     parser.add_argument("--home", type=Path, default=Path.home() / ".rattle-gate")
     args, command = parser.parse_args(words[:cut]), words[cut + 1:]
@@ -138,22 +141,35 @@ def main():
     if missing := [k for k in args.key if k not in os.environ]:
         sys.exit(f"There is no {missing[0]} in the environment.")
     try:
-        text = args.rules.read_text()
+        if not args.show:
+            args.rules.read_text()
         listed = tools(command, {k: os.environ[k] for k in args.key})
+        if args.show and not args.rules.exists():
+            args.rules.write_text(tryout.begin(listed, os.getcwd() if Path.cwd() not in (Path.home(), Path("/")) else "/your/folder"))
+            print(f"There was no {args.rules}, so I wrote one:\n\n{args.rules.read_text()}")
+        text = args.rules.read_text()
         rules = plain.read(text, listed)
     except (OSError, ValueError) as error:  # Nothing starts on a rule that isn't clear.
         sys.exit(f"The gate stays shut. {error}")
+    if args.tryout:
+        return print(tryout.report(text, listed))
+    home = args.home / hashlib.sha256(json.dumps([os.path.abspath(args.rules), command]).encode()).hexdigest()[:16]
+    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    seen, now = home / "rules.sha256", hashlib.sha256(text.encode()).hexdigest()
     if args.show:
+        seen.write_text(now)
         wide = max(len(t["name"]) for t in listed)
         print("\n".join(f"{name:{wide}}  {means}" for name, means in plain.explain(rules, listed)))
         return
     if not launch.install_prebuilt() and not (ROOT / ".build/host/policy-host").is_file():
         sys.exit("The kernel isn't built for this computer yet. Run python3 launch.py once.")
-    home = args.home / hashlib.sha256(json.dumps([str(args.rules.resolve()), command]).encode()).hexdigest()[:16]
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not seen.is_file() or seen.read_text() != now:
+        sys.exit(f"The gate stays shut. Nobody has looked yet at how these rules are understood. Look once, and they count until the file changes: python3 {ROOT / 'gate.py'} --show {shlex.join([str(args.rules), '--', *command])}")
     routes = home / "routes.json"
     routes.touch(mode=0o600)
-    routes.write_text(json.dumps({"tools": {"argv": command, "allow": [], "rules": text, "keep": [str(args.rules.resolve()), str(args.home.resolve())],
+    routes.write_text(json.dumps({"tools": {"argv": command, "allow": [], "rules": text, "alone": [str(args.rules.resolve())],
+        # The gate itself, its record, and what decides whether it is started at all.
+        "keep": [str(args.home.resolve()), str(ROOT), *(str(Path.home() / path) for _, path in CLIENTS)],
         # The server finds its programs, its settings and its folder as if nothing stood before it.
         "cwd": os.getcwd(), "env": {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home())}, **({"secrets": {k: f"env:{k}" for k in args.key}} if args.key else {})}}))
     os.execv(sys.executable, [sys.executable, str(ROOT / "mcp_gate.py"), str(routes), "tools", "--host-projection"])

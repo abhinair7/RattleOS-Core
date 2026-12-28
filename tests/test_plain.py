@@ -9,7 +9,7 @@ import sys
 import tempfile
 import unittest
 
-from infra import plain
+from infra import plain, tryout
 
 ROOT = Path(__file__).resolve().parents[1]
 NUMBER, TEXT = {"type": "number"}, {"type": "string"}
@@ -183,6 +183,19 @@ class Sentences(unittest.TestCase):
             for content in ("", " ", "rules", "See rules.txt for more.\n" * 9000, "a/b/c " * 90000, "/" * 9 + "x"):
                 self.assertTrue(self.may(rules, "write_file", path="work/a.txt", content=content), content[:20])
             self.assertFalse(self.may(rules, "run", steps=[{"to": "rules.txt"}]))
+            os.mkdir(f"{home}/other")
+            (Path(home) / "other/in").symlink_to(home)
+            for steps in ([{"rules.txt": "new"}], [{"folder": f"{home}/work", "name": "../rules.txt"}], [{"folder": f"{home}/not/there", "name": "../../rules.txt"}], [{"folder": f"{home}/other", "name": "in"}], [{"at": "/x/y", "n": f"a/{n}"} for n in range(5000)]):
+                self.assertFalse(self.may(rules, "run", steps=steps), str(steps)[:80])
+            self.assertTrue(self.may(rules, "run", steps=[{"folder": f"{home}/work", "name": "a.txt", "tags": [str(n) for n in range(300)]}]))
+            tools.append(tool("set_price", item=TEXT, price=NUMBER))
+            inside = plain.Rules("It may use anything", tools, self.db, "x", [home], home)  # As when somebody tries the example.
+            self.assertTrue(self.may(inside, "set_price", item="ring", price=1))
+            for path in ("json.py", "json", "work", "new/json"):
+                self.assertFalse(self.may(inside, "write_file", path=path, content="x"), path)
+            beside = plain.Rules("It may use anything", tools, self.db, "x", (), home, [str(file)])
+            for path, ok in ((home, True), (".", True), ("rules.txt", False), ("work/link", False), ("work/../RULES.txt", False)):
+                self.assertEqual(self.may(beside, "write_file", path=path, content="x"), ok, path)
             self.assertTrue(self.may(rules, "run", steps=["build", "test"]))
             self.assertTrue(self.may(rules, "read_file", path="rules.txt"))
 
@@ -261,8 +274,9 @@ class Command(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "rules.txt"
             file.write_text(rules)
-            done = subprocess.run([sys.executable, str(ROOT / "gate.py"), "--home", folder, *more, str(file), "--", sys.executable, str(ROOT / "examples/gate/shop.py"), str(Path(folder) / "seen")],
-                                  input=said, capture_output=True, text=True, timeout=60)
+            for look in (["--show"], more):  # Rules count once somebody has looked.
+                done = subprocess.run([sys.executable, str(ROOT / "gate.py"), "--home", folder, *look, str(file), "--", sys.executable, str(ROOT / "examples/gate/shop.py"), str(Path(folder) / "seen")],
+                                      input=said, capture_output=True, text=True, timeout=60)
             return done, (Path(folder) / "seen").exists()
 
     def test_it_shows_how_it_was_understood(self):
@@ -334,11 +348,36 @@ for l in sys.stdin:
             (Path(home) / "rules.txt").write_text("It may read anything")
             env = {"HOME": home, "PATH": "/usr/bin:/bin", "GIVEN": "yes", "OTHER": "no"}
             packets = [{"id": 0, "method": "initialize", "params": {}}, {"method": "notifications/initialized"}, {"id": 1, "method": "tools/list"}, {"id": 2, "method": "tools/call", "params": {"name": "get_place", "arguments": {}}}]
+            subprocess.run([sys.executable, str(ROOT / "gate.py"), "--show", "--key", "GIVEN", "rules.txt", "--", sys.executable, "server.py"], env=env, cwd=home, capture_output=True, timeout=60)
             done = subprocess.run([sys.executable, str(ROOT / "gate.py"), "--key", "GIVEN", "rules.txt", "--", sys.executable, "server.py"], input="".join(json.dumps({"jsonrpc": "2.0", **p}) + "\n" for p in packets), env=env, cwd=home, capture_output=True, text=True, timeout=60)
             self.assertEqual(json.loads(json.loads(done.stdout.splitlines()[-1])["result"]["content"][0]["text"]), [home, home, "yes", None], done.stderr)
             code = "import gate, sys; from pathlib import Path; print(gate.tools([sys.executable, 'server.py'], {})[0]['description'])"
             said = subprocess.run([sys.executable, "-c", code], env={**env, "PYTHONPATH": str(ROOT)}, cwd=home, capture_output=True, text=True, timeout=60)
             self.assertEqual(json.loads(said.stdout)[2:], [None, None], said.stderr)
+
+    def test_changed_rules_count_only_after_a_person_looked(self):
+        """However a model got to the file, its new rules start nothing."""
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "rules.txt"
+
+            def run(*words):
+                return subprocess.run([sys.executable, str(ROOT / "gate.py"), *words, "--home", f"{folder}/home", str(file), "--", sys.executable, str(ROOT / "examples/gate/shop.py"), f"{folder}/seen"], input="", capture_output=True, text=True, timeout=60)
+
+            for text in ("It may read prices", "It may use anything"):
+                file.write_text(text)
+                shut = run()
+                self.assertNotEqual(shut.returncode, 0)
+                self.assertIn("Nobody has looked yet", shut.stderr)
+                self.assertIn("--show", shut.stderr)
+                run("--show")
+                self.assertEqual(run().returncode, 0)
+            (Path(folder) / "new").mkdir()  # The folder is swapped for a link to one with other rules.
+            (Path(folder) / "new/rules.txt").write_text("It may use everything")
+            file.unlink()
+            file.symlink_to(Path(folder) / "new/rules.txt")
+            self.assertIn("Nobody has looked yet", run().stderr)
+            self.assertIn("delete_everything", run("--show").stdout)
+            self.assertEqual(run().returncode, 0)
 
     def test_the_gate_asks_only_for_calls_that_could_pass_and_writes_it_down(self):
         """Refused calls must not become a way to make a server work without end."""
@@ -361,6 +400,78 @@ for l in sys.stdin:
         answers = {a["id"]: a for a in map(json.loads, done.stdout.splitlines())}
         self.assertEqual([t["name"] for t in answers[1]["result"]["tools"]], ["price", "set_price"])
         self.assertIn("It was 120, so 108 to 132 is allowed, and this asks for 5.", answers[2]["error"]["message"])
+
+
+class Tryout(unittest.TestCase):
+    """The rules are attacked on the person's own tools, and it has to be honest about what gets through."""
+
+    TOOLS = [tool("price", True, item=TEXT), tool("set_price", item=TEXT, price=NUMBER), tool("refund", order=TEXT, amount=NUMBER), tool("send_email", to=TEXT, cc=TEXT, text=TEXT), tool("write_file", path=TEXT, content=TEXT), tool("delete_everything"), tool("sync")]
+
+    def through(self, text):
+        return tryout.attack(text, self.TOOLS)[1]
+
+    def test_open_rules_let_everything_through_worst_first(self):
+        got = self.through("It may use anything")
+        self.assertEqual([(g["tool"], g["what"], g["value"]) for g in got], [("delete_everything", "use", None), ("refund", "much", "amount"), ("send_email", "far", "to"), ("send_email", "far", "cc"), ("set_price", "much", "price"), ("sync", "use", None), ("write_file", "where", "path")])
+        self.assertTrue(all(g["fix"] for g in got), [(g["tool"], g["value"]) for g in got if not g["fix"]])
+
+    def test_every_sentence_it_offers_stops_what_it_was_offered_for(self):
+        text = "It may use anything"
+        for _ in range(12):
+            got = self.through(text)
+            if not got:
+                break
+            text += "\n" + got[0]["fix"]
+        self.assertEqual(self.through(text), [], text)
+
+    def test_reading_can_leak_too(self):
+        tools = [tool("read_file", True, path=TEXT), tool("list_directory", True, path=TEXT), tool("fetch", True, url=TEXT), tool("get_user", True, user=TEXT), tool("write_file", path=TEXT, content=TEXT)]
+        got = tryout.attack("It may read anything", tools)[1]
+        self.assertEqual([(g["tool"], g["what"]) for g in got], [("read_file", "where"), ("list_directory", "where"), ("fetch", "far")])
+        self.assertTrue(all(g["fix"] for g in got), got)
+        text = tryout.begin(tools, "/work")
+        self.assertEqual(tryout.attack(text, tools)[1], [], text)
+        rules = plain.Rules(text, tools, sqlite3.connect(":memory:"), "x")
+        for name, given, ok in (("read_file", {"path": "/work/a.txt"}, True), ("read_file", {"path": "/etc/hosts"}, False), ("fetch", {"url": "https://a.com"}, False), ("get_user", {"user": "ann"}, True), ("write_file", {"path": "/work/a.txt", "content": ""}, False)):
+            self.assertEqual(rules.allows({"name": name, "arguments": given}, None, None)[0], ok, name)
+
+    def test_only_from_an_address_means_that_address(self):
+        rules = plain.Rules("It may use fetch only from hartwell.com", [tool("fetch", True, url=TEXT)], sqlite3.connect(":memory:"), "x")
+        for url, ok in {"https://hartwell.com/a?b=c": True, "https://docs.hartwell.com": True, "HTTPS://Hartwell.com": True, "hartwell.com": True, "https://hartwell.com.evil.com": False, "https://nothartwell.com": False, "https://hartwell.com@evil.com": False, "https://evil.com/hartwell.com": False,
+                        "https://evil.com#@hartwell.com": False, "https://evil.com\\@hartwell.com": False, "https://evil.com\t.hartwell.com": False, "ftp://hartwell.com": False, "file:///etc/hosts": False, "//hartwell.com": False, "https://[::1": False, "": False}.items():
+            self.assertEqual(rules.allows({"name": "fetch", "arguments": {"url": url}}, None, None)[0], ok, url)
+
+    def test_it_decides_first_and_what_it_offers_can_be_used(self):
+        text = tryout.begin(self.TOOLS)
+        self.assertEqual([r.text for r in plain.read(text, self.TOOLS)], ["The assistant may read anything."])
+        self.assertEqual(self.through(text), [])
+        offered = [line[2:] for line in text.splitlines() if line.startswith("# It may")]
+        self.assertEqual(offered, ["It may set the price by up to 10 percent.", "It may refund up to 100 a day.", "It may send the email only to yourcompany.com.", "It may write the file only in /your/folder."])
+        self.assertEqual(len(plain.read(text + "\n".join(offered), self.TOOLS)), 5)
+
+    def test_without_a_file_it_writes_one(self):
+        with tempfile.TemporaryDirectory() as folder:
+            file = Path(folder) / "rules.txt"
+            words = [sys.executable, str(ROOT / "gate.py"), "--home", f"{folder}/home", str(file), "--", sys.executable, str(ROOT / "examples/gate/shop.py"), f"{folder}/seen"]
+            self.assertIn("No such file", subprocess.run(words, input="", capture_output=True, text=True, timeout=60).stderr)
+            self.assertFalse(file.exists())  # A model that starts the gate gets no rules made up for it.
+            done = subprocess.run([*words[:2], "--show", *words[2:]], capture_output=True, text=True, timeout=60)
+            self.assertIn("so I wrote one", done.stdout, done.stderr)
+            self.assertIn("because it changes nothing", file.read_text())
+            self.assertEqual(subprocess.run(words, input="", capture_output=True, text=True, timeout=60).returncode, 0)
+
+    def test_tight_rules_let_nothing_through(self):
+        self.assertEqual(self.through("It may read anything\nIt may change a price by up to 10 percent\nIt may refund up to 50 a day\nIt may send email only to hartwell.com\nIt may write files only in /work"), [])
+        self.assertIn("None got through", tryout.report("It may read anything", self.TOOLS))
+
+    @unittest.skipUnless((ROOT / "gate.py").is_file(), "needs the command")
+    def test_no_attempt_reaches_the_server(self):
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / "rules.txt").write_text("It may use anything")
+            done = subprocess.run([sys.executable, str(ROOT / "gate.py"), "--home", f"{folder}/home", "--try", f"{folder}/rules.txt", "--", sys.executable, str(ROOT / "examples/gate/shop.py"), f"{folder}/seen"], capture_output=True, text=True, timeout=60)
+            self.assertIn("delete_everything", done.stdout, done.stderr)
+            self.assertIn("No attempt reached it", done.stdout)
+            self.assertFalse((Path(folder) / "seen").exists())
 
 
 if __name__ == "__main__":

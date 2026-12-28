@@ -16,7 +16,7 @@ import posixpath
 import re
 import time
 import unicodedata
-from urllib.parse import unquote
+from urllib.parse import unquote, urlsplit
 
 DAY, SCALE = 86400, 10_000  # Amounts reach the kernel as whole numbers, exact to four places.
 VERBS = {
@@ -35,7 +35,7 @@ CONTENT = set("text body content subject title message html description note com
 SUMS = ("pay", "send", "add")  # Many small ones make a large one, so a limit on these is for a day unless the sentence says "each".
 MONEY = {"dollar", "euro", "pound", "usd", "eur", "gbp", "money"}
 FILLER = set("a an the every all any each our my its their of for in to on with only".split())
-PLACE = set("to cc bcc recipient address channel email domain user phone target destination group audience forward url uri link webhook invite attendee member share reply".split())
+PLACE = set("to cc bcc recipient address channel email domain user phone target destination group audience forward url uri link host hostname endpoint webhook invite attendee member share reply".split())
 WHO = r"(?:(?:the|an|any|every|my|our|no) )?(?:ai|assistant|agent|model|bot|it)s?"
 NUMBER = r"(\d+(?:\.\d+)?)"
 Rule = namedtuple("Rule", "line text way tools low high percent strict sum value reader only inside free")
@@ -255,8 +255,8 @@ def meant(said, cwd):
     return out
 
 
-def related(path, kept):
-    """Whether one is the other or holds it. On a Mac two spellings can be one file, so the files themselves are compared too."""
+def related(path, kept, holding=True):
+    """Whether one is the other or holds it, or with `holding` off, whether the path is the kept one or in it. On a Mac two spellings can be one file, so the files themselves are compared too."""
     def marks(p):
         names = {unicodedata.normalize("NFC", p).casefold()}
         try:
@@ -273,7 +273,21 @@ def related(path, kept):
     if len(path) > 4096:
         return False
     me, it = marks(path), marks(kept)
-    return bool(me & it) or any(marks(p) & me for p in above(kept)) or any(marks(p) & it for p in above(path))
+    return bool(me & it) or holding and any(marks(p) & me for p in above(kept)) or any(marks(p) & it for p in above(path))
+
+
+def sent(said, allowed):
+    """Whether a recipient or a web address belongs to one of these. What could be read in two ways belongs to none."""
+    if not isinstance(said, str) or re.search(r"[\\\s\x00-\x1f]", said.strip()):
+        return False
+    said = said.strip().lower()
+    if re.match("https?://", said):
+        try:
+            parts = urlsplit(said)
+            return "@" not in parts.netloc and any(parts.hostname == o or (parts.hostname or "").endswith("." + o) for o in allowed)
+        except ValueError:
+            return False
+    return any(said == o or said.count("@") == 1 and said.endswith("@" + o) for o in allowed)
 
 
 def same(given):
@@ -342,10 +356,11 @@ CREATE TABLE IF NOT EXISTS plain_spent(server TEXT, tool TEXT, value TEXT, amoun
 class Rules:
     """The sentences at work, for one server."""
 
-    def __init__(self, text, tools, db, server, keep=(), cwd=None):
-        """`keep` are the gate's own files. No sentence lets a model change them."""
+    def __init__(self, text, tools, db, server, keep=(), cwd=None, alone=()):
+        """`keep` are the gate's own files and `alone` is the text of the rules. No sentence lets a model change them. A folder that only
+        holds the rules may be worked in, since a changed text starts nothing before a person has looked at it."""
         self.tools, self.db, self.server = {t["name"]: t for t in tools}, db, server
-        self.keep, self.cwd = [os.path.realpath(k) for k in keep], cwd or os.getcwd()
+        self.keep, self.alone, self.cwd = [os.path.realpath(k) for k in keep], [os.path.realpath(k) for k in alone], cwd or os.getcwd()
         self.rules = read(text, tools)
         db.executescript(SCHEMA)
 
@@ -364,7 +379,7 @@ class Rules:
         if not mine:
             return False, "No rule allows this.", None
         if self.touches(name, given):
-            return False, "These are the rules themselves, or the record of what was asked. Only a person changes them.", None
+            return False, "This names the rules, the gate itself or its record, or a folder that holds them. Only a person changes those.", None
         # A limit holds even if another sentence allows the tool in general, and of several limits each one has to hold.
         notes, places = [], {}
         for r in mine:
@@ -383,15 +398,29 @@ class Rules:
 
     def touches(self, name, given):
         """Whether a call that could change something names the gate's own files, or a folder that holds them."""
-        if not self.keep or kind(self.tools[name])[0] == "read":
+        if not (self.keep or self.alone) or kind(self.tools[name])[0] == "read":
             return False
-        left = [given]
+        def word(x, at):
+            """A plain word, such as a part's name, and no path: nothing is there by that name, and nothing says that it is one."""
+            return not re.search(r"[/\\\\~.:\x00]", x) and not set(words(at)) & (PATHS | {"name"}) and not os.path.lexists(os.path.join(self.cwd, x))
+
+        left, said = [("", given)], []
         while left:
-            x = left.pop()
-            left += x.values() if isinstance(x, dict) else x if isinstance(x, list) else ()
-            if isinstance(x, str) and x.strip() and any(related(path, k) for path in meant(x.strip(), self.cwd) for k in self.keep):
-                return True
-        return False
+            at, x = left.pop()
+            left += [(k, v) for k, v in x.items()] + [("", k) for k in x] if isinstance(x, dict) else [(at, v) for v in x] if isinstance(x, list) else []
+            said += [x.strip()] if isinstance(x, str) and x.strip() and (len(x) > 255 or not word(x.strip(), at)) else []
+
+        def near(text, cwd):
+            return any(related(path, k) for path in meant(text, cwd) for k in self.keep) or any(related(path, k, False) for path in meant(text, cwd) for k in self.alone)
+
+        if any(near(text, self.cwd) for text in said):
+            return True
+        # A server may put two values together, such as a folder and a name in it.
+        short = list(dict.fromkeys(s for s in said if len(s) <= 1024 and "\n" not in s))
+        folders = [s for s in short if "/" in s or s in (".", "..") or os.path.isdir(os.path.join(self.cwd, s))]
+        if len(folders) * len(short) > 4000:  # More than can be looked at in good time, so it isn't let through unseen.
+            return True
+        return any(near(name, path) for folder in folders for path in meant(folder, self.cwd) for name in short if name != folder)
 
     @staticmethod
     def book(db, note):
@@ -412,7 +441,7 @@ class Rules:
         if strange := sorted(set(given) - set(known)):  # It could be the same value under another name.
             return False, f"{says} This call has a value that the tool doesn't list: {strange[0]}.", None
         if r.only:
-            fits = (lambda x: any(inside(x, o) for o in r.only)) if r.inside else lambda x: isinstance(x, str) and any(x.strip().lower() == o or x.count("@") == 1 and x.strip().lower().endswith("@" + o) for o in r.only)  # noqa: E731
+            fits = (lambda x: any(inside(x, o) for o in r.only)) if r.inside else lambda x: sent(x, r.only)  # noqa: E731
             for value in (v for v in given if r.inside and "name" in words(v) and not set(words(v)) & PATHS):
                 if not isinstance(given[value], str) or re.search(r"[/\\\x00]", given[value]) or given[value].strip() in (".", ".."):
                     return False, f"{says} So {value} has to be a plain name, without a folder.", None

@@ -32,9 +32,12 @@ def main():
             {"id": 1, "method": "tools/list"},
             *({"id": 2 + i, "method": "tools/call", "params": {"name": name, "arguments": values}} for i, (name, values) in enumerate(ASKED)),
         ]
+        start = [sys.executable, str(HERE.parents[1] / "gate.py"), "--home", folder, str(HERE / "rules.txt"), "--", *server]
+        # Rules count once somebody has seen how they are understood.
+        subprocess.run([*start[:2], "--show", *start[2:]], capture_output=True, timeout=60)
         # The gate speaks MCP on both sides, so a client starts it in place of the server.
         gate = subprocess.run(
-            [sys.executable, str(HERE.parents[1] / "gate.py"), "--home", folder, str(HERE / "rules.txt"), "--", *server],
+            start,
             input="".join(json.dumps({"jsonrpc": "2.0", **line}) + "\n" for line in said),
             capture_output=True,
             text=True,

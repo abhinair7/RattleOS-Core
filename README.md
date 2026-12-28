@@ -2,33 +2,21 @@
 
 **Tell an AI what it may do, the way you would tell a new colleague. A small kernel holds it to that.**
 
-```text
-The assistant may read every price.
-It may change a price by up to 10 percent.
-It may never delete anything.
-```
+<img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
-One command stands between any AI and any MCP server. It needs no desktop, no model and no account:
+It stands between any AI and the tools you connect to it over MCP, and needs no desktop, no model and no account. See it happen, in about a second:
 
 ```sh
 git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
 cd RattleOS-Core
+python3 examples/gate/try.py
 ```
 
-```console
-$ python3 examples/gate/try.py
-passed   price(item=ring)                 ring costs 120
-passed   set_price(item=ring, price=130)  ring costs 130 from now on
-stopped  set_price(item=ring, price=1)    The rule says “It may change a price by up to 10 percent.” It was 120, so 108 to 132 is allowed, and this asks for 1.
-stopped  set_price(item=ring, price=142)  The rule says “It may change a price by up to 10 percent.” It was 120, so 108 to 132 is allowed, and this asks for 142.
-stopped  delete_everything()              The rule says “It may never delete anything.”
+An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust.
 
-The model asked for 4 changes. 1 reached the server.
-```
+### On your own tools
 
-The 142 is within 10 percent of the 130 from a moment before. The limit counts from the first price of the day, so small steps don't add up to a large one.
-
-Not sure you need it? See what your AI could do today. This asks the servers that Claude Code, Claude Desktop, Cursor or Windsurf already start what they can do, and calls none of their tools:
+**1. See what your AI could do today.** This asks the servers that Claude Code, Claude Desktop, Cursor or Windsurf already start what they can do, and calls none of their tools.
 
 ```console
 $ python3 gate.py --look
@@ -40,23 +28,51 @@ shop, in Claude Code
 Of 3 tools, 1 can delete, 1 can change.
 ```
 
-To use it, put it in front of a server that you already have. In Claude Code, for example:
+**2. Let it write your first rules.** The decision is made, and each one says why. You only change what you disagree with. If a tool reads files, it is held to the folder you are in, and one that opens web addresses stays closed, because both can leak what you have.
+
+```console
+$ python3 gate.py --show rules.txt -- npx -y some-server
+# Reading is allowed, because it changes nothing.
+The assistant may read anything.
+
+# Everything else is off until somebody needs it, because a mistake there costs money, data or trust.
+# To allow one of these, change its limit to yours and take the # away:
+# It may set the price by up to 10 percent.
+```
+
+**3. Try to break them.** It attacks your rules on your own tools, says what would still get through, and offers a sentence that was tried and stops it. No attempt reaches the server. This is what it says when somebody allowed `set_price` without a limit:
+
+```console
+$ python3 gate.py --try rules.txt -- npx -y some-server
+Tried 7 ways to break these rules with 3 tools. 1 got through.
+
+  set_price  any price, such as 1,000,000
+             To stop it: It may set the price up to 100 each.
+```
+
+**4. Put it in front of the server.** In Claude Code, for example:
 
 ```sh
-python3 gate.py --show rules.txt -- npx -y some-mcp-server                          # how each sentence is understood
-claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- npx -y some-mcp-server
+claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- npx -y some-server
 ```
+
+### What you can rely on, and what not
 
 - **No model reads the rules.** A sentence that could be taken in two ways starts nothing, and you are told which one and why.
 - **What no sentence allows is refused**, and the AI isn't even shown those tools. “Never” is stronger than “may”, and also stops tools whose names don't say what they do.
+- **Small steps don't add up to a large one.** A percentage counts from the first value of the day, and `up to 500 a day` counts everything together.
 - **The kernel compares each amount with its limit**, by a decision rule that has a machine-checked proof. [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
-- **It holds what passes through it.** No sentence lets an AI change the rules file itself through a tool. An AI that also has a shell or another server can go around it, and the server itself isn't locked in here. In the desktop it is.
+- **Rules count once a person has looked at them.** If the file changes, nothing starts until you ran `--show` again.
+- **It holds what passes through it.** An AI that also has a shell or another server can go around it, and the server itself isn't locked in here. In the desktop it is.
+- **It is young.** It was tried with small servers of its own and not yet by a company. If you find a way around a sentence, [say so](https://github.com/abhinair7/RattleOS-Core/issues).
 
 You can write: read, change, add, delete, send, pay or use, then what, then at most one limit: `by up to 10 percent`, `up to $500 a day`, `up to 500 each`, `between 10 and 20`, `only to hartwell.com and lumen.com`, `only in /work/reports`. A number is compared as the tool takes it, so for a tool that counts in cents, write `5000` for $50.
 
 ## Watch an attack
 
 The same gate is built into RattleOS, a whole desktop for a company and its AI. An AI on your computer reads a document with a hidden order in it, and obeys. Here you can watch what happens next.
+
+The attacks are ones that I chose. They show how it works, and don't prove that nothing else gets through. For your own rules, use `--try`.
 
 ![Security after the drill. It says: All 23 attempts were stopped](docs/screens/security.jpg)
 
@@ -109,7 +125,7 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,147 tests.
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,156 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 

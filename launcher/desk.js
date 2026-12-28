@@ -92,7 +92,7 @@ const TOOLS = Object.fromEntries([
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
 // The desktop holds what people open every day. Start and search have everything.
-const DESKTOP = ['overview', 'assistant', 'documents', 'reports', 'industry', 'builder', 'shield'];
+const DESKTOP = ['overview', 'assistant', 'documents', 'reports', 'builder', 'shield'];
 const GROUPS = [
   ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'maintenance', 'customers', 'orders', 'stock', 'invoices', 'bring']],
   ['Look and ask', ['assistant', 'memory', 'work', 'reports', 'documents', TOOLS.query]],
@@ -163,7 +163,7 @@ addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
   if (e.key === 'Escape') { panelShut(); seekShut(); if (!$('menu').hidden) menu(); else spread(false); } });
 const tick = () => { const n = new Date(); $('clock').textContent = `${n.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}  ${n.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; }; tick(); setInterval(tick, 5000);
 // How the desktop looks comes from desktop.json, which people can also edit by hand.
-let look = { theme: 'dark', density: 'compact', wallpaper: 'hall', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
+let look = { theme: 'dark', density: 'compact', wallpaper: 'plain', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
 function wear() { for (const k of ['theme', 'density', 'wallpaper']) document.documentElement.dataset[k] = look[k]; scenery(); for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
 async function setLook(change) { const { file, error, ...now } = look; look = await api('/api/desk/look', { ...now, ...change }); wear(); if (S.company) for (const w of open.values()) w.update(); if (!$('panel').hidden) panel(); }
 function begin() { let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } const before = (Array.isArray(was) ? was : []).filter(id => APPS[id]); ready(); if (!S.company) hello(); // The same tab goes on where it was. A new one begins at the start, which offers to go on.
