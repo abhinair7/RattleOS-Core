@@ -12,7 +12,7 @@ import re
 import sqlite3
 
 from . import recall, store
-from .records import MONEY, MOST, Refused, cents, day, field, find, numbered, rows, sheet, text, whole
+from .records import MONEY, MOST, Refused, cents, day, field, find, numbered, rows, sheet, still_stays, text, whole
 
 SCHEMA = """
 CREATE TABLE suppliers(id INTEGER PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, contact TEXT NOT NULL,
@@ -169,6 +169,7 @@ def add_supplier(db, name, contact="", email="", phone=""):
         ident = db.execute("INSERT INTO suppliers(name,contact,email,phone) VALUES(?,?,?,?)", (text(name, "Name"), text(contact, "Contact", needed=False), email, text(phone, "Phone", 40, False))).lastrowid
     except sqlite3.IntegrityError:
         raise Refused(f"There is already a supplier called {text(name, 'Name')}.") from None
+    still_stays(db, "supplier", ident, text(name, "Name"))
     return {"done": f"Added {text(name, 'Name')}.", "id": ident}
 
 

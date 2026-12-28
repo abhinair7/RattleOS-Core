@@ -225,6 +225,26 @@ class Models(Case):
         self.assertEqual([c["id"] for c in business.kept(self.desk.file)["customer"]], [late])
         store.verify(self.desk.file)
 
+    def test_someone_added_again_after_an_older_copy_still_stays_here(self):
+        copy, beside = store.backup(self.desk.file).name, self.desk.file.with_name("staying.json")
+        new = lambda kind, name: business.run(self.desk.file, f"add_{kind}", {"name": name})["id"]  # noqa: E731
+        for kind in ("customer", "supplier"):
+            self.do("keep_here", **{kind: new(kind, "Quillfeather Müller")}, stays=True)
+        business.restore(self.desk.file, copy)
+        self.assertEqual(beside.stat().st_mode & 0o777, 0o600)
+        self.assertEqual([f.name for f in beside.parent.glob("staying.*")], ["staying.json"])
+        for kind in ("customer", "supplier"):
+            ident = new(kind, "quillfeather MÜLLER")
+            self.assertEqual([r["id"] for r in business.kept(self.desk.file)[kind]], [ident])
+            self.assertNotIn("quillfeather", json.dumps(business.run_veiled(self.desk.file, f"{kind}s", {})).lower())
+            new(kind, "Umberlight Glass")
+            self.assertEqual([r["id"] for r in business.kept(self.desk.file)[kind]], [ident])
+        beside.write_text("broken")  # Nobody knows, so whoever is new stays.
+        late = new("customer", "Pellworth")
+        self.assertIn(late, [r["id"] for r in business.kept(self.desk.file)["customer"]])
+        self.assertTrue(business.restore(self.desk.file, copy)["closed"])
+        self.assertEqual(self.desk.holds_back(), {"customer": "all", "supplier": "all"})
+
     def test_new_words_need_a_new_yes_before_they_leave(self):
         ident = self.do("remember", text="Deliveries go to dock 7")["id"]
         self.do("share_fact", fact=ident, stays=False)

@@ -413,7 +413,7 @@ def business(s, state, original):
 
 
 APPS = {a: a for a in "overview builder production customers orders stock invoices assistant permissions proof compute data accounts setup connections health agents documents scale boards tune flows machine".split()} | {"solve": "builder", "best setup": "tune", "workflows": "flows", "workflow": "flows", "machining": "machine", "milling": "machine", "security": "shield", "databases": "bases", "answer traces": "traces"}
-APPS.update({name: name for name in ("planning", "quality")} | {"the plan": "planning", "schedule": "planning", "measurements": "quality", "faults": "quality"})
+APPS.update({name: name for name in ("planning", "quality", "maintenance")} | {"the plan": "planning", "schedule": "planning", "measurements": "quality", "faults": "quality", "breakdowns": "maintenance", "spare parts": "maintenance"})
 APPS.update({name: name for name in ("reports", "tools", "traces", "work", "pcb")} | {"report": "reports", "circuit boards": "pcb", "what ai did": "work", "agent": "agents"})
 APPS.update({"where ai pays": "industry", "ai plan": "industry", "industry": "industry", "industries": "industry", "ideas for ai": "industry"})
 APPS.update({name: "traces" for name in ("ai cost and speed", "ai cost", "ai costs", "ai spending", "ai speed", "meter", "ai meter")})

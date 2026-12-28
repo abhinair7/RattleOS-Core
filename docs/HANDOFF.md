@@ -60,10 +60,10 @@ A company downloads RattleOS, opens it, says what it needs, and it happens. Ever
 - A list of everything that was tested, on the start. Only what needs a person belongs there.
 
 ## What comes next
-1. The public release: a fresh Linux proof run (Codex's runner), private vulnerability reporting, the right to the name.
+1. The repository is public since December 24, 2026, with private vulnerability reports switched on. Still open: a fresh Linux proof run, the right to the name.
 2. The next four users: a GPU cloud engineer, a farm owner, a trucking dispatcher and a law firm. Later the first four again.
 3. Building equipment read live over BACnet and Modbus, read-only, first against a simulated building.
-4. Records for installed equipment, and the window Maintenance.
+4. Records for installed equipment. The window Maintenance is there (`launcher/upkeep.py`, `engine/src/upkeep.rs`). It knows stops, not yet the parts that were changed in time.
 5. The other notes in PLAN.md.
 
 ## Rules that were learned the hard way

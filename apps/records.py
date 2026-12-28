@@ -5,6 +5,8 @@ from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 import functools
 import io
+import json
+from pathlib import Path
 import re
 import unicodedata
 
@@ -266,3 +268,18 @@ def hushed(value, records):
     if isinstance(value, dict):
         return {k: hushed(v, records) for k, v in value.items()}
     return [hushed(v, records) for v in value] if isinstance(value, (list, tuple)) else value
+
+
+def still_stays(db, kind, ident, name):
+    """Someone new with the name of a record that stayed here, and that a restored copy didn't have, stays here from the first moment.
+    If the list of those names can't be read, so does everyone new."""
+    file = db.execute("PRAGMA database_list").fetchone()[2]
+    beside = Path(file).with_name("staying.json") if file else None
+    if not beside or not beside.exists():
+        return
+    try:
+        stays = any(k == kind and (not i or n.casefold() == name.casefold()) for k, i, n in json.loads(beside.read_text()))
+    except Exception:  # Whatever is wrong with it.
+        stays = True
+    if stays:
+        db.execute("INSERT OR IGNORE INTO kept VALUES(?,?)", (kind, ident))

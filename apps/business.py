@@ -16,7 +16,7 @@ import secrets
 import sqlite3
 
 from . import before, bring, decisions, facts, making, recall, store, supply
-from .records import MONEY, Refused, cents, day, field, find, hushed, moment, named_in, numbered, rows, sheet, stems, text, whole
+from .records import MONEY, Refused, cents, day, field, find, hushed, moment, named_in, numbered, rows, sheet, stems, still_stays, text, whole
 
 CURRENCIES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD")
 SCHEMA = """
@@ -434,6 +434,7 @@ def add_customer(db, name, contact="", email="", phone=""):
         ident = db.execute("INSERT INTO customers(name,contact,email,phone) VALUES(?,?,?,?)", values).lastrowid
     except sqlite3.IntegrityError:
         raise Refused(f"There is already a customer called {values[0]}.") from None
+    still_stays(db, "customer", ident, values[0])
     return {"done": f"Added {values[0]}.", "id": ident}
 
 
@@ -763,15 +764,24 @@ def restore(path, name):
             kept = {tuple(r) for r in db.execute("""SELECT kind, record, coalesce(CASE kind WHEN 'customer' THEN (SELECT name FROM customers WHERE id=record)
                                                     ELSE (SELECT name FROM suppliers WHERE id=record) END, '') FROM kept""")}
             free = {tuple(r) for r in db.execute("SELECT id, text FROM facts WHERE stays=0")}
-        gone = {(str(kind), int(record), str(called)) for kind, record, called in json.loads(beside.read_text())} if beside.exists() else set()
     except Exception:  # Whatever is wrong with them.
-        kept, free, gone, closed = every, set(), set(), True
+        kept, free, closed = every, set(), True
+    try:
+        gone = {(str(kind), int(record), str(called)) for kind, record, called in json.loads(beside.read_text())} if beside.exists() else set()
+    except Exception:
+        kept, gone, closed = kept | every, set(), True
     left = kept | gone
 
     def note():
         fresh = beside.with_suffix(f".{secrets.token_hex(4)}")
-        fresh.write_text(json.dumps(sorted(left)) + "\n")
-        os.replace(fresh, beside)
+        try:
+            with open(os.open(fresh, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as stream:  # Names, so for nobody else on this computer.
+                stream.write(json.dumps(sorted(left)) + "\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(fresh, beside)
+        finally:
+            fresh.unlink(missing_ok=True)
 
     def ready(draft):
         with closing(connect(draft)) as db:
@@ -784,14 +794,12 @@ def restore(path, name):
         changes = [("keep_here", {"stays": True, **({kind: record} if record else {"every": kind})}) for kind, record in sorted(missing - held, reverse=True)]
         if changes := changes + [("share_fact", {"fact": i, "stays": True}) for i in told]:
             run_all(draft, [(*c, None) for c in changes])
-        if not closed:
-            note()  # All of them, in case this ends halfway.
-            found = {(k, n.casefold()) for k, _, n in there}
-            left.difference_update({r for r in left if not r[1] or (r[0], r[2].casefold()) in found})
+        note()  # All of them, in case this ends halfway.
+        found = {(k, n.casefold()) for k, _, n in there}
+        left.difference_update({r for r in left if not r[1] or (r[0], r[2].casefold()) in found})
 
     said = store.restore(path, name, ready)
-    if not closed:
-        note()
+    note()
     return {**said, "closed": closed}
 
 
