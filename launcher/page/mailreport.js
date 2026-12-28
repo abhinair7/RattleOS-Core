@@ -38,7 +38,7 @@ function mailReportWindow(w) {
         }) }, 'Draft executive synthesis with a local model'),
         h('p', { class: 'dim' }, 'Optional synthesis uses only these rows, on a local model, without tools or email sending. Verify every citation against the consolidated report.'));
     } catch (err) { result.textContent = err.message; } finally { generate.disabled = !snapshot; }
-  } });
+  } }, 'Create consolidated report');
   function reset() { snapshot = ''; selections = []; chosen.replaceChildren(); result.replaceChildren(); generate.disabled = true; }
   raw.addEventListener('input', reset); month.addEventListener('change', () => result.replaceChildren());
   const inspect = h('button', { type: 'button', class: 'do', onclick: async () => {
