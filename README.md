@@ -1,12 +1,14 @@
 # RattleOS
 
-**If your team can check only one order today, which one should it be?**
+**Can the next shift cover demand, and would closing the gap pay off?**
 
-RattleOS tests a decision on past records before you give an agent permission to act. In the fictional order book, ranking by risk flagged **10 of 11 late orders** across 12 test dates. Taking the first order on each date flagged **6**. Try doubling the review capacity and see when the ranking stops helping.
+Open **Rattle Shift** from [Releases](https://github.com/abhinair7/RattleOS-Core/releases), or [build it locally](examples/decision/README.md). One CSV stays in your browser. Rattle checks case counts, fits a demand model and tests it against three simple alternatives. Change the available power, shift length or costs to see what would actually help.
 
-[Download the demo](https://github.com/abhinair7/RattleOS-Core/releases/download/decision-demo-v0.1.0-preview.1/RattleOS-Decision-Demo.zip) · [Run the examples from source](docs/PREDICTIONS.md) · [Start the desktop](#start)
+In the fictional example, 8 cases hold 96 units. Energy limits the shift to another 100. Expected demand is 217. The gap represents **$3,780 in potential sales**. At $100 per extra unit and $2,000 in setup costs, filling it would **lose $320** on those assumptions. Try changing the setup cost before approving anything.
 
-[Check the demo checksum](https://github.com/abhinair7/RattleOS-Core/releases/tag/decision-demo-v0.1.0-preview.1). Unzip it and open **START-HERE.html** offline. The interactive replay uses synthetic results. Recompute them with Python 3.9+ and no extra packages. The demo contains no customer records, model weights or native desktop.
+**Which order comes first?** The [original offline replay](https://github.com/abhinair7/RattleOS-Core/releases/tag/decision-demo-v0.1.0-preview.1) shows when a better ranking helps. On fictional records, reviewing one order per day flagged 10 of 11 delays versus 6 in file order. With two reviews both methods flagged all 11.
+
+[Real transformer sensor experiments](docs/PREDICTIONS.md#test-outside-the-selection-period) · [Start the desktop](#start) · [Run the examples](docs/PREDICTIONS.md)
 
 **Bring your own question.** Forecast demand from a dated CSV, [check messy ERP records](docs/PREDICTIONS.md#which-records-can-we-trust), [check a customer reply over MCP](#check-a-customer-reply-over-mcp) or [collect a month of email findings](#monthly-reports-from-a-synced-mailbox).
 

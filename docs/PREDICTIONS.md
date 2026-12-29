@@ -108,3 +108,19 @@ python3 ci/field_trial.py /path/to/ETTh1.csv /path/to/ETTh2.csv
 | ETTh2 | 0.249 | 0.249 | 0.223 | 0.206 |
 
 The optional CPU risk comparison fits regularized logistic regression and shallow boosted trees alongside TabICL on the same eligible rows. The optional trials replace one handcrafted feature with the change forecast by Chronos-Bolt Tiny, compare TabICL with logistic regression, and compare two three-input logistic students. One learns from hard labels and one from forward-only TabICL scores. The teacher sees only prior dates in each training block. No claim of independent pretraining data is possible. This is a small feasibility study on two related series. It does not reproduce a vendor benchmark, establish statistical significance or test all industrial conditions. Different feature variants share the final dates. Do not pick a deployment winner on them.
+
+### Frozen-model comparison
+
+[CPU run on the two ETT recordings](https://github.com/abhinair7/RattleOS-Core/actions/runs/52614262022/job/162812122529) with the same next-day rise definition. Each column is the Brier score on the same final 90 dates at that site.
+
+| Model and inputs | ETTh1 | ETTh2 |
+| --- | ---: | ---: |
+| TabICL, local history | 0.21308 | 0.22394 |
+| TabICL, one feature replaced with a Chronos-Bolt Tiny forecast change | 0.22227 | 0.25211 |
+| TabICL, both sites | 0.21004 | 0.20598 |
+| Logistic regression, both sites | 0.21030 | 0.20557 |
+| Boosted trees, both sites | 0.22913 | 0.23100 |
+| Three-input logistic student, earlier TabICL scores | 0.21880 | 0.22741 |
+| Same student trained on hard labels | 0.23320 | 0.29187 |
+
+The two-site models assume both reporting systems are current. The student comparison uses 180 training dates in both arms. The teacher also used the first 90 dates and two additional inputs. The experiment does not isolate an effect of distillation alone. The 270-day full logistic control outperformed both students at both sites. These comparisons use no vendor predictions. They do not establish superiority over a competing product.
