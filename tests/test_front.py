@@ -113,7 +113,13 @@ class FrontTests(test_agents.Stage, test_documents.Case):
                 self.desk.agents.start({**job, **more})
 
     def test_the_index_tells_what_was_tested_just_now(self):
-        seen = front.view(self.desk, self.desk.health)
+        with patch.object(self.desk.tower, "waiting", return_value=[
+                {"deed": "unsure", "what": "private question"}, {"deed": "send", "id": "private token"}]) as queue:
+            seen = front.view(self.desk, self.desk.health)
+            queue.assert_called_once_with(reconcile=False)
+        self.assertEqual(seen["attention"], {"uncertain": 1, "decisions": 1, "stopped": False})
+        self.assertNotIn("private question", str(seen))
+        self.assertNotIn("private token", str(seen))
         self.assertEqual([p["name"] for p in seen["parts"]], ["Records", "Backups", "Documents", "Models", "Connections", "Rules", "For you"])
         self.assertTrue(all(p["state"] in front.WORDS and p["said"] and p["app"] for p in seen["parts"]), seen)
 

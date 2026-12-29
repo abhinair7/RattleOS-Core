@@ -219,4 +219,8 @@ def view(desk, health):
         part("Rules", "proof", "Kernel answers", "Proof checker"),
         {"name": "For you", "state": "warn" if waiting else "ok", "said": seen["findings"][0]["name"] + (f", and {waiting - seen['findings'][0]['count']} more" if waiting > seen["findings"][0]["count"] else "") if waiting else "Nothing waits", "app": "overview", "go": None},
     ]
-    return {"parts": parts, "checked": seen["checked"]}
+    # No approval tokens, task descriptions or client data on the unattended home screen.
+    pending = desk.tower.waiting(reconcile=False)
+    unsure = sum(item["deed"] == "unsure" for item in pending)
+    return {"parts": parts, "checked": seen["checked"],
+            "attention": {"uncertain": unsure, "decisions": len(pending) - unsure, "stopped": desk.halted()}}

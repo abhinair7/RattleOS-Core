@@ -41,6 +41,32 @@ class Draft(unittest.TestCase):
             self.assertEqual(json.loads(results[3]["result"]["content"][0]["text"]), {"count": 3})
             self.assertIn("error", results[4])
 
+    def test_openbb_prices_are_typed_sorted_and_limited_to_approved_columns(self):
+        day = dict(date="2026-12-10", open=12, low=11, high=14, close=13, volume=None)
+        source = dict(symbol="DEMO", provider="sample", currency="USD",
+                      results=[dict(day, date="2026-12-11", volume=0, note="private note"), day])
+        def build(data):
+            return mcpdraft.build(dict(name="get_prices", description="Historical snapshot", format="openbb-daily", data=json.dumps(data)))
+        report = build(source)
+        prices = report["prices"]
+        self.assertFalse(prices["live"])
+        self.assertEqual(prices["first"], day["date"])
+        self.assertEqual(prices["last"], "2026-12-11")
+        self.assertEqual(prices["rows"][0], day)
+        self.assertEqual(prices["rows"][1]["volume"], 0)
+        self.assertNotIn("private note", report["source"])
+        for change in [dict(date="2026-02-30"), dict(close=True), dict(close="12"), dict(open=15), dict(low=-1),
+                       dict(high=10), dict(volume=-1), dict(symbol="MIXED"), dict(currency="EUR"), dict(provider="other"),
+                       dict(close=float("inf")), dict(note={"password": "fixture"})]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                build(dict(source, results=[dict(day, **change)]))
+        for change in [dict(results=[]), dict(results=[day, day]), dict(warnings=["incomplete"]), dict(interval="1h"),
+                       dict(currency=""), dict(symbol=None), dict(provider=""), dict(results=[day] * 1001)]:
+            with self.assertRaises(ValueError):
+                build(dict(source, **change))
+        with self.assertRaises(ValueError):
+            mcpdraft.build(dict(name="get_prices", description="Daily", data='{"amount":1,"amount":2}'))
+
     def test_creation_goals_are_drafts_not_commands(self):
         for phrase in ("Make a ticketing system", "Could you build a help desk"):
             r = voice.understand(phrase, {})

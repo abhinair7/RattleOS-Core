@@ -147,6 +147,43 @@ def do_ask(o):
     return said, "\n".join(lines) if lines else "Neither the records nor the documents say." + (f" The records don't know {', '.join(said['unknown'])}." if said["unknown"] else "")
 
 
+def do_evidence(o):
+    """Keep customer text out of the command line."""
+    from launcher import evidence
+
+    check = evidence.lookup(o.home, o.base, policy(), o.document)
+    if o.mcp:
+        if o.json:
+            raise ValueError("Use --mcp alone for JSON-RPC over stdio.")
+        evidence.serve(check, sys.stdin.buffer, sys.stdout.buffer)
+        return None
+    if sys.stdin.isatty():
+        raise ValueError("Pipe one question into rattleos evidence or redirect from a file.")
+    raw = sys.stdin.read(65537 if o.check else 1002)
+    if o.check:
+        from infra.stdio_gate import parse
+        try:
+            if len(raw) > 65536:
+                raise ValueError
+            args = parse(raw.encode())
+        except (ValueError, RecursionError, PermissionError):
+            raise ValueError("Supply one JSON object with a question and drafts.") from None
+        if not isinstance(args, dict) or "drafts" not in args:
+            raise ValueError("Include one to four drafts.")
+    else:
+        question = raw[:-1] if raw.endswith("\n") else raw
+        if not question.strip() or len(question) > 1000 or any(c in question for c in "\r\n\x00"):
+            raise ValueError("Provide one line with 1–1000 characters.")
+        args = {"question": question}
+    result = check(args)
+    lines = [result["message"]]
+    for i, verdict in enumerate(result.get("draft_checks", []), 1):
+        lines.append(f"Draft {i} — {verdict}")
+    for hit in result["sources"]:
+        lines.extend((hit["quote"], f'{hit["name"]}, page {hit["page"]}'))
+    return result, "\n".join(lines)
+
+
 def do_backups(o):
     file = o.home / "company/company.sqlite"
     if o.restore:
@@ -434,6 +471,11 @@ def main(words=None):
     s.add_argument("values", nargs="*", help="name=value")
     s = add("ask", do_ask, "Ask the records and documents a question, such as: ask how many invoices are unpaid. Uses no model. Exits 1 if nothing answers")
     s.add_argument("question", nargs="+")
+    s = add("evidence", do_evidence, "Read one question from stdin. Return excerpts for review from explicitly selected documents cleared for agent use and export.")
+    s.add_argument("--document", type=int, action="append", required=True, metavar="ID", help="an approved document ID, repeat for up to 40 sources")
+    mode = s.add_mutually_exclusive_group()
+    mode.add_argument("--check", action="store_true", help="read a JSON object with question and drafts on stdin")
+    mode.add_argument("--mcp", action="store_true", help="serve one read-only tool over local stdio for the selected documents")
     s = add("backups", do_backups, "List, make, check or restore copies of the company's records")
     which = s.add_mutually_exclusive_group()
     which.add_argument("--make", action="store_true")
@@ -466,10 +508,13 @@ def main(words=None):
     o = p.parse_args(words)
     try:
         o.base = Path(o.home).expanduser().resolve()
-        if o.go in (do_records, do_ask, do_backups, do_drill, do_health, do_evals):
+        if o.go in (do_records, do_ask, do_evidence, do_backups, do_drill, do_health, do_evals):
             from launcher import desk, stick
             o.home = stick.opened(o.base, desk.named(o.base))
-        data, text = o.go(o)
+        result = o.go(o)
+        if o.go is do_evidence and o.mcp:
+            return 0
+        data, text = result
     except KeyboardInterrupt:
         return 130
     except (ValueError, OSError, RuntimeError, sqlite3.Error, EOFError, OverflowError) as error:

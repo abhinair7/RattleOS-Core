@@ -2,6 +2,10 @@
 
 For whoever goes on from here, a person or an AI with an empty memory. Read this first, then [AGENTS.md](../AGENTS.md) for who has which files, and [PLAN.md](PLAN.md) for the design. Rewrite it whenever a piece of work ends. Last updated on 28 December 2026.
 
+## Support evidence, 29 December
+
+Keep the support lookup in launcher/pilot.py common to the desktop and launcher/evidence.py. External callers pass the export gate every time. Run `python3 ci/check.py test_pilot test_home test_mcpdraft test_search test_tower page type twice one leaks` after installing the prebuilt host. The MCP subprocess test changes permissions during one session. Chromium exercises editing drafts, reading an exception and switching snapshot formats. These scenarios use synthetic data. No provider or telephone service is required. Never claim that exact quotation establishes truth or that local stdio enables remote access.
+
 ## Meter readings
 
 Search for “Meter readings” or open Compute. Enter two cumulative readings from the same meter, the elapsed time and an optional limit for that interval. The view calculates the difference in kWh or litres and the average power or flow. It does not assign site consumption to individual tasks. The hardware planner shows rated power separately. The cost comparison uses the same 730-hour assumption as the engine.

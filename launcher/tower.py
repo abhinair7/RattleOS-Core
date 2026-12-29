@@ -126,7 +126,7 @@ class Tower:
             open_ = True  # The log can't be read, so nobody can say that all of it was answered.
         return "unsure" if open_ else "unverified" if any(r["verified"] is not True for r in run.get("receipts", [])) else "claimed" if run.get("claims") else "unseen" if run.get("unseen") else "done"
 
-    def unsure(self):
+    def unsure(self, *, reconcile=True):
         """Calls that went out and got no answer. The company's records say themselves what became of theirs. For the others, a person has to look."""
         desk, journal = self.desk, self.desk.profile / "audit.sqlite"
         if not journal.is_file():
@@ -139,7 +139,7 @@ class Tower:
         out, names = [], {n: a for a, n in APPS.items()}
         for one in found:
             own = one["server"] == "business"
-            if own and desk.file.is_file():
+            if reconcile and own and desk.file.is_file():
                 self.settle(one["id"], business.happened(desk.file, one["id"]))
                 continue
             tool, call = one["tool"], one["call"]
@@ -153,7 +153,7 @@ class Tower:
         with closing(journal.db):
             once.settle(journal, ident, happened)
 
-    def waiting(self):
+    def waiting(self, *, reconcile=True):
         desk, out = self.desk, []
         for card in list(desk.cards.values()):
             if card["state"] == "waiting":
@@ -166,7 +166,7 @@ class Tower:
                 out.append({"kind": kind, "id": asked["id"], "run": run["id"], "for": run["name" if kind == "flows" else "ask"][:200], "what": asked["label"], "details": asked["details"], "touched": asked.get("touched"), "final": asked.get("final"),
                             "since": asked.get("at"), "deed": asked.get("kind") or ("change" if asked.get("changes") else "send"),
                             "left": asked.get("left") or [], "doubt": asked.get("doubt") or []})
-        return [{**w, "who": CALLED[w["kind"]]} for w in out] + self.unsure()
+        return [{**w, "who": CALLED[w["kind"]]} for w in out] + self.unsure(reconcile=reconcile)
 
     def done(self):
         since, out = time.time() - DAY, []
