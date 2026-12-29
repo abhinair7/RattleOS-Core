@@ -912,6 +912,8 @@ def interpret(text, state, context):
         return reply("solve", "Preparing a ticketing system.", text="Build a ticket system for incoming requests, with urgency, assignment and resolution dates.", explicit_build=True)
     if re.fullmatch(r"(?:make|build|create) (?:a |an |my |our )?(?:mcp|m c p|model context protocol)(?: server| tool)?", s):
         return show("mcpdraft")
+    if re.fullmatch(r"(?:please )?(?:(?:show|open|test) )?(?:predictions|(?:check|audit) (?:my |our |messy )?erp(?: data)?|predict (?:defects|equipment failure)|forecast (?:weekly |monthly |next month )?(?:demand|sales)|predict (?:late orders|order delays)|which orders (?:are likely to|will) ship late)", s):
+        return show("predictions")
     mail_source = re.search(r"\b(?:e ?mails?|inbox)\b", s) or "@" in raw
     periods = re.findall(r"\b\d{4}-\d{2}(?:-\d{2})?\b", raw)
     month = len(periods) == 1 and re.fullmatch(r"\d{4}-(?:0[1-9]|1[0-2])", periods[0])
@@ -921,7 +923,9 @@ def interpret(text, state, context):
             return reply("help", "Choose one month in YYYY-MM format for the email report.")
         # Preserve explicit addresses and dates from the original utterance. Never guess
         # the identity of a named person; the import shows exact addresses for review.
-        senders = list(dict.fromkeys(re.findall(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}", raw)))[:50]
+        senders = list(dict.fromkeys(re.findall(r"[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}", raw)))
+        if len(senders) > 50:
+            return reply("help", "Choose up to 50 sender addresses per report.")
         period = month[0] if month else "last" if re.search(r"\b(?:last|previous) month\b", s) else "current"
         return dict(show("mailreport", "monthly"), given={"senders": senders, "period": period})
     if re.fullmatch(r"automate (?:my |our |the )?(?:e ?mails?|inbox)", s):

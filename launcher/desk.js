@@ -3,6 +3,7 @@
 /* The apps */
 const APPS = {
   overview: { name: 'Overview', size: [1100, 700], full: true, icon: 'M4 19V11M10 19V5M16 19v-6M21 19H3', make: overview },
+  predictions: { name: 'Predictions', size: [960, 760], icon: 'M4 4v16h16M7 15l4-5 4 2 5-7', make: predictionWindow },
   mailreport: { name: "Monthly email findings", size: [1000, 740], icon: "M4 5h16v14H4zM4 6l8 6 8-6", make: mailReportWindow },
   mcpdraft: { name: 'Build an MCP', size: [900, 730], icon: 'M4 8h16v11H4zM9 8V5h6v3', make: mcpDraftWindow },
   builder: { name: 'Builder', size: [1120, 760], icon: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.600 10.800c.7.5 1.100 1.300 1.100 2.200h5c0-.9.4-1.700 1.100-2.200A6 6 0 0 0 12 3z', make: w => builder(w) },
@@ -98,7 +99,7 @@ const TOOLS = Object.fromEntries([
 const DESKTOP = ['overview', 'assistant', 'documents', 'reports', 'builder', 'shield'];
 const GROUPS = [
   ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'maintenance', 'customers', 'orders', 'stock', 'invoices', 'bring']],
-  ['Look and ask', ['assistant', 'memory', 'work', 'reports', 'documents', TOOLS.query]],
+  ['Look and ask', ['assistant', 'memory', 'work', 'predictions', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
   ['Models', ['prompts', 'tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],

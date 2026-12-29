@@ -30,12 +30,17 @@ vm.runInContext(fs.readFileSync('launcher/page/home.js','utf8'), box);
 (async () => {
   const evaluate = s => vm.runInContext(s, box);
   assert.equal(evaluate('homeOpportunity({})'), null);
+  assert.equal(evaluate('homeExposure({})'), null);
+  const issue = evaluate('homeExposure({summary:{needs:[{kind:"ship",money:900,orders:[4]},{kind:"owed",money:300,invoices:[7]},{kind:"part",money:600,orders:[2]},{kind:"late",money:600,orders:[2]}]}})');
+  assert.equal(issue.cents,600); assert.equal(issue.app,'supply');
+  assert.equal(evaluate('homeExposure({summary:{needs:[{kind:"owed",money:300,invoices:[7]}]}}).app'), 'invoices');
+  assert.equal(evaluate('homeExposure({summary:{needs:[{kind:"owed",money:300,invoices:[]}]}})'),null);
   assert.equal(evaluate('attentionLine({})'), '');
   assert.match(evaluate('attentionLine({decisions:3})'), /3 decisions/);
   assert.match(evaluate('attentionLine({stopped:true,decisions:3})'), /paused/);
   assert.match(evaluate('attentionLine({uncertain:1,decisions:3})'), /unconfirmed/);
   const goals = evaluate('homeGoals({})');
-  assert.equal(goals.kids[1].kids[0].length, 6);
+  assert.equal(goals.kids[1].kids[0].length, 7);
   assert.equal(goals.kids[1].kids[0][0].props['aria-label'], 'Monthly findings from emails');
   assert.equal(evaluate('homeOpportunity({company:{},materials:[{}]}).app'), 'supply');
   assert.equal(evaluate('homeOpportunity({company:{}}).app'), 'industry');

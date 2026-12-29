@@ -95,6 +95,7 @@ def report(body):
         known.add(key)
         grouped[row["sender"]].append(row)
     return {"month": month, "groups": [{"sender": s, "messages": grouped[s]} for s in people],
+            "missing_senders": [s for s in people if not grouped[s]],
             "matched": sum(map(len, grouped.values())), "duplicates": duplicates,
             "missing_findings": sum(not r["findings"] for group in grouped.values() for r in group),
             "scope": "Selected CSV rows only; dates use the calendar date in each record. Exact duplicate rows collapsed; no external mailbox, AI inference, or sending."}

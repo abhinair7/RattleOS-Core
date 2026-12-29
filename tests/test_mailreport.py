@@ -119,3 +119,18 @@ class MailReport(unittest.TestCase):
             self.assertIn(claim, prompt)
             self.assertNotIn(opposite, prompt)
             self.assertNotIn("Restricted", prompt)
+
+    def test_unmatched_people_are_never_silently_dropped(self):
+        body = dict(self.body(), senders=["A@example.com", "C@example.com", "c@example.com"])
+        result = mailreport.report(body)
+        self.assertEqual(result["missing_senders"], ["c@example.com"])
+        self.assertEqual([len(g["messages"]) for g in result["groups"]], [2, 0])
+        agent = Mock()
+        with self.assertRaisesRegex(ValueError, "selected senders"):
+            synthesize(SimpleNamespace(agents=agent), body)
+        agent.models.assert_not_called()
+        agent.start.assert_not_called()
+        people = ", ".join(f"{n}@a.co" for n in range(51))
+        action = voice.understand("Summarize emails this month from " + people, {})
+        self.assertEqual(action["kind"], "help")
+        self.assertNotIn("given", action)

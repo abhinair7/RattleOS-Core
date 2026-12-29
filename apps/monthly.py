@@ -1,8 +1,10 @@
 """Read a dedicated synced Maildir and produce a private monthly findings file."""
 import argparse
+import base64
 import csv
 from datetime import date, timedelta
 from email import policy
+from email.errors import MessageError
 from email.parser import BytesParser
 from email.utils import parsedate_to_datetime
 import io
@@ -17,6 +19,55 @@ from apps.mailreport import address, report
 
 def previous(today):
     return (today.replace(day=1) - timedelta(days=1)).isoformat()[:7]
+
+
+MAIL_ERRORS = (ValueError, TypeError, LookupError, AttributeError, OverflowError, RecursionError, MessageError)
+
+
+def message(raw, people=None, month=None):
+    """Read the declared author, calendar date and plain body. Ignore all attachments."""
+    msg = BytesParser(policy=policy.default).parsebytes(raw)
+    if len(msg.get_all("From", [])) != 1 or len(msg.get_all("Date", [])) != 1:
+        raise ValueError
+    sender = address(str(msg["From"]))
+    if people is not None and sender not in people:
+        return None
+    when = str(msg["Date"])
+    day = parsedate_to_datetime(when).date()
+    if month is not None and day.isoformat()[:7] != month:
+        return None
+    part = msg.get_body(preferencelist=("plain",))
+    body = part.get_content(errors="strict") if part else ""
+    subject = str(msg.get("Subject", ""))
+    if (msg.defects or (part and part.defects) or len(body) > 12000 or len(subject) > 300
+            or "\x00" in subject + body):
+        raise ValueError
+    return sender, when, subject, body
+
+
+def import_messages(body):
+    """Import only bytes selected in the file picker. Never accept a filesystem path."""
+    files = body.get("messages")
+    if set(body) != {"messages"} or not isinstance(files, list) or not 1 <= len(files) <= 100:
+        raise ValueError("Select 1–100 saved .eml messages.")
+    data = io.StringIO()
+    writer = csv.writer(data)
+    writer.writerow(["sender", "date", "subject", "body"])
+    size = 0
+    for index, encoded in enumerate(files, 1):
+        if not isinstance(encoded, str) or not 0 < len(encoded) <= 1_333_336:
+            raise ValueError(f"Check message {index}. Select saved mail under 1 MB combined.")
+        try:
+            raw = base64.b64decode(encoded, validate=True)
+            size += len(raw)
+            if size > 1_000_000:
+                raise ValueError
+            writer.writerow(message(raw))
+        except MAIL_ERRORS:
+            raise ValueError(f"Check message {index}. Include one From address and date per file and stay under 1 MB combined.") from None
+        if data.tell() > 1_000_000:
+            raise ValueError("Select fewer messages to keep the import under one million characters.")
+    return {"csv": data.getvalue()}
 
 
 def collect(folder, senders, month):
@@ -47,24 +98,13 @@ def collect(folder, senders, month):
                     skipped += 1
                     continue
                 try:
-                    msg = BytesParser(policy=policy.default).parsebytes(raw)
-                    if len(msg.get_all("From", [])) != 1 or len(msg.get_all("Date", [])) != 1:
-                        raise ValueError
-                    sender = address(str(msg["From"]))
-                    if sender not in people:
+                    row = message(raw, people, month)
+                    if row is None:
                         continue
-                    when = str(msg["Date"])
-                    if parsedate_to_datetime(when).date().isoformat()[:7] != month:
-                        continue
-                    part = msg.get_body(preferencelist=("plain",))
-                    body = part.get_content() if part else ""
-                    subject = str(msg.get("Subject", ""))
-                    if len(body) > 12000 or len(subject) > 300:
-                        raise ValueError
-                except (ValueError, TypeError, LookupError, AttributeError, OverflowError, RecursionError):
+                except MAIL_ERRORS:
                     skipped += 1
                     continue
-                writer.writerow([sender, when, subject, body])
+                writer.writerow(row)
                 if data.tell() > 1_000_000:
                     raise ValueError("Reduce the selection to under one million characters.")
         finally:
@@ -77,8 +117,8 @@ def collect(folder, senders, month):
 def publish(result, output):
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     target = output / (result["month"] + ".json")
-    if result["skipped_files"] or result["missing_findings"] or not result["matched"]:
-        raise ValueError("Incomplete report. Review skipped files, missing bodies or empty selection with --preview.")
+    if result["skipped_files"] or result["missing_findings"] or result["missing_senders"] or not result["matched"]:
+        raise ValueError("Incomplete report. Check missing senders, skipped files and missing bodies with --preview.")
     with tempfile.NamedTemporaryFile(dir=output, mode="w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, ensure_ascii=False)
         f.flush()
@@ -98,7 +138,8 @@ def main():
     args = parser.parse_args()
     try:
         result = collect(args.maildir, args.sender, args.month)
-        print({key: result[key] for key in ("month", "matched", "duplicates", "missing_findings", "skipped_files")})
+        counts = {key: result[key] for key in ("month", "matched", "duplicates", "missing_findings", "skipped_files")}
+        print(dict(counts, missing_senders=len(result["missing_senders"]), selected_senders=len(result["groups"])))
         if args.save_to:
             print(publish(result, args.save_to))
     except (OSError, ValueError) as exc:

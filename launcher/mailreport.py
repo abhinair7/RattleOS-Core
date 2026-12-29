@@ -11,6 +11,8 @@ def synthesize(desk, body):
         raise ValueError("No messages match this report.")
     if selection["missing_findings"] == selection["matched"]:
         raise ValueError("No findings to summarize. Include message bodies in the export.")
+    if selection["missing_senders"]:
+        raise ValueError("Some selected senders have no messages this month. Check your selection before synthesis.")
     payload = json.dumps(selection, ensure_ascii=False)
     ask = ("Create an executive monthly findings report from the following selected email export. "
            "Group related findings and disagreements, list follow-ups, cite CSV row numbers for every claim, "

@@ -32,6 +32,38 @@ function under() {
 }
 // Show a concrete pilot from the records that actually exist. The estimates are editable
 // scenario assumptions, not model benchmarks, and nothing is connected or deployed here.
+function homeExposure(state) {
+  const kinds = {
+    owed: ['in overdue invoices', 'invoices', 'Check the payment ledger before following up.'],
+    stopped: ['in orders waiting on stopped equipment', 'maintenance', 'Check the stop and the affected jobs.'],
+    delivery: ['in orders waiting on a late delivery', 'supply', 'Confirm the supplier’s arrival date.'],
+    part: ['in orders waiting on materials', 'supply', 'Verify stock and open purchases before reordering.'],
+    late: ['in orders waiting on late work', 'production', 'Check the schedule and remaining steps.'],
+    missing: ['in orders with a production gap', 'orders', 'Review the missing work against stock.'],
+    ship: ['in orders ready to ship', 'orders', 'Confirm availability before dispatch.']
+  };
+  const candidates = (state.summary?.needs || []).filter(n => Object.hasOwn(kinds, n.kind) &&
+    Number.isSafeInteger(n.money) && n.money > 0 && (n.kind === 'owed' ? n.invoices?.length : n.orders?.length));
+  const issue = candidates.sort((a, b) => Number(a.kind === 'ship') - Number(b.kind === 'ship') || b.money - a.money)[0];
+  if (!issue) return null;
+  const [heading, app, check] = kinds[issue.kind];
+  const ids = issue.kind === 'owed' ? issue.invoices : issue.orders;
+  return { heading, app, check, cents: issue.money, ids, label: issue.kind === 'owed' ? 'Invoices' : 'Orders',
+    reason: issue.customer || issue.machine || issue.material || issue.product || '', since: issue.since };
+}
+
+function exposurePanel(state) {
+  const issue = homeExposure(state);
+  if (!issue || !state.company?.currency) return null;
+  return h('section', { class: 'home-pilot exposure', 'aria-label': 'Money in the records' },
+    h('h2', {}, money(issue.cents) + ' ' + issue.heading),
+    h('p', {}, [issue.reason, issue.since && 'Since ' + issue.since, issue.check].filter(Boolean).join(' · ')),
+    h('details', {}, h('summary', {}, 'How do we know?'),
+      h('p', {}, issue.label + ' · ' + issue.ids.join(', ')),
+      h('p', { class: 'dim' }, 'Recorded face value. Several problems may affect the same order, so amounts are never added across causes. Actual losses and recoveries are unknown.')),
+    h('button', { type: 'button', class: 'home-send', onclick: () => launch(issue.app) }, 'Review ' + issue.label.toLowerCase()));
+}
+
 function homeOpportunity(state) {
   if (!state.company) return null;
   const customers = state.customers?.length || 0, orders = state.orders?.length || 0;
@@ -257,6 +289,7 @@ function homeGoals(state) {
     ['Automate repetitive work', 'Build a workflow from a recurring business problem.', () => launch('builder')],
     ['Build a customer-service agent', 'Prepare a source-backed assistant with read-only access.', () => launch('agents', { task: 'Prepare a read-only customer service assistant. Use approved knowledge and cite sources; escalate when unsure. Never send messages or change records.' })],
     ['Build an MCP tool', 'Generate and test a local read-only data tool.', () => launch('mcpdraft')],
+    ['Forecast demand or check order risk', 'Test a prediction on past records before relying on it.', () => launch('predictions')],
     ['Find opportunities for AI', 'Identify useful projects based on the company and its industry.', () => launch('industry')]
   ];
   return h('section', { class: 'home-goals', 'aria-label': 'Start with a business outcome' },
@@ -305,7 +338,7 @@ function home() {
   talk.today = h('section', { id: 'today', hidden: true });
   talk.attention = h('button', { type: 'button', hidden: true, class: 'attention', onclick: () => launch('work') });
   const pilot = homeOpportunity(S);
-  $('front').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, h('button', { type: 'submit', class: 'home-send', 'aria-label': 'Ask or prepare action' }, 'Go'), speak_), talk.attention, draftPrompt(), talk.turns, talk.today, homeGoals(S), pilot && homePilot(pilot, S), h('div', { id: 'under', 'aria-label': 'Suggestions' }));
+  $('front').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, h('button', { type: 'submit', class: 'home-send', 'aria-label': 'Ask or prepare action' }, 'Go'), speak_), talk.attention, draftPrompt(), talk.turns, talk.today, ...[exposurePanel(S)].filter(Boolean), homeGoals(S), ...[pilot && homePilot(pilot, S)].filter(Boolean), h('div', { id: 'under', 'aria-label': 'Suggestions' }));
   under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
