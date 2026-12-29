@@ -1,0 +1,53 @@
+name: Optional service tests
+on:
+  push:
+    branches: [codex/optional-services-29f509c]
+permissions:
+  contents: read
+jobs:
+  services:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 29f509c6d16617ad0c385519a817347c90d69907
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+      - name: Build the host test projection and engine from the published commit
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = 29f509c6d16617ad0c385519a817347c90d69907
+          python3 -m pip install -r requirements.txt uv
+          make host
+          CARGO_TARGET_DIR="$PWD/.build/engine" cargo build --release --locked --manifest-path engine/Cargo.toml
+      - name: Test temporary PostgreSQL databases on loopback
+        run: |
+          set -euo pipefail
+          export RATTLEOS_POSTGRES="$(pg_config --bindir)"
+          test -x "$RATTLEOS_POSTGRES/initdb"
+          "$RATTLEOS_POSTGRES/postgres" --version
+          python3 - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_servers.OnPostgres")
+          results = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not results.wasSuccessful() or results.skipped or results.testsRun != 9:
+              raise SystemExit(1)
+          PY
+      - name: Test the locked Grafana and OPC UA clients against local fixtures
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          export RATTLEOS_TEST_TOOLS="$RUNNER_TEMP/labtools"
+          python3 -m infra.install "$RATTLEOS_TEST_TOOLS" grafana
+          python3 -m infra.install "$RATTLEOS_TEST_TOOLS" opcua
+          python3 - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_factory.FactoryTest")
+          results = unittest.TextTestRunner(verbosity=2).run(suite)
+          if not results.wasSuccessful() or results.skipped or results.testsRun != 3:
+              raise SystemExit(1)
+          PY
