@@ -9,6 +9,12 @@ make check
 
 Python 3.9 is enough for the desktop on an Apple silicon Mac. Changing the kernel needs Rust and the steps in [docs/KERNEL.md](docs/KERNEL.md).
 
+## Test the optional services
+
+The [Optional service tests](.github/workflows/optional-services.yml) job runs for pull requests and can also be started from Actions. It checks the server, factory, offsite backup and scale suites on a disposable Ubuntu runner. A skipped test fails this job.
+
+The tests start temporary PostgreSQL databases and connect Grafana and OPC UA clients to local fixtures. Restic backs up a sample company to a temporary directory. The job needs no customer credentials or production endpoints. The separate Linux proof build still requires its own runner.
+
 ## Where things are
 
 | Folder | What is in it |

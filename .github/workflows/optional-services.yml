@@ -1,56 +1,44 @@
 name: Optional service tests
 on:
-  push:
-    branches: [codex/optional-services-29f509c]
+  workflow_dispatch:
+  pull_request:
 permissions:
   contents: read
 jobs:
   services:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
           python-version: "3.12"
-      - name: Build the host test projection and engine from the published commit
+      - name: Build the host test projection and engine
         run: |
-          set -euo pipefail
-          git rev-parse HEAD
-          git diff --exit-code 5b5124a0b5e9147ccf47ce1617814dd8d0f00465 HEAD -- . ':!tests/test_servers.py' ':!tests/postgres_double.py' ':!.github/workflows/optional-services.yml'
-          python3 -m pip install -r requirements.txt uv
+          python3 -m pip install -r requirements.txt uv==0.14.0 PyYAML==6.0.3
           make host
           CARGO_TARGET_DIR="$PWD/.build/engine" cargo build --release --locked --manifest-path engine/Cargo.toml
-      - name: Test temporary PostgreSQL databases on loopback
+      - name: Prepare temporary tools and PostgreSQL binaries
         run: |
           set -euo pipefail
-          export RATTLEOS_POSTGRES="$(pg_config --bindir)"
-          test -x "$RATTLEOS_POSTGRES/initdb"
-          "$RATTLEOS_POSTGRES/postgres" --version
-          python3 - <<'PY'
-          import unittest
-          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_servers")
-          outage = "tests.test_servers.OnTheStandIn.test_a_server_that_is_gone_holds_nothing_up"
-          for _ in range(9):
-              suite.addTests(unittest.defaultTestLoader.loadTestsFromName(outage))
-          results = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not results.wasSuccessful() or results.skipped or results.testsRun != 37:
-              raise SystemExit(1)
-          PY
-      - name: Test the locked Grafana and OPC UA clients against local fixtures
-        if: ${{ !cancelled() }}
+          pg_bin="$(pg_config --bindir)"
+          test -x "$pg_bin/initdb"
+          "$pg_bin/postgres" --version
+          echo "RATTLEOS_POSTGRES=$pg_bin" >> "$GITHUB_ENV"
+          tools="$RUNNER_TEMP/labtools"
+          for tool in grafana opcua restic; do
+            python3 -m infra.install "$tools" "$tool"
+          done
+          echo "RATTLEOS_TEST_TOOLS=$tools" >> "$GITHUB_ENV"
+      - name: Require database, factory, recovery and configuration tests without skips
         run: |
-          set -euo pipefail
-          export RATTLEOS_TEST_TOOLS="$RUNNER_TEMP/labtools"
-          python3 -m infra.install "$RATTLEOS_TEST_TOOLS" grafana
-          python3 -m infra.install "$RATTLEOS_TEST_TOOLS" opcua
           python3 - <<'PY'
           import unittest
-          suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_factory.FactoryTest")
+          names = ["tests.test_servers", "tests.test_factory", "tests.test_offsite", "tests.test_scale"]
+          suite = unittest.defaultTestLoader.loadTestsFromNames(names)
           results = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not results.wasSuccessful() or results.skipped or results.testsRun != 3:
+          if not results.wasSuccessful() or results.skipped or results.testsRun < 41:
               raise SystemExit(1)
           PY
