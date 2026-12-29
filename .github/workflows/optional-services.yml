@@ -20,7 +20,7 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          git diff --exit-code 5b5124a0b5e9147ccf47ce1617814dd8d0f00465 HEAD -- . ':!tests/test_servers.py' ':!.github/workflows/optional-services.yml'
+          git diff --exit-code 5b5124a0b5e9147ccf47ce1617814dd8d0f00465 HEAD -- . ':!tests/test_servers.py' ':!tests/postgres_double.py' ':!.github/workflows/optional-services.yml'
           python3 -m pip install -r requirements.txt uv
           make host
           CARGO_TARGET_DIR="$PWD/.build/engine" cargo build --release --locked --manifest-path engine/Cargo.toml
@@ -31,11 +31,13 @@ jobs:
           test -x "$RATTLEOS_POSTGRES/initdb"
           "$RATTLEOS_POSTGRES/postgres" --version
           python3 - <<'PY'
-          import faulthandler, unittest
-          faulthandler.dump_traceback_later(60, repeat=True)
+          import unittest
           suite = unittest.defaultTestLoader.loadTestsFromName("tests.test_servers")
+          outage = "tests.test_servers.OnTheStandIn.test_a_server_that_is_gone_holds_nothing_up"
+          for _ in range(9):
+              suite.addTests(unittest.defaultTestLoader.loadTestsFromName(outage))
           results = unittest.TextTestRunner(verbosity=2).run(suite)
-          if not results.wasSuccessful() or results.skipped or results.testsRun != 28:
+          if not results.wasSuccessful() or results.skipped or results.testsRun != 37:
               raise SystemExit(1)
           PY
       - name: Test the locked Grafana and OPC UA clients against local fixtures
