@@ -93,6 +93,63 @@ def desktop(page, url):
     expect(mcp).to_contain_text("Reject unknown tool")
     mcp.get_by_role("button", name="Close", exact=True).click()
 
+    # Compare local meter readings without mixing units or retaining a stale verdict.
+    command.fill("Meter readings")
+    page.get_by_role("option", name=re.compile("Meter readings")).click()
+    compute = page.locator('.win[aria-label="Compute"]')
+    compute.get_by_label("Opening reading (kWh)").fill("47235")
+    compute.get_by_label("Closing reading (kWh)").fill("48310")
+    compute.get_by_label("Elapsed hours").fill("100")
+    compute.get_by_label("Optional limit (kWh)").fill("1000")
+    compute.get_by_role("button", name="Check usage").click()
+    status = compute.get_by_role("status")
+    expect(status).to_contain_text("1,075 kWh used")
+    expect(status).to_contain_text("75 kWh over the limit")
+    expect(status).to_contain_text("10.75 kW")
+    page.screenshot(path=str(EVIDENCE / "meter-readings.png"))
+    compute.get_by_label("Closing reading (kWh)").fill("42")
+    expect(status).to_be_empty()
+    compute.get_by_role("button", name="Check usage").click()
+    expect(status).to_contain_text("lower")
+    compute.get_by_label("Meter type").select_option("water")
+    expect(compute.get_by_label("Opening reading (L)")).to_have_value("")
+    expect(status).to_be_empty()
+    compute.get_by_label("Opening reading (L)").fill("8.9")
+    compute.get_by_label("Closing reading (L)").fill("10.1")
+    compute.get_by_label("Elapsed hours").fill("2")
+    compute.get_by_role("button", name="Check usage").click()
+    expect(status).to_contain_text("0.6 L/h")
+    compute.locator('button[aria-label="Close"]').click()
+    expect(compute).not_to_be_visible()
+
+    page.evaluate("""async () => {
+      const headers = {'X-Token': sessionStorage.getItem('token')};
+      const uploaded = await fetch('/api/desk/documents', {method: 'POST',
+        headers: {...headers, 'X-Name': 'Private sample.txt'}, body: 'Synthetic restricted example.'});
+      if (!uploaded.ok) throw Error(await uploaded.text());
+      const {added} = await uploaded.json();
+      const restricted = await fetch('/api/desk/document', {method: 'POST', headers,
+        body: JSON.stringify({id: added, apps: [], stays: true})});
+      if (!restricted.ok) throw Error(await restricted.text());
+    }""")
+    # A previous grant must not select that file for future agents.
+    command.fill("Agents")
+    page.get_by_role("option", name=re.compile("^Agents")).click()
+    agents = page.locator('.win[aria-label="Agents"]')
+    template = agents.get_by_role("button", name="Answer questions from documents")
+    template.click()
+    handbook = agents.get_by_role("checkbox", name="Pilot test handbook.txt")
+    expect(handbook).not_to_be_checked()
+    expect(agents).to_contain_text("No documents selected.")
+    expect(agents.get_by_role("button", name="Review access for Private sample.txt")).to_be_visible()
+    expect(agents.get_by_role("checkbox", name="Private sample.txt")).to_have_count(0)
+    handbook.check()
+    expect(agents).to_contain_text("1 document selected for this task.")
+    agents.get_by_role("button", name="New agent", exact=True).click()
+    template.click()
+    expect(handbook).not_to_be_checked()
+    agents.locator('button[aria-label="Close"]').click()
+
     def customers():
         # Read back through the real authenticated local API after each UI decision.
         # Never export the key or include it in a screenshot/log.
@@ -119,6 +176,45 @@ def desktop(page, url):
     page.screenshot(path=str(EVIDENCE / "approval.png"))
 
 
+def correct_answer(page, home):
+    """Replay a saved synthetic trial. Use the live desk for edits and rechecks."""
+    sys.path.insert(0, str(ROOT))
+    from launcher.tune import Tune, write
+
+    trial = Tune(Path(home) / "company", None)
+    questions = trial.keep([dict(ask="Refund window?", answers=["30 days"], checked=True)] +
+                           [dict(ask=f"Stock for part {i}?", answers=[str(i)], checked=True) for i in range(1, 40)])["questions"]
+    start = dict(model=0, way="words", count=2, size=400, rerank=False, temperature=0)
+    score = dict(right=15, of=16, low=.71, high=.99, seconds=1, tokens=12)
+    miss = dict(question=questions[0]["ask"], cause="unknown", answer="14 days")
+    result = dict(verdict="better", start=start, best=dict(start, count=4), new=score, now=dict(score, right=8),
+                  causes=[miss], chose=24, kept=16, seed=1, possible=8, tried=4, answers=96, seconds=96,
+                  p=.016, low=.1, high=.7, won=7, lost=0, pace=dict(times=1, p=1))
+    write(trial.home / "result.json", dict(id="fixture", models=["Fixture"], result=result,
+                                          checked_version=trial.checked_version(questions)))
+    page.get_by_role("combobox").fill("Best setup")
+    page.get_by_role("option", name=re.compile("^Best setup")).click()
+    setup = page.locator('.win[aria-label="Best setup"]')
+    use = setup.get_by_role("button", name="Use this setup")
+    expect(use).to_be_visible()
+    setup.locator(".causes summary").click()
+    setup.get_by_role("button", name="Review expected answer").click()
+    answer = setup.get_by_label("What a right answer holds").first
+    expect(answer).to_be_focused()
+    expect(answer).to_have_value("30 days")
+    answer.fill("14 days")
+    setup.get_by_role("tab", name="Test", exact=True).click()
+    expect(setup).to_contain_text("Save your corrections first")
+    setup.get_by_role("button", name="Go to questions").click()
+    save = setup.get_by_role("button", name="Save", exact=True)
+    save.click()
+    expect(save).to_be_disabled()
+    setup.get_by_role("tab", name="Result", exact=True).click()
+    expect(setup).to_contain_text("These results are historical")
+    expect(use).to_have_count(0)
+    assert trial.questions()[0]["answers"] == ["14 days"]
+
+
 def main():
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rattle-browser-") as home, sync_playwright() as pw:
@@ -142,6 +238,7 @@ def main():
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     replay(page)
                     desktop(page, link.group())
+                    correct_answer(page, home)
                     assert not errors, errors
                     print("Browser replay, sample setup, inference, knowledge readiness, typed assistance, decline, approval and readback passed.")
                 finally:

@@ -2,6 +2,12 @@
 
 For whoever goes on from here, a person or an AI with an empty memory. Read this first, then [AGENTS.md](../AGENTS.md) for who has which files, and [PLAN.md](PLAN.md) for the design. Rewrite it whenever a piece of work ends. Last updated on 28 December 2026.
 
+## Meter readings
+
+Search for “Meter readings” or open Compute. Enter two cumulative readings from the same meter, the elapsed time and an optional limit for that interval. The view calculates the difference in kWh or litres and the average power or flow. It does not assign site consumption to individual tasks. The hardware planner shows rated power separately. The cost comparison uses the same 730-hour assumption as the engine.
+
+Run `python3 ci/check.py test_meter_interval page type` for arithmetic and page checks. The Chromium scenario checks both units, a backwards register, clearing stale results and a target comparison. The source is manual input. No sensor calibration or measurement uncertainty is inferred.
+
 ## 28 December handoff after a422217
 
 Start with `python3 examples/gate/try.py` and repeat with `--limit 20`. The sample shop logs writes independently and answers a final price query. The offline page in `examples/gate/index.html` replays three recorded runs. Refresh them with `python3 examples/gate/capture.py`. The example test compares the recordings with fresh results.
