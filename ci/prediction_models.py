@@ -27,7 +27,10 @@ def main():
             result = prediction.run(desk, example)
             if result["used"] != direct["used"]:
                 raise RuntimeError("The worker and the local API disagree on the example.")
-            if name not in [r["name"] for r in result["methods"]] or not result["requires_review"]:
+            expected = {name}
+            if task == "risk":
+                expected.update({"Logistic regression", "Boosted trees"})
+            if not expected.issubset({r["name"] for r in result["methods"]}) or not result["requires_review"]:
                 raise RuntimeError("Specialist comparison incomplete.")
             print(json.dumps(result), flush=True)
 

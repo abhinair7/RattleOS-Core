@@ -155,6 +155,8 @@ def desktop(page, url):
     prediction.get_by_role("button", name="Try weekly demand").click()
     expect(prediction).to_contain_text("Recent trend beat the baseline")
     expect(prediction).to_contain_text("218.5 demand")
+    expect(prediction).not_to_contain_text("[object HTML")
+    expect(prediction).to_contain_text("Under 20 test dates")
     with page.expect_download() as download:
         prediction.get_by_role("button", name="Download predictions").click()
     assert "62,2026-03-02,218.5" in download.value.path().read_text()
@@ -179,6 +181,7 @@ def desktop(page, url):
     expect(prediction).to_contain_text("5 parts have a complete daily series")
     prediction.get_by_text("What needs attention?", exact=True).click()
     expect(prediction.get_by_role("table")).to_be_visible()
+    expect(prediction.get_by_label("Eligible part")).to_be_visible()
     prediction.get_by_role("button", name="Use daily sales for this part").click()
     expect(prediction).to_contain_text("demand for 2026-12-01")
     prediction.get_by_label("Acceptable error").fill("1.25")

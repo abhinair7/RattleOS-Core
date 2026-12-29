@@ -163,3 +163,18 @@ class Predictions(unittest.TestCase):
             with self.assertRaises(ValueError):
                 predictions.run(dict(case(), csv=csv))
         self.assertEqual(case("risk")["candidates"], ["backlog"])
+
+    def test_paired_time_diagnostics_cover_every_test_row(self):
+        for task in ("forecast", "risk"):
+            result = predictions.run(case(task))
+            checks = result["diagnostics"]
+            first, last = checks["periods"]
+            self.assertLess(first["end"], last["start"])
+            for field, name in (("score", "selected"), ("baseline", "baseline")):
+                overall = sum(p[field]*p["count"] for p in checks["periods"]) / result["test_rows"]
+                expected = next(m["test"] for m in result["methods"] if m["name"] == result[name])
+                self.assertAlmostEqual(overall, expected)
+            bins = checks["calibration"]
+            self.assertEqual(sum(c["count"] for c in bins), result["test_rows"] if task == "risk" else 0)
+            if task == "risk":
+                self.assertEqual(sum(c["count"] * c["event_rate"] for c in bins), 11)

@@ -2,7 +2,7 @@
 
 On Home, choose **Forecast demand or check order risk**. Choose **Try late orders**. With one review per day, how many delays would you catch? Increase the limit to two. If someone can already check every order, a better ranking saves no reviews.
 
-Use the [portable demo](https://github.com/abhinair7/RattleOS-Core/releases) for an offline replay when published. To compute the results yourself, run these from the extracted demo folder or repository root. The built-in methods use Python 3.9+ and the standard library.
+Use the [portable demo](https://github.com/abhinair7/RattleOS-Core/releases/download/decision-demo-v0.1.0-preview.1/RattleOS-Decision-Demo.zip) for an offline replay. To compute the results yourself, run these from the extracted demo folder or repository root. The built-in methods use Python 3.9+ and the standard library.
 
 ```sh
 python3 -m apps.predictions --task risk --date date --target late --feature backlog --reviews-per-day 1 < examples/predictions/risk.csv
@@ -78,3 +78,33 @@ python3 ci/prediction_models.py
 This integration check needs **both** files. For a single desktop comparison, set the variable to the absolute folder path before starting the desktop, then choose the installed model. The loader checks the [pinned SHA-256 digests](../apps/specialists.py) before use. Downloads occur during provisioning. The comparison uses local files only.
 
 The desktop runs one optional comparison at a time with a three-minute deadline, a 512-row limit and checks for company restrictions. The standalone CLI accepts `--models /absolute/path` in a trusted environment and runs in the calling process, outside the desktop policy and timeout. Use synthetic examples first.
+
+## Test outside the selection period
+
+A lower score on a small test can disappear in the next month. Open **How do we know?** to compare the selected method with the baseline on both halves of the test. For a binary outcome, inspect mean predictions against event rates in five equal-width buckets. Empty buckets are omitted. These are diagnostics on observed data. They do not recalibrate predictions or establish a confidence interval. The test is used for the fallback decision, so evaluate that policy separately on untouched future records.
+
+### Real readings, two different questions
+
+Download the [two hourly ETT files](https://github.com/zhouhaoyi/ETDataset/tree/main/ETT-small) from Zhou et al. into a scratch directory. The test checks the file hashes and every timestamp. It averages 24 hourly oil temperatures per day and drops the incomplete last day from both sites. It assumes the previous day's readings have arrived at both sites. Delays would require lagging the inputs further.
+
+Run in a separate Python environment with NumPy and scikit-learn. The optional model check in GitHub Actions also runs this script with the pinned weights and the `--models` flag. No third-party data or weights are bundled.
+
+```sh
+python3 ci/field_trial.py /path/to/ETTh1.csv /path/to/ETTh2.csv
+```
+
+**How warm tomorrow?** Start with 365 complete days. Re-select the built-in method before each of four non-overlapping 90-day windows, then issue a fresh one-day forecast after each new observation. Each window chose the last value. These are mean absolute errors across 360 predictions per site, in source units.
+
+| Site | Last value | Four-day average | Recent trend |
+| --- | ---: | ---: | ---: |
+| ETTh1 | 1.332 | 1.783 | 1.563 |
+| ETTh2 | 2.295 | 3.150 | 2.716 |
+
+**Will temperature rise?** A separate exploratory comparison fits on 270 days and tests on the final 90 days. The event means the daily average strictly increased. Lower Brier scores are better. Logistic regression uses training-only scaling, fixed regularization and no tuning. The history adds the most recent change and deviation from the seven-day mean. The other site adds its corresponding two changes, joined by date.
+
+| Site | Historical rate | Last reading | Local history | With other site |
+| --- | ---: | ---: | ---: | ---: |
+| ETTh1 | 0.248 | 0.244 | 0.217 | 0.210 |
+| ETTh2 | 0.249 | 0.249 | 0.223 | 0.206 |
+
+The optional CPU risk comparison fits regularized logistic regression and shallow boosted trees alongside TabICL on the same eligible rows. The optional trials replace one handcrafted feature with the change forecast by Chronos-Bolt Tiny, compare TabICL with logistic regression, and compare two three-input logistic students. One learns from hard labels and one from forward-only TabICL scores. The teacher sees only prior dates in each training block. No claim of independent pretraining data is possible. This is a small feasibility study on two related series. It does not reproduce a vendor benchmark, establish statistical significance or test all industrial conditions. Different feature variants share the final dates. Do not pick a deployment winner on them.

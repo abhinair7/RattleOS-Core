@@ -240,6 +240,27 @@ def run(body, specialist=None):
     return dict(result, target=body["target"], features=body.get("features", []))
 
 
+def diagnostics(rows, scores, reference, risk):
+    """Summarize paired performance across time. These are descriptive, not independent trials."""
+    dates = sorted({r[0] for r in rows})
+    split = dates[len(dates)//2]
+    periods = []
+    bins = [[] for _ in range(5)]
+    for early in (True, False):
+        pairs = [(r, v, ref) for r, v, ref in zip(rows, scores, reference) if (r[0] < split) == early]
+        def loss(p, y):
+            return (p-y)**2 if risk else abs(p-y)
+        periods.append(dict(start=pairs[0][0][0].isoformat(), end=pairs[-1][0][0].isoformat(), count=len(pairs),
+                            score=statistics.mean(loss(v, r[3]) for r, v, _ in pairs),
+                            baseline=statistics.mean(loss(ref, r[3]) for r, _, ref in pairs)))
+        if risk:
+            for row, estimate, _ in pairs:
+                bins[min(4, int(estimate * 5))].append((estimate, row[3]))
+    calibration = [dict(count=len(bucket), mean_score=statistics.mean(x for x, _ in bucket),
+                        event_rate=statistics.mean(y for _, y in bucket)) for bucket in bins if bucket]
+    return dict(periods=periods, calibration=calibration)
+
+
 def compare(task, known, future, a, b, specialist, delay=0, capacity=None, tolerance=None):
     risk = task == "risk"
     if specialist and len(known) + len(future) > 512:
@@ -252,7 +273,10 @@ def compare(task, known, future, a, b, specialist, delay=0, capacity=None, toler
             fit_counts.append(len(history))
             methods = risk_models(history, inputs)
             if specialist:
-                methods["TabICL"] = specialist.classify([(r[2], r[3]) for r in history], inputs)
+                train = [(r[2], r[3]) for r in history]
+                methods["TabICL"] = specialist.classify(train, inputs)
+                if hasattr(specialist, "controls"):
+                    methods.update(specialist.controls(train, inputs))
         else:
             # Every backtest is a separate one-step forecast. Never include its target.
             contexts = [[r[3] for r in known[max(0, i - 128):i]] for i in range(start, start + len(rows))]
@@ -290,7 +314,10 @@ def compare(task, known, future, a, b, specialist, delay=0, capacity=None, toler
     if not risk:
         residuals = sorted(abs(p - r[3]) for p, r in zip(held[used], tested))
         error = residuals[math.ceil(.8 * len(residuals)) - 1]
+    checks = diagnostics(tested, held[chosen], held[baseline], risk)
     warnings = []
+    if better and any(p["score"] >= p["baseline"] for p in checks["periods"]):
+        warnings.append("The advantage did not hold across both halves of the test. Recheck on new dates.")
     if len(set(r[0] for r in tested)) < 20:
         warnings.append("Under 20 test dates. Check the result on more new dates before relying on it.")
     impact = None
@@ -308,7 +335,7 @@ def compare(task, known, future, a, b, specialist, delay=0, capacity=None, toler
     elif tolerance is not None:
         impact = dict(tolerance=tolerance, outside=sum(v > tolerance for v in residuals),
                       baseline_outside=sum(abs(p-r[3]) > tolerance for p, r in zip(held[baseline], tested)))
-    return {"task": task, "warnings": warnings, "impact": impact, "delay_days": delay,
+    return {"task": task, "diagnostics": checks, "warnings": warnings, "impact": impact, "delay_days": delay,
             "fit_rows": fit_counts if risk else None,
             "metric": "Brier score" if risk else "Mean absolute error",
             "validation_start": known[a][0].isoformat(), "test_start": known[b][0].isoformat(),
