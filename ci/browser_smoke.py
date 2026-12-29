@@ -176,6 +176,45 @@ def desktop(page, url):
     page.screenshot(path=str(EVIDENCE / "approval.png"))
 
 
+def correct_answer(page, home):
+    """Replay a saved synthetic trial. Use the live desk for edits and rechecks."""
+    sys.path.insert(0, str(ROOT))
+    from launcher.tune import Tune, write
+
+    trial = Tune(Path(home) / "company", None)
+    questions = trial.keep([dict(ask="Refund window?", answers=["30 days"], checked=True)] +
+                           [dict(ask=f"Stock for part {i}?", answers=[str(i)], checked=True) for i in range(1, 40)])["questions"]
+    start = dict(model=0, way="words", count=2, size=400, rerank=False, temperature=0)
+    score = dict(right=15, of=16, low=.71, high=.99, seconds=1, tokens=12)
+    miss = dict(question=questions[0]["ask"], cause="unknown", answer="14 days")
+    result = dict(verdict="better", start=start, best=dict(start, count=4), new=score, now=dict(score, right=8),
+                  causes=[miss], chose=24, kept=16, seed=1, possible=8, tried=4, answers=96, seconds=96,
+                  p=.016, low=.1, high=.7, won=7, lost=0, pace=dict(times=1, p=1))
+    write(trial.home / "result.json", dict(id="fixture", models=["Fixture"], result=result,
+                                          checked_version=trial.checked_version(questions)))
+    page.get_by_role("combobox").fill("Best setup")
+    page.get_by_role("option", name=re.compile("^Best setup")).click()
+    setup = page.locator('.win[aria-label="Best setup"]')
+    use = setup.get_by_role("button", name="Use this setup")
+    expect(use).to_be_visible()
+    setup.locator(".causes summary").click()
+    setup.get_by_role("button", name="Review expected answer").click()
+    answer = setup.get_by_label("What a right answer holds").first
+    expect(answer).to_be_focused()
+    expect(answer).to_have_value("30 days")
+    answer.fill("14 days")
+    setup.get_by_role("tab", name="Test", exact=True).click()
+    expect(setup).to_contain_text("Save your corrections first")
+    setup.get_by_role("button", name="Go to questions").click()
+    save = setup.get_by_role("button", name="Save", exact=True)
+    save.click()
+    expect(save).to_be_disabled()
+    setup.get_by_role("tab", name="Result", exact=True).click()
+    expect(setup).to_contain_text("These results are historical")
+    expect(use).to_have_count(0)
+    assert trial.questions()[0]["answers"] == ["14 days"]
+
+
 def main():
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="rattle-browser-") as home, sync_playwright() as pw:
@@ -199,6 +238,7 @@ def main():
                     page.on("pageerror", lambda error: errors.append(str(error)))
                     replay(page)
                     desktop(page, link.group())
+                    correct_answer(page, home)
                     assert not errors, errors
                     print("Browser replay, sample setup, inference, knowledge readiness, typed assistance, decline, approval and readback passed.")
                 finally:

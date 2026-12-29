@@ -88,3 +88,4 @@ What was done before is in [docs/WORK_LOG.md](docs/WORK_LOG.md). Add a line here
 - Codex, 2026-12-28. Defensive credential checks for generated MCP snapshots, release archives and offline copies. Keep user data and matched values out of diagnostics.
 - Codex, 2026-12-28. Compute includes manual electricity and water meter comparisons. Keep readings local to the view and separate from estimated GPU demand. Test with tests/test_meter_interval.py and ci/browser_smoke.py.
 - Codex, 2026-12-28. Agent setup now separates task selection from persistent document grants. Exercise the restricted and selectable fixtures in ci/browser_smoke.py and the client-assertion scenario in tests/test_example.py.
+- Codex, 2026-12-28. In Best setup, review a missed answer and save corrections before retesting. Historical results cannot change defaults after checked cases change. Cover restart and rollback with tests/test_tune_guard.py and the synthetic saved trial in ci/browser_smoke.py.

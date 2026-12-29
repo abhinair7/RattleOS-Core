@@ -65,6 +65,12 @@ class Tune:
     def questions(self):
         return self.load("questions.json", [])
 
+    @staticmethod
+    def checked_version(rows):
+        """Bind a trial to reviewed cases in evaluation order. Drafts never take part."""
+        checked = [q for q in rows if q["checked"]]
+        return hashlib.sha256(json.dumps(checked, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
     def keep(self, rows):
         if not isinstance(rows, list) or len(rows) > MOST:
             raise ValueError(f"Keep at most {MOST} questions.")
@@ -78,7 +84,8 @@ class Tune:
             out.append({"id": r.get("id") if re.fullmatch(r"[0-9a-f]{8}", str(r.get("id"))) else secrets.token_hex(4), "ask": ask, "answers": [] if r.get("none") else answers, "none": bool(r.get("none")),
                         "found": str(r.get("found") or "")[:600].strip(), "where": str(r.get("where") or "")[:200], "checked": r.get("checked") is True})
         self.home.mkdir(parents=True, exist_ok=True)
-        write(self.home / "questions.json", out)
+        with self.lock:
+            write(self.home / "questions.json", out)
         return {"questions": out}
 
     @staticmethod
@@ -147,9 +154,12 @@ class Tune:
 
     def view(self):
         now, run = self.setting(), self.run or self.load("result.json", None)
-        if now:
-            now = {**now, "old": now["documents"] != self.mark(self.desk.documents.readable(APP, False))}
         questions = self.questions()
+        version = self.checked_version(questions)
+        if now:
+            now = {**now, "old": now.get("checked_version") != version or now["documents"] != self.mark(self.desk.documents.readable(APP, False))}
+        if run:
+            run = {**run, "cases_changed": run.get("checked_version") != version}
         return {"questions": questions, "sees": self.sees(sum(q["checked"] for q in questions)), "run": run, "now": now, "back": bool(self.load("use.json", {"before": []})["before"]), "fewest": FEWEST, "stopped": self.desk.halted(), "usual": {k: USUAL[k] for k in KNOBS},
                 "models": [{k: m[k] for k in ("id", "label", "place", "remote")} for m in self.desk.agents.models()], "embedders": self.desk.agents.embedders(),
                 "documents": [{"id": d["id"], "name": d["name"], "stays": bool(d["stays"]), "may": APP in d["apps"]} for d in self.desk.documents.view()["rows"]]}
@@ -225,7 +235,7 @@ class Tune:
             self.why = None
             self.job, self.asked = job, chosen
             run = self.run = {"id": secrets.token_hex(8), "at": datetime.now().isoformat(timespec="minutes"), "busy": True, "models": [m["label"] for m in chosen], "ids": [m["id"] for m in chosen], "embed": embed, "tells": tells, "documents": self.mark(wanted), "tested_ids": wanted, "remote": any(m["remote"] for m in chosen),
-                              "count": len(questions), "limit": seconds, "began": time.time(), "stage": "read", "search": None, "plan": None, "rounds": [], "done": 0, "result": None, "failed": None}
+                              "checked_version": self.checked_version(questions), "count": len(questions), "limit": seconds, "began": time.time(), "stage": "read", "search": None, "plan": None, "rounds": [], "done": 0, "result": None, "failed": None}
         threading.Thread(target=self.work, args=(job, run, wanted, chosen), daemon=True).start()
         return {"run": run}
 
@@ -333,6 +343,8 @@ class Tune:
             raise ValueError("Only a completed test can be applied while AI is enabled.")
         if not body.get("run") or body["run"] != run["id"]:
             raise ValueError("The test changed. Review the latest result first.")
+        if run.get("checked_version") != self.checked_version(self.questions()):
+            raise ValueError("Test again with the current checked questions and answers before applying this setup.")
         result = run["result"]
         if result.get("same") or result.get("verdict") not in ("better", "unclear"):
             raise ValueError("Keep the current setup. This test did not find a usable alternative.")
@@ -340,7 +352,7 @@ class Tune:
             raise ValueError("Run the test again on the current documents.")
         held, best = self.load("use.json", {"now": None, "before": []}), run["result"]["best"]
         tell = run.get("tells", [""])[best.get("tell", 0)]
-        now = {**{k: best[k] for k in KNOBS}, "model": run["ids"][best["model"]], "label": run["models"][best["model"]], "rules": f"{RULE} {tell}".strip(), "tell": tell, "embed": run["embed"], "context": run["result"].get("context"), "at": run["at"], "run": run["id"], "documents": run["documents"],
+        now = {**{k: best[k] for k in KNOBS}, "model": run["ids"][best["model"]], "label": run["models"][best["model"]], "rules": f"{RULE} {tell}".strip(), "tell": tell, "embed": run["embed"], "context": run["result"].get("context"), "at": run["at"], "run": run["id"], "documents": run["documents"], "checked_version": run["checked_version"],
                "right": run["result"]["new"]["right"], "of": run["result"]["new"]["of"], "low": run["result"]["new"]["low"], "high": run["result"]["new"]["high"], "verdict": run["result"]["verdict"]}
         self.home.mkdir(parents=True, exist_ok=True)
         write(self.home / "use.json", {"now": now, "before": ([held["now"]] + held["before"])[:20]})
