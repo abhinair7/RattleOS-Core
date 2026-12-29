@@ -7,6 +7,7 @@ on:
       - "apps/specialists.py"
       - "launcher/predict*.py"
       - "ci/prediction_models.py"
+      - "ci/field_trial.py"
       - ".github/workflows/prediction-models.yml"
 permissions:
   contents: read
@@ -34,3 +35,11 @@ jobs:
           curl -fsSL --retry 3 --max-time 150 https://huggingface.co/amazon/chronos-bolt-tiny/resolve/main/model.safetensors -o model.safetensors
       - name: Verify pinned hashes and exercise both models on synthetic records
         run: RATTLEOS_PREDICTION_MODELS="$RUNNER_TEMP/weights" python3 ci/prediction_models.py
+      - name: Compare frozen forecasts, tabular models and simple controls on public readings
+        run: |
+          set -euo pipefail
+          for site in 1 2; do
+            curl -fsSL --retry 3 --max-time 90 --max-filesize 4000000 \
+              "https://raw.githubusercontent.com/zhouhaoyi/ETDataset/main/ETT-small/ETTh${site}.csv" -o "$RUNNER_TEMP/ETTh${site}.csv"
+          done
+          python3 ci/field_trial.py "$RUNNER_TEMP/ETTh1.csv" "$RUNNER_TEMP/ETTh2.csv" --models "$RUNNER_TEMP/weights"

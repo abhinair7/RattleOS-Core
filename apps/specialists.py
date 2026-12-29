@@ -54,6 +54,23 @@ class LocalModels:
             model.fit(np.asarray(x), np.asarray(y, dtype=int))
             return model.predict_proba(np.asarray(inputs))[:, list(model.classes_).index(1)].tolist()
 
+    @staticmethod
+    def controls(training, inputs):
+        """Fit local controls afresh on the same dated prefix as TabICL."""
+        from sklearn.ensemble import GradientBoostingClassifier
+        from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+
+        x, y = zip(*training)
+        models = {
+            "Logistic regression": make_pipeline(StandardScaler(), LogisticRegression(
+                solver="liblinear", random_state=42, max_iter=500)),
+            "Boosted trees": GradientBoostingClassifier(
+                n_estimators=60, learning_rate=.08, max_depth=2, min_samples_leaf=5, random_state=42),
+        }
+        return {name: model.fit(x, y).predict_proba(inputs)[:, 1].tolist() for name, model in models.items()}
+
     def forecast(self, contexts):
         torch = self.offline()
         if self.bolt is None:

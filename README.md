@@ -4,9 +4,9 @@
 
 RattleOS tests a decision on past records before you give an agent permission to act. In the fictional order book, ranking by risk flagged **10 of 11 late orders** across 12 test dates. Taking the first order on each date flagged **6**. Try doubling the review capacity and see when the ranking stops helping.
 
-[Download the demo](https://github.com/abhinair7/RattleOS-Core/releases) · [Run the examples from source](docs/PREDICTIONS.md) · [Start the desktop](#start)
+[Download the demo](https://github.com/abhinair7/RattleOS-Core/releases/download/decision-demo-v0.1.0-preview.1/RattleOS-Decision-Demo.zip) · [Run the examples from source](docs/PREDICTIONS.md) · [Start the desktop](#start)
 
-Look for `RattleOS-Decision-Demo.zip` on Releases when published. Unzip it and open **START-HERE.html** offline. The interactive replay uses synthetic results. Recompute them with Python 3.9+ and no extra packages. The demo contains no customer records, model weights or native desktop.
+[Check the demo checksum](https://github.com/abhinair7/RattleOS-Core/releases/tag/decision-demo-v0.1.0-preview.1). Unzip it and open **START-HERE.html** offline. The interactive replay uses synthetic results. Recompute them with Python 3.9+ and no extra packages. The demo contains no customer records, model weights or native desktop.
 
 **Bring your own question.** Forecast demand from a dated CSV, [check messy ERP records](docs/PREDICTIONS.md#which-records-can-we-trust), [check a customer reply over MCP](#check-a-customer-reply-over-mcp) or [collect a month of email findings](#monthly-reports-from-a-synced-mailbox).
 

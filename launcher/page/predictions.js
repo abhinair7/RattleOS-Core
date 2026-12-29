@@ -54,7 +54,7 @@ function predictionWindow() {
           grid([['Source', x => x.table], ['Record', x => x.key], ['Check', x => x.reason]], r.issues.slice(0, 40)),
           r.issues.length > 40 && h('p', {}, 'Showing the first 40. Save the audit for all results.')),
         action('Save audit', () => save('erp-review.json', JSON.stringify(r, null, 2))),
-        r.eligible.length ? [h('label', {}, 'Eligible part', part), next] : h('p', {}, 'Resolve the source records and check again.'));
+        r.eligible.length ? h('div', {}, h('label', {}, 'Eligible part', part), next) : h('p', {}, 'Resolve the source records and check again.'));
     } catch (e) { if (request === version) audit.textContent = e.message; }
   }
   function clear() { version++; audit.replaceChildren(); form.replaceChildren(); report.replaceChildren(); }
@@ -93,8 +93,8 @@ function predictionWindow() {
           h('input', { type: 'checkbox', value: c, checked: example === 'risk' && c === 'backlog', onchange: invalidate }));
         inputs.hidden = !risk;
         inputs.replaceChildren(h('legend', {}, 'Known before the outcome'), ...fields.map(f => h('label', { class: 'tick' }, f, f.value)),
-          d.candidates.length > 0 && h('p', { class: 'dim' }, 'Numeric candidates to check · ' + d.candidates.join(', ') + '. Confirm when each was measured.'));
-        const model = risk ? 'TabICL' : 'Chronos-Bolt Tiny';
+          d.candidates.length > 0 ? h('p', { class: 'dim' }, 'Numeric candidates to check · ' + d.candidates.join(', ') + '. Confirm when each was measured.') : '');
+        const model = risk ? 'TabICL, logistic regression and boosted trees' : 'Chronos-Bolt Tiny';
         choice.replaceChildren(d.installed.includes(task.value) ? h('label', { class: 'tick' }, local, 'Also compare local ' + model + ' on CPU') :
           h('p', { class: 'dim' }, 'Built-in methods only. ' + model + ' is optional and is not configured here.'));
       }
@@ -135,16 +135,23 @@ function predictionWindow() {
             impact.caught_in_file_order + '. The ranked list had ' + impact.false_alarms + ' false alarms.' :
             impact.outside + ' of ' + r.test_rows + ' test periods missed your tolerance, compared with ' + impact.baseline_outside + ' using the last value.';
           report.replaceChildren(h('h2', {}, title), effect && h('p', {}, effect), h('p', {}, note),
-            r.warnings.map(w => h('p', { class: 'dim' }, w)),
+            ...r.warnings.map(w => h('p', { class: 'dim' }, w)),
             h('p', { class: 'dim' }, risk ? 'Highest estimates first, up to 20 rows. Scores are uncalibrated. Check each record before acting.' :
               'Typical error range ' + p.historical_error_band.map(metric).join(' to ') + '. Based on the 80th percentile of historical absolute errors. Future coverage is uncertain.'),
-            risk && grid([['CSV record', x => x.row], ['Date', x => x.date], ['Estimated risk', x => metric(100 * x.estimate) + '%']], visible),
+            risk ? grid([['CSV record', x => x.row], ['Date', x => x.date], ['Estimated risk', x => metric(100 * x.estimate) + '%']], visible) : '',
             h('details', {}, h('summary', {}, 'How do we know? · ' + r.metric),
             h('h3', {}, r.metric + ' · lower is better'),
             grid([['Method', x => x.name + (x.name === r.baseline ? ' (baseline)' : '')],
               ['Selection', x => metric(x.validation), 'num'], ['Final test', x => metric(x.test), 'num']], r.methods),
             h('p', { class: 'dim' }, r.train_rows + ' initial rows. Selection began ' + r.validation_start + ' with ' + r.validation_rows +
               ' rows. Final test began ' + r.test_start + ' with ' + r.test_rows + ' rows through ' + r.test_end + '.'),
+            h('h3', {}, 'Did ' + r.selected + ' hold up over time?'),
+            grid([['Test dates', x => x.start + ' to ' + x.end], ['Rows', x => x.count, 'num'],
+              ['Selected', x => metric(x.score), 'num'], ['Baseline', x => metric(x.baseline), 'num']], r.diagnostics.periods),
+            risk && h('details', {}, h('summary', {}, 'Did scores match outcomes?'),
+              h('p', {}, 'Selected method on the final test. Small groups can be misleading. These checks do not adjust scores.'),
+              grid([['Rows', x => x.count], ['Mean risk', x => metric(x.mean_score * 100) + '%'],
+                ['Observed', x => metric(x.event_rate * 100) + '%']], r.diagnostics.calibration)),
             risk && h('p', {}, 'Available for fitting in each round · ' + r.fit_rows.join(', ') + '. Delay · ' + r.delay_days + ' days.')),
             h('p', {}, 'Review only. No business action was taken.'),
             action('Download predictions', () => { if (current === version) save('predictions.csv', csv); }),
