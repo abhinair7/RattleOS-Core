@@ -84,6 +84,7 @@ const TOOLS = Object.fromEntries([
   ['choose', 'Choose a model', 'Which model to start with, and the research behind it', 'research recommend papers claude', 'setup'],
   ['query', 'Query data', 'Read-only SQL on the company’s records', 'sql database sqlite export csv', 'data', 'query'],
   ['plan', 'Plan GPUs', 'How many GPUs a model needs, with vLLM, SGLang, Slurm, Kubernetes and Terraform files', 'capacity vram memory kv cache cluster deploy', 'compute', 'plan'],
+  ['readings', 'Meter readings', 'Check electricity or water use against a limit', 'metrology energy power kwh liters litres', 'compute', 'readings'],
   ['load', 'Load test', 'Time every token of a running server', 'latency throughput ttft itl p99 benchmark tokens', 'compute', 'test'],
   ['gpus', 'GPU machines', 'The accelerators that are here and on the network', 'nvidia metal nodes hardware fleet', 'compute', 'machines'],
   ['servers', 'Model servers', 'Use your own vLLM, SGLang or Ollama server', 'endpoint openai compatible hosting rented cloud', 'connections', { at: 'servers' }],

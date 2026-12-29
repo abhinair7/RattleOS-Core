@@ -93,6 +93,35 @@ def desktop(page, url):
     expect(mcp).to_contain_text("Reject unknown tool")
     mcp.get_by_role("button", name="Close", exact=True).click()
 
+    # Compare local meter readings without mixing units or retaining a stale verdict.
+    command.fill("Meter readings")
+    page.get_by_role("option", name=re.compile("Meter readings")).click()
+    compute = page.locator('.win[aria-label="Compute"]')
+    compute.get_by_label("Opening reading (kWh)").fill("47235")
+    compute.get_by_label("Closing reading (kWh)").fill("48310")
+    compute.get_by_label("Elapsed hours").fill("100")
+    compute.get_by_label("Optional limit (kWh)").fill("1000")
+    compute.get_by_role("button", name="Check usage").click()
+    status = compute.get_by_role("status")
+    expect(status).to_contain_text("1,075 kWh used")
+    expect(status).to_contain_text("75 kWh over the limit")
+    expect(status).to_contain_text("10.75 kW")
+    page.screenshot(path=str(EVIDENCE / "meter-readings.png"))
+    compute.get_by_label("Closing reading (kWh)").fill("42")
+    expect(status).to_be_empty()
+    compute.get_by_role("button", name="Check usage").click()
+    expect(status).to_contain_text("lower")
+    compute.get_by_label("Meter type").select_option("water")
+    expect(compute.get_by_label("Opening reading (L)")).to_have_value("")
+    expect(status).to_be_empty()
+    compute.get_by_label("Opening reading (L)").fill("8.9")
+    compute.get_by_label("Closing reading (L)").fill("10.1")
+    compute.get_by_label("Elapsed hours").fill("2")
+    compute.get_by_role("button", name="Check usage").click()
+    expect(status).to_contain_text("0.6 L/h")
+    compute.locator('button[aria-label="Close"]').click()
+    expect(compute).not_to_be_visible()
+
     def customers():
         # Read back through the real authenticated local API after each UI decision.
         # Never export the key or include it in a screenshot/log.
