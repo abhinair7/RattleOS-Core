@@ -11,6 +11,42 @@ function mcpDraftWindow(w) {
     JSON.stringify({ provider: 'sample', symbol: 'DEMO', currency: 'USD', results: [
       { date: '2026-12-10', open: 20, high: 24, low: 19, close: 22, volume: 800 },
       { date: '2026-12-11', open: 22, high: 25, low: 21, close: 24, volume: 920 }] }, null, 2)] };
+  // The comparison stays in this view. No cost fields enter the MCP payload or the download.
+  const labels = ['Current annual license', 'Annual data provider', 'Annual operations', 'One-time integration'];
+  const costs = labels.map(() => h('input', { type: 'text', inputMode: 'decimal', maxLength: 15,
+    autocomplete: 'off', spellcheck: false, oninput: estimate }));
+  const answer = h('p', { role: 'status', 'aria-atomic': 'true' });
+  const comparison = h('details', { hidden: true }, h('summary', {}, 'Compare first-year costs'),
+    h('p', {}, 'This tool reads one historical daily snapshot. It provides no real-time feed, terminal chat or data entitlements. Check provider rights, coverage and integration needs first.'),
+    h('p', {}, 'Assume the current license can be fully retired. Use one currency, a decimal point and no separators. Enter 0 for any cost that does not apply.'),
+    h('div', { class: 'pilot-fields' }, costs.map((field, i) => h('label', {}, labels[i], field))), answer,
+    h('p', { class: 'dim' }, 'This scenario uses your figures only. Costs stay in this window. Building the tool downloads nothing automatically.'),
+    h('a', { class: 'plain', href: 'https://docs.openbb.co/python/installation/', target: '_blank', rel: 'noopener noreferrer' },
+      'Open the official OpenBB installation guide'));
+  function estimate() {
+    const entries = costs.map(field => field.value.trim());
+    // Work in integer hundredths. Even the sum of three 12-digit amounts is safe.
+    const invalid = entries.map(value => value !== '' && !/^\d{1,12}(?:\.\d{1,2})?$/.test(value));
+    costs.forEach((field, i) => field.setAttribute('aria-invalid', String(invalid[i])));
+    if (invalid.some(Boolean)) {
+      answer.textContent = 'Enter non-negative amounts with up to two decimal places. Use at most 12 whole digits.';
+      return;
+    }
+    if (entries.includes('')) {
+      answer.textContent = 'Enter all four costs to compare.';
+      return;
+    }
+    const [license, provider, operations, setup] = entries.map(value => {
+      const [whole, fraction = ''] = value.split('.');
+      return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+    });
+    const total = provider + operations + setup, net = license - total;
+    const money = cents => (Math.abs(cents) / 100).toFixed(2);
+    const summary = net > 0 ? 'Potential first-year savings of ' + money(net) :
+      net < 0 ? 'Additional first-year cost of ' + money(net) : 'First-year costs are equal';
+    answer.textContent = summary + '. Estimated replacement cost is ' + money(total) + ' in year one.';
+  }
+  estimate();
   let current = 'json';
   const result = h('div', { 'aria-live': 'polite' });
   let version = 0;
@@ -20,6 +56,7 @@ function mcpDraftWindow(w) {
   format.onchange = () => {
     drafts[current] = [name.value, description.value, data.value];
     current = format.value;
+    comparison.hidden = current !== 'openbb-daily';
     [name.value, description.value, data.value] = drafts[current];
     version++; result.replaceChildren();
     info.textContent = current === 'json' ? '' : 'The sample is fictional. Replace the JSON with one daily series. Include the provider, symbol, currency and results. Only dates, open, high, low, close and volume are kept per row. No account or network connection is used.';
@@ -46,6 +83,6 @@ function mcpDraftWindow(w) {
   } }, 'Build and test');
   return { show: h('div', { class: 'body report pilot-workspace' }, h('h1', {}, 'Build a read-only MCP tool'),
     h('p', {}, 'Use approved data only. The download contains the full snapshot. Local checks block common credential patterns but can miss sensitive data.'),
-    h('label', {}, 'Source format', format), info, h('label', {}, 'Tool name', name), h('label', {}, 'What it returns', description), h('label', {}, 'JSON data (use a non-sensitive example first)', data), run, result),
+    h('label', {}, 'Source format', format), info, comparison, h('label', {}, 'Tool name', name), h('label', {}, 'What it returns', description), h('label', {}, 'JSON data (use a non-sensitive example first)', data), run, result),
     update: () => {} };
 }

@@ -1,8 +1,18 @@
 # RattleOS
 
-**Give agents the evidence they need and enforce limits on what they can do.** Run RattleOS between your agents and their tools. Use the desktop to investigate exceptions and approve changes. A small kernel written in [Rattle](https://github.com/anthropics/rattle) enforces the decision rules.
+**If your team can check only one order today, which one should it be?**
 
-[Check a customer reply over MCP](#check-a-customer-reply-over-mcp) · [Run a monthly report](#monthly-reports-from-a-synced-mailbox) · [Security boundaries](#what-you-can-rely-on-and-what-not)
+RattleOS tests a decision on past records before you give an agent permission to act. In the fictional order book, ranking by risk flagged **10 of 11 late orders** across 12 test dates. Taking the first order on each date flagged **6**. Try doubling the review capacity and see when the ranking stops helping.
+
+[Download the demo](https://github.com/abhinair7/RattleOS-Core/releases) · [Run the examples from source](docs/PREDICTIONS.md) · [Start the desktop](#start)
+
+Look for `RattleOS-Decision-Demo.zip` on Releases when published. Unzip it and open **START-HERE.html** offline. The interactive replay uses synthetic results. Recompute them with Python 3.9+ and no extra packages. The demo contains no customer records, model weights or native desktop.
+
+**Bring your own question.** Forecast demand from a dated CSV, [check messy ERP records](docs/PREDICTIONS.md#which-records-can-we-trust), [check a customer reply over MCP](#check-a-customer-reply-over-mcp) or [collect a month of email findings](#monthly-reports-from-a-synced-mailbox).
+
+## What can an agent change?
+
+Predictions are for review. For actions, run RattleOS between your agents and their tools. A small kernel written in [Rattle](https://github.com/anthropics/rattle) enforces the decision rules. Read the [security boundaries](#what-you-can-rely-on-and-what-not) before connecting real systems.
 
 <img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
@@ -150,7 +160,7 @@ The daily workspace can also propose a concrete opportunity from the records alr
 
 Run the synthetic three-domain evaluation with `python3 examples/pilot/run.py` and paired gate comparisons with `python3 examples/pilot/governance.py` and `python3 examples/pilot/budget.py`. See [the research evaluation laboratory](docs/RESEARCH.md) for methodology, results and limitations.
 
-**Start from an outcome, not a tool.** Home offers monthly email findings, ticketing, workflow creation, customer-service assistance, MCP creation, and industry-specific opportunity discovery. Type or speak the goal. The ticketing path builds a local table and workflow after review. The MCP path generates and tests an explicitly supplied read-only JSON snapshot. The monthly email path filters imported body/subject/sender/date data, remembers sender selection only on request, and optionally drafts an executive synthesis using a model on this computer. For a synced mailbox, use the local command below.
+**Start from an outcome.** Home offers demand forecasts, order risk, monthly email findings, ticketing, workflow creation, customer-service assistance, MCP creation, and industry-specific opportunity discovery. Type or speak the goal. The ticketing path builds a local table and workflow after review. The MCP path generates and tests an explicitly supplied read-only JSON snapshot. The monthly email path filters imported body/subject/sender/date data, remembers sender selection only on request, and optionally drafts an executive synthesis using a model on this computer. For a synced mailbox, use the local command below.
 
 ### Check a customer reply over MCP
 
@@ -188,14 +198,16 @@ Choose **Build an MCP tool** and **OpenBB · Daily prices**. Replace the fiction
 
 ### Monthly reports from a synced mailbox
 
-Point the command at a dedicated, locally synced Maildir containing `cur` and `new`. Preview counts first. Repeat `--sender` for each person.
+Keep using Gmail, Outlook or any client that can export messages. In the desktop, choose **Email files or CSV** and open one UTF-8 CSV or up to 100 saved `.eml` messages, up to 1 MB combined. Choose the month and people. The report shows which selected senders are missing, even if they never appear in the export. Check the plain-text records before relying on a summary. RattleOS needs no access to your inbox for this workflow.
+
+For repeat reports, point the command at a dedicated, locally synced Maildir containing `cur` and `new`. Preview counts first. Repeat `--sender` for each person.
 
 ```sh
 python3 -m apps.monthly "$HOME/Mail/Findings" --sender analyst@example.com --preview
 python3 -m apps.monthly "$HOME/Mail/Findings" --sender analyst@example.com --save-to "$HOME/PrivateReports"
 ```
 
-The command defaults to the previous calendar month, including across a year boundary. For recurring use, run the second command monthly from this directory with your existing scheduler after sync. It installs no job. Use `--month YYYY-MM` for a specific month. Each JSON file is private to its owner by default and existing files are never replaced. Keep the output outside shared folders. Empty selections, skipped files or missing plain-text bodies block saving. Check the preview and narrow the folder if needed.
+The command defaults to the previous calendar month, including across a year boundary. For recurring use, run the second command monthly from this directory with your existing scheduler after sync. It installs no job. Use `--month YYYY-MM` for a specific month. Each JSON file is private to its owner by default and existing files are never replaced. Keep the output outside shared folders. A missing sender, an empty selection, a skipped file or a missing plain-text body blocks automatic saving. Check the preview and narrow the folder if needed.
 
 This reads local message files only. It uses the stated From address and message date, which do not authenticate a sender or prove completeness. It ignores attachments and HTML, makes no network calls and sends nothing. Limit the folder to 5,000 messages of at most 1 MB each. The selection must fit one million characters.
 

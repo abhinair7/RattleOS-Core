@@ -11,7 +11,7 @@ concurrency:
 # upstream release settings, including overflow checks.
 jobs:
   desktop:
-    runs-on: macos-15  # The prebuilt kernel is for Apple silicon.
+    runs-on: macos-26  # The prebuilt kernel is for Apple silicon.
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4

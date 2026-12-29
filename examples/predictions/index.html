@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Before we act · RattleOS</title>
+<style>
+:root{color-scheme:light;--ink:#1d2321;--muted:#555e5b;--paper:#f8f7f3;--edge:#c7ccc9;--attention:#9b390b;--track:#e1e3de;--bar:#6a7671}
+*{box-sizing:border-box}
+body{font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;background:var(--paper);color:var(--ink);margin:auto;max-width:1050px;padding:0 clamp(16px,5vw,52px)}
+header,footer,nav,.pair{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header,footer{padding:20px 0;color:var(--muted);font-size:14px}
+header{border-bottom:1px solid var(--ink)}
+header strong{font-size:21px;color:var(--ink)}
+button,a,summary{cursor:pointer;touch-action:manipulation;color:inherit;font-weight:600}
+button{font:inherit;font-weight:600;border:1px solid var(--edge);border-radius:7px;padding:9px 15px;min-height:44px;color:var(--ink);background:transparent}
+button[aria-pressed=true]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+button:hover{border-color:var(--ink)}
+:focus-visible{outline:3px solid var(--attention);outline-offset:4px}
+nav{justify-content:flex-start;margin:24px 0 32px;gap:8px}
+h1{font:400 clamp(36px,6vw,60px)/1.08 Georgia,serif;max-width:22ch;margin:0}
+p{margin:10px 0;max-width:68ch}
+#next{font-size:21px;color:var(--attention)}
+.case{display:grid;grid-template-columns:2fr 3fr;border-block:1px solid var(--edge);padding:26px 0;gap:32px;margin:30px 0 8px}
+h2{font-size:16px;margin:0 0 4px;font-weight:600}
+.pair{justify-content:flex-start;gap:8px;margin-top:16px}
+#question,#limits,#method,.meter,#baseline{color:var(--muted)}
+#result{font-size:clamp(26px,4vw,36px);line-height:1.2;margin:0 0 12px}
+.track{height:12px;background:var(--track);border-radius:2px;overflow:hidden}
+.track span{display:block;height:100%;background:var(--ink)}
+.track:last-of-type span{background:var(--bar)}
+#baseline{margin:16px 0 6px}
+#cost{margin:14px 0 0}
+details{border-bottom:1px solid var(--edge)}
+summary{padding:14px 0}
+details p{margin:0 0 16px}
+a{text-underline-offset:4px}
+@media(max-width:650px){.case{grid-template-columns:1fr;gap:20px;margin-top:20px;padding:20px 0}nav{margin:16px 0 24px}button{font-size:14px;padding:8px 12px}header{gap:6px}#next{font-size:16px}}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--ink:#f4f3ee;--muted:#bdc5c1;--paper:#171b19;--edge:#46504c;--attention:#ffa575;--track:#333b38;--bar:#99a6a0}}
+</style>
+</head>
+<body>
+<header><strong>RattleOS</strong><span>Offline replay · Fictional records</span></header>
+<main>
+<nav aria-label="Choose a decision">
+<button id="orders" aria-pressed="true">Late orders</button>
+<button id="demand" aria-pressed="false">Weekly demand</button>
+</nav>
+<noscript>This replay needs JavaScript. The included README explains how to run the examples with Python.</noscript>
+<h1 id="title">Which order should we check first?</h1>
+<p id="next"></p>
+<section class="case" aria-label="Compare scenarios">
+<div>
+<h2>What if?</h2>
+<p id="question"></p>
+<div class="pair" role="group" aria-labelledby="question">
+<button id="one" aria-pressed="true">1 review</button>
+<button id="two" aria-pressed="false">2 reviews</button>
+</div>
+</div>
+<div aria-live="polite" aria-atomic="true">
+<p id="result"></p>
+<div class="track" aria-hidden="true"><span id="modelBar"></span></div>
+<p id="baseline"></p>
+<div class="track" aria-hidden="true"><span id="baseBar"></span></div>
+<p id="cost"></p>
+</div>
+</section>
+<details>
+<summary>How do we know?</summary>
+<p id="method"></p>
+<p id="scores"></p>
+<p><a id="source">Inspect the sample CSV</a></p>
+</details>
+<details>
+<summary>What can we trust?</summary>
+<p id="limits"></p>
+<p>This replay uses 12 test dates. It shows a trade-off on a deliberately simple sample. Test on fresh records before relying on any estimate. No order or stock level changes here.</p>
+</details>
+</main>
+<footer><span>Review only · No network required</span><a id="gate" href="../gate/index.html">Replay the price check</a></footer>
+<script type="application/json" id="replay">{
+  "risk": {
+    "1": {
+      "reviews_per_day": 1,
+      "reviewed": 12,
+      "caught": 10,
+      "missed": 1,
+      "false_alarms": 2,
+      "caught_in_file_order": 6
+    },
+    "2": {
+      "reviews_per_day": 2,
+      "reviewed": 24,
+      "caught": 11,
+      "missed": 0,
+      "false_alarms": 13,
+      "caught_in_file_order": 11
+    },
+    "train_rows": 72,
+    "validation_rows": 24,
+    "test_rows": 24,
+    "test_start": "2025-12-08",
+    "test_end": "2026-02-23",
+    "used": "One split",
+    "baseline": "Historical rate",
+    "metric": "Brier score",
+    "scores": {
+      "Historical rate": 0.253581,
+      "One split": 0.000447
+    },
+    "orders": [
+      "O601",
+      "O600"
+    ]
+  },
+  "forecast": {
+    "1": {
+      "tolerance": 1,
+      "outside": 8,
+      "baseline_outside": 8
+    },
+    "2": {
+      "tolerance": 2,
+      "outside": 4,
+      "baseline_outside": 8
+    },
+    "train_rows": 36,
+    "validation_rows": 12,
+    "test_rows": 12,
+    "test_start": "2025-12-08",
+    "test_end": "2026-02-23",
+    "used": "Recent trend",
+    "baseline": "Last value",
+    "metric": "Mean absolute error",
+    "scores": {
+      "Last value": 2.0,
+      "Recent average": 5.0,
+      "Recent trend": 1.5
+    },
+    "next": 218.5
+  }
+}</script>
+<script>
+'use strict';
+const el = id => document.getElementById(id);
+const reports = JSON.parse(el('replay').textContent);
+const inZip = location.pathname.endsWith('/START-HERE.html');
+el('gate').href = inZip ? 'examples/gate/index.html' : '../gate/index.html';
+let task = 'risk';
+function render(key, limit) {
+  task = key;
+  const risk = key === 'risk', report = reports[key], impact = report[limit];
+  const total = risk ? impact.caught + impact.missed : report.test_rows;
+  const value = risk ? impact.caught : total - impact.outside;
+  const base = risk ? impact.caught_in_file_order : total - impact.baseline_outside;
+  for (const [id, selected] of Object.entries({orders:risk, demand:!risk, one:limit === 1, two:limit === 2})) {
+    el(id).setAttribute('aria-pressed', String(selected));
+  }
+  el('one').textContent = risk ? '1 review' : '1 unit';
+  el('two').textContent = risk ? '2 reviews' : '2 units';
+  el('title').textContent = risk ? 'Which order should we check first?' : 'How much should we plan for next week?';
+  el('next').textContent = risk ? 'Review ' + report.orders[0] + ' before ' + report.orders[1] + ' based on backlog.' :
+    'The recent trend projects ' + report.next + ' units of demand.';
+  el('question').textContent = risk ? 'Two orders arrive each Monday. How many can your team review?' :
+    'How far off can a weekly estimate be and still work for the team?';
+  el('result').textContent = value + ' of ' + total + (risk ? ' late orders flagged' : ' weeks within tolerance');
+  el('baseline').textContent = (risk ? 'In file order, ' : 'Using last week’s value, ') + base + ' of ' + total;
+  el('modelBar').style.width = (100 * value / total) + '%';
+  el('baseBar').style.width = (100 * base / total) + '%';
+  el('cost').textContent = risk ? impact.reviewed + ' reviews · ' + impact.missed + ' missed · ' + impact.false_alarms + ' false alarms' :
+    impact.outside + ' weeks outside tolerance, compared with ' + impact.baseline_outside + ' using last week’s value.';
+  el('method').textContent = 'We used the first ' + report.train_rows + ' records as history, the next ' + report.validation_rows +
+    ' to select a method and the last ' + report.test_rows + ' to test it (' + report.test_start + ' to ' + report.test_end + '). ' +
+    (risk ? 'A single split on backlog ranks each day’s orders. Ties keep file order. We compare the same number of reviews each day.' :
+    'Each estimate uses only earlier weeks. The recent trend adds the average weekly change over four intervals to the last value.');
+  el('scores').textContent = report.metric + ' on the final test, lower is better. ' +
+    Object.entries(report.scores).map(([method, score]) => method + ' ' + score).join(' · ');
+  el('limits').textContent = risk ? 'Backlog determines lateness in this fictional data. Scores rank risk and have no calibration guarantee. Flagging a late order does not prove the delay was prevented.' :
+    'The sample has a steady upward trend. Real demand can change abruptly. Check stock, lead times and costs before ordering.';
+  el('source').href = (inZip ? 'examples/predictions/' : '') + key + '.csv';
+}
+el('orders').onclick = () => render('risk', 1);
+el('demand').onclick = () => render('forecast', 2);
+el('one').onclick = () => render(task, 1);
+el('two').onclick = () => render(task, 2);
+render('risk', 1);
+</script>
+</body>
+</html>
