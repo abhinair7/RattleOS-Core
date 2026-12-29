@@ -122,6 +122,34 @@ def desktop(page, url):
     compute.locator('button[aria-label="Close"]').click()
     expect(compute).not_to_be_visible()
 
+    page.evaluate("""async () => {
+      const headers = {'X-Token': sessionStorage.getItem('token')};
+      const uploaded = await fetch('/api/desk/documents', {method: 'POST',
+        headers: {...headers, 'X-Name': 'Private sample.txt'}, body: 'Synthetic restricted example.'});
+      if (!uploaded.ok) throw Error(await uploaded.text());
+      const {added} = await uploaded.json();
+      const restricted = await fetch('/api/desk/document', {method: 'POST', headers,
+        body: JSON.stringify({id: added, apps: [], stays: true})});
+      if (!restricted.ok) throw Error(await restricted.text());
+    }""")
+    # A previous grant must not select that file for future agents.
+    command.fill("Agents")
+    page.get_by_role("option", name=re.compile("^Agents")).click()
+    agents = page.locator('.win[aria-label="Agents"]')
+    template = agents.get_by_role("button", name="Answer questions from documents")
+    template.click()
+    handbook = agents.get_by_role("checkbox", name="Pilot test handbook.txt")
+    expect(handbook).not_to_be_checked()
+    expect(agents).to_contain_text("No documents selected.")
+    expect(agents.get_by_role("button", name="Review access for Private sample.txt")).to_be_visible()
+    expect(agents.get_by_role("checkbox", name="Private sample.txt")).to_have_count(0)
+    handbook.check()
+    expect(agents).to_contain_text("1 document selected for this task.")
+    agents.get_by_role("button", name="New agent", exact=True).click()
+    template.click()
+    expect(handbook).not_to_be_checked()
+    agents.locator('button[aria-label="Close"]').click()
+
     def customers():
         # Read back through the real authenticated local API after each UI decision.
         # Never export the key or include it in a screenshot/log.

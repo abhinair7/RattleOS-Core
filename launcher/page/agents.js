@@ -20,7 +20,7 @@ function agents(w) {
 
   function use(c, text, others = [c]) {
     const uses = k => c.uses.includes(k), embed = data.embedders[0] || null;
-    set = { ...c, case: c, others, ask: text, check: '', pages: [], model: (data.models.find(m => !m.remote) || data.models[0])?.id, consent: false, documents: uses('documents') ? data.documents.filter(d => d.may).map(d => d.id) : [], tables: {}, hosts: '', connections: false, embed };
+    set = { ...c, case: c, others, ask: text, check: '', pages: [], model: (data.models.find(m => !m.remote) || data.models[0])?.id, consent: false, documents: [], tables: {}, hosts: '', connections: false, embed };
     if (!embed) set.way = 'words';
     // The setup that did best on the person's own questions. How it searches holds for every agent that reads documents. The rest was tested only for answering from them.
     const best = data.best, there = best && data.models.some(m => m.id === best.model && !m.remote) && (!best.embed || data.embedders.includes(best.embed));
@@ -38,11 +38,24 @@ function agents(w) {
     }
     paint();
   });
+  function scopeChanged() {
+    set.consent = false;
+    const consent = stage.querySelector('[data-agent-consent]');
+    if (consent) consent.checked = false;
+    paintWork();
+  }
   function reach() {
     const model = data.models.find(m => m.id === set.model), usable = d => !(d.stays && model?.remote);
-    const doc = d => h('label', { class: 'tick', title: usable(d) ? '' : 'This document stays on this computer' }, h('input', { type: 'checkbox', checked: set.documents.includes(d.id) && usable(d), disabled: !usable(d), onchange: oops(async e => {
-      const on = e.target.checked; if (on && !d.may) { await api('/api/desk/document', { id: d.id, apps: [...d.apps, 'agents'], stays: d.stays }); d.may = true; d.apps.push('agents'); } set.pages = set.pages.filter(k => !data.pins.some(p => p.id === k && p.document === d.id)); set.documents = on ? [...set.documents, d.id] : set.documents.filter(x => x !== d.id); paintWork(); }) }), d.name);
-    const table = (b, t) => { const now = set.tables[b.id]?.[t.name] || [], pick = h('select', { 'aria-label': `What it may do with ${t.name}`, onchange: () => { (set.tables[b.id] ||= {})[t.name] = pick.value ? pick.value.split(',') : []; paintWork(); } }, [['', 'Not at all'], ['find', 'Read'], ['find,add', 'Read and add'], ['find,add,edit', 'Read, add and change']].map(([v, n]) => h('option', { value: v }, n))); pick.value = now.join(','); return h('div', {}, h('span', {}, t.name, h('small', { class: 'dim' }, ` ${b.name}`)), pick); };
+    // A run selects a subset of the existing grants. Changing a durable grant belongs in Documents.
+    const doc = d => !d.may
+      ? h('button', { class: 'plain', type: 'button', onclick: () => launch('documents', { document: d.id }) }, 'Review access for ' + d.name)
+      : h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set.documents.includes(d.id) && usable(d), disabled: !usable(d), onchange: e => {
+        set.pages = set.pages.filter(k => !data.pins.some(p => p.id === k && p.document === d.id));
+        set.documents = set.documents.filter(x => x !== d.id);
+        if (e.target.checked) set.documents.push(d.id);
+        scopeChanged();
+      } }), d.name, !usable(d) && ' (local model only)');
+    const table = (b, t) => { const now = set.tables[b.id]?.[t.name] || [], pick = h('select', { 'aria-label': `What it may do with ${t.name}`, onchange: () => { (set.tables[b.id] ||= {})[t.name] = pick.value ? pick.value.split(',') : []; scopeChanged(); } }, [['', 'Not at all'], ['find', 'Read'], ['find,add', 'Read and add'], ['find,add,edit', 'Read, add and change']].map(([v, n]) => h('option', { value: v }, n))); pick.value = now.join(','); return h('div', {}, h('span', {}, t.name, h('small', { class: 'dim' }, ` ${b.name}`)), pick); };
     return [
       data.pins?.length > 0 && h('section', {}, h('h2', {}, 'Saved sources'),
         h('p', { class: 'dim' }, 'Select a page to narrow a document search. Your notes stay on this computer and are never sent to the model.'),
@@ -51,6 +64,7 @@ function agents(w) {
           const useDoc = oops(async () => {
             await look();
             if (!data.pins.some(x => x.id === p.id && x.saved === p.saved)) { paint(); throw Error('This page is no longer saved.'); }
+            set.consent = false;
             if (!set.pages.includes(p.id)) set.pages.push(p.id);
             if (!set.documents.includes(p.document)) set.documents.push(p.document);
             paint();
@@ -63,10 +77,10 @@ function agents(w) {
             h('button', { class: 'plain', disabled: !d?.may || !usable(d) || set.pages.includes(p.id), onclick: useDoc }, set.pages.includes(p.id) ? 'Page selected' : 'Select page'),
             h('button', { class: 'plain', onclick: pin('unpin', { id: p.id }) }, 'Remove'));
         })),
-      h('section', {}, h('h2', {}, 'Documents'), data.documents.length ? h('div', { class: 'may' }, data.documents.map(doc)) : h('button', { class: 'plain', onclick: () => launch('documents') }, 'Add documents')),
+      h('section', {}, h('h2', {}, 'Documents'), data.documents.length > 0 && h('p', { class: 'dim' }, 'Choose only what this task needs. New agents and model changes start with no documents selected. Manage lasting access in Documents.'), data.documents.length ? h('div', { class: 'may' }, data.documents.map(doc)) : h('button', { class: 'plain', onclick: () => launch('documents') }, 'Add documents')),
       h('section', {}, h('h2', {}, 'Tables'), data.bases.length ? h('div', { class: 'may' }, data.bases.flatMap(b => b.tables.map(t => table(b, t)))) : h('button', { class: 'plain', onclick: () => launch('bases', { at: 'new' }) }, 'Make a database')),
-      h('section', {}, h('h2', {}, 'Web sites it may read'), h('input', { value: set.hosts, placeholder: 'example.com, another.org', 'aria-label': 'Web sites it may read', style: 'width:100%', oninput: e => { set.hosts = e.target.value; }, onchange: () => paintWork() })),
-      h('section', {}, h('h2', {}, 'Connections'), data.connections.length ? h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set.connections, onchange: e => { set.connections = e.target.checked; paintWork(); } }), data.connections.join(', ')) : h('button', { class: 'plain', onclick: () => launch('connections', { at: L?.connections.length ? 'apps' : 'add' }) }, 'Let agents use a connection')),
+      h('section', {}, h('h2', {}, 'Web sites it may read'), h('input', { value: set.hosts, placeholder: 'example.com, another.org', 'aria-label': 'Web sites it may read', style: 'width:100%', oninput: e => { set.hosts = e.target.value; }, onchange: scopeChanged })),
+      h('section', {}, h('h2', {}, 'Connections'), data.connections.length ? h('label', { class: 'tick' }, h('input', { type: 'checkbox', checked: set.connections, onchange: e => { set.connections = e.target.checked; scopeChanged(); } }), data.connections.join(', ')) : h('button', { class: 'plain', onclick: () => launch('connections', { at: L?.connections.length ? 'apps' : 'add' }) }, 'Let agents use a connection')),
     ];
   }
   // Every setting, one click behind.
@@ -85,12 +99,12 @@ function agents(w) {
       h('div', { class: 'may', style: 'margin-top:10px' }, flag('search', 'Let it search again with other words'), flag('rerank', 'Have the model sort what was found')));
   }
   function form() {
-    const model = data.models.find(m => m.id === set.model), pick = h('select', { 'aria-label': 'Model', onchange: () => { set.model = pick.value; set.consent = false; set.tested = null; paint(); } }, data.models.map(m => h('option', { value: m.id }, m.place === 'here' ? `${m.label}, on this computer` : m.label))); pick.value = set.model || '';
+    const model = data.models.find(m => m.id === set.model), pick = h('select', { 'aria-label': 'Model', onchange: () => { set.model = pick.value; set.documents = []; set.pages = []; set.consent = false; set.tested = null; paint(); } }, data.models.map(m => h('option', { value: m.id }, m.place === 'here' ? `${m.label}, on this computer` : m.label))); pick.value = set.model || '';
     return h('div', {}, h('button', { class: 'plain', onclick: oops(async () => { await look(); start(); }) }, 'New agent'), h('h1', {}, set.name),
       set.others.length > 1 && h('p', { class: 'dim' }, 'Or: ', set.others.filter(o => o.id !== set.id).map((o, i) => [i ? ', ' : '', h('button', { class: 'plain', onclick: () => use(o, set.ask, set.others) }, o.name)])),
       plain && h('div', { class: 'note' }, h('p', {}, `You may not need an agent for this. ${plain.name} did best in ${plain.of} of 100 cases like it, works without AI and gives the same answer every time.`), h('p', { class: 'next' }, button('Look at that first', () => launch('builder', { text: plain.text }), ''))),
       gaps.map(g => h('div', { class: 'note bad' }, g)),
-      h('section', {}, h('h2', {}, 'Model'), data.models.length ? pick : h('button', { class: 'plain', onclick: () => launch('connections', { at: 'here' }) }, 'Download a model first'), model?.remote && h('label', { class: 'tick', style: 'margin-top:8px' }, h('input', { type: 'checkbox', checked: set.consent, onchange: e => { set.consent = e.target.checked; } }), `Send what it reads to ${model.label}`)),
+      h('section', {}, h('h2', {}, 'Model'), data.models.length ? pick : h('button', { class: 'plain', onclick: () => launch('connections', { at: 'here' }) }, 'Download a model first'), model?.remote && h('label', { class: 'tick', style: 'margin-top:8px' }, h('input', { type: 'checkbox', 'data-agent-consent': 'true', checked: set.consent, onchange: e => { set.consent = e.target.checked; } }), `Send what it reads to ${model.label}`)),
       set.tested && h('p', { class: 'dim' }, set.tested, ' ', h('button', { class: 'plain', onclick: () => launch('tune') }, 'See the test')), reach(), more());
   }
 
@@ -117,13 +131,20 @@ function agents(w) {
     check.value = run?.busy ? run.check : set.check;
     const docs = data.documents.filter(d => d.may && set.documents.includes(d.id));
     const tables = data.bases.flatMap(b => b.tables.filter(t => set.tables[b.id]?.[t.name]?.length).map(t => b.name + ' / ' + t.name + ' (' + set.tables[b.id][t.name].join(', ') + ')'));
+    const canWrite = Object.values(set.tables).some(b => Object.values(b).some(actions => actions.some(a => a === 'add' || a === 'edit')));
+    const remote = data.models.find(m => m.id === set.model)?.remote;
     const scope = [...docs.map(d => {
       const pages = data.pins.filter(p => p.document === d.id && set.pages.includes(p.id));
       return pages.length ? d.name + ', pages ' + pages.map(p => p.page).join(', ') : d.name;
     }), ...tables, set.hosts.trim(), ...(set.connections ? data.connections : [])].filter(Boolean);
     work.replaceChildren(...[
       h('section', {}, h('h2', {}, 'Task'), task,
-        !run?.busy && scope.length > 0 && h('p', { class: 'dim' }, `It may use ${list3(scope)}.`),
+        !run?.busy && h('div', { role: 'status', 'data-secret': 'apart' },
+          h('p', {}, docs.length ? many(docs.length, 'document') + ' selected for this task.' : 'No documents selected.'),
+          scope.length > 0 && h('p', { class: 'dim' }, `It may use ${list3(scope)}.`),
+          canWrite && h('p', {}, 'This task may propose database changes. Review each change before approval.'),
+          remote && h('p', {}, 'This model runs off this computer. Review the selected sources before sharing.'),
+          set.connections && h('p', {}, 'Connected tools may have effects outside this workspace. Check their permissions before running.')),
         h('label', {}, 'It works when', h('div', {}, check)),
         h('div', { class: 'ends', style: 'justify-content:start;margin-top:8px' }, run?.busy ? button('Stop', oops(async () => { ({ run } = await askAgents('stop')); watch(); }), '') : h('button', { class: 'do main', disabled: !data.models.length || data.stopped, onclick: () => go() }, run ? 'Run again' : 'Run'), data.stopped ? h('span', { class: 'dim' }, 'All AI is stopped.') : idle && !run?.busy && h('span', { class: 'dim' }, 'It can only use what you write here. Pick what else it may read on the left.'))),
       run && h('section', {}, h('h2', {}, run.queued ? 'Waiting for a model slot' : run.busy ? `${run.model} is working` : 'What it did'), run.steps.length ? h('ul', { class: 'deeds' }, run.steps.map(deed)) : h('p', { class: 'dim' }, run.busy ? 'It is reading the task…' : 'It used no tools.'), run.busy && run.room && h('p', { class: 'dim' }, `What it reads at once is ${Math.min(100, Math.round(run.room.share * 100))}% full.${run.room.aside ? ` ${many(run.room.aside, 'old result')} set aside. It can read ${run.room.aside === 1 ? 'it' : 'them'} again.` : ''}`)),
