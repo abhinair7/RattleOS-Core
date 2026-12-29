@@ -29,6 +29,25 @@ class Library(unittest.TestCase):
                             ((ident, page, text) for page, text in enumerate(pages, 1)))
         search.index(self.db, ident)
 
+    def test_only_the_matching_passage_is_returned_by_sqlite(self):
+        page = ("⚙ Café sensors and archived returns. " * 180) + "Refunds need approval."
+        self.add(1, "Handbook", [page])
+        self.add(2, "Import", ["Head " * 250 + "\x00" + page])
+        for ident, original in [(1, page), (2, "Head " * 250 + "\x00" + page)]:
+            key = self.db.execute("SELECT max(id) FROM passages WHERE document=?", (ident,)).fetchone()[0]
+            lengths = []
+            def capture(cursor, row):
+                lengths.extend(len(v) for v in row if isinstance(v, str))
+                return row
+            self.db.row_factory = capture
+            hit = search.passage(self.db, key, [ident])
+            self.db.row_factory = None
+            self.assertEqual(original[hit["start"]:hit["end"]], hit["text"])
+            self.assertIn("Refunds need approval.", hit["text"])
+            if ident == 1:
+                self.assertLess(max(lengths), len(original))
+            self.assertIsNone(search.passage(self.db, key, []))
+
     def test_lexical_contenders_count_only_visible_words(self):
         self.add(1, "public", ["shaft pump", "pump bearing inspection", "other words"])
         for method in ("bm25", "likelihood"):

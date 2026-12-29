@@ -33,6 +33,14 @@ def desktop(page, url):
     page.get_by_role("button", name="Look around first").click(timeout=90_000)
     command = page.get_by_role("combobox")
     expect(command).to_be_visible(timeout=60_000)
+    page.get_by_text("Draft by voice or keyboard").click()
+    page.get_by_label("Work notes", exact=True).fill("Review tickets\nwith missing receipts.")
+    page.get_by_role("button", name="Add to command").click()
+    expect(command).to_have_value("Review tickets with missing receipts.")
+    command.fill("")
+    page.get_by_text("Draft by voice or keyboard").click()
+    expect(page.get_by_label("Work notes", exact=True)).to_have_value("")
+    page.get_by_text("Draft by voice or keyboard").click()
     expect(page.locator(".home-pilot")).to_contain_text("customer service")
     page.get_by_text("Compare free, local and paid inference").click()
     expect(page.locator(".home-pilot")).to_contain_text("$3.60 / month")
@@ -46,7 +54,7 @@ def desktop(page, url):
       const headers = {'X-Token': sessionStorage.getItem('token')};
       const uploaded = await fetch('/api/desk/documents', {method: 'POST',
         headers: {...headers, 'X-Name': 'Pilot test handbook.txt'},
-        body: 'Refund requests need a receipt.'});
+        body: 'Refund requests need a receipt. Clearance items are excluded.'});
       if (!uploaded.ok) throw Error(await uploaded.text());
       const {added} = await uploaded.json();
       const authorized = await fetch('/api/desk/document', {method: 'POST', headers,
@@ -60,6 +68,23 @@ def desktop(page, url):
     page.get_by_label("Customer question").fill("Refund requests?")
     page.get_by_role("button", name="Find supporting evidence").click()
     expect(page.locator(".pilot-eval")).to_contain_text("One supporting passage found")
+    evidence = page.locator(".pilot-eval")
+    expect(evidence).not_to_contain_text("Clearance items are excluded.")
+    evidence.get_by_role("button", name="Read nearby text").click()
+    expect(evidence).to_contain_text("Clearance items are excluded.")
+    evidence.get_by_role("button", name="Show only the match").click()
+    expect(evidence.get_by_role("button", name="Read nearby text")).to_be_visible()
+    expect(evidence).not_to_contain_text("Clearance items are excluded.")
+    evidence.get_by_text("Check proposed replies").click()
+    drafts = evidence.get_by_label("Drafts to compare")
+    drafts.fill("Refund requests need a receipt.\nRefund requests do not need a receipt.")
+    evidence.get_by_role("button", name="Find supporting evidence").click()
+    expect(evidence).to_contain_text("Drafts differ")
+    expect(evidence).to_contain_text("Draft 2 has no exact match")
+    drafts.fill("Refund requests need a receipt.")
+    expect(evidence).not_to_contain_text("Drafts differ")
+    evidence.get_by_role("button", name="Find supporting evidence").click()
+    expect(evidence).to_contain_text("Exact quote found")
     page.get_by_label("Question", exact=True).fill("Refund requests?")
     page.get_by_label("Expected evidence").fill("need a receipt")
     page.get_by_label("Expected source").select_option(label="Pilot test handbook.txt")
@@ -91,6 +116,16 @@ def desktop(page, url):
     mcp.get_by_role("button", name="Build and test").click()
     expect(mcp).to_contain_text("Local protocol checks passed")
     expect(mcp).to_contain_text("Reject unknown tool")
+    mcp.get_by_label("Source format").select_option("openbb-daily")
+    expect(mcp).not_to_contain_text("Local protocol checks passed")
+    mcp.get_by_role("button", name="Build and test").click()
+    expect(mcp).to_contain_text("DEMO · USD")
+    expect(mcp).to_contain_text("2 daily observations")
+    mcp.get_by_text("Review normalized prices").click()
+    expect(mcp.get_by_text("920", exact=True)).to_be_visible()
+    mcp.get_by_label("Source format").select_option("json")
+    expect(mcp.get_by_label("Tool name")).to_have_value("get_shipping_policy")
+    expect(mcp).not_to_contain_text("DEMO · USD")
     mcp.get_by_role("button", name="Close", exact=True).click()
 
     # Compare local meter readings without mixing units or retaining a stale verdict.

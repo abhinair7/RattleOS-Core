@@ -83,21 +83,44 @@ function pilotEvaluation() {
     reply.replaceChildren();
     get.disabled = ![...chosen.values()].some(c => c.checked);
   }
-  call.oninput = invalidateAnswer;
+  const drafts = h('textarea', { rows: 3, maxLength: 4803, spellcheck: false });
+  drafts.oninput = call.oninput = invalidateAnswer;
   fields.oninput = invalidateEvaluation;
-  get.onclick = async () => {
+  get.onclick = () => lookup();
+  async function lookup(nearby, focusIndex) {
     const documents = [...chosen].filter(([, c]) => c.checked).map(([id]) => id);
     if (!call.value.trim()) { reply.textContent = 'Enter the question first.'; return; }
-    const version = scopeVersion, question = call.value.trim();
+    const version = ++scopeVersion, question = call.value.trim();
     get.disabled = true; reply.textContent = 'Looking locally…';
     try {
-      const r = await api('/api/desk/pilot-suggest', { documents, question });
+      const lines = drafts.value.trim() ? drafts.value.trim().split('\n') : undefined;
+      const r = await api('/api/desk/pilot-suggest', { documents, question, nearby, drafts: lines });
       if (version !== scopeVersion || call.value.trim() !== question) return;
-      reply.replaceChildren(h('p', {}, r.message), ...r.sources.map(src =>
-        h('blockquote', {}, src.quote, h('p', { class: 'dim' }, src.name + ', page ' + src.page))));
+      const controls = [];
+      const excerpts = r.sources.map((src, i) => {
+        const { document, passage, start, end } = src, more = src.nearby;
+        const toggle = h('button', { type: 'button', class: 'plain', 'aria-expanded': String(!!more),
+          onclick: () => lookup(more ? undefined : { document, passage, start, end }, i) },
+          more ? 'Show only the match' : 'Read nearby text');
+        controls.push(toggle);
+        const quote = more ? [more.more_before && '…', more.before, h('strong', {}, src.quote), more.after, more.more_after && '…'] : [src.quote];
+        return h('blockquote', {}, h('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, ...quote),
+          h('p', { class: 'dim' }, src.name + ', page ' + src.page), toggle,
+          more && h('p', { class: 'dim' }, !more.before && !more.after ? 'This is the entire page.' : 'Nearby text from the same page. Check the full policy for other conditions.'));
+      });
+      const handoff = documents.every(id => !chosen.get(id).localOnly) && h('details', {}, h('summary', {}, 'Use this lookup in a workflow'),
+        h('p', {}, 'Pipe one question to the command. Review the excerpts before replying. The document permissions are checked each time.'),
+        h('code', {}, './rattleos evidence --json ' + documents.map(id => '--document ' + id).join(' ') + ' < question.txt'),
+        h('p', {}, 'For a trusted MCP client, start this local process from the same installation and company folder. The client can read excerpts from all selected documents. Company restrictions still apply.'),
+        h('code', {}, './rattleos evidence --mcp ' + documents.map(id => '--document ' + id).join(' ')));
+      const checks = (r.draft_checks || []).map((check, i) =>
+        h('li', {}, 'Draft ' + (i + 1) + (check === 'exact' ? ' matches a quote.' : ' has no exact match.')));
+      reply.replaceChildren(h('p', {}, r.message), checks.length ? h('ul', {}, ...checks) : '', ...excerpts, h('p', { class: 'dim' }, 'Local lookup · No model calls'));
+      if (handoff) reply.append(handoff);
+      if (focusIndex !== undefined) (controls[focusIndex] || get).focus();
     } catch (e) { if (version === scopeVersion) reply.textContent = e.message; }
     finally { if (version === scopeVersion) get.disabled = false; }
-  };
+  }
   function row() {
     if (cases.length >= 30) return;
     const question = h('textarea', { rows: 2, maxLength: 1000, placeholder: 'A held-back customer question' });
@@ -132,7 +155,7 @@ function pilotEvaluation() {
       panel.replaceChildren(); chosen.clear();
       for (const d of rows) {
         const check = h('input', { type: 'checkbox', onchange: () => { invalidateEvaluation(); updateSources(); } });
-        check.name = d.name; chosen.set(d.id, check);
+        check.name = d.name; check.localOnly = d.stays !== false; chosen.set(d.id, check);
         panel.append(h('label', { class: 'tick' }, check, d.name));
       }
       status.textContent = rows.length ? 'Select the approved reference documents. Do not include held-back answers as documents.' : 'No current documents are available to Agents. Bring in approved knowledge and grant local agent read access first.';
@@ -169,7 +192,11 @@ function pilotEvaluation() {
     h('p', {}, 'Use questions that were not used to configure the workflow. Include missing-answer and conflicting-policy cases. This measures local evidence lookup, not AI answer quality. Nothing runs until you choose documents and start the test.'),
     load, panel, h('details', {}, h('summary', {}, 'Try a typed customer question'),
       h('p', { class: 'dim' }, 'Local source lookup only. No microphone, call connection, synthesis or customer contact.'),
-      h('label', {}, 'Customer question', call), get, reply),
+      h('label', {}, 'Customer question', call),
+      h('details', {}, h('summary', {}, 'Check proposed replies'),
+        h('label', {}, 'Drafts to compare', drafts),
+        h('p', { class: 'dim' }, 'Paste up to four replies, one per line. Each is compared with full retrieved quotes. Agreement alone proves nothing. Nothing is sent.')),
+      get, reply),
     fields, add, run, status);
 }
 function homePilot(pilot, state) {
@@ -237,19 +264,61 @@ function homeGoals(state) {
     h('div', { class: 'goal-list' }, actions.map(([title, detail, go]) =>
       h('button', { type: 'button', onclick: go, 'aria-label': title }, h('b', {}, title), h('small', {}, detail)))));
 }
+// Check uncertain outcomes first. No approval or automatic retry from Home.
+function attentionLine({ uncertain, decisions, stopped } = {}) {
+  if (uncertain) return uncertain === 1 ? 'Check one unconfirmed action before retrying.' : 'Check ' + uncertain + ' unconfirmed actions before retrying.';
+  if (stopped) return 'All AI work is paused.';
+  if (decisions) return decisions === 1 ? 'One decision needs you.' : decisions + ' decisions need you.';
+  return '';
+}
+
+function draftPrompt() {
+  const notes = h('textarea', { rows: 4, maxLength: 4000, spellcheck: false, autocomplete: 'off' });
+  const status = h('p', { 'aria-live': 'polite' });
+  const panel = h('details', { class: 'prompt-notes' }, h('summary', {}, 'Draft by voice or keyboard'),
+    h('label', {}, 'Work notes', notes),
+    h('p', {}, 'Dictate in short turns or type. Review the draft before you move it to the command field.'),
+    h('button', { type: 'button', class: 'plain', onclick: () => {
+      if (hear.why) { status.textContent = hear.why; return; }
+      if (hear.on || hear.starting) return;
+      notes.focus();
+      listen();
+    } }, 'Dictate a note'),
+    h('button', { type: 'button', class: 'plain', onclick: () => {
+      const text = notes.value.trim().replace(/\s*\n\s*/g, ' ');
+      if (!text) { status.textContent = 'Add a note first.'; return; }
+      const next = [need.value.trim(), text].filter(Boolean).join(' ');
+      if (next.length > need.maxLength) { status.textContent = 'Shorten the combined request to 4,000 characters.'; return; }
+      need.value = next; notes.value = ''; status.textContent = ''; panel.open = false;
+      need.dispatchEvent(new Event('input', { bubbles: true })); need.focus();
+    } }, 'Add to command'),
+    h('button', { type: 'button', class: 'plain', onclick: () => { notes.value = ''; status.textContent = ''; notes.focus(); } }, 'Clear notes'), status);
+  notes.oninput = () => { status.textContent = notes.value.length > notes.maxLength ? 'Shorten these notes to 4,000 characters.' : ''; };
+  return panel;
+}
+
 function home() {
   pins.load(); if ($('front').children.length) { under(); return index(); }
   talk.turns = h('div', { class: 'turns', 'aria-live': 'polite' });
   const speak_ = h('button', { type: 'button', class: 'speak', 'aria-label': 'Speak', title: 'Speak, or hold the space bar', onpointerdown: e => e.preventDefault(), onclick: () => { need.focus(); if (hear.why) return toast(hear.why, true); hear.on ? finish() : listen(); } }, icon('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21'));
   // The day comes first, as a person would say it. The field to ask in stands below it.
   talk.today = h('section', { id: 'today', hidden: true });
+  talk.attention = h('button', { type: 'button', hidden: true, class: 'attention', onclick: () => launch('work') });
   const pilot = homeOpportunity(S);
-  $('front').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, h('button', { type: 'submit', class: 'home-send', 'aria-label': 'Ask or prepare action' }, 'Go'), speak_), talk.turns, talk.today, homeGoals(S), pilot && homePilot(pilot, S), h('div', { id: 'under', 'aria-label': 'Suggestions' }));
+  $('front').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, h('button', { type: 'submit', class: 'home-send', 'aria-label': 'Ask or prepare action' }, 'Go'), speak_), talk.attention, draftPrompt(), talk.turns, talk.today, homeGoals(S), pilot && homePilot(pilot, S), h('div', { id: 'under', 'aria-label': 'Suggestions' }));
   under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
 async function index() {
-  let d; try { d = await api('/api/desk/front'); } catch { return; }
+  const request = talk.indexRequest = (talk.indexRequest || 0) + 1;
+  let d; try { d = await api('/api/desk/front'); } catch {
+    if (request === talk.indexRequest) talk.attention.hidden = true;
+    return;
+  }
+  if (request !== talk.indexRequest) return;
+  const attention = attentionLine(d.attention);
+  talk.attention.hidden = !attention;
+  talk.attention.textContent = attention ? attention + ' Review AI work' : '';
   const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], news = first && problem(null, first);
   // The day in a sentence, before anything else.
   talk.today.hidden = !news; document.body.classList.toggle('told', !!news); need.placeholder = 'Describe the work you want done'; need.setAttribute('aria-label', need.placeholder);

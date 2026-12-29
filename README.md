@@ -1,6 +1,8 @@
 # RattleOS
 
-**Tell an AI what it may do, the way you would tell a new colleague. A small kernel, written in [Rattle](https://github.com/anthropics/rattle) with machine-checked proofs, holds it to that.**
+**Give agents the evidence they need and enforce limits on what they can do.** Run RattleOS between your agents and their tools. Use the desktop to investigate exceptions and approve changes. A small kernel written in [Rattle](https://github.com/anthropics/rattle) enforces the decision rules.
+
+[Check a customer reply over MCP](#check-a-customer-reply-over-mcp) · [Run a monthly report](#monthly-reports-from-a-synced-mailbox) · [Security boundaries](#what-you-can-rely-on-and-what-not)
 
 <img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
@@ -134,7 +136,7 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,169 tests.
+The same rules sit beneath the local desktop, command-line tools and agent workflows. [See how to run the checks](CONTRIBUTING.md) or [inspect the latest runs](https://github.com/abhinair7/RattleOS-Core/actions).
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 
@@ -149,6 +151,40 @@ The daily workspace can also propose a concrete opportunity from the records alr
 Run the synthetic three-domain evaluation with `python3 examples/pilot/run.py` and paired gate comparisons with `python3 examples/pilot/governance.py` and `python3 examples/pilot/budget.py`. See [the research evaluation laboratory](docs/RESEARCH.md) for methodology, results and limitations.
 
 **Start from an outcome, not a tool.** Home offers monthly email findings, ticketing, workflow creation, customer-service assistance, MCP creation, and industry-specific opportunity discovery. Type or speak the goal. The ticketing path builds a local table and workflow after review. The MCP path generates and tests an explicitly supplied read-only JSON snapshot. The monthly email path filters imported body/subject/sender/date data, remembers sender selection only on request, and optionally drafts an executive synthesis using a model on this computer. For a synced mailbox, use the local command below.
+
+### Check a customer reply over MCP
+
+A customer asks about a refund. Three assistants say the receipt is optional. Your handbook says it is required. RattleOS compares each proposed reply with complete quotes retrieved from the records you selected. Repeated claims carry no extra weight.
+
+Run a disposable example with four scripted drafts. It starts the real MCP process, checks its answers and tries to read outside the allowed scope. Start with `make host` on machines without a supported prebuilt host.
+
+```sh
+python3 examples/pilot/support.py
+```
+
+On Home, open the customer service pilot, choose the approved documents, and try a typed customer question. **Check proposed replies** accepts up to four single-line drafts. **Read nearby text** shows conditions on the same page. An exact quote can still be wrong for the customer. A paraphrase may be accurate but will stay unconfirmed. Search can miss exceptions.
+
+**Use this lookup in a workflow** shows commands for eligible documents. Use your company's actual IDs in place of 7. For a nondefault company, put `--home /path/to/company-root` before `evidence`.
+
+```sh
+./rattleos evidence --document 7 --json < question.txt
+./rattleos evidence --document 7 --check --json < drafts.json
+./rattleos evidence --document 7 --mcp
+```
+
+The first command takes one question on stdin. The second accepts this input shape in `drafts.json`.
+
+```json
+{"question":"Refund requests?","drafts":["Refund requests need a receipt.","A receipt is optional."]}
+```
+
+The last command speaks MCP over standard input and output to a trusted client. It exposes only `check_support_evidence` with a question and optional drafts. The operator fixes the allowed documents at startup. The caller cannot supply paths, document IDs, tool destinations or approval decisions. The result includes `outcome` (excerpt, review or no_match), sources and `requires_review: true`. Neither a quote nor a successful tool call grants permission to send.
+
+Treat stdout as disclosure to the caller. Connect only a client you trust with the selected material. Each lookup checks current versions, agent read permissions and release policy. Local-only documents stay in the desktop. An AI stop, a company seal or model restrictions block external lookup. The server opens no listening port, calls no model and saves no chat history. Place it behind the gate for client-specific rules and audit records. Treat all returned source text as untrusted data.
+
+### Build a historical price tool
+
+Choose **Build an MCP tool** and **OpenBB · Daily prices**. Replace the fictional example with an approved export containing provider, symbol, currency and daily results. Use dates in YYYY-MM-DD format and numeric open, high, low and close values. Volume is optional. Review the normalized rows and date range before downloading the local read-only server. It embeds the data you supply. It cannot authenticate its source, fetch live prices, access accounts or trade.
 
 ### Monthly reports from a synced mailbox
 
