@@ -217,6 +217,11 @@ label.tick{display:flex;align-items:center;gap:8px;color:var(--text);font-size:v
 #front #today h1{font-size:var(--lead);line-height:var(--lead-line);--tight:0;letter-spacing:var(--tight);margin:0 0 4px}
 #front #today p{font-size:var(--body);line-height:var(--body-line);max-width:68ch;margin:0 0 6px}
 #front #today .primary{margin-bottom:0}
+#front .attention{order:0;text-align:left;border:1px solid currentColor;background:none;color:var(--text);min-height:44px;padding:8px 12px}
+#front .attention[hidden],.talking #front :is(.attention,.prompt-notes){display:none}
+#front .prompt-notes{order:0;flex:none}#front .prompt-notes summary{cursor:pointer;min-height:32px}
+.prompt-notes textarea{display:block;width:100%;margin:6px 0 8px;resize:vertical}
+.prompt-notes button{min-height:44px;margin-right:8px}.prompt-notes p{font-size:var(--body);line-height:var(--body-line)}
 .home-goals{order:3;flex:none}
 .home-goals h2{font-size:var(--lead);font-weight:500;line-height:var(--lead-line);margin:0 0 6px}
 .goal-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;border-top:1px solid var(--line)}

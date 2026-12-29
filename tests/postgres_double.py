@@ -38,19 +38,37 @@ class Double:
         self.live, self.ages = set(), {}  # How often each schema was dropped, so that an old connection looks again.
         self.server = socket.create_server(("127.0.0.1", 0))
         self.port = self.server.getsockname()[1]
-        threading.Thread(target=self.wait, daemon=True).start()
+        self.stopping = threading.Event()
+        self.server.settimeout(0.25)
+        self.listener = threading.Thread(target=self.wait, daemon=True)
+        self.listener.start()
 
     def wait(self):
-        while True:
+        while not self.stopping.is_set():
             try:
                 one, _ = self.server.accept()
+            except socket.timeout:
+                continue
             except OSError:
+                return
+            if self.stopping.is_set():
+                one.close()
                 return
             threading.Thread(target=self.talk, args=(one,), daemon=True).start()
 
     def close(self):
+        # On Linux a blocked accept can outlive close() in another thread.
+        # Wake it now, with a bounded polling fallback on other platforms.
+        self.stopping.set()
+        try:
+            self.server.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
         self.server.close()
+        self.listener.join(2)
         self.cut()
+        if self.listener.is_alive():
+            raise RuntimeError("The test database listener did not stop.")
 
     def cut(self):
         """Break every connection off, as a restart does."""

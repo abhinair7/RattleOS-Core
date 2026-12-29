@@ -204,14 +204,20 @@ def index(db, document):
 
 def passage(db, ident, documents):
     row = db.execute("""
-        SELECT p.id,p.document,p.page,p.start,p.end,p.heading,s.text FROM passages p
+        SELECT p.id,p.document,p.page,p.start,p.end,p.heading,
+               substr(s.text,p.start+1,p.end-p.start) FROM passages p
         JOIN pages s ON s.document=p.document AND s.page=p.page
         WHERE p.id=? AND p.document IN (SELECT value FROM json_each(?))
     """, (ident, json.dumps(documents))).fetchone()
     if row:
         ident, document, page, start, end, heading, text = row
+        # Return just the indexed window to Python. SQLite text functions stop
+        # at a NUL, so retain Python slicing for affected imported pages.
+        if len(text) != end - start:
+            full = db.execute("SELECT text FROM pages WHERE document=? AND page=?", (document, page)).fetchone()[0]
+            text = full[start:end]
         return dict(passage=ident, document=document, page=page, start=start, end=end,
-                    heading=heading, text=text[start:end], score=0.0)
+                    heading=heading, text=text, score=0.0)
 
 
 def _contender(db, terms, documents, method):

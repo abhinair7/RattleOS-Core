@@ -56,14 +56,16 @@ class Both:
         patch = mock.patch.object(servers, "vault", self.vault)
         patch.start()
         self.addCleanup(patch.stop)
+        # Cleanups run in reverse order. PostgreSQL waits for idle clients on
+        # shutdown, so register it before the API that can hold a connection.
+        self.server = self.start()
         self.bases = self.computer("one")
         self.id = self.bases.do({"do": "create", "name": "Parts", "tables": [{"name": "Incoming parts", "columns": COLUMNS}, {"name": "pg_class", "columns": COLUMNS[:1]}]})["id"]
-        self.server = self.start()
 
     def computer(self, name):
         out = bases.Bases(self.home / name, HOST)
-        self.addCleanup(out.stop)
         self.addCleanup(out.servers.close)
+        self.addCleanup(out.stop)
         return out
 
     def start(self):
@@ -404,7 +406,7 @@ class OnPostgres(Both, unittest.TestCase):
         log = open(self.home / "log", "w")
         self.addCleanup(log.close)
         child = subprocess.Popen([tool("postgres"), "-D", str(data), "-p", str(port), "-c", "listen_addresses=127.0.0.1", "-c", f"unix_socket_directories={way}"], stdout=log, stderr=log, env=environment)
-        self.addCleanup(child.wait)
+        self.addCleanup(child.wait, 30)
         self.addCleanup(child.terminate)
         for _ in range(100):
             if subprocess.run([tool("pg_isready"), "-h", "127.0.0.1", "-p", str(port)], capture_output=True).returncode == 0:
