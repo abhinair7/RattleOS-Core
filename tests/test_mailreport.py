@@ -92,3 +92,30 @@ class MailReport(unittest.TestCase):
         precise = voice.understand("Summarize findings from a@example.com for 2026-11 reports", {})
         self.assertEqual(precise["given"]["period"], "2026-11")
         self.assertEqual(voice.understand("Don't consolidate findings from emails this month", {})["kind"], "stop")
+
+    def test_explicit_month_selects_local_report_without_builder(self):
+        for request in ("Summarize emails", "Email summary", "Send a summary of emails"):
+            result = voice.understand(request + " from Ops@example.com for 2026-11", {})
+            self.assertEqual((result["kind"], result["app"]), ("open", "mailreport"))
+            self.assertEqual(result["given"], {"senders": ["ops@example.com"], "period": "2026-11"})
+        for period in ("2026-13", "2026-11-20", "2026-10 through 2026-11"):
+            result = voice.understand("Summarize emails for " + period, {})
+            self.assertNotEqual(result.get("app"), "mailreport")
+            report = voice.understand("Summarize emails in a report for " + period, {})
+            self.assertEqual(report["kind"], "help")
+
+    def test_only_selected_findings_can_enable_synthesis(self):
+        agent = Mock()
+        desk = SimpleNamespace(agents=agent)
+        agent.models.return_value = [{"remote": False, "place": "here", "id": "local"}]
+        empty = CSV.replace("Check completed", "   ")
+        with self.assertRaisesRegex(ValueError, "No findings"):
+            synthesize(desk, {**self.body(), "csv": empty})
+        agent.models.assert_not_called()
+        agent.start.assert_not_called()
+        for claim, opposite in (("Passed inspection", "Failed inspection"), ("Failed inspection", "Passed inspection")):
+            synthesize(desk, {**self.body(), "csv": CSV.replace("Check completed", claim)})
+            prompt = agent.start.call_args.args[0]["ask"]
+            self.assertIn(claim, prompt)
+            self.assertNotIn(opposite, prompt)
+            self.assertNotIn("Restricted", prompt)

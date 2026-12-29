@@ -32,7 +32,9 @@ function mailReportWindow(w) {
         ...r.groups.map(g => h('details', { open: true }, h('summary', {}, `${g.sender} — ${g.messages.length} messages`),
           ...g.messages.map(m => h('div', {}, h('h3', {}, m.subject || 'No subject'), h('p', { class: 'dim' }, `${m.timestamp} · CSV row ${m.row}`), h('p', { style: 'white-space:pre-wrap' }, m.findings || 'No findings recorded.'))))),
         h('button', { type: 'button', class: 'do', onclick: () => save('monthly-findings-' + r.month + '.txt', lines.join('\n')) }, 'Save consolidated report'),
-        h('button', { type: 'button', class: 'do', onclick: oops(async () => {
+        r.matched === r.missing_findings
+          ? h('p', { role: 'status' }, r.matched ? 'No findings to summarize. Include message bodies in the export.' : 'No messages matched. Check the month and selected senders.')
+          : h('button', { type: 'button', class: 'do', onclick: oops(async () => {
           await api('/api/desk/mail-synthesize', input);
           launch('agents');
         }) }, 'Draft executive synthesis with a local model'),
