@@ -2,6 +2,8 @@
 
 ## Start
 
+**Stay in your inbox.** [Rattle Companion](companion/README.md) reviews pasted invoice rows beside Gmail, Outlook or your ERP. Try the fictional sample, pick an overdue balance and edit a follow-up. Nothing is sent. Open the extracted index.html directly or load the extension in Chrome or Edge.
+
 **Full desktop on Apple silicon** · [Download the source ZIP](https://github.com/abhinair7/RattleOS-Core/archive/refs/heads/main.zip), unzip it and double-click **RattleOS.command** in Finder. Requires Python 3.9 or later. Leave Terminal open while using Rattle. This is a source launcher, not a signed installer. If macOS blocks it, keep security settings on and use the reviewed source workflow below.
 
 **Already cloned in your home folder?** Run only this block.
