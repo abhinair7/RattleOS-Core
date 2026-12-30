@@ -1,6 +1,7 @@
 {
  "who": "Xenipuff",
  "thing": "badge",
+ "habit": "I go in where they already are, and never ask them to come to me.",
  "name": "Adoption",
  "trade": [
   "itservices"
@@ -23,11 +24,13 @@
   "Change: People don’t resist the new, they resist losing what they are good at. Let the best of them shape it, and let them teach the others.",
   "Worth it: Write down before the start how long it takes today, how often it goes wrong and what it costs. Measure the same thing the same way after thirty and ninety days, and let Finance do the sum.",
   "What they don’t say: Watch where they copy into a spreadsheet, for that is what is missing. Three customers with the same workaround are a feature, and one is a setting.",
-  "Handing over: It is theirs when they fixed a fault without you. Before that they need one owner by name, one page on what to do when it fails, how to switch it off, and a week in which you only watch."
+  "Handing over: It is theirs when they fixed a fault without you. Before that they need one owner by name, one page on what to do when it fails, how to switch it off, and a week in which you only watch.",
+  "Coaching colleagues: Bring no slides. Each person brings one task that annoyed them this week, and leaves with it done by their own hands. Do it for forty minutes at the same hour each week, and write down each question that comes twice. Count who still uses it after four weeks, and not who came."
  ],
  "asked": {
   "Worth it": "measure value roi success after launch results baseline",
   "What they don’t say": "feedback voice customer feature request gaps",
-  "Handing over": "hand off handoff handover ownership team own"
+  "Handing over": "hand off handoff handover ownership team own",
+  "Coaching colleagues": "coach coaching colleagues office hours training teach ai copilot enablement use"
  }
 }

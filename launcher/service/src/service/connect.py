@@ -10,8 +10,10 @@ from typing import Any, Dict, Iterator, List, Mapping, Optional, Tuple, Union
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 
 Place = Union[str, Tuple[str, ...]]
+SOAP = "http://schemas.xmlsoap.org/soap/envelope/"
 
 
 class Refused(RuntimeError):
@@ -91,6 +93,48 @@ class System:
         if answer.get("errors"):
             raise Refused(200, "; ".join(str(e.get("message")) for e in answer["errors"][:3]))
         return answer["data"]
+
+
+    def soap(self, path: str, space: str, name: str, action: str = "", **given: Any) -> Dict[str, Any]:
+        """One call to an old system over SOAP 1.1. It is sent once, for nobody knows whether a second one would do it again."""
+        body = ElementTree.Element(f"{{{SOAP}}}Envelope")
+        call = ElementTree.SubElement(ElementTree.SubElement(body, f"{{{SOAP}}}Body"), f"{{{space}}}{name}")
+        for key, value in given.items():
+            ElementTree.SubElement(call, f"{{{space}}}{key}").text = str(value)
+        url = urljoin(self.address, path.lstrip("/"))
+        if urlsplit(url).netloc != urlsplit(self.address).netloc:
+            raise Refused(0, "That address belongs to another system.")
+        headers = {**(self.headers() if isinstance(self.headers, SignIn) else self.headers), "Content-Type": "text/xml; charset=utf-8", "SOAPAction": f'"{action or name}"'}
+        try:
+            with urlopen(Request(url, ElementTree.tostring(body, "utf-8", xml_declaration=True), headers, method="POST"), timeout=self.seconds) as answer:
+                code, raw = answer.status, answer.read()
+        except HTTPError as error:
+            code, raw = error.code, error.read()  # A fault comes with 500 and says why.
+        except (URLError, TimeoutError, OSError) as error:
+            raise Refused(0, f"No answer: {error}") from error
+        if b"<!DOCTYPE" in raw:  # SOAP has none, and one could blow up the reader.
+            raise Refused(code, "That isn't a SOAP answer.")
+        try:
+            inside = ElementTree.fromstring(raw).find(f"{{{SOAP}}}Body")
+        except ElementTree.ParseError as error:
+            raise Refused(code, "That isn't a SOAP answer.") from error
+        if inside is None or not len(inside):
+            raise Refused(code, "That isn't a SOAP answer.")
+        said = tree(inside[0])
+        if inside[0].tag == f"{{{SOAP}}}Fault" or code >= 400:
+            raise Refused(code, str(said.get("faultstring") if isinstance(said, dict) else said))
+        return said if isinstance(said, dict) else {}
+
+
+def tree(node: ElementTree.Element) -> Any:
+    """XML as plain values. What stands there more than once becomes a list."""
+    if not len(node):
+        return (node.text or "").strip()
+    out: Dict[str, Any] = {}
+    for child in node:
+        name, value = child.tag.rpartition("}")[2], tree(child)
+        out[name] = value if name not in out else [*(out[name] if isinstance(out[name], list) else [out[name]]), value]
+    return out
 
 
 def at(answer: Any, place: Place) -> Any:

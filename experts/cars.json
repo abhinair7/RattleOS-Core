@@ -1,6 +1,7 @@
 {
  "who": "Automedor",
  "thing": "gripper",
+ "habit": "I look for the one station that all the others wait for.",
  "name": "Car making",
  "trade": [
   "vehicles"
@@ -24,11 +25,15 @@
   "Recall: In the United States a safety defect is reported to NHTSA within five working days after it is determined.",
   "Suppliers: Just in time works with sequenced parts and close suppliers. A missing two-dollar chip stops a car worth forty thousand, so rank parts by what their absence stops, not by price.",
   "Batteries: The battery is the largest part of an electric car’s cost. Cell scrap falls from over 30% at the start of a plant toward 5 to 10% when it is mature, and that decides early profit.",
-  "Capability: Safety-critical dimensions usually need a Cpk of 1.67, and others 1.33."
+  "Capability: Safety-critical dimensions usually need a Cpk of 1.67, and others 1.33.",
+  "Car dealers: The front makes the noise and the workshop makes the money. A used car loses value each day it stands, so look at everything over 45 days first. Then the hours that the workshop sold against those it had, the calls nobody returned, and the deals that wait for a bank to pay. Begin with what waits, for that costs cash."
  ],
  "first": "Which model or station is it, and what limits the line today?",
  "limits": [
   "The slowest station sets the output of the whole plant. Work anywhere else changes nothing.",
   "Moving a car takes the energy for air, rolling and mass. Those three are the physics, and the rest is loss."
- ]
+ ],
+ "asked": {
+  "Car dealers": "dealer dealers dealership dealer group used cars lot workshop service lane lose money"
+ }
 }

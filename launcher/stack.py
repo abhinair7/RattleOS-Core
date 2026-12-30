@@ -28,10 +28,10 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("FAISS", r"faiss", "stores.py", "The exact search gets slow, and one process searches", "Several services search at once", "passages"),
     tool("Chroma", r"chroma ?db|chroma\b", "stores.py", "One service has to keep its passages over a restart", "Several services search at once", "passages"),
     tool("Weaviate", r"weaviate|pinecone|qdrant|milvus|vector (?:database|db|store)s?", "stores.py", "Several services search the same passages at once", "One service does, for this is a server that somebody has to look after", "passages"),
-    tool("LangGraph", r"lang ?graph", "flows/langgraph_flow.py", "Steps loop, wait for a person, or go on after a crash", "The steps are known and quick. Plain code does that"),
+    tool("LangGraph", r"lang ?graph", "flows/langgraph_agent.py", "Steps loop, wait for a person, or go on after a crash", "The steps are known and quick. Plain code does that", ran="its steps ran here, and their wiring in LangGraph itself didn’t"),
     tool("LangChain", r"lang ?chain", "flows/langchain_flow.py", "You need one of its many connectors", "It’s one call to one model"),
     tool("LlamaIndex", r"llama ?index", "flows/llamaindex_flow.py", "Most of the work is reading papers of many kinds", "The search here finds your papers already"),
-    tool("CrewAI", r"crew ?ai|auto ?gen|semantic kernel", "flows/crewai_flow.py", "You want to try quickly whether two roles do better than one", "One call does as well on the same questions"),
+    tool("CrewAI", r"crew ?ai|auto ?gen|semantic kernel|google adk", "flows/crewai_flow.py", "You want to try quickly whether two roles do better than one", "One call does as well on the same questions"),
     tool("MCP", r"mcp(?: servers?)?", "mcp_server.py", "Another AI should use your papers or records", "Only your own code asks"),
     tool("Claude, OpenAI and Gemini", r"(?:claude|openai|gemini|anthropic|gpt)(?:[- ]?\d)? ?(?:api|sdk)s?|llm apis?", "model.py", "A model on your own computer isn’t good enough on your questions", "It is, or the data may not leave"),
     tool("scikit-learn", r"scikit[- ]?learn|sk ?learn", "training/table.py", "A yes or no is to be guessed from a table", "A fixed rule is right just as often"),
@@ -42,7 +42,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("A feature store", r"feature stores?", "pipelines/features.py", "Several models use the same values, and training must not see the future", "There is one model with one table"),
     tool("Docker", r"docker(?:file)?s?|contain?eri[sz]\w+", "Dockerfile", "It has to run elsewhere just as it does here", "It stays on this computer"),
     tool("Kubernetes", r"kubernetes|k8s|helm", "kubernetes.yaml", "Your company runs a cluster already, or many copies have to share the work", "One computer carries it"),
-    tool("CI/CD", r"ci ?/ ?cd|github actions|dev ?sec ?ops|release pipeline", ".github/workflows/service.yml", "More than one person changes the code", "Never leave this out for long"),
+    tool("CI/CD", r"ci ?/ ?cd|github actions|azure devops|dev ?sec ?ops|release pipeline", ".github/workflows/service.yml", "More than one person changes the code", "Never leave this out for long"),
     tool("pytest and mypy", r"pytest|mypy|unit tests?|poetry", "tests", "Always. They find a mistake before your customers do", "It’s a script that runs once"),
     tool("LoRA", r"q?lora\b|peft", "training/lora.py", "Prompts and search weren’t enough, and you have some hundred good examples", "It’s about facts. Those belong in the papers"),
     tool("Feature flags", r"feature (?:flags?|toggles?)", "flags.py", "Something new should reach a few people first", "It can be undone in a minute anyway"),
@@ -51,29 +51,47 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("Training on several cards", r"(?:multi|several|many|two|four|eight)[- ]?gpus?|distributed training|torchrun|ddp|fsdp|deepspeed", "training/lora.py", "One card takes longer than you can wait", "It’s done overnight on one", ran="it ran with two processes on the processor, not on NVIDIA cards"),
     tool("Flask", r"flask", "other_frameworks.py", "Your program is in Flask already", "You begin anew. FastAPI checks what comes in by itself"),
     tool("Django", r"django", "other_frameworks.py", "Your program is in Django already, with its sign-in and its tables", "You only need one small service"),
-    tool("SQL", r"sql|postgres\w*|mysql|no ?sql|mongo ?db|redis|dynamo ?db", "background.py", "Records belong together and have to add up, which is nearly always", "Each read asks for one thing by its key, at a size that one computer can’t hold. Then NoSQL is right"),
+    tool("SQL", r"sql|postgres\w*|mysql|no ?sql|mongo ?db|redis", "background.py", "Records belong together and have to add up, which is nearly always", "Each read asks for one thing by its key, at a size that one computer can’t hold. Then NoSQL is right"),
     tool("Background work", r"async (?:workflows?|jobs?|work)|(?:job|task|message) queues?|celery|rabbit ?mq|kafka", "background.py", "Somebody would wait for more than a second or two", "It’s done at once. A line is one more thing that can stand still"),
     tool("REST and GraphQL", r"graph ?ql|rest(?:ful)? apis?|api integrations?|undocumented apis?", "connect.py", "Another system has the data that you need", "It can send a file each night. That breaks less often"),
     tool("Jira, Confluence and SharePoint", r"jira|confluence|share ?point|atlassian", "work_tools.py", "Somebody collects by hand what is late, or looks for a decision in old pages", "The tool’s own filter answers it", ran="it ran against a stand-in, not against the real systems"),
     tool("An agent with a browser", r"(?:web )?brows(?:ing|er) (?:agents?|automation|use)|computer use|web browsing|playwright|selenium|\brpa\b", "browse.py", "The other system has no other door", "It has an interface or can send a file", ran="its rules ran against pages made for the test, not in a real browser"),
-    tool("Palantir Foundry", r"palantir|foundry", "connect.py", "Your company keeps its things and their rights there already", "Your records fit in here. Mellobell has things, links and actions of its own", ran="its sign-in and paging ran against a stand-in, not against Foundry"),
+    tool("Palantir Foundry", r"palantir(?: foundry)?", "connect.py", "Your company keeps its things and their rights there already", "Your records fit in here. Mellobell has things, links and actions of its own", ran="its sign-in and paging ran against a stand-in, not against Foundry"),
+    tool("Copilot Studio", r"co-?pilot studio|power (?:platform|automate|apps)|agent flows|(?:microsoft|365) co-?pilot(?! studio)", "microsoft/connector.yaml", "It should live in Teams or Microsoft 365, and people without code look after it", "It needs steps of your own, or a test before each release", ran="it’s the description of a connection, checked for form and not in Copilot Studio"),
+    tool("Microsoft Foundry", r"(?:microsoft|azure(?: ai)?) foundry|azure open ?ai|azure ai (?:studio|agents?)", "foundry.py", "Copilot Studio isn’t enough: you need your own steps, your own tests or a certain model", "It only looks things up. Copilot Studio does that without code", ran="its calls ran against a stand-in, not in Azure"),
+    tool("Azure Functions and Logic Apps", r"azure functions?|logic apps?", "microsoft/function_app.py", "Power Automate or a Logic App has to ask your papers", "Copilot Studio asks them already", ran="it’s checked for form, and never ran in Azure"),
+    tool("Strands and AgentCore", r"strands (?:agents?|sdk)|(?-i:Strands)|agent ?core(?! gateway)|(?:amazon |aws )?bedrock", "flows/strands_flow.py", "Your systems are on AWS, and one agent works for many customers", "A fixed rule or a single call does it. That is cheaper and never guesses", ran="it’s checked for form, and never ran on AWS. Its tools and its steps ran against stand-ins"),
+    tool("Lambda, DynamoDB and Step Functions", r"aws lambda|(?-i:Lambda)|event ?bridge|step functions?|dynamo ?db|api gateway|agent ?core gateway|serverless", "aws/app.py", "Work comes in bursts, on AWS, and nobody should look after a server", "It runs all day. Then one server is cheaper", ran="the tools and the steps ran against stand-ins, not on AWS"),
+    tool("Athena and Glue", r"(?:aws|amazon) (?:athena|glue)|glue ?(?:/|and|&) ?athena|athena (?:sql|quer\w+)", "pipelines/athena.py", "Your files lie in S3 already", "Your records fit in one database", "rows", ran="it ran against a stand-in, not on AWS"),
+    tool("OpenTelemetry and CloudWatch", r"open ?telemetry|otel|cloud ?watch|new relic|datadog|(?:agent|llm|production) observability", "trace.py", "You want to see what each step takes and costs", "Never leave this out for an agent that people rely on", ran="the lines for CloudWatch were checked here. OpenTelemetry itself wasn’t installed"),
+    tool("A release gate", r"(?:release|ci|(?:eval|evaluation)|regression|quality) gates?|(?:eval|evaluation) harness\w*|llm[- ]as[- ](?:a[- ])?judge", "gate.py", "You change a prompt or a model that people rely on", "Nobody uses it yet. Collect twenty cases first"),
+    tool("An agent loop", r"agent loops?|(?:claude|openai) agents? sdk|agentic workflows?|(?:autonomous|tool[- ]using) agents?|sub-?agents?|agent registr\w+|agent orchestration", "agent.py", "The next step depends on what the last one found", "You know the steps. Write them as code, and let a model do only the one that needs judgment"),
+    tool("Scoring an agent’s path", r"trajector\w+|(?:agent(?:’s|'s)?|its) path|task success|tool selection", "trajectory.py", "An agent uses more than one tool", "It gives one answer. Then compare the answer"),
+    tool("Terraform", r"terraform|cloud ?formation|infrastructure as code|(?:amazon |aws )?(?:ecs|fargate)", "aws/main.tf", "Somebody who doesn’t write your code has to read it, or there is more than one cloud", "You try something out for a day", ran="no Terraform is installed here, so it was only read and never planned"),
+    tool("CDK", r"(?:aws )?cdk", "aws/app.py", "All of it is on AWS, and those who write the code also set it up", "Others have to read it. They read Terraform more easily", ran="its form was checked, and it never ran on AWS"),
+    tool("CodeBuild and CodePipeline", r"code ?(?:build|pipeline)", "aws/buildspec.yml", "Your code goes to AWS anyway", "GitHub builds it already", ran="it’s checked for form, and never ran on AWS"),
+    tool("A fairness check", r"(?:model|ai|agent|answers?) for bias|bias (?:detection|tests?|testing|audits?|checks?)|fairness (?:checks?|tests?|audits?)|(?:is|are) (?:our|the|this|my) (?:model|ai|agent|assistant)s? (?:fair|biased)|explainab\w+|shap\b", "fair.py", "It decides about people, or about their money or care", "It decides nothing about anybody"),
+    tool("Model routing", r"model rout\w+|rout\w+ (?:between|across) models|(?:per[- ]agent|agent) (?:costs?|budgets?)|cost per agent", "router.py", "A small model does most of it, and only the hard cases need a large one", "One model on your own computer does all of it"),
+    tool("Java", r"(?-i:Java)(?! ?[Ss]cript)|spring ?boot", "clients/Ask.java", "Your other services are in Java", "Nothing else is. Then stay with Python", ran="it’s checked by eye alone, since no Java is installed here"),
+    tool("SOAP", r"(?-i:SOAP)\b|wsdl", "connect.py", "The other system is old and speaks nothing else", "It has a newer door as well", ran="it ran against a stand-in"),
     tool("OAuth", r"oauth ?2?(?:\.0)?|client credentials|single sign-?on", "connect.py", "A program signs in to another system", "A person signs in. Then let the browser do it"),
     tool("Go", r"golang|(?-i:Go)(?= (?:services?|clients?|code|backend|programs?))|(?-i:Go)(?=,| and gRPC| or )", "clients/main.go", "Thousands wait at the same time, or a program has to start at once", "Your team writes Python, and it’s quick enough"),
     tool("gRPC", r"grpc|protobufs?|protocol buffers", "service.proto", "Your own services talk to each other a lot", "A browser or somebody else asks. HTTP with JSON is easier"),
     tool("COBOL and mainframes", r"cobol|main ?frames?|copybooks?|jcl|cics|ebcdic|comp-3|db2", "mainframe.py", "You need the old system’s data, or want to know what a program does before it’s replaced", "It runs, and nobody needs anything new from it", ran="its tests ran on records made for them, not on a real mainframe’s"),
-    tool("Databricks", r"data ?bricks|ml ?flow", "databricks.yml", "The data no longer fits on one computer, or many teams share the same tables", "It fits. Its clusters cost money while they wait", "rows"),
+    tool("Databricks", r"data ?bricks|ml ?flow|lake ?base|unity catalog", "databricks.yml", "The data no longer fits on one computer, or many teams share the same tables", "It fits. Its clusters cost money while they wait", "rows"),
     tool("Snowflake", r"snow ?flake", "pipelines/warehouse.py", "Your company keeps its data there already", "Your records fit on one computer", "rows"),
     tool("Google Cloud", r"big ?query|cloud run|pub ?/? ?sub|google cloud|gcp|vertex(?: ai)?", "pipelines/google_cloud.py", "Your company is there already, or nobody should look after a server", "One computer in the house carries it"),
     tool("Metaflow", r"meta ?flow", "pipelines/nightly_metaflow.py", "The steps of a data scientist should go on where they stopped", "Airflow runs in the house already"),
     tool("A chat page", r"java ?script|react|chat (?:page|widget|window)|front ?end", "web/index.html", "People outside Mellobell should ask your papers", "They have Mellobell", ran="it’s plain JavaScript, checked for form"),
-    tool("Coding assistants", r"(?:github )?co-?pilot|claude code|cursor (?:ai|ide|editor)|coding (?:assistants?|agents?)|spec[- ]driven", "AGENTS.md", "A task is small, clear, and has a test", "Nobody would read what it wrote", ran="seven rules, with nothing to run"),
+    tool("Coding assistants", r"github co-?pilot|(?<!microsoft )(?<!365 )co-?pilot(?! studio)|claude code|cursor (?:ai|ide|editor)|coding (?:assistants?|agents?)|spec[- ]driven", "AGENTS.md", "A task is small, clear, and has a test", "Nobody would read what it wrote", ran="seven rules, with nothing to run"),
 )
-RAN = {"src/service", "training/lora.py", "embed.py", "shapes.py", "training/table.py", "pipelines/clean_pandas.py", "pipelines/features.py", "tests", "flags.py", "model.py", "connect.py", "background.py"}  # Their tests have run with the real libraries.
+RAN = {"agent.py", "trajectory.py", "trace.py", "router.py", "fair.py", "gate.py", "src/service", "training/lora.py", "embed.py", "shapes.py", "training/table.py", "pipelines/clean_pandas.py", "pipelines/features.py", "tests", "flags.py", "model.py", "connect.py", "background.py"}  # Their tests have run with the real libraries.
 CODE = re.compile(r"(?i)\b(?:give|write|build|make|create|show|set up|generate|export|hand|get|send|need|want)\b.{0,60}\b(?:code|project|service|repo\w*|api|scaffold\w*|boilerplate|starter|pipeline)\b.{0,40}|\b(?:code|starter project|python project) (?:for|of|to)\b")
 ASKS = re.compile(r"(?i)\?|\b(?:do|should|can|could|would|will|when|which|what|how|why|is|are|need|use|using|know|support\w*|work with|write|build|make|give|create|show|set up|compare|vs|versus|or)\b")
 
 
-ALSO = ("Ray", "Go", "Transformers")  # Beside other tools these are tools too. Alone, Ray may be a colleague, and transformers a delivery.
+STEEP = {"Copilot Studio": 0, "pandas": 0, "MCP": 0, "SQL": 0, "Flask": 0, "Docker": 0, "Python": 0, "Kubernetes": 3, "Terraform": 1, "CDK": 1.2, "An agent loop": 0.5, "Spark": 3, "Strands and AgentCore": 2, "Ray": 2, "Weaviate": 2, "Databricks": 3, "Snowflake": 2, "LangGraph": 2, "CrewAI": 2}  # What it takes to look after.
+ALSO = ("Ray", "Go", "Transformers", "SOAP", "Java")  # Beside other tools these are tools too. Alone, Ray may be a colleague, and transformers a delivery.
 
 
 def named(text):
@@ -86,9 +104,13 @@ def named(text):
 
 SRC, ALWAYS = SOURCE / "src/service", ("pyproject.toml", "README.md", "AGENTS.md", "src/service/__init__.py")
 BESIDE = {
+    "src/service/flows/langgraph_agent.py": ("src/service/flows/langgraph_flow.py", "src/service/trajectory.py"),
+    "src/service/agent.py": ("src/service/trajectory.py", "src/service/tools.py"), "src/service/trajectory.py": ("src/service/gate.py",), "aws/main.tf": ("aws/buildspec.yml", "Dockerfile", "src/service/api.py", "src/service/trace.py"), "aws/buildspec.yml": ("src/service/gate.py", "Dockerfile"),
     "clients/main.go": ("src/service/api.py",), "service.proto": ("src/service/shapes.py",),  # What a file is of no use without, where no import says so.
     "src/service/api.py": ("web/index.html", "SECURITY.md", "RUNBOOK.md"), "web/index.html": ("src/service/api.py",), "Dockerfile": (".dockerignore", "src/service/api.py", "offline.sh"), "kubernetes.yaml": ("Dockerfile",), "cloudrun.yaml": ("Dockerfile",),
-    ".github/workflows/service.yml": ("Dockerfile", "src/service/evaluate.py"), "databricks.yml": ("src/service/pipelines/clean_spark.py",), "src/service/pipelines/google_cloud.py": ("cloudrun.yaml",), "src/service/rag.py": ("src/service/evaluate.py",),
+    "src/service/aws/gateway_tools.py": ("aws/app.py", "src/service/aws/yours.py"), "aws/app.py": ("aws/approval.asl.json", "src/service/aws/gateway_tools.py", "src/service/aws/yours.py"), "src/service/flows/strands_flow.py": ("aws/app.py", "src/service/trace.py"),
+    "microsoft/connector.yaml": ("src/service/mcp_server.py", "microsoft/RELEASE.md"), "src/service/foundry.py": ("src/service/evaluate.py", "src/service/gate.py", "microsoft/RELEASE.md"), "microsoft/function_app.py": ("src/service/rag.py",), "clients/Ask.java": ("src/service/api.py",),
+    ".github/workflows/service.yml": ("src/service/gate.py", "Dockerfile", "src/service/evaluate.py"), "databricks.yml": ("src/service/pipelines/clean_spark.py",), "src/service/pipelines/google_cloud.py": ("cloudrun.yaml",), "src/service/rag.py": ("src/service/evaluate.py",),
 }
 
 
@@ -127,7 +149,7 @@ def needed(text=""):
         out |= more
 
 
-LIBRARIES = {"faiss-cpu": "faiss", "weaviate-client": "weaviate", "scikit-learn": "sklearn", "apache-airflow": "airflow", "google-cloud-bigquery": "google", "google-cloud-pubsub": "google", "snowflake-connector-python": "snowflake", "uvicorn": "fastapi", "httpx": "fastapi", "llama-index-llms-openai-like": "llama_index", "llama-index-embeddings-huggingface": "llama_index", "llama-index-core": "llama_index"}
+LIBRARIES = {"faiss-cpu": "faiss", "weaviate-client": "weaviate", "scikit-learn": "sklearn", "apache-airflow": "airflow", "google-cloud-bigquery": "google", "google-cloud-pubsub": "google", "snowflake-connector-python": "snowflake", "strands-agents": "strands", "bedrock-agentcore": "bedrock_agentcore", "aws-cdk-lib": "aws_cdk", "opentelemetry-sdk": "opentelemetry", "azure-ai-projects": "azure", "azure-identity": "azure", "azure-functions": "azure", "uvicorn": "fastapi", "httpx": "fastapi", "llama-index-llms-openai-like": "llama_index", "llama-index-embeddings-huggingface": "llama_index", "llama-index-core": "llama_index"}
 
 
 def fitted(name, text, files):
@@ -181,7 +203,7 @@ def fits(t, has):
 
 def spoken(t):
     """Its name within a sentence. Only a real name keeps its capital."""
-    return t["name"][0].lower() + t["name"][1:] if t["name"].split()[0] in ("A", "An", "Feature", "Background", "Coding", "Training") else t["name"]
+    return t["name"][0].lower() + t["name"][1:] if t["name"].split()[0] in ("A", "An", "Feature", "Background", "Coding", "Training", "Model", "Scoring") else t["name"]
 
 
 def ran(t):
@@ -195,6 +217,12 @@ def answer(desk, text):
     found, has = named(text), sizes(desk)
     here = SOURCE.is_dir()
     base = {"id": "stack", "drawer": None, "asks": [], **({"project": "Put the project in a folder"} if here else {})}
+    if len(found) == 2 and not CODE.search(text) and re.search(r"(?i)\b(?:or|vs\.?|versus|better than|rather than)\b", text):  # One of two is a decision, and both are none.
+        a, b = sorted(found, key=lambda t: STEEP.get(t["name"], 1))  # The smaller step comes first.
+        if (large := fits(b, has)) and large.startswith("Not yet"):
+            return {**base, "say": f"Take {spoken(a)}.", "more": large, "rows": [["Take the other one when", b["when"]]], "how": "The size comes from your own records and papers, just now."}
+        return {**base, "say": f"Take {spoken(a)} when {a['when'][0].lower() + a['when'][1:]}.", "more": f"Take {spoken(b)} when {b['when'][0].lower() + b['when'][1:]}. If you can’t say which, begin with {spoken(a)}, for it’s the smaller step.",
+                "rows": [["Its code", f"{t['name']}: {t['file']}"] for t in found], "how": "Neither of them ran here with the real thing, so try yours on ten cases first." if all(t["ran"] for t in found) else "What decides is your case, and not which one is newer."}
     if len(found) != 1 or CODE.search(text):
         shown = found or [t for t in TOOLS if t["file"] in ("src/service", "api.py", "embed.py", "tests", "Dockerfile")]
         first, done = fits(shown[0], has) if len(shown) == 1 else None, sum(t["file"] in RAN and not t["ran"] for t in shown)

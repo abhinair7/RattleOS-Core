@@ -1,0 +1,23 @@
+# For CodeBuild: test, compare with what runs now, and only then build the image. CodePipeline takes imagedefinitions.json and puts it into ECS.
+# It needs REPOSITORY (the address of your ECR repository) and NAME (the name in main.tf). new.json comes from your own cases, and good.json from the last release.
+version: 0.2
+phases:
+  install:
+    runtime-versions: { python: 3.12 }
+    commands:
+      - pip install "pydantic>=2" numpy fastapi uvicorn httpx pytest mypy pip-audit
+  pre_build:
+    commands:
+      - mypy
+      - pytest
+      - pip-audit
+      - PYTHONPATH=src python -m service.gate good.json new.json
+      - aws ecr get-login-password | docker login --username AWS --password-stdin "${REPOSITORY%%/*}"
+  build:
+    on-failure: ABORT
+    commands:
+      - docker build -t "$REPOSITORY:$CODEBUILD_RESOLVED_SOURCE_VERSION" .
+      - docker push "$REPOSITORY:$CODEBUILD_RESOLVED_SOURCE_VERSION"
+      - printf '[{"name":"%s","imageUri":"%s"}]' "$NAME" "$REPOSITORY:$CODEBUILD_RESOLVED_SOURCE_VERSION" > imagedefinitions.json
+artifacts:
+  files: [imagedefinitions.json]

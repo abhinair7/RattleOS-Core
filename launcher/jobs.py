@@ -1,6 +1,6 @@
 """A job description is a company's own list of what it can't do yet. Pasted here, each point is held against what this program does already:
-what is solved, with a sentence that shows it at once on the records that are here, what only waits for the company's own access, and what
-isn't here. No point is called solved unless its sentence is answered, which tests/test_jobs.py holds it to."""
+what is covered, with a sentence that shows it at once on the records that are here, what only waits for the company's own access, and what
+isn't here. No point is called covered unless its sentence is answered, which tests/test_skills.py holds it to."""
 
 from datetime import date
 import re
@@ -59,21 +59,49 @@ POINTS = (
     (r"latency|throughput|inference|\bvllm\b|quanti[sz]\w+|gpu", "A model that answers quickly", "Measured with many at once, by the wait that people feel", "How fast does an AI answer have to be?"),
     (r"\bnosql\b|relational databases?|query (?:tuning|optimi[sz]ation)", "The right database", "Chosen by what is asked of it, with the reason", "Do we need SQL or NoSQL?"),
     (r"regression|tree-based|neural networks?|ml algorithms?", "The right algorithm", "The simplest that does as well on rows it never saw", "Which algorithm fits our tables?"),
-    (r"copilot|claude code|\bcursor\b|ai-assisted|spec-driven", "Working with coding assistants", "A short spec, a test first, and a person who reads every line", "How do we work with coding assistants?"),
-    (r"ontolog\w+|palantir|foundry|knowledge graph", "Things, their links, and what may change them", "The heart of it: each record knows what it belongs to, and each change has its rule", "What is an ontology for?"),
+    (r"github copilot|(?<!microsoft )copilot(?! studio)|claude code|\bcursor\b|ai-assisted|spec-driven", "Working with coding assistants", "A short spec, a test first, and a person who reads every line", "How do we work with coding assistants?"),
+    (r"ontolog\w+|palantir|knowledge graph", "Things, their links, and what may change them", "The heart of it: each record knows what it belongs to, and each change has its rule", "What is an ontology for?"),
     (r"brows(?:ing|er) (?:agents?|automation|use)|web browsing|computer use|payer portals?|\brpa\b", "Working inside other websites", "In the project: only on sites that you name, and no click without a yes", "Do we need browser automation?"),
     (r"ai strategy|technical strategy|board members?|c-level|roadmap|ai opportunit\w+|short-term trends", "An AI plan for the leadership", "One page: three pieces of work, half of what is hoped for, and the largest risk", "How do I present an AI plan to the board?"),
     (r"appropriate ai approach\w*|trade-offs between|model selection|emerging (?:ai|models?)", "Which approach, and which only sounds good", "The simplest that passes your own cases", "Which specialized model or approach should we choose?"),
     (r"accuracy-sensitive|investment (?:management|firm)|private equity|asset management|underwriting", "AI where every cent counts", "A program computes, the model only explains, and each figure has its source", "How do we keep AI numbers accurate enough for an audit?"),
     (r"concurren\w+|\bgolang\b|\bgrpc\b|distributed systems?", "Many at once, without mixing them up", "Limits, times after which it stops, and one who writes", "How do we avoid race conditions with concurrent threads?"),
+    (r"copilot studio|power (?:platform|automate|apps)|(?:microsoft|azure ai) foundry|azure openai", "Agents with Microsoft’s tools", "Your papers as a tool for Copilot Studio, and an agent in Foundry with its tests", "Copilot Studio or Microsoft Foundry?"),
+    (r"agentcore|strands|bedrock", "Agents on AWS", "An agent in Strands, its tools behind a gateway, and a payment that a person has to allow", "Give me the project code for Strands and AgentCore"),
+    (r"governance|center of excellence|\bcoe\b|deployment[- ]read\w+|release checklists?|safe delivery", "A review before an agent goes out", "Read from your own settings, with what is missing first", "Is our agent ready to go live?"),
+    (r"owasp|ai security framework", "The ten known risks of language models", "Each against what holds it here, and where it holds only in part", "How do we stand against the OWASP Top 10?"),
+    (r"multi-?tenant|per-tenant|dealer tenants|tenant isolation", "Many customers, each strictly by itself", "The customer comes from the sign-in and never from the model", "How do we keep customers apart in one service?"),
+    (r"as-(?:a-)?judge|ci (?:/cd )?gates?|(?:eval|evaluation) (?:gates?|harness\w*)", "A gate that stops a worse version", "It fails the build if more got worse than chance explains, or if it got dearer or slower", "Do we need a release gate?"),
+    (r"retail media|programmatic|paid (?:search|social|media)|ad-?tech|campaign (?:management|optimi[sz]ation)|digital advertising", "Advertising that pays", "Paste a campaign report: what to stop, what to raise, and where it’s too early to say", "What does an ad really bring?"),
+    (r"paid engagements?|scope (?:paid|meaningful)|expansion opportunit\w+", "A paid engagement on one page", "The result, its number today, what isn’t in it, and one price", "How do I scope a paid engagement?"),
+    (r"playbooks?|reusable solutions", "What the second customer teaches", "Written down so that somebody else can do it", "How do I write a delivery playbook?"),
+    (r"agent loop|stopping conditions|autonomous,? (?:tool[- ]using )?agents?|error recovery|pause and resume|durable state|long[- ]running", "An agent that goes on where it was", "It plans, asks when it should, survives a crash, and never does the same thing twice", "Give me the project code for an agent loop"),
+    (r"trajector\w+|task success|tool selection", "How well an agent worked, and not only what it said", "The right tools in the right order, scored on stand-ins before it touches anything real", "How do we score an agent’s path?"),
+    (r"orchestrat\w+|sub-?agents?|multi-?agent|multiple agents|reviewer agent", "When one agent isn’t enough", "Mostly it is. Where it isn’t, a helper that only reads", "When do we need a second agent?"),
+    (r"tool design|design tools|designing tools|granularity", "Tools that an agent can’t get wrong", "Few, narrow, and with a refusal that says what to do instead", "How do we design tools for an agent?"),
+    (r"context and memory|engineer(?:ing)? context|memory persists|context engineering", "What an agent sees and what it keeps", "The job, the last results whole, and older ones in short", "What should an agent see at each step?"),
+    (r"rollback|idempoten\w+|partial failures", "A way back when something fails halfway", "Each change carries its own undo, newest first, and what can’t be undone goes to a person", "How do we take back what an agent did?"),
+    (r"agent registr\w+|kill switch|audit logging", "One list of all agents, and one switch", "Who answers for each, what it may touch, and every step written down", "What should our list of agents hold?"),
+    (r"terraform|cloud ?formation|infrastructure as code", "The cloud as code that a person reads first", "Rights without a star, a release that goes back by itself, an alarm and a limit for costs", "Terraform or CDK?"),
+    (r"cost,? (?:and )?latency|cost optimi[sz]ation|reduce (?:cloud )?costs?", "A cloud bill that goes down", "In the order in which it pays", "How do we lower our AWS bill?"),
+    (r"bias (?:detection|mitigation)|fairness|explainab\w+|responsible ai", "Whether a model treats everybody alike", "Each group against the others, the same case with only the name changed, and what a decision hung on", "Is our model fair to every group?"),
+    (r"model (?:updates?|versions?|versioning)|versioning strateg\w+", "When the model behind an application changes", "Fixed versions, and the old and the new one on the same cases before anybody notices", "What do we do when the provider updates the model?"),
+    (r"(?:engineering|application|coding|architecture) standards|reference architectures?|architectural patterns", "Standards that hold for each AI application", "Seven that a machine can check, and none that only stands on paper", "Which standards should every AI application meet?"),
+    (r"multiple (?:application )?teams|10 genai applications|applications efficiently|reusable (?:components|patterns)", "The tenth application as easily as the first", "What to share between them, and what never to", "What should ten AI applications share?"),
+    (r"mentor\w*|pair programming|code reviews?|design reviews?", "Bringing other engineers along", "In reviews and at one keyboard, on their own work", "How do I mentor engineers?"),
+    (r"tech talks?|conference talks?|thought leadership", "A talk that people remember", "One thing that went wrong, and what it taught", "How do I give a good tech talk?"),
+    (r"model routing|per-agent cost|cost (?:tracking|and latency (?:budget|management))", "Which model does which work, and what it may cost", "The cheapest that does as well on your cases, and a budget where it stops", "Do we need model routing?"),
+    (r"no agent at all|simpler (?:tool|one)|deterministic tool", "Knowing when no agent is right", "A fixed rule comes first, and it says why", "Build an agent that reminds customers of late invoices"),
+    (r"coach(?:ing|es)?\b|office hours|how-to guidance", "Getting colleagues to use it", "One task of their own each time, and no lecture", "How do I coach colleagues to use AI?"),
+    (r"dealer(?:ship| group)?s?\b", "Car dealers", "Where a dealer earns, and what each day on the lot costs", "What should a car dealer look at first?"),
     (r"security|compliance|hipaa|soc ?2|gdpr|privacy|least privilege", "Data that stays in the house", "It works without the internet and without a cloud", None),
 )
 ELSE = (  # Asked for, and not here.
     (r"\b(?:cuda|triton|tensorrt)\b", "Code for the graphics card itself", "It measures whether you need any. None is written here, without an NVIDIA card to try it on"), (r"c#|\.net\b|dotnet", "C# and .NET", "The project speaks plain HTTP, so your .NET code can call it"), (r"typescript|node\.?js", "TypeScript and Node", "The project is in Python, and answers over HTTP and MCP"),
     (r"voice of the customer|platform gaps|drive adoption|feedback from the field", "What people ask for and don’t get", "It would mean keeping their questions, and nothing is kept here"),
-    (r"tensorflow|\bkeras\b", "TensorFlow", "The training here is in PyTorch, which does the same"), (r"\bjava\b(?! ?script)", "Java", "The project answers over HTTP, so your Java code can call it"),
+    (r"tensorflow|\bkeras\b", "TensorFlow", "The training here is in PyTorch, which does the same"),
 )
-SYSTEMS = r"\b(Epic|Athena(?:health)?|eClinicalWorks|Cerner|Salesforce|HubSpot|SAP|NetSuite|Oracle|Workday|ServiceNow|Snowflake|Databricks|BigQuery|Outreach|ZoomInfo|Gainsight|Shopify|Zendesk|Jira|Slack|SharePoint|Dynamics)\b"
+SYSTEMS = r"\b(Epic|Athena(?:health)?|eClinicalWorks|Cerner|Salesforce|HubSpot|SAP|NetSuite|Oracle|Workday|ServiceNow|Snowflake|Databricks|BigQuery|Outreach|ZoomInfo|Gainsight|Shopify|Zendesk|ClickUp|Google Ads|Amazon Ads|Meta Marketing|Campaign Manager|New Relic|OpenSearch|Jira|Slack|SharePoint|Dynamics)\b"
 PEOPLE = r"(?i)on-?site|travel|workshops?|stakeholders?|customer conversations|working session|embed(?:ded)? with|explain (?:your|technical)|practice manager|clients?\b|communication"
 
 
@@ -123,9 +151,10 @@ def answer(desk, text):
     else:
         shows = None  # Without papers there is nothing to hold it against.
     here = [(*p[:3], shows) if p[3] == "Check this against our papers" else p for p in here]
-    left = ([f"access to {listed(systems[:4])}"] if systems else ["the addresses and sign-ins of your own systems"]) + (["somebody who works with your people"] if re.search(PEOPLE, text) else [])
+    unproven = [t["name"] for t in tools if t["ran"] or t["file"] not in stack.RAN]  # Written and read, but never run on the real thing.
+    left = ([f"a first run of {listed([*unproven[:3], *([f'{len(unproven) - 3} more'] if len(unproven) > 3 else [])])}, which never ran on the real thing here,"] if unproven else []) + ([f"access to {listed(systems[:4])}"] if systems else ["the addresses and sign-ins of your own systems"]) + (["somebody who works with your people"] if re.search(PEOPLE, text) else [])
     first = desk.ready() and sales.whom(lambda name: business.run(desk.file, name, {}), date.today())
     asks = [f"{p[3]} with {first}" if first and p[3] == "Prepare me for a call" else p[3] for p in here if p[3]]
-    return {"id": "job", "drawer": None, "say": f"{len(here)} of these {len(here) + len(missing)} are solved here already." if missing else f"All {len(here)} of these are solved here already.",
+    return {"id": "job", "drawer": None, "say": f"{len(here)} of these {len(here) + len(missing)} are covered here already." if missing else f"All {len(here)} of these are covered here already.",
             "more": f"What is left to put it to work: {' and '.join(left)}.", "rows": [*[[p[1], own.get(p[1], p[2])] for p in here], *missing],
             "how": f"I read it as a list of problems. {'The numbers come from the records that are here now.' if own else 'Bring in your records, and the answers use your own numbers.'}", "asks": list(dict.fromkeys(asks))[:6], "project": "Put the project in a folder" if tools else None}

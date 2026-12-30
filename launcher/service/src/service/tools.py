@@ -21,6 +21,7 @@ class Tool:
     takes: Type[BaseModel]
     run: Callable[[Any], Any]
     changes: bool = False
+    undo: Optional[Callable[[Any, Any], Any]] = None  # Takes it back, from what was given and what came of it. The agent never sees it.
 
     def schema(self) -> Dict[str, Any]:
         return {"name": self.name, "description": self.about, "input_schema": self.takes.model_json_schema()}

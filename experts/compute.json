@@ -1,6 +1,7 @@
 {
  "who": "Iriclaw",
  "thing": "card",
+ "habit": "I plan for the night when one of them dies.",
  "name": "Computing and networks",
  "trade": [
   "compute"
@@ -31,7 +32,8 @@
   "Training on several cards: First fill one card well. Then give every card a copy of the model and a share of the examples, and average what they learned before each step. Only a model that doesn’t fit on one card is split itself. If the cards aren’t busy, they wait for data or for each other.",
   "How fast it feels: Two numbers count: the seconds until the first word, and the words a second after it. Look at the slowest five in a hundred, with as many people at once as you expect and texts as long as yours. An average hides those who gave up.",
   "AWS: Files go to S3 with public access blocked, and machines into a private network without an address of their own. A security group lets in only what must come, and a role gives each machine its rights, so no key lies on it. Set an alarm on the bill on the first day, and switch off what nobody uses at night.",
-  "Google Cloud: Cloud Run runs a container and goes to zero when nobody asks. Pub/Sub carries news between programs and may bring it twice. BigQuery is for questions over many rows, not for single records. Give each service an account of its own with the one right it needs, and no key files."
+  "Google Cloud: Cloud Run runs a container and goes to zero when nobody asks. Pub/Sub carries news between programs and may bring it twice. BigQuery is for questions over many rows, not for single records. Give each service an account of its own with the one right it needs, and no key files.",
+  "A lower AWS bill: Look at the bill by service first, for three of them make up most of it. Switch off what runs at night for nobody. Then NAT gateways, logs that are kept forever, and disks without a machine. Then smaller machines, ARM where it runs, and only at the end a commitment for a year. For models: a smaller one for easy cases, and a cache."
  ],
  "first": "What runs, what does it have to hold, and what was the last failure?",
  "limits": [
@@ -48,6 +50,7 @@
   "Training on several cards": "multi-gpu distributed training ddp fsdp torchrun several cards",
   "How fast it feels": "latency first token ttft slow answer load test percentile",
   "AWS": "aws ec2 s3 vpc subnet security group iam networking",
-  "Google Cloud": "gcp google cloud run pub/sub pubsub bigquery"
+  "Google Cloud": "gcp google cloud run pub/sub pubsub bigquery",
+  "A lower AWS bill": "lower aws bill cost costs cut reduce cloud spend save"
  }
 }

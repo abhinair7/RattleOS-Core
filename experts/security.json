@@ -26,7 +26,8 @@
   "Penetration test: Only with a written yes that names systems, days and whom to call. Begin with rights: change the number in an address and see whether somebody else’s record opens. Report the steps to repeat it, the harm and the repair.",
   "Secure code: Check on every request who asks and whether they may, not only in the menu. Never build a query or a command out of text, keep secrets out of the code, and let a failure close the door. Broken access control leads the OWASP list.",
   "Personal data and models: Take out what has a form, such as mail addresses and card numbers, before text leaves the house, and put it back afterwards. Names have no form, so text with names stays with a model of your own.",
-  "What a model says: Treat it like a form that a stranger filled in. Check its shape, hold its numbers and links against the source, and never run or send it as it is."
+  "What a model says: Treat it like a form that a stranger filled in. Check its shape, hold its numbers and links against the source, and never run or send it as it is.",
+  "Data policies for agents: Sort connectors into those for company data, those for everything else, and those that are blocked, and let no agent join the first two. Build in one environment, test in a second, run in a third, and move between them by a pipeline. Block sign-in-free access first, since that is what gets found."
  ],
  "asked": {
   "Attacking an agent": "red team redteam jailbreak test llm",
@@ -36,6 +37,7 @@
   "Penetration test": "pentest hack bug bounty legal permission",
   "Secure code": "vulnerabilities owasp coding injection broken access",
   "Personal data and models": "pii redact mask names llm send",
-  "What a model says": "output validation validate llm check trust"
+  "What a model says": "output validation validate llm check trust",
+  "Data policies for agents": "dlp data loss prevention policy connectors environments power platform copilot agents"
  }
 }

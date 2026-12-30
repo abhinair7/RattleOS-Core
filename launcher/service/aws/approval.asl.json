@@ -1,0 +1,57 @@
+{
+  "Comment": "A refund: a person says yes, it is paid once, and if a later step fails it is taken back. No answer within a day counts as no.",
+  "StartAt": "Ask a person",
+  "States": {
+    "Ask a person": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke.waitForTaskToken",
+      "Parameters": {"FunctionName": "${Ask}", "Payload": {"token.$": "$$.Task.Token", "request.$": "$"}},
+      "TimeoutSeconds": 86400,
+      "ResultPath": "$.person",
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.why", "Next": "Not done"}],
+      "Next": "Was it a yes?"
+    },
+    "Was it a yes?": {
+      "Type": "Choice",
+      "Choices": [{"Variable": "$.person.yes", "BooleanEquals": true, "Next": "Pay"}],
+      "Default": "Not done"
+    },
+    "Pay": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${Pay}", "Payload": {"once.$": "$$.Execution.Name", "request.$": "$"}},
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["Lambda.TooManyRequestsException", "Lambda.ServiceException"], "IntervalSeconds": 2, "MaxAttempts": 4, "BackoffRate": 2, "JitterStrategy": "FULL"}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.why", "Next": "Take it back"}],
+      "ResultPath": "$.paid",
+      "Next": "Write it down"
+    },
+    "Write it down": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${Write}", "Payload.$": "$"},
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 2, "MaxAttempts": 4, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.why", "Next": "Take it back"}],
+      "End": true
+    },
+    "Take it back": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {"FunctionName": "${Undo}", "Payload": {"once.$": "$$.Execution.Name", "request.$": "$"}},
+      "TimeoutSeconds": 60,
+      "Retry": [{"ErrorEquals": ["States.ALL"], "IntervalSeconds": 5, "MaxAttempts": 6, "BackoffRate": 2}],
+      "Catch": [{"ErrorEquals": ["States.ALL"], "ResultPath": "$.why", "Next": "Call somebody"}],
+      "ResultPath": "$.undone",
+      "Next": "Not done"
+    },
+    "Call somebody": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {"TopicArn": "${Alarm}", "Message.$": "States.Format('A refund may be half done, and nobody could take it back: {}', $$.Execution.Name)"},
+      "Next": "Half done"
+    },
+    "Not done": {"Type": "Succeed"},
+    "Half done": {"Type": "Fail", "Error": "HalfDone", "Cause": "Paying or taking it back didn't end. A person has to look."}
+  }
+}

@@ -38,6 +38,7 @@ weaviate-client = "^4.16"
 optional = true
 [tool.poetry.group.agents.dependencies]
 langgraph = "*"
+langgraph-checkpoint-sqlite = "*"
 langchain-openai = "*"
 llama-index-core = "*"
 llama-index-llms-openai-like = "*"
@@ -63,6 +64,22 @@ optional = true
 google-cloud-bigquery = { version = "*", extras = ["pandas"] }
 google-cloud-pubsub = "*"
 snowflake-connector-python = { version = "*", extras = ["pandas"] }
+
+[tool.poetry.group.aws]
+optional = true
+[tool.poetry.group.aws.dependencies]
+boto3 = "*"
+strands-agents = "*"
+bedrock-agentcore = "*"
+aws-cdk-lib = "^2"
+opentelemetry-sdk = "*"
+
+[tool.poetry.group.microsoft]
+optional = true
+[tool.poetry.group.microsoft.dependencies]
+azure-ai-projects = ">=2.3.0"
+azure-identity = "*"
+azure-functions = "*"
 
 [tool.poetry.group.web]
 optional = true

@@ -1,6 +1,7 @@
 {
  "who": "Harmonipuff",
  "thing": "clock",
+ "habit": "I plan from the last day back to this morning.",
  "name": "Projects",
  "trade": [
   "consulting"
@@ -24,13 +25,17 @@
   "Several at once: Three pieces of work in progress are finished later than one after the other. Say aloud what stands still, so that nobody finds out by asking.",
   "When to escalate: Decide yourself whatever can be undone in a day. Take it upstairs if it touches private data, money or a promise to a customer, with your proposal and the date by which it has to be decided.",
   "Reviewing a partner’s solution: Ask for five things: the one number it should move, the cases it was tested on, what it may touch, what each answer costs, and how you switch it off. Then choose three real cases yourself and watch it live. The code, the prompts and the test cases belong to you, and the contract says so.",
-  "An AI plan for the board: One page. Three pieces of work, each with what it costs today, what it should bring at half of what is hoped for, and by when you know. Say what you leave out and why. Name the largest risk yourself, before they do. Each quarter show the same three numbers again, also when they are bad."
+  "An AI plan for the board: One page. Three pieces of work, each with what it costs today, what it should bring at half of what is hoped for, and by when you know. Say what you leave out and why. Name the largest risk yourself, before they do. Each quarter show the same three numbers again, also when they are bad.",
+  "A center for agents: Keep it to three short talks for each agent. Before building: whose work, what it’s worth, and would a rule do it. Before it goes out: the cases, the rights, the switch, a name. Two weeks after: who uses it and what it saved, counted. Whatever can’t show a number after three months is switched off.",
+  "A tech talk: Take one thing that went wrong and what it taught, and leave out the tour of your architecture. Open with the moment it broke. Show one picture and one number that people can repeat at dinner. Say what you would do differently. Twenty minutes, and the rest for questions, for that is where they find out whether you know it."
  ],
  "asked": {
   "Working session": "workshop interview requirements discovery run practice manager",
   "Several at once": "multiple projects priorities juggle",
   "When to escalate": "escalation decide myself boss",
-  "Reviewing a partner’s solution": "review partner vendor solution design code quality supplier agency",
-  "An AI plan for the board": "strategy roadmap board executives leadership c-level ai plan portfolio priorities"
+  "Reviewing a partner’s solution": "review partner vendor solution design code supplier agency",
+  "An AI plan for the board": "strategy roadmap board executives leadership c-level ai plan portfolio priorities",
+  "A center for agents": "center of excellence coe governance intake review agents standards",
+  "A tech talk": "tech talk conference presentation speak give good"
  }
 }

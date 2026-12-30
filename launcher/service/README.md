@@ -27,12 +27,33 @@ PYTHONPATH=src poetry run python -m service.load http://127.0.0.1:11434/v1 MODEL
 | `web/index.html` | A page to ask it, in plain JavaScript |
 | `other_frameworks.py` | The same inside a Flask or Django program |
 | `mcp_server.py` | The same for any AI that speaks MCP |
-| `connect.py` | Other systems over REST or GraphQL, also those that nobody documented |
+| `connect.py` | Other systems over REST, GraphQL or SOAP, also those that nobody documented |
 | `work_tools.py` | Tickets, pages and files from Jira, Confluence and SharePoint, and what is at risk before a launch |
 | `mainframe.py` | Records and programs from a mainframe, by their COBOL description |
 | `browse.py` | An agent with a browser, that may visit only the sites you name and presses nothing without a yes |
 | `clients/main.go` | Many questions at once, from a program in Go |
 | `service.proto` | The same question and answer over gRPC |
+| `foundry.py` | An agent in Microsoft Foundry, in versions that one can go back to |
+| `microsoft/connector.yaml` | Your papers as a tool in Copilot Studio |
+| `microsoft/function_app.py` | The same answer for Power Automate and Logic Apps, as an Azure Function |
+| `microsoft/RELEASE.md` | What has to be true before an agent goes out, and after |
+| `flows/strands_flow.py` | An agent in Strands on AgentCore Runtime |
+| `aws/gateway_tools.py` | Its tools behind AgentCore Gateway, each customer strictly by itself |
+| `aws/yours.py` | Where your own payment and your own records come in |
+| `aws/approval.asl.json` | Asking a person, paying once, and taking it back, as steps in AWS |
+| `aws/app.py` | The table, the functions, the steps and the alarm, with CDK |
+| `agent.py` | An agent in plain code that waits for a yes, goes on after a crash and can take back what it did |
+| `flows/langgraph_agent.py` | The same agent in LangGraph, with its state in a checkpoint, helpers and memory |
+| `trajectory.py` | How well it worked: the right tools, in order, without detours |
+| `aws/main.tf` | The service in ECS with its rights, its alarm and a limit for costs, with Terraform |
+| `aws/buildspec.yml` | Test, gate and image for CodeBuild and CodePipeline |
+| `fair.py` | Whether each group is treated alike, and what a decision hung on |
+| `gate.py` | Stops a version that got worse, dearer or slower |
+| `router.py` | The cheapest model that does as well, and what each agent may cost a day |
+| `trace.py` | Time, tokens and cost of each step, for OpenTelemetry and CloudWatch |
+| `door.py` | A key before a service without a sign-in |
+| `clients/Ask.java` | A question to the service, from a program in Java |
+| `pipelines/athena.py` | A question to files in S3, with Athena |
 | `background.py` | Work that nobody should wait for |
 | `load.py` | How fast a model answers when many ask at once |
 | `flows/langgraph_flow.py` | The same steps in LangGraph |

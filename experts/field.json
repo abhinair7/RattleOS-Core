@@ -1,6 +1,7 @@
 {
  "who": "Chironpuff",
  "thing": "case",
+ "habit": "I watch somebody work for an hour before I open my case.",
  "name": "At the customer’s",
  "trade": [],
  "good": "From a problem at somebody’s desk to something that runs there",
@@ -30,7 +31,9 @@
   "Old systems: Don’t replace it, stand beside it. Read from a copy or its nightly file, and write back only through its own door. Keep a list of what it does that nobody remembers asking for. Move one piece at a time, and let both run until the numbers agree for a month.",
   "Phone and contact center: Look at how many give up before somebody answers, how long a case takes with its paperwork, and how many are solved on the first call. A summary after each call saves the most, and a person checks it. Tell callers that they’re recorded, since in some states both sides must agree.",
   "Email by itself: Set SPF, DKIM and DMARC first, or it lands in spam. Stop for whoever answers, bounces or signs off. Give each message a key, so a program that starts again never sends it twice. Begin with drafts that a person sends, and let the plain ones go alone once a hundred in a row were right.",
-  "Ready for the launch: Ask the tickets and not the people: what is late, what waits for something open, what has no owner, and what nobody touched for a week. Show only those, worst first, with the days that are left. Whoever owns it gets asked first, and the leadership reads it afterwards."
+  "Ready for the launch: Ask the tickets and not the people: what is late, what waits for something open, what has no owner, and what nobody touched for a week. Show only those, worst first, with the days that are left. Whoever owns it gets asked first, and the leadership reads it afterwards.",
+  "A paid engagement: Sell a result with an end, and not hours. One page: what will be different, its number today and afterwards, what you need from them, what isn’t in it, the weeks and one price. Half of it on signing. Put the next step in as an option with its price, so that going on takes one word.",
+  "A delivery playbook: Write it after the second customer and not before. Put in what was the same both times, the five questions of the first day, what they must have ready, and the three things that went wrong with how you’d see them sooner. Then let somebody deliver from it who wasn’t there. Where they have to ask, it isn’t finished."
  ],
  "asked": {
   "First ask why": "eliminate automate process agent need simplify",
@@ -52,6 +55,8 @@
   "Old systems": "legacy old system replace stack integrate",
   "Phone and contact center": "phone telephony call contact center voice recording ivr",
   "Email by itself": "email automation automate emails spam send automatically outreach",
-  "Ready for the launch": "launch readiness jira confluence sharepoint status dependencies risk pmo go-to-market"
+  "Ready for the launch": "launch readiness jira confluence sharepoint status dependencies risk pmo go-to-market",
+  "A paid engagement": "scope paid engagement statement work sow pricing expansion",
+  "A delivery playbook": "playbook delivery write reusable practice repeat"
  }
 }

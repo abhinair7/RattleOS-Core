@@ -1,6 +1,7 @@
 {
  "who": "Daedalindor",
  "thing": "chip",
+ "habit": "I write the test before I ask a model.",
  "name": "AI engineering",
  "trade": [
   "aiproducts"
@@ -41,7 +42,13 @@
   "What an answer costs: Add up the tokens, the searches, the tries again and the minutes of whoever checks it, and divide by the cases that were really solved. Then shorten the context, cache what repeats, and send easy cases to a small model. Measure quality after each step, for a cheap wrong answer costs the most.",
   "How sure a model is: It gives each next word a probability, and the temperature decides how often it takes a rarer one. At zero it is mostly the same each time, and still not true. Its own word on how sure it is tells little. Ask it several times and see whether it agrees, and hold that against cases with known answers.",
   "Which approach: Start with a good prompt and ten real cases. If it lacks your facts, add search. If it knows the facts and misses the form or the tone, fine-tune. If the steps depend on what it finds, take an agent. Each step costs more to look after, so take the next one only when the cases show that this one isn’t enough.",
-  "Trend or lasting: Ask three things of something new: which of our cases does it solve that failed yesterday, what do we lose if it’s gone in a year, and how long does it take to try. A day’s trial on your own cases says more than any ranking. What lasts is your data, your cases and your people’s trust, whatever model runs."
+  "Trend or lasting: Ask three things of something new: which of our cases does it solve that failed yesterday, what do we lose if it’s gone in a year, and how long does it take to try. A day’s trial on your own cases says more than any ranking. What lasts is your data, your cases and your people’s trust, whatever model runs.",
+  "Agents without code: Copilot Studio and its like are right when the agent looks things up, lives where people already chat, and somebody without code looks after it. Go over to code when it needs steps of your own, a test before each release, or one more connector that isn’t there. Decide by who repairs it on a Monday morning.",
+  "Tenants kept apart: The model never says whose data it wants. That comes from the sign-in, before the model is asked, and stands in the key of each read and write. Then test it from the wrong side: sign in as one customer and ask for another’s order by its number. One service for all is fine, one shared memory isn’t.",
+  "A judge in the pipeline: Compare with known answers wherever that is possible, and let a model judge only free text. Check the judge first: fifty answers marked by people, and it has to agree far beyond chance. Ask it twice with the places swapped. A build stops when it got worse than luck explains, never for a single point.",
+  "A model that changes under you: Name its exact version and never “latest”. Keep the day on which the provider retires it in your calendar. Run the old and the new one on the same cases, let the new one answer beside the old for a week without showing it, and move over a tenth of the people first. The prompt belongs to its version, so change both together.",
+  "Standards for AI applications: Seven, and each checked by a machine. Fixed versions of model and prompt. Fifty real cases in the build. A source under each answer. Time, cost and outcome of each call in the log, and no private words. A limit and a switch. A person before what can’t be undone. One name to call. What isn’t checked is no standard.",
+  "Ten applications without a platform: Build the first two separately. What you then copy a third time becomes shared, and nothing before that. It’s mostly five things: the sign-in, one door to the models, the cases with their gate, the log, and the yes of a person. Prompts, screens and data stay with each application, since that is where they differ."
  ],
  "asked": {
   "Chunks": "split documents size length overlap passage tokens",
@@ -63,6 +70,12 @@
   "What an answer costs": "cost per answer token optimization cheaper optimize spend",
   "How sure a model is": "probability probabilistic temperature logprobs sampling confidence calibration sure certain",
   "Which approach": "approach prompt engineering rag fine-tuning agent choose architecture pattern when specialized model",
-  "Trend or lasting": "trend hype emerging new model framework evaluate adopt adopting worth technology"
+  "Trend or lasting": "trend hype emerging new model framework evaluate adopt adopting worth technology",
+  "Agents without code": "copilot studio low-code no-code power platform foundry pro-code agent builder",
+  "Tenants kept apart": "multi-tenant tenant tenants isolation keep apart separate one service",
+  "A judge in the pipeline": "llm as judge ci gate evaluation harness regression",
+  "A model that changes under you": "provider updates update changes model versions versioning new release deprecated retired",
+  "Standards for AI applications": "standards standard every ai application meet best practices engineering",
+  "Ten applications without a platform": "ten applications platform share reuse several many teams efficiently build"
  }
 }

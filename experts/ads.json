@@ -1,0 +1,44 @@
+{
+ "who": "Phemerin",
+ "thing": "megaphone",
+ "habit": "I ask who would have bought anyway.",
+ "name": "Advertising",
+ "trade": [
+  "marketing"
+ ],
+ "good": "Campaigns, budgets, and what an ad really brings",
+ "words": "advertis\\w*|ad spend|ads?|ROAS|retail media|programmatic|media (?:buying|plan)|campaign (?:budget|manager|report)s?|paid (?:search|social)|impressions?",
+ "never": "No budget goes up and no ad goes out before a person says yes.",
+ "covers": [
+  "Google Ads Search and Measurement",
+  "Meta Certified Media Buying Professional",
+  "Amazon Ads Sponsored Ads"
+ ],
+ "first": "What do you spend, on which channel, and what is left of a sale before advertising?",
+ "limits": [
+  "All platforms together claim more orders than you had, since each counts the same buyer.",
+  "The next dollar brings less than the average one."
+ ],
+ "notes": [
+  "What an ad brings: The platform counts everybody who saw it and bought, also those who would have bought anyway. Switch it off in some towns for four weeks, and compare with towns that moved alike before. The gap is what it really brought. Start with the ads on your own name, since those people were on their way.",
+  "What an ad may cost: Divide 1 by what is left of a sale after goods, shipping and returns. At 40% each dollar of advertising has to bring 2.50 in sales. Count a second purchase only if your own numbers show it. Judge the last step of a budget and not the whole, for the next dollar brings less than the average one.",
+  "Retail media: Stock, price and reviews come before bids, for an ad on something that is sold out pays for a rival. Look at all that the brand sells in that shop, and not only at the return of the ad. Cut words that cost money and bring no order. Look at how many buyers are new to the brand, or you pay for old ones.",
+  "Search ads: Read the words that people really typed, each week. Shut out what never sells, and give what sells a group of its own. Bid by what an order leaves after costs. Keep your own name apart from the rest, or it flatters every average.",
+  "Social ads: The picture decides more than the audience does. Test three ideas that really differ, and not three colors. Give each enough for about fifty orders, or a step before the order if those are few. When the same people see it for the fourth time and fewer click, it’s worn out.",
+  "Programmatic ads: Ask where they ran. You want the list of sites, the share that was seen at all, the share of the money that reached the site, and the share of bots. Buy through few paths, shut out sites that were made for ads, and limit how often one person sees it. Cheap views are often views that nobody had.",
+  "Raising a budget: One change at a time, a fifth more at most, and then a week of waiting. A larger jump makes the platform learn anew. Write down what you changed and what you expect, or nobody will know why it moved. Begin with the one that would still pay in its worst likely week.",
+  "Measuring advertising: A test by region says what one channel brings. A model over two years of weeks says how to split the money. The platform’s own count is for steering from day to day. If they disagree, believe the test. Never add up what the platforms claim.",
+  "An agent for campaigns: Let it read the reports, find waste and write a proposal. It may pause what has cost three times a usual order and brought none. A higher budget, a new ad and anything with a brand’s name in it waits for a person. Set the limit for each day at the platform too, and not only in the agent."
+ ],
+ "asked": {
+  "What an ad brings": "really bring brings incremental incrementality lift holdout geo test work works advertising ads ad",
+  "What an ad may cost": "break-even breakeven roas target acquisition cac may ad ads advertising",
+  "Retail media": "amazon walmart sponsored products retail media ads shop",
+  "Search ads": "google search keywords bids paid ads",
+  "Social ads": "social creative facebook instagram tiktok fatigue audience ads",
+  "Programmatic ads": "programmatic display dsp viewability fraud ads",
+  "Raising a budget": "scale raise increase ad budget campaign",
+  "Measuring advertising": "measure ad ads spend advertising attribution media mix model mmm",
+  "An agent for campaigns": "agent agents automate campaign campaigns ads advertising"
+ }
+}

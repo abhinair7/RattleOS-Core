@@ -50,3 +50,22 @@ def test_a_refused_sign_in_repeats_no_secret():
         with pytest.raises(connect.Refused) as said:
             connect.System(address, connect.SignIn(f"{address}/token", "me", "hunter2")).call("GET", "x")
         assert "hunter2" not in str(said.value)
+
+
+ENVELOPE = '<?xml version="1.0"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>%s</s:Body></s:Envelope>'
+
+
+def test_soap_reads_an_answer_and_a_fault_and_sends_a_change_once():
+    good = ENVELOPE % '<GetCarResponse xmlns="urn:cars"><Car><Id>7</Id></Car><Car><Id>8</Id></Car><Note/></GetCarResponse>'
+    fault = ENVELOPE % "<s:Fault><faultcode>s:Client</faultcode><faultstring>No such car</faultstring></s:Fault>"
+    bomb = '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aa">]>' + ENVELOPE[21:] % "<a/>"
+    with system([(200, {}, good.encode()), (500, {}, fault.encode()), (200, {}, bomb.encode()), (200, {}, b"<html>")]) as (address, asked):
+        there = connect.System(address, {"Authorization": "x"})
+        assert there.soap("cars.asmx", "urn:cars", "GetCar", Id="7 & <8>") == {"Car": [{"Id": "7"}, {"Id": "8"}], "Note": ""}
+        assert b"7 &amp; &lt;8&gt;" in asked[0][3] and {k.casefold(): v for k, v in asked[0][2].items()}["soapaction"] == '"GetCar"'
+        with pytest.raises(connect.Refused, match="No such car"):
+            there.soap("cars.asmx", "urn:cars", "GetCar", Id=1)
+        for _ in range(2):
+            with pytest.raises(connect.Refused, match="SOAP answer"):
+                there.soap("cars.asmx", "urn:cars", "GetCar", Id=1)
+    assert len(asked) == 4

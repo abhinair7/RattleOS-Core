@@ -5,12 +5,13 @@ with a layout that fits the company. A person can rename, add and empty departme
 and no others, and the gate holds it to that. Where a table that was made later belongs is proposed here, and a person says yes.
 """
 
+from datetime import date
 import json
 import re
 import secrets
 
 from apps import business
-from . import aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, instinct, jobs, known, ontology, reckon, sales, stack, trouble
+from . import ads, aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, instinct, jobs, known, ontology, reckon, release, sales, stack, trouble
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -209,6 +210,17 @@ def fits(name, all_):
     return best if score[best] else all_[-1]["id"]
 
 
+def compared(read, money):
+    """Two suppliers for the same material, side by side in price and in days, or None. The one with the most between them comes first."""
+    pairs = [(m["name"], *sorted(m["offers"], key=lambda o: o["price"])[::len(m["offers"]) - 1]) for m in read("materials") if len(m["offers"]) > 1]
+    pairs = [p for p in pairs if p[1]["price"] < p[2]["price"]]
+    if not pairs:
+        return None
+    name, low, high = max(pairs, key=lambda p: p[2]["price"] / max(p[1]["price"], 1))
+    more = low["days"] - high["days"]
+    return f"{name} costs {money(low['price'])} from {low['supplier']} and {money(high['price'])} from {high['supplier']}" + (f", but the cheaper one takes {colleagues.count(more, 'day')} longer." if more > 0 else ", and the cheaper one isn’t slower.")
+
+
 def greeting(desk, room, drawers, read, hr):
     """What the colleague says to somebody who walks in. It is made from the records, and no model is asked."""
     who = {d["id"]: d for d in drawers}
@@ -226,13 +238,20 @@ def greeting(desk, room, drawers, read, hr):
     if set(STAFF) & set(who):
         words = [f"{colleagues.count(hr['asked'], 'request')} for leave {'waits' if hr['asked'] == 1 else 'wait'} for you."] if hr["asked"] else []
         return " ".join([*words, f"Payday is {ontology.near(str(hr['pay']))}.", *([f"{' and '.join(hr['off'])} {'is' if len(hr['off']) == 1 else 'are'} away today."] if hr["off"] else []), *([f"We are closed {ontology.near(str(hr['next'][0]))}, for {hr['next'][1]}."] if hr["next"] else [])])
+    if "purchase" in who and (said := compared(read, money(desk))):
+        late = sum(r["late"] for r in read("purchases"))
+        return (f"{colleagues.count(late, 'delivery', 'deliveries')} {'is' if late == 1 else 'are'} late. " if late else "") + said
     if "pages:agents" in who:
-        return "Tell me what takes too long, or for whom you want an agent. I say first how I would build it, and what it needs."
+        return "Tell me what takes too long. If a rule or a report does it, I say so, and nothing has to be built."
     if "pages:figures" in who:
-        return "Ask me what a number means, whether a change is real, or how many cases a test needs. I say how sure I am."
+        days = sorted((date.fromisoformat(r["paid"][:10]) - date.fromisoformat(r["day"][:10])).days for r in read("invoices") if r["paid"])
+        return f"Half of your invoices are paid within {colleagues.count(days[len(days) // 2], 'day')}. That is from {colleagues.count(len(days), 'case')}" + (", so take it as a first hint." if len(days) < 30 else ", so you can count on it.") if days else "There is no number here yet that I would stand behind. Ask me how many cases one needs."
     if "pages:rules" in who:
         waiting = len(desk.tower.waiting(reconcile=False))
-        return f"{colleagues.count(waiting, 'thing')} {'waits' if waiting == 1 else 'wait'} for your yes." if waiting else "No AI is asking for anything. What isn't allowed stays refused."
+        said, panel = f"{colleagues.count(waiting, 'thing')} {'waits' if waiting == 1 else 'wait'} for your yes." if waiting else "No AI is asking for anything.", getattr(desk, "panel", None)
+        keys, links = len(panel.keys.view()) if panel else 0, desk.links.view()["connections"] if hasattr(desk, "links") else []
+        others = [colleagues.count(keys, "browser panel")] * bool(keys) + [f"{colleagues.count(len(links), 'connection')} ({', '.join(c['name'] for c in links[:3])})"] * bool(links)
+        return f"{said} {'Besides you, a way in here has ' + ' and '.join(others) + '.' if others else 'Besides you, no program was given a key to these records.'}"
     return colleagues.hello(room, drawers)
 
 
@@ -298,6 +317,8 @@ def do(desk, body):
         return stack.write(desk, desk.scale.exports, str(body.get("text") or "")[:30_000])
     if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
         whole, at = str(body.get("text") or "")[:30_000], body.get("room")
+        if a := ads.answer(whole):
+            return {**a, "room": experts.GUEST + "ads"}
         if a := trouble.answer(whole) or factcheck.answer(desk, whole):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None) if a["id"] == "trouble" else None}
         if jobs.wanted(whole):  # What a company looks for in a person is what it can't do yet.
@@ -311,6 +332,8 @@ def do(desk, body):
             return a
         if a := sales.answer(desk, text, reader(desk), money(desk)):
             return {**a, "room": next((r["id"] for r in rooms(desk) if a["drawer"] in r["drawers"]), None)}
+        if a := release.answer(desk, text):
+            return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:rules" in r["drawers"]), None)}
         if a := stack.answer(desk, text):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
         if a := aiwork.answer(desk, text):  # Whoever builds the agents does it, on what the company has.

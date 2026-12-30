@@ -136,11 +136,11 @@ def guest(k, ours=False):
 
 def welcome(k, new):
     e = fields()[k]
-    return f"{'Welcome to the trade. ' if new else 'Good. '}{e['who']}, who knows {e['name'].lower()} better than anybody here, is with us now. {e['first']}" + (" Take your time, and ask anything. The basics are where the good ones are made." if new else "")
+    return f"{'Welcome to the trade. ' if new else 'Good. '}{e['who']}, who knows {e['name'].lower()} better than anybody here, is with us now. “{e['habit']}” {e['first']}" + (" Take your time, and ask anything. The basics are where the good ones are made." if new else "")
 
 
 def brief(k, text, ours):
     from .colleagues import BEARING, ONE
     e = fields()[k]
     best = " What nothing gets around: " + " ".join(e["limits"]) if "limits" in e else ""
-    return f"{ONE} You have just asked {e['who']}, whose field is {e['name'].lower()}, and you say what they know. {BEARING}{best}\n{told(k, text)}\n{e['never']} " + ("" if ours else "They see none of this company\u2019s records, so ask for the facts that are missing. ") + "Rules and prices change: say what has to be checked before anybody relies on it."
+    return f"{ONE} You have just asked {e['who']}, whose field is {e['name'].lower()}, and you say what they know. {BEARING}{best}\n{told(k, text)}\nTheir habit, which shows in every answer: {e['habit']} {e['never']} " + ("" if ours else "They see none of this company\u2019s records, so ask for the facts that are missing. ") + "Rules and prices change: say what has to be checked before anybody relies on it."

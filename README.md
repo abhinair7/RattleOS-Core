@@ -35,11 +35,14 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 |---|---|
 | **The log of a build that failed** | The first fault in it, what to do first, the smallest repair, and what keeps it from coming back. Keys in the log are hidden |
 | **A report**, with "check this against our papers" | Each sentence with the paper and page behind it, or a plain note that the papers say something else or nothing |
+| **A campaign report** | What to stop, what to raise by a fifth, and where there are too few orders to say |
 | **A job description** | What of it is here already, each point with a sentence to try, and what isn't here |
+| **"Is our agent ready to go live?"** | What is missing first, read from your own settings, and a page for a person to sign |
+| **"How do we stand against the OWASP Top 10?"** | Each of the ten, held or only in part, as it is on this computer |
 | **"Give me the code for a RAG service in FastAPI"** | A small project with its tests and your own test questions, and only the files that this takes |
 | **"Make a business case"** | What it frees in money, from your own records, with half of what one would hope for |
 
-These need no AI model. Parts of that project use libraries and clouds that I couldn't run here, such as Kubernetes, Databricks and vLLM. Each of those says so.
+These need no AI model. Parts of that project use libraries and clouds that I couldn't run here, such as Kubernetes, Databricks, vLLM, AWS and Azure. Each of those says so.
 
 ## How it goes at a problem
 
@@ -72,7 +75,7 @@ The instinct assumes that one case doesn't lead to the next. Where faults come i
 
 ## Who stands behind it
 
-You talk to Mellobell, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 28 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. Whoever takes on a job stays with it and answers what you ask about it next. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
+You talk to Mellobell, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 29 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. Whoever takes on a job stays with it and answers what you ask about it next. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
 
 Their notes follow what the top exams of each trade ask for. They are AI and took no exam, and each says what a licensed person has to check and sign. Everything they know is in [`experts/`](experts), in plain text, to read and to correct. No model is needed for the records and the math. With one on your computer, they also answer in their own words.
 

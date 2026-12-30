@@ -5,13 +5,33 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest import mock
 
-from launcher import aiwork, architect, colleagues, experts, factcheck, jobs, known, office, sales, stack, trouble
+from apps import business
+from launcher import ads, aiwork, architect, colleagues, experts, factcheck, jobs, known, office, release, sales, stack, trouble
 from launcher.desk import Desk
 from launcher.policy import Policy
 
 HERE = Path(__file__).parent
+CAMPAIGNS = """Campaign,Spend,Clicks,Conversions,Revenue
+Search non-brand,$4000,2100,130,$15600
+Search brand,$900,1500,140,$16800
+Social cold,$3000,900,18,$2160
+Retail shelf,$1500,700,33,$3960
+Display,$700,3000,0,$0
+Video,$60,300,0,$0
+Total,$10160,8500,321,$38520"""
 ADS = {
+    "marketing": """You will work with brands to build agents for their advertising: retail media, search, social and programmatic, with campaign management, optimization and measurement. You scope paid engagements with Sales, write delivery playbooks,
+        and use Claude Code and MCP. Required: 5 years of experience in engineering or adtech.""",
+    "office": """You will build agents in Microsoft Copilot Studio and Azure AI Foundry, with Power Automate flows and connectors over MCP. You set data policies and an intake review for our center of excellence, keep a release checklist, and test for
+        groundedness and cost. You hold office hours for colleagues and check our work against the OWASP Top 10 for LLM applications. Required: Azure Functions, Logic Apps and Azure DevOps.""",
+    "cloud": """You will ship agents for many dealer tenants on Amazon Bedrock AgentCore with Strands, with tools on Lambda, EventBridge, Step Functions and DynamoDB, set up with CDK. LLM-as-a-judge gates in CI, per-agent cost and model routing,
+        OpenTelemetry and CloudWatch, set up with Terraform and CodePipeline, and New Relic beside it. Required: 2 years of experience with AWS. You connect Java services with Spring Boot and old SOAP interfaces, and you know when no agent at all is the right answer.""",
+    "agents": """You will turn work that people do by hand into autonomous agents: the agent loop with stopping conditions and error recovery, tool design, context and memory, and orchestration of multiple agents. You score task success, tool selection
+        and trajectory quality in a sandbox, and build rollback, idempotent writes, audit logging, an agent registry and a kill switch. Required: experience with the Claude Agent SDK or LangGraph, Lakebase, and ClickUp.""",
+    "lead": """You will take AI applications from prototype to production for a health plan, set application standards that several teams adopt, and mentor engineers in code reviews and pair programming. You handle model updates and versioning, bias detection
+        and explainability, and write Python, Go and MCP servers. Nice to have: open-source work and conference talks.""",
     "ai": """What you will do: design and build RAG pipelines with chunking, embeddings and vector search, and agent workflows with LangGraph, CrewAI or LlamaIndex. Fine-tune models with PyTorch when prompts aren't enough. Build test sets with
         known correct answers, use an LLM-as-judge and do error analysis. Write typed Python services with FastAPI, and pipelines with Ray, Airflow and Spark. Required: 6 years of experience with machine learning.""",
     "health": """You will map prior authorization and referral workflows end to end, connect our agents to Epic and Athena, to payer portals, fax and EDI, and set guardrails and escalation paths. Required: experience with X12 278 and 837, HL7 and FHIR,
@@ -127,6 +147,66 @@ class Skills(unittest.TestCase):
             self.assertTrue((HERE.parent / "art/objects" / f"{thing}.webp").is_file(), thing)
         self.assertEqual(len({c.habit for c in shown}), len(shown))
         self.assertTrue(all(c.habit for c in shown))
+        guests = experts.fields()
+        habits = [e["habit"] for e in guests.values()] + [c.habit for c in shown]
+        self.assertEqual(len(set(habits)), len(habits))
+        for k, e in guests.items():
+            self.assertIn(e["habit"], experts.welcome(k, False))
+            self.assertIn(e["habit"], experts.brief(k, "How do I begin?", True))
+
+    def test_what_a_colleague_says_first_keeps_to_their_habit(self):
+        said = {r["id"]: r["hello"] for r in office.view(self.desk)["rooms"]}
+        for room, words in {"sales": r"^\d+ orders? can go out today", "stock": r"\d+ days?", "production": r"stands still", "purchasing": r"from .+ and .+ from ", "finance": r"The oldest is invoice \d+", "data": r"from \d+ cases?",
+                            "software": r"nothing has to be built", "security": r"Besides you, no program was given a key"}.items():
+            self.assertRegex(said[room], words, room)
+
+    # Advertising
+    def test_a_campaign_report_says_what_to_stop_and_what_to_raise(self):
+        said = self.ask(CAMPAIGNS + "\nOur margin is 40%")
+        self.assertEqual((said["id"], said["room"]), ("ads", "expert:ads"))
+        self.assertEqual({r[0].split(": ")[1]: r[0].split(": ")[0] for r in said["rows"]}, {"Social cold": "Stop", "Display": "Stop", "Search non-brand": "Raise by a fifth", "Search brand": "Switch it off in two towns first",
+                         "Retail shelf": "Leave it", "Video": "Leave it"})
+        self.assertIn("$3,700", said["say"])
+        self.assertIn("$800", said["more"])  # A fifth more, and not all that was freed.
+        without = self.ask(CAMPAIGNS)
+        self.assertIn("margin", without["more"])
+        self.assertEqual([r[0] for r in without["rows"] if r[0].startswith("Stop")], ["Stop: Social cold", "Stop: Display"])
+        self.assertNotIn("Raise", str(without["rows"]))
+        for text in ("Campaign,Spend\nA,5\nB,6", "Which campaigns do we run?", "order,product,quantity,price\n1,Bolt,5,3\n2,Nut,6,2"):
+            self.assertIsNone(ads.answer(text), text)
+        low, high = ads.between(10)
+        self.assertTrue(4.7 < low < 4.9 and 18.3 < high < 18.5, (low, high))  # The exact limits for 10 are 4.80 and 18.39.
+
+    # Before an agent goes out
+    def test_an_agent_is_ready_only_when_people_say_so(self):
+        said = self.ask("Is our agent ready to go live?")
+        self.assertTrue(said["say"].startswith("Not yet."), said["say"])
+        self.assertIn("Signed by, on:", said["copy"])
+        alone = release.ready(self.desk)["rows"]
+        self.assertIn(["What it may change by itself", "Nothing"], alone)
+        operation = next(name for name, o in business.OPERATIONS.items() if o[1])
+        with mock.patch.object(self.desk, "allowed", return_value={operation}):
+            less = release.ready(self.desk)
+        self.assertIn("may do 1 thing without a yes", less["more"])
+        self.assertNotIn(["What it may change by itself", "Nothing"], less["rows"])
+
+    def test_the_ten_risks_are_told_as_they_stand(self):
+        said = self.ask("How do we stand against the OWASP Top 10?")
+        self.assertEqual(len(said["rows"]), 10)
+        self.assertIn("not a certificate", said["how"])
+        held = sum(r[1].startswith("Held") for r in said["rows"])
+        self.assertLess(held, 10)
+        self.assertTrue(said["say"].startswith(f"{held} of the ten"))
+        for text in ("Which orders are ready to ship?", "Is the machine safe to run?", "What are our top ten customers?"):
+            self.assertIsNone(release.answer(self.desk, text), text)
+
+    def test_one_of_two_tools_is_a_decision(self):
+        self.assertEqual(self.ask("Spark or pandas?")["say"], "Take pandas.")
+        for text, names in (("Copilot Studio or Microsoft Foundry?", ("Copilot Studio", "Microsoft Foundry")), ("LangGraph vs CrewAI?", ("LangGraph", "CrewAI"))):
+            said = self.ask(text)
+            self.assertTrue(all(n in said["say"] + said["more"] for n in names), said)
+        self.assertEqual([t["name"] for t in stack.named("Do we need Microsoft Copilot Studio?")], ["Copilot Studio"])
+        self.assertEqual([t["name"] for t in stack.named("Do we need Azure AI Foundry?")], ["Microsoft Foundry"])
 
     def test_the_stock_is_counted_in_days(self):
         last = known.lasting(office.reader(self.desk))
@@ -211,7 +291,9 @@ class Skills(unittest.TestCase):
             place = stack.SOURCE / t["file"]
             inside = stack.SOURCE / "src/service" / t["file"]
             self.assertTrue(place.exists() or inside.exists(), t["name"])
-        self.assertIn("checked for form", self.ask("When should we use LangGraph?")["rows"][2][1])
+        self.assertIn("checked for form", self.ask("When should we use CrewAI?")["rows"][2][1])
+        self.assertIn("LangGraph itself didn’t", self.ask("When should we use LangGraph?")["rows"][2][1])
+        self.assertIn("never ran on the real thing here", self.ask(ADS["cloud"])["more"])  # A job description doesn't hide it either.
 
 
 if __name__ == "__main__":

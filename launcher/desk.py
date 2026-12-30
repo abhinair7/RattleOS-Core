@@ -289,7 +289,7 @@ class Desk:
             if meant["kind"] != "industry" and (was["kind"] in ("ask", "solve") or meant is not was):
                 meant = memory.maybe(self, said, meant) or meant
             # The records and papers don't settle it. If it's a question of the trade, one of the experts knows, without a model.
-            if (meant["kind"] in ("agent", "solve") or meant["kind"] == "open" and not meant.get("sure")) and (k := experts.knows(said, self.called(said) if self.ready() else (), [str(x).removeprefix(experts.GUEST) for x in (body.get("context") or {}).get("lean") or []][:6])):
+            if (meant["kind"] in ("agent", "solve") or meant["kind"] == "industry" and not self.industry.hear(said)["code"] or meant["kind"] == "open" and not meant.get("sure")) and (k := experts.knows(said, self.called(said) if self.ready() else (), [str(x).removeprefix(experts.GUEST) for x in (body.get("context") or {}).get("lean") or []][:6])):
                 field, title, first, rest = k
                 return {"kind": "known", "say": first, "more": rest, "rows": [], "text": said, "room": field if field not in experts.fields() else experts.GUEST + field,
                         "how": f"This is what the trade says about “{title[0].lower() + title[1:] if title[1:2].islower() else title}”. It isn’t from your records or papers."}

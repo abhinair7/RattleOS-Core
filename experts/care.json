@@ -1,6 +1,7 @@
 {
  "who": "Hygiepuff",
  "thing": "clipboard",
+ "habit": "I start with the form that keeps people from their patients.",
  "name": "Clinics and care",
  "trade": [
   "care"
@@ -31,7 +32,8 @@
   "Pharmacy benefits: The plan’s formulary, step therapy and quantity limits decide what is paid. A rejected claim says why in its code, so sort by code first. Electronic authorization for drugs runs over NCPDP and not over 278.",
   "Launch with health data: Before the first real patient, have the vendor agreement signed, a list of who may see what, a log of every look, and a test on made-up patients. Security and Legal say yes before that, not after.",
   "Claims that come back: Sort the refused ones by reason and payer, and begin with the most money. Most start at the front desk: coverage not checked, approval missing, a wrong number. The 837 carries the claim, and the 835 says what was paid and why not. Watch each payer’s last day to appeal.",
-  "ABA therapy: Payers mostly want an approval first, with the assessment and the hours. Many sessions are billed in units of 15 minutes, and what is billed must match the signed note and the approved hours. Plan for staff who fall ill and for children who can’t change easily. The credentialed clinician signs each plan."
+  "ABA therapy: Payers mostly want an approval first, with the assessment and the hours. Many sessions are billed in units of 15 minutes, and what is billed must match the signed note and the approved hours. Plan for staff who fall ill and for children who can’t change easily. The credentialed clinician signs each plan.",
+  "A health plan’s own AI: Let it gather, sort and explain, and never refuse. A yes that follows the written rule can go through by itself. Each no is decided by a clinician who read the case, with the reason in words that the member understands. Compare refusals between groups each month, and count how many are overturned on appeal."
  ],
  "first": "Where does it hurt in the office: appointments, claims or staffing?",
  "limits": [
@@ -49,6 +51,7 @@
   "Pharmacy benefits": "pbm formulary drug rejected step therapy",
   "Launch with health data": "phi baa go live hipaa patients",
   "Claims that come back": "claims denied denials refused revenue cycle rcm appeal 835 837 billing",
-  "ABA therapy": "aba therapy autism behavior analyst bcba sessions authorization"
+  "ABA therapy": "aba therapy autism behavior analyst bcba sessions authorization",
+  "A health plan’s own AI": "health plan insurer payer member members ai deny denial refuse automate decisions"
  }
 }

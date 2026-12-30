@@ -1,6 +1,7 @@
 {
  "who": "Phanindor",
  "thing": "switch",
+ "habit": "I take away until one switch is left.",
  "name": "Product",
  "trade": [
   "software"

@@ -1,0 +1,27 @@
+# Your papers as a tool in Copilot Studio. The quicker way is Tools, Add a tool, New tool, Model Context Protocol, with the address and the key.
+# This file is for Power Apps: Custom connectors, Import an OpenAPI file. Then your data policy decides, as for every connector, where it may be used.
+swagger: '2.0'
+info:
+  title: Company papers
+  description: Finds the passages of the company's papers that fit a question, with paper and page. It only reads.
+  version: 1.0.0
+host: papers.example.com
+basePath: /
+schemes:
+  - https
+securityDefinitions:
+  key:
+    type: apiKey
+    in: header
+    name: X-API-Key
+security:
+  - key: []
+paths:
+  /mcp:
+    post:
+      summary: Search the company's papers
+      x-ms-agentic-protocol: mcp-streamable-1.0
+      operationId: InvokeMCP
+      responses:
+        '200':
+          description: Success
