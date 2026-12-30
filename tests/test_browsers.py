@@ -12,6 +12,7 @@ import time
 from unittest import TestCase
 from unittest.mock import patch
 
+from apps import business
 from launcher import browsers
 
 ROOT, LINK = Path(__file__).resolve().parents[1], "the link of this start"
@@ -134,6 +135,16 @@ class Door(TestCase):
         begin = lambda sample: self.ask(port, "/api/desk/start", key, {"name": "Vega", "currency": "USD", "tax": "0", "sample": sample})[0]  # noqa: E731
         self.assertEqual(self.ask(port, "/api/desk/own", key, {"yes": True})[0], 400)  # There is nothing to leave.
         self.assertEqual((begin(True), self.ask(port, "/api/desk/own", "", {"yes": True})[0]), (200, 401))
+        # What a person forbade in the example holds in their own company too. What they allowed there doesn't.
+        do = lambda path, **body: self.assertEqual(self.ask(port, path, key, body)[0], 200, path)  # noqa: E731
+        do("/api/desk/bounds", sealed=True)
+        do("/api/desk/spend", app="", limit=5)
+        do("/api/desk/govern", app="assistant", private=True, consent=True)
+        reads = [name for name, one in business.OPERATIONS.items() if not one[1] and name != "customers"]
+        do("/api/desk/allow", tools=[*reads, "create_invoice"])
+        card = json.loads(self.ask(port, "/api/desk/do", key, {"name": "keep_here", "arguments": {"stays": True, "every": "customer"}})[1])
+        do("/api/desk/confirm", id=card["id"], yes=True)
+        do("/api/desk/halt", on=True)
         self.assertEqual(self.ask(port, "/api/desk/own", key, {"yes": True})[0], 200)
         until = time.monotonic() + 30
         while time.monotonic() < until:
@@ -146,6 +157,14 @@ class Door(TestCase):
         kept = [f for f in self.root.iterdir() if f.name.startswith("example company")]
         self.assertEqual((len(kept), (kept[0] / "company.sqlite").exists()), (1, True))
         self.assertEqual((begin(False), self.ask(port, "/api/desk/own", key, {"yes": True})[0]), (200, 400))  # Never a real company.
+        see = lambda path: json.loads(self.ask(port, path, key)[1])  # noqa: E731
+        state, rules = see("/api/desk"), see("/api/desk/bounds")
+        self.assertEqual({p["name"] for p in state["permissions"] if p["allowed"]}, set(reads))
+        self.assertEqual((rules["sealed"], rules["kept"]["customer"], state["assistant"]["stopped"], state["customers"]), (True, "all", True, []))
+        self.assertEqual([r["limit"] for r in see("/api/desk/spend")["rows"]], [5])
+        held = json.loads((self.root / "company" / "connections.json").read_text())
+        self.assertEqual(held["apps"], {"assistant": {"private": True}})
+        self.assertEqual([f.name for f in self.root.glob(".new-*")] + [f.name for f in (self.root / "company").glob("stays.json")], [])
 
     def test_it_opens_goes_on_and_keeps_others_out(self):
         # Don't compete with a parallel desktop test for the default port on takeover.

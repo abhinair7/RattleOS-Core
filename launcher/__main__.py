@@ -7,6 +7,7 @@ from .activity import activity
 from .advice import GUIDE
 from . import gateway, placement
 from .bases import ENGINE
+from .bounds import carry
 from .browsers import Browsers, alive, gone, here, noted, there, window
 from .stick import Stick
 from .connections import vouched
@@ -1196,17 +1197,36 @@ if __name__ == "__main__":
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
 
+    leaving = threading.Lock()
+
     def own():
         """From the example to a company of one's own. The example stays beside it as it is, and nothing of it is left in the memory."""
-        company = Handler.desk.ready() if isinstance(Handler.desk, Desk) else None
-        if not company or not company["sample"] or Handler.desk.home != ROOT / COMPANY:
+        desk = Handler.desk
+        company = desk.ready() if isinstance(desk, Desk) else None
+        if not company or not company["sample"] or desk.home != ROOT / COMPANY:
             raise ValueError("Only the example makes room for your own company.")
+        aside, fresh = ROOT / time.strftime("example company %Y-%m-%d %H%M%S"), ROOT / f".new-{secrets.token_hex(4)}"
+        if not leaving.acquire(blocking=False):  # A second click would move the new company.
+            raise ValueError("Your own company is on its way.")
+        try:
+            carry(desk, fresh)
+        except BaseException:
+            shutil.rmtree(fresh, ignore_errors=True)
+            leaving.release()
+            raise
 
         def go():
             time.sleep(.3)  # The page gets its answer first.
             strip()
             try:
-                (ROOT / COMPANY).rename(ROOT / time.strftime("example company %Y-%m-%d %H%M%S"))
+                for file in (desk.profile / "connections.json", desk.profile / "mcp.json", *desk.profile.glob("agent-*.json"), *desk.profile.glob("flow-*.json")):
+                    file.unlink(missing_ok=True)  # Ways to the connections of the example. They are written again when they are needed.
+                desk.home.rename(aside)
+                try:
+                    fresh.rename(desk.home)
+                except OSError:
+                    aside.rename(desk.home)
+                    raise
             finally:  # If it can't be moved, the example opens again.
                 anew({}, server.server_port)
         threading.Thread(target=go, daemon=True).start()

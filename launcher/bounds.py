@@ -5,10 +5,12 @@ Both are kept in one file beside the company's records. A file that can't be rea
 nothing. Here is also the list of everything else that a person decided about AI, one sentence for each, which goes into the change log.
 """
 
+from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
 import shlex
+import sqlite3
 import sys
 import threading
 from urllib.parse import urlsplit
@@ -81,6 +83,28 @@ def alone(home):
     """For a session that a person starts in a terminal. It would talk to others without any gate, so while nothing may leave it doesn't start."""
     if Bounds(home).sealed():
         sys.exit(f"{OUT}, and a session in the terminal can do that by itself. Change that in Permissions, then start it again.")
+
+
+def carry(desk, to):
+    """Fill the folder of a company that takes the place of the example. What a person forbade goes along, and nothing that they allowed does."""
+    desk.allow([name for name in desk.allowed() if not business.OPERATIONS[name][1]])  # Kept outside of the company's folder, so it would stay in force.
+    to.mkdir(mode=0o700)
+
+    def whole(file):  # As it is. One that can't be read counts as the strict answer there too.
+        if file.is_file():
+            (to / file.name).touch(mode=0o600)
+            (to / file.name).write_bytes(file.read_bytes())
+    whole(desk.bounds.file)
+    try:
+        held = desk.links.load()
+        replace(to / desk.links.file.name, {"apps": {app: {"private": True} for app in held["apps"] if desk.links.own(app, held)["private"]}})
+    except ValueError:
+        whole(desk.links.file)
+    if desk.spend.file.is_file():  # The limits, and what this month has cost already.
+        (to / desk.spend.file.name).touch(mode=0o600)
+        with closing(sqlite3.connect(desk.spend.file)) as old, closing(sqlite3.connect(to / desk.spend.file.name)) as new:
+            old.backup(new)
+    replace(to / "stays.json", [kind for kind, much in desk.holds_back().items() if much == "all"])
 
 
 # Every decision about AI, in words

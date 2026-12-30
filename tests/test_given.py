@@ -10,7 +10,7 @@ import tempfile
 import unittest
 
 from apps import business
-from launcher import given, office
+from launcher import bounds, given, office
 from launcher.desk import Desk
 from launcher.policy import Policy
 
@@ -125,6 +125,16 @@ class GivenTests(unittest.TestCase):
         self.assertTrue(self.say("Offen", text, due="Fällig am")["say"].startswith("1 of 2 open rows is past its date"))
         self.desk.post("/api/desk/office", {"do": "keep", "name": "Offen", "text": text, "due": "Fällig am"})
         self.assertTrue(self.desk.pins.view()["pins"][0]["text"].startswith("1 of 2 open rows"))
+
+    def test_rules_that_cannot_be_read_stay_strict_in_the_next_company(self):
+        """From the example to one's own company: a broken file may not turn into no rule at all."""
+        for file in (self.desk.bounds.file, self.desk.links.file):
+            file.write_text("{")
+        to = self.desk.home.parent / "next"
+        bounds.carry(self.desk, to)
+        self.assertTrue(bounds.Bounds(to).sealed())
+        self.assertEqual((to / "connections.json").read_text(), "{")
+        self.assertEqual({oct(f.stat().st_mode & 0o777) for f in to.iterdir()}, {"0o600"})
 
     def test_a_company_that_began_with_a_list_gets_its_name(self):
         self.assertEqual(self.desk.post("/api/desk/start", {"rename": True, "name": "Vega Works"})["company"]["name"], "Vega Works")
