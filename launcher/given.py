@@ -233,10 +233,10 @@ def keep(desk, body):
 def again(desk, pin, money, today=None):
     """A list that was kept, read as it is now."""
     file, rows = desk.bases.file(pin["base"]), []
-    while True:
-        said = desk.bases.ask(file, {"do": "rows", "table": pin["table"], "limit": 1000, "from": len(rows)})
+    while True:  # All of them. A sum over a part would look just like the real one.
+        said = desk.bases.ask(file, {"do": "rows", "table": pin["table"], "whole": True, "limit": 20_000, "from": len(rows)})
         rows += said["rows"]
-        if not said["rows"] or len(rows) >= min(said["total"], 20_000):
+        if not said["rows"] or len(rows) >= said["total"]:
             break
     head = [c["name"] for c in said["columns"]]
     cells = [["" if c is None else str(c) for c in r[1:]] for r in rows]  # The first is the number of the row.

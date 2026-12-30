@@ -101,6 +101,13 @@ class GivenTests(unittest.TestCase):
         later = given.again(self.desk, self.desk.pins.held()[0], office.money(self.desk), TODAY + timedelta(5))
         self.assertTrue(later["say"].startswith("1 of 2 open tenants is past its date"), later["say"])
 
+    def test_a_long_list_is_read_to_its_end(self):
+        """The late ones stand at the end. A sum over the first 20,000 would say that nothing is late."""
+        text = "Bill,Due\n" + "\n".join(f"B{i},{ago(5 if i >= 25_000 else -90)}" for i in range(25_010))
+        first = self.say("Bills", text)["say"]
+        self.keep("Bills", text)
+        self.assertEqual((first, self.desk.pins.view()["pins"][0]["text"]), ("10 of 25,010 open bills are overdue.",) * 2)
+
     def test_a_log_goes_to_whoever_knows_it(self):
         text = "Sample ID,Analyte,Result,Units,Screening level,Screening level units\nB-1,Lead,900,mg/kg,400,mg/kg"
         said = self.say("Soil", text)
