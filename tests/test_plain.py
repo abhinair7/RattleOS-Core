@@ -394,7 +394,8 @@ class Around(unittest.TestCase):
             line = f"node {srv}"
             for words in (["sh", "-c", line], ["bash", "-lc", line], ["dash", "-c", line], ["fish", "--command", line], ["nice", "-n", "5", "sh", "-c", line], ["env", "-u", "A", "bash", "-c", line], ["timeout", "9", "sh", "-ec", line], ["bash", "-o", "pipefail", "-c", line],
                           ["env", "-S", line], ["env", "-iS", line], ["env", f"--split-string={line}"], ["npx", "-c", line], ["npx", "--call", line], ["npx", "-y", f"--call={line}"], ["npm", "exec", "-c", line], ["yarn", "exec", line],
-                          ["python3", "-c", "import x", work], ["python3", "-uc", "import x"], ["node", "-e", "0"], ["node", "--eval=0"], ["uv", "run", "python", "-c", "0"], ["deno", "eval", "0"], ["perl", "-e", "0"], ["node", "--unknown-flag", "5"]):
+                          ["python3", "-c", "import x", work], ["python3", "-uc", "import x"], ["node", "-e", "0"], ["node", "--eval=0"], ["uv", "run", "python", "-c", "0"], ["deno", "eval", "0"], ["perl", "-e", "0"], ["node", "--unknown-flag", "5"],
+                          ["nice", "-n", "5", "node", "-e", "0"], ["timeout", "9", "python3", "-c", "0"], ["env", "-u", "A", "npx", "--call", line], ["nohup", "node", "-e", "0"], ["node", "--unknown-flag", "-e", "0", srv]):
                 with self.assertRaisesRegex(ValueError, "own command", msg=words):
                     gate.made_of(words, f"{self.home}/run")
 
@@ -402,16 +403,17 @@ class Around(unittest.TestCase):
         """What a link, an installed package or the settings above a program lead to can't be changed by the model, and counts as the program."""
         import gate
         note = "srv/.venv/lib/python3.13/site-packages/tool-1.dist-info/direct_url.json"
-        for file in ("srv/index.js", "srv/deep/a.js", "libs/b.js", "libs/more/c.js", "pack/d.js", "scoped/e.js", "tool/f.py", "srv/node_modules/@me/x", note, ".yarnrc.yml", "one/run.py", "aside/g.py"):
+        for file in ("srv/index.js", "srv/deep/a.js", "libs/b.js", "libs/more/c.js", "pack/d.js", "scoped/e.js", "tool/f.py", "srv/node_modules/@me/x", note, ".yarnrc.yml", "one/run.py", "aside/g.py", "near/h.py", "above/i.js", "named/j.py", "srv/.venv/lib/python3.13/site-packages/_k.pth", "node_modules/z"):
             Path(self.folder, file).parent.mkdir(parents=True, exist_ok=True)
             Path(self.folder, file).touch()
         at = self.folder
         Path(at, note).write_text(json.dumps({"url": f"file://{at}/tool", "dir_info": {"editable": True}}))
-        for link, to in {"srv/lib": "libs", "srv/deep/up": "srv", "srv/later": "work/later", "srv/node_modules/pack": "pack", "srv/node_modules/@me/scoped": "scoped", "libs/again": "libs", "one/lib": "aside"}.items():
+        Path(at, "srv/.venv/lib/python3.13/site-packages/_k.pth").write_text(f"# A note\nimport x\n{at}/named\n")
+        for link, to in {"node_modules/above": "above", "one/h.py": "near/h.py", "srv/lib": "libs", "srv/deep/up": "srv", "srv/later": "work/later", "srv/node_modules/pack": "pack", "srv/node_modules/@me/scoped": "scoped", "libs/again": "libs", "one/lib": "aside"}.items():
             os.symlink(f"{at}/{to}", f"{at}/{link}")
         with mock.patch.dict(os.environ, HOME=self.home):
-            for words, inside, outside in ((["node", f"{at}/srv", self.work], {"srv/index.js", "srv/deep/a.js", "libs/b.js", "libs/more/c.js", "pack/d.js", "scoped/e.js", "tool/f.py", ".yarnrc.yml"}, ("../libs/new.js", "../pack/new.js", "../scoped/new.js", "../tool/new.py", "later/x.js", "../.yarnrc.yml", "../deno.json", "../.env")),
-                                           (["python3", f"{at}/one/run.py", self.work], {"one/run.py", ".yarnrc.yml"}, ("../aside/new.py", "../pyproject.toml"))):
+            for words, inside, outside in ((["node", f"{at}/srv", self.work], {"srv/index.js", "srv/deep/a.js", "libs/b.js", "libs/more/c.js", "pack/d.js", "scoped/e.js", "tool/f.py", "named/j.py", "above/i.js", ".yarnrc.yml"}, ("../named/new.py", "../above/new.js", "../libs/new.js", "../pack/new.js", "../scoped/new.js", "../tool/new.py", "later/x.js", "../.yarnrc.yml", "../deno.json", "../.env")),
+                                           (["python3", f"{at}/one/run.py", self.work], {"one/run.py", "above/i.js", ".yarnrc.yml"}, ("../near/new.py", "../above/new.js", "../aside/new.py", "../pyproject.toml"))):
                 m = gate.made_of(words, f"{self.home}/run")
                 self.assertEqual({os.path.relpath(f, at) for f in m.program}, inside)
                 rules = plain.Rules("It may use save", [tool("save", path=TEXT)], sqlite3.connect(":memory:"), "x", (), self.work, m.places, m.bases)

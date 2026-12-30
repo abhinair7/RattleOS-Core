@@ -84,10 +84,11 @@ def ends(command):
             while name == "env" and at < len(command) and "=" in command[at]:
                 at += 1
             continue
-        if name in ("env", "nohup", "nice", "time"):
-            return None, None
-        if name not in RUNS | GETS:  # It may only start another one, as timeout does.
-            return None if any(called(w) in RUNS | GETS and not os.path.isdir(w) for w in command[at:]) else at, None
+        if name not in RUNS | GETS:  # It may only start another one, as timeout does. That one is read the same way.
+            later = [n for n in range(at, len(command)) if called(command[n]) in RUNS | GETS and not os.path.isdir(command[n])]
+            for n in later:
+                ends(command[n:])
+            return None if later or name in ("env", "nohup", "nice", "time") else at, None
         while at < len(command):
             word = command[at]
             flag = word.split("=")[0]
@@ -105,6 +106,8 @@ def ends(command):
                 at += 1 if "=" in word else 2
             elif "=" in word or BARE.fullmatch(flag):
                 at += 1
+            elif any(re.fullmatch(LINE.get(name, "(?!)"), w, re.S) for w in command[at:]):
+                raise hidden
             elif any(os.path.exists(os.path.expanduser(w.split("=", 1)[-1])) for w in command[at:]):
                 return None, None
             else:
@@ -116,13 +119,18 @@ def ends(command):
 
 
 def linked(folder):
-    """The folders outside from which a folder of installed packages loads: links to them, and projects that were installed in place."""
-    found = [os.path.realpath(p) for x in ("*", "@*/*") for p in glob.glob(f"{glob.escape(folder)}/{x}") if os.path.islink(p)]
-    for note in glob.glob(f"{glob.escape(folder)}/lib/python*/site-packages/*.dist-info/direct_url.json"):
-        said = json.loads(Path(note).read_text())
-        if said.get("url", "").startswith("file://") and (said.get("dir_info") or {}).get("editable"):
-            found.append(os.path.realpath(unquote(said["url"][7:])))
-    return found
+    """What a folder of installed packages loads from elsewhere: links in it, projects that were installed in place, and folders that its .pth files name."""
+    sites = [s for x in ("lib/python*/site-packages", "lib/python/site-packages") for s in glob.glob(f"{glob.escape(folder)}/{x}")]
+    found = [p for at in (folder, *sites) for x in ("*", "@*/*") for p in glob.glob(f"{glob.escape(at)}/{x}") if os.path.islink(p)]
+    for site in map(glob.escape, sites):
+        for note in glob.glob(f"{site}/*.dist-info/direct_url.json"):
+            said = json.loads(Path(note).read_text())
+            if said.get("url", "").startswith("file://") and (said.get("dir_info") or {}).get("editable"):
+                found.append(unquote(said["url"][7:]))
+        for note in (*glob.glob(f"{site}/*.pth"), *glob.glob(f"{site}/*.egg-link")):
+            lines = Path(note).read_text(errors="replace").splitlines()
+            found += [path for line in lines if line.strip() and not line.startswith(("#", "import ", "import\t")) and os.path.exists(path := os.path.join(os.path.dirname(note), line.strip()))]
+    return list(dict.fromkeys(map(os.path.realpath, found)))
 
 
 def written(folder, most=5000):
@@ -143,6 +151,7 @@ def written(folder, most=5000):
             folders[:] = sorted(f for f in folders if f not in skip)
             links = [os.path.realpath(f"{at}/{f}") for f in (*folders, *files) if os.path.islink(f"{at}/{f}") and not f.endswith(DATA)]
             roots += [os.path.realpath(f"{at}/{f}") for f in skip if os.path.islink(f"{at}/{f}")]
+            roots += [os.path.dirname(p) for p in links if os.path.isfile(p)]
             for f in skip:
                 links += linked(os.path.realpath(f"{at}/{f}"))
             todo += [p for p in links if p not in seen and not p.startswith(f"{top}/")]
@@ -189,10 +198,20 @@ def made_of(command, run):
     root = os.path.dirname(os.path.dirname(first))
     venv = [root] if os.path.isfile(f"{root}/pyvenv.cfg") else []
     beside = set(map(os.path.dirname, code))  # A program that is a file may load what lies beside it, and what that links to.
-    reach = [r for at in beside for r in written(at, 50000)[1]]
-    for at in (*owns, *(p for v in venv for p in linked(v))):
-        inside, roots = written(at)
-        code, reach = code + inside, reach + roots
+    if os.path.isfile(first) and called(command[0]) not in RUNS | GETS:
+        beside.add(os.path.dirname(os.path.realpath(first)))
+    reach, todo, done = [], [*beside, *owns, *(p for v in venv for p in linked(v))], set()
+    while todo:  # From each of these to the packages in the folders above it, and on to what those lead to.
+        if (at := todo.pop()) in done:
+            continue
+        done.add(at)
+        inside, roots = written(at, 50000 if at in beside else 5000)
+        code, reach = code + (inside if at not in beside or at in owns else []), reach + roots
+        folder = at if os.path.isdir(at) else os.path.dirname(at)
+        todo += [p for up in (folder, *plain.above(folder)) for x in ("node_modules", ".venv", "venv") if os.path.isdir(f"{up.rstrip('/')}/{x}") for p in linked(os.path.realpath(f"{up.rstrip('/')}/{x}"))]
+    # What other projects put into the Python of this computer is only kept as it is, since most of it has nothing to do with this server.
+    shared = {os.path.dirname(os.path.dirname(os.path.realpath(first))), root, f"{home}/.local", *glob.glob(f"{glob.escape(home)}/Library/Python/*")}
+    reach += [p for s in shared for p in linked(s) if os.path.isdir(p)] if any(called(w) in ("python", "pypy") for w in command) else []
     places = {first, os.path.realpath(first), *owns, *files, *venv, *reach, *map(os.path.dirname, code), *(f"{home}/{p}" for p in LOADED)}
     places |= {f"{up.rstrip('/')}/{x}" for up in (str(run), *plain.above(str(run))) for x in SOUGHT}
     settings = {f"{up.rstrip('/')}/{x}" for at in {*owns, *beside, *reach} for up in (at, *plain.above(at)) for x in SOUGHT}
