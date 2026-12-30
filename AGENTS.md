@@ -24,6 +24,7 @@ RattleOS is one product. Codex and Claude Code both work in this folder, for the
 | Industries and where AI pays, the one field, records on a stick | Claude | `trades/`, `engine/src/reach.rs`, `launcher/industry.py`, `engine/src/front.rs`, `launcher/front.py`, `engine/src/split.rs`, `launcher/stick.py`, `launcher/guard.py`, their pages and tests |
 | Calls without an answer | Claude, please review | `kernel/specs/Once.antt`, `kernel/proofs/Once.antt`, `infra/once.py` |
 | Session language model and app suggestions | Codex | `engine/src/company.rs`, `launcher/page/company_model.js`, [model notes](docs/COMPANY_MODEL.md) |
+| Browser companion and navigation palette | Codex | `companion/`, `ci/companion.py`, `ci/companion_test.cjs`, `launcher/desk.html` |
 | Download | Claude | `launch.py`, `ci/package.py`, `ci/prebuilt.py`, `prebuilt/` |
 | Gate process | Shared. Say so below before changing it | `infra/stdio_gate.py` |
 
@@ -40,7 +41,7 @@ RattleOS is one product. Codex and Claude Code both work in this folder, for the
 - Pictures are photographs, or pass as them. Scenes: great scale, haze, one hard light, muted color, quiet space. Machines and parts: plain workshop light. No cartoons, no invented logos, no neon. `art/README.md` has the prompts.
 - A window is one real object, or one photograph, that carries the data. It has one headline that gives the answer, one line under it and one main button. Everything else opens in a drawer. `standing()` and `question()` in `launcher/page/stage.js` do this, and `front` in `ledger()` does it for records. 3D objects are built in `launcher/three/` with the metals in `metal.js`.
 - Working screens stay still and opaque: system font at normal width in five sizes and two weights, tabular figures, numbers to the right. No blur, glow, floating or stretched type. `launcher/desk.html` has the colors, dark and light.
-- Color is only for what needs a person: orange means stopped, late, short or blocked. What is fine stays neutral. The word is always written too.
+- Navy and teal identify navigation. For the status of work, orange means stopped, late, short or blocked. What is fine stays neutral. The word is always written too.
 - Say only what was measured or proven, and name what isn't.
 - The front of a window is a scene (`at.scene` in `launcher/page/stage.js`): the thing that needs somebody, as a photograph in the hall, with its name behind it as large as fits. One sentence in the book face says what to do. Its light is on while it runs. What is in the drawers is listed at the lower left, always in the same place. The pictures come from `art/stage/make.py`.
 
