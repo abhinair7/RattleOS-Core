@@ -2,6 +2,8 @@
 
 **You talk to one. Behind it stands somebody for every department and field, who works from your own records, tries to break each guess with exact math, and tells you what to do.**
 
+**[Try it in your browser](https://abhinair7.github.io/RattleOS-Core/).** It has a made-up company. There is nothing to install, and nothing you type leaves the page. [How that works](site/README.md)
+
 ![Somebody asks: What am I missing? The answer names one machine whose runs are cut off far more often, says what to do and what would prove it wrong, and shows four guesses that broke](docs/screens/missing.jpg)
 
 It runs on your computer. No account, no key, no cloud, and most of it needs no AI model at all.
