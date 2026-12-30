@@ -17,11 +17,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from launcher import craft  # noqa: E402
 
 WISHES = ("a dashboard for five machines", "a landing page for a bakery", "a price list for a hardware store", "a report of last week's sales", "an online store for plants", "a page that shows which invoices are late")
-FORM = " Make it as one HTML file with its CSS and example content inside. Answer with the file and nothing else."
+FORM = " Make it as one HTML file with its CSS and example content inside. Keep it short: at most 120 lines, with only a few examples. Answer with the file and nothing else."
 
 
 def made(model, ask):
-    body = {"model": model, "stream": False, "think": False, "messages": [{"role": "user", "content": ask}], "options": {"temperature": 0, "seed": 7, "num_ctx": 8192, "num_predict": 4000}}
+    body = {"model": model, "stream": False, "think": False, "messages": [{"role": "user", "content": ask}], "options": {"temperature": 0, "seed": 7, "num_ctx": 4096, "num_predict": 3400}}
     r = urllib.request.Request("http://127.0.0.1:11434/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
     text = json.loads(urllib.request.urlopen(r, timeout=400).read())["message"]["content"]
     return re.sub(r"(?s)^.*?```(?:html)?\n|\n```.*$", "", text) if "```" in text else text
@@ -36,4 +36,4 @@ if __name__ == "__main__":
             if not (to := folder / f"{i}-{way}.html").exists():
                 began = time.time()
                 to.write_text(made(model, ask))
-                print(to.name, f"{time.time() - began:.0f} s", flush=True)
+                print(to.name, f"{time.time() - began:.0f} s", "" if "</html>" in to.read_text() else "cut off", flush=True)

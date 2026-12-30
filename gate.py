@@ -351,7 +351,9 @@ def main():
             args.rules.read_text()
         before = json.loads(seen.read_text()) if seen.is_file() else {}
         run = Path(os.path.realpath(home)) / "run"
-        run.mkdir(parents=True, exist_ok=True, mode=0o700)
+        for folder in (args.home, home, run):  # One by one, because a folder that is made on the way to another isn't private by itself.
+            folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        home.chmod(0o700)  # Also one that an earlier version left open. Everything that is kept lies in it.
         (run / "package.json").write_text("{}\n")  # Here npm stops looking further up.
         program, places, bases, command, cwd = made_of(command, run)
         if before and before["program"] != program and not args.show:  # Before it is started even once.

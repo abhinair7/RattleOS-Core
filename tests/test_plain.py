@@ -701,6 +701,19 @@ class Tryout(unittest.TestCase):
             self.assertIn("because it changes nothing", file.read_text())
             self.assertEqual(subprocess.run(words, input="", capture_output=True, text=True, timeout=60).returncode, 0)
 
+    @unittest.skipUnless((ROOT / "gate.py").is_file(), "needs the command")
+    def test_nobody_else_on_the_computer_reads_what_it_keeps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder) / "state" / "home"
+            words = [sys.executable, "-c", f"import os, runpy, sys; os.umask(0o022); sys.argv = sys.argv[1:]; runpy.run_path({str(ROOT / 'gate.py')!r}, run_name='__main__')", str(ROOT / "gate.py"),
+                     "--show", "--home", str(home), f"{folder}/rules.txt", "--", sys.executable, str(ROOT / "examples/gate/shop.py"), f"{folder}/seen"]
+            for _ in range(2):
+                done = subprocess.run(words, capture_output=True, text=True, timeout=60)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                [mine] = [f for f in home.iterdir() if f.is_dir()]
+                self.assertEqual([oct(f.stat().st_mode & 0o777) for f in (home, mine, mine / "run")], ["0o700"] * 3)
+                mine.chmod(0o755)  # As an earlier version left it. The next start closes it again.
+
     def test_tight_rules_let_nothing_through(self):
         self.assertEqual(self.through("It may read anything\nIt may change a price by up to 10 percent\nIt may refund up to 50 a day\nIt may send email only to hartwell.com\nIt may write files only in /work"), [])
         self.assertIn("None got through", tryout.report("It may read anything", self.TOOLS))
