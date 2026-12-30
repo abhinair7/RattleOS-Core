@@ -13,14 +13,15 @@ from apps import business, store
 from . import bench, capacity, nodes, placement, proofs, reports
 
 PANELS = ("production", "dispatch", "stock", "stops", "invoices", "calls", "sales", "models", "bench", "health")
-LOOK = {"theme": "dark", "density": "compact", "wallpaper": "plain", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
-CHOICES = {"theme": ("dark", "light"), "density": ("compact", "comfortable"), "wallpaper": ("hall", "servers", "plain")}
+LOOK = {"theme": "dark", "density": "compact", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
+CHOICES = {"theme": ("dark", "light"), "density": ("compact", "comfortable")}
 ROWS = 500
 READS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, 33}  # 33 is SQLITE_RECURSIVE.
 
 
 def look(value):
     """A complete and valid look, or a ValueError that names what is wrong."""
+    value = {k: v for k, v in value.items() if k != "wallpaper"} if isinstance(value, dict) else value  # From the time when there was a desktop.
     if not isinstance(value, dict) or not set(value) <= set(LOOK):
         raise ValueError(f"The settings are {', '.join(LOOK)}.")
     whole = {**LOOK, **value}

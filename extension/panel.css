@@ -1,0 +1,16 @@
+:root{color-scheme:light dark;--back:#f8f8f6;--pane:#e8eae4;--text:#161813;--dim:#565b52;--edge:#7d8378;--line:#c9cdc4}
+@media(prefers-color-scheme:dark){:root{--back:#252722;--pane:#32342f;--text:#f2f3ee;--dim:#b3b8ae;--edge:#7d8378;--line:#4a4e46}}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%}body{display:flex;flex-direction:column;background:var(--back);color:var(--text);font:14px/20px system-ui,sans-serif}
+main{flex:1;overflow:auto;padding:20px 18px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:22px;line-height:28px;font-weight:500}h2{font-size:14px;line-height:20px;font-weight:500}p{margin-top:6px}.dim{color:var(--dim)}.bad{color:#b3261e}
+@media(prefers-color-scheme:dark){.bad{color:#ffb4a8}}
+section>h2+h1{margin-top:4px}table{width:100%;border-collapse:collapse;margin-top:10px}td{padding:6px 0;border-top:1px solid var(--line);vertical-align:top}td+td{padding-left:12px;text-align:right}
+article{border:1px solid var(--edge);border-radius:3px;background:var(--pane);padding:10px 12px;margin-top:22px;position:relative}
+article>b{position:absolute;left:10px;top:-22px;height:22px;padding:1px 12px 0;border:1px solid var(--edge);border-bottom:0;border-radius:5px 5px 0 0;background:var(--pane);font-weight:500;max-width:80%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px;margin-top:8px}dt{color:var(--dim)}dd{margin:0}
+form{display:flex;gap:8px;padding:12px 18px 18px;border-top:1px solid var(--line)}main form{padding:14px 0 0;border:0}
+input{flex:1;min-width:0;height:36px;padding:0 10px;border:1px solid var(--edge);border-radius:3px;background:var(--back);color:inherit;font:inherit}
+button,a.do{height:36px;padding:0 14px;border:1px solid var(--edge);border-radius:3px;background:var(--text);color:var(--back);font:inherit;cursor:pointer}
+button.plain{height:auto;padding:0;border:0;background:none;color:var(--text);text-decoration:underline;text-underline-offset:3px;text-align:left}
+:focus-visible{outline:2px solid var(--text);outline-offset:2px}

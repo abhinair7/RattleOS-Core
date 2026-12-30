@@ -235,19 +235,21 @@ The Board designer reads a description by fixed rules: which blocks, how many, a
 
 The desktop is set in five sizes and two weights, in the system's own typeface, and never spaces letters by hand. The sizes are at the top of `launcher/desk.html`. `python3 ci/check.py type` refuses anything else.
 
-### Wi-Fi, sound and accounts
+### Accounts
 
-`launcher/controls.py` reads and switches what the system lets a program switch, with fixed commands. The rest opens the system's own settings. macOS lets a program read Bluetooth but not switch it. Accounts open their makers' own sign-in pages, and RattleOS never receives a password.
+`launcher/signin.py` opens the makers' own sign-in pages and shows whether a program is signed in. RattleOS never receives a password.
+
+### The panel in the browser
+
+`extension/` is a side panel for Chrome and Edge. Select a name or a number on any page, right-click it, and the panel shows what your records say about it. It is paired once with a code from RattleOS and gets a key of its own, with which it can look things up and nothing else. It has no right to read pages: it sees what you select and send to it. That text is compared with your records and never reaches a model. Pay and leave aren't shown there.
+
+To add it, open the browser's page for extensions, switch on Developer mode, choose Load unpacked and pick the `extension` folder. Then, in RattleOS, open Security and choose Connect a browser panel.
 
 ### Shortcuts
 
 | Keys | What they do |
 |---|---|
 | Cmd+K or Ctrl+K | Search, ask or describe a problem |
-| Ctrl+Alt+Left, Right, Up | Put the window on the left half, the right half or everywhere |
-| Ctrl+Alt+Down | Minimize the window |
-| Ctrl+Alt+Tab | Show all windows |
-| Ctrl+Alt+1, 2, 3 | Go to that desktop |
 
 ## The model guide
 

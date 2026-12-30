@@ -548,7 +548,7 @@ class Stick:
             return self.ask(do="peek")
         # In place of the desktop, while there is none.
         if path == "/api/desk/look":
-            return {"theme": "dark", "density": "compact", "wallpaper": "plain", "overview": []}
+            return {"theme": "dark", "density": "compact", "overview": []}
         if path == "/api/desk":
             return {"company": None, "locked": self.view(), "old": self.old}
         raise LookupError(path)

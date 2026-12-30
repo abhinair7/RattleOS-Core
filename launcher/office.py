@@ -1,0 +1,293 @@
+"""The office: which department looks after what, who works there, and what that colleague may read.
+
+A department is a cabinet, and a drawer holds one kind of thing of the ontology, a table that people made, documents, or pages. It starts
+with a layout that fits the company. A person can rename, add and empty departments. In a department a model gets the records of its drawers
+and no others, and the gate holds it to that. Where a table that was made later belongs is proposed here, and a person says yes.
+"""
+
+import json
+import re
+import secrets
+
+from apps import business
+from . import architect, colleagues, known, ontology
+from .ontology import THINGS, called
+from .pointing import KINDS, Records, can
+
+# What isn't a record but a page, in the drawer where somebody would look for it.
+PAGES = {
+    "making": ("Plans and checks", (("production", "What runs now, and what comes next"), ("planning", "Who and what is free, and when it is done"), ("quality", "What drifts before it goes wrong"),
+                                    ("maintenance", "What stops, how often and why"), ("machine", "G-code, checked before it cuts"), ("pcb", "A circuit board from what it has to do"), ("boards", "Programs for small computers"))),
+    "supply": ("Supply chain", (("supply", "Who delivers late, and what that stops"),)),
+    "company": ("The whole company", (("overview", "What needs somebody today"), ("reports", "Figures by the week, and what was decided"))),
+    "rules": ("Rules for AI", (("work", "What AI is doing now, and what waits for your yes"), ("permissions", "What an AI may do, and what it never may"), ("shield", "What was tried, and what stopped it"), ("proof", "The Rattle kernel that decides"), ("stick", "Your records on a stick that you take home"))),
+    "agents": ("Agents and workflows", (("builder", "Say what takes too long, and it is built"), ("agents", "An agent for one job, with only what it needs"), ("flows", "Steps that run by themselves"), ("bases", "Your own tables and apps"),
+                                        ("industry", "Where AI is worth it in your trade"), ("tools", "Programs of others that you use"))),
+    "models": ("AI models", (("connections", "Which model runs where, and add your own"), ("setup", "Which one fits this computer"), ("prompts", "Two instructions, compared on your cases"), ("tune", "The setup that answers best from your documents"),
+                             ("traces", "What each answer cost, and how long it took"), ("compute", "Graphics cards and servers"), ("scale", "How many people it can serve"))),
+    "records": ("Records and backups", (("data", "Every change, and copies that were tested"), ("bring", "Take in a file from another program"), ("health", "What was tested, and what it found"), ("memory", "What you asked it to remember"), ("accounts", "Claude, email and others"))),
+}
+STAFF = ("person", "leave", "payroll", "holiday")  # What lies in the file of HR, and is never given to another department.
+USUAL = (
+    ("sales", "Sales", ("order", "customer")),
+    ("stock", "Stock", ("product", "material")),
+    ("production", "Production", ("machine", "job", "pages:making")),
+    ("purchasing", "Purchasing", ("purchase", "supplier", "pages:supply")),
+    ("finance", "Finance", ("invoice", "pages:company")),
+    ("people", "HR", STAFF),
+    ("software", "Software", ("pages:agents", "pages:models")),
+    ("security", "Security", ("pages:rules", "documents", "pages:records")),
+)
+GOODS = {"makes", "moves", "sells", "grows"}  # The kinds of work that have things on shelves.
+WAITS = {  # What of a kind needs somebody, and how that is said on its drawer.
+    "invoice": (lambda r: r["status"] in ("late", "overdue"), "{} overdue"), "machine": (lambda r: bool(r["stopped"]), "{} stopped"), "material": (lambda r: r["low"], "{} running low"),
+    "product": (lambda r: r["low"], "{} running low"), "job": (lambda r: r["status"] == "late", "{} late"), "purchase": (lambda r: r["late"], "{} late"),
+}
+
+
+def reader(desk):
+    return Records(lambda name: {k: [r["id"] for r in rows] for k, rows in business.kept(desk.file).items()} if name == "kept" else business.run(desk.file, name, {"open_only": True} if name == "purchases" else {}))
+
+
+def tables(desk):
+    """The tables that people made themselves, as drawers."""
+    return {f"table:{b['id']}:{t['name']}": {"name": t["name"], "rows": t.get("rows"), "base": b["id"]} for b in desk.bases.view()["bases"] for t in b.get("tables", [])}
+
+
+def usual(desk, read):
+    kinds = set(desk.industry.held().get("kinds") or ())
+    has = lambda *lists: any(read(KINDS[k][0]) for k in lists)  # noqa: E731
+    keep = {"production": "makes" in kinds or has("machine", "job"), "stock": bool(kinds & GOODS) or not kinds or has("product", "material"), "purchasing": bool(kinds & GOODS) or has("purchase", "supplier")}
+    return [{"id": i, "name": name, "drawers": list(drawers)} for i, name, drawers in USUAL if keep.get(i, True)]
+
+
+def rooms(desk, read=None):
+    try:
+        held = json.loads((desk.home / "office.json").read_text())["rooms"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return usual(desk, read or reader(desk))
+    there = {*THINGS, *(f"pages:{p}" for p in PAGES)}
+    return [{**r, "drawers": [d for d in r["drawers"] if d in there or d.startswith("table:")]} for r in held]
+
+
+def keep(desk, all_):
+    new = desk.home / "office.new"
+    new.write_text(json.dumps({"rooms": all_}, ensure_ascii=False))
+    new.chmod(0o600)
+    new.replace(desk.home / "office.json")
+
+
+def money(desk):
+    currency = desk.ready()["currency"]
+
+    def said(cents):
+        words = f"{cents / 100:,.2f}".replace(".00", "")
+        return f"${words}" if currency == "USD" else f"{words} {currency}"
+    return said
+
+
+def staff(desk):
+    """The file of HR. The made-up company comes with made-up people."""
+    if not desk.staff.file.exists():
+        desk.staff.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if desk.ready()["sample"]:
+            desk.staff.sample()
+    return desk.staff
+
+
+def reads(desk, room, text=""):
+    """The only records that a model may read in a department, whether documents are among them, and what it is told about its job. Only the
+    colleague with the drawers of HR is told anything about people."""
+    found = next((r for r in rooms(desk) if r["id"] == room), None)
+    if not found:
+        raise ValueError("That department isn't there any more.")
+    private = staff(desk).told(text, money(desk)) if set(STAFF) & set(found["drawers"]) else ""
+    return {op for d in found["drawers"] if d in THINGS for op in THINGS[d].reads}, "documents" in found["drawers"], colleagues.brief(found), private
+
+
+def where(desk, text, at=None, read=None):
+    """Which department a question is for, and in which drawer the answer lies. It stays where it is if that fits as well. What concerns more
+    than one department belongs to none of them."""
+    read = read or reader(desk)
+    all_, score = rooms(desk, read), ontology.about(text, read)
+    with staff(desk).open() as db:
+        names = {w for p in desk.staff.people(db) for w in (p["name"].casefold(), p["name"].split()[0].casefold())}
+    if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", str(text).casefold()) for n in names):
+        score["person"] = score.get("person", 0) + 3
+        if score.pop("invoice", 0):  # What a colleague is paid isn't an invoice.
+            score["payroll"] = score.get("payroll", 0) + 3
+    for name, t in tables(desk).items():
+        if re.search(rf"(?<!\w){re.escape(t['name'].casefold())}(?!\w)", str(text).casefold()):
+            score[name] = 6
+    sums = {r["id"]: sum(score.get(d, 0) for d in r["drawers"]) for r in all_}
+    best = max(sums, key=lambda i: (sums[i], i == at), default=None)
+    if not best or not sums[best]:
+        return None
+    if len(also := [i for i in sums if sums[i] >= max(3, sums[best] / 2)]) > 1:
+        return {"room": None, "drawer": None, "also": also}
+    drawers = next(r["drawers"] for r in all_ if r["id"] == best)
+    return {"room": best, "drawer": max(drawers, key=lambda d: score.get(d, 0))}
+
+
+def guess(desk, text, found=None):
+    """A model on this computer decides whom a question is for where the words alone don't. It reads the question and what each colleague does,
+    and nothing from the records. It can only answer with one of them. Without a model, or if it takes too long, the front desk keeps it."""
+    here = desk.agents.awake([m for m in desk.agents.models() if m["place"] == "here"])
+    if not here or desk.halted() or not str(text).strip():
+        return found
+    all_ = rooms(desk)
+    names = {d: t["name"] for d, t in tables(desk).items()}
+    lists = "\n".join(f"{r['id']}: {r['name']}. {colleagues.of(r).good}. Holds {', '.join(PAGES[d[6:]][0] if d.startswith('pages:') else THINGS[d].many if d in THINGS else names.get(d, 'a table') for d in r['drawers'])}." for r in all_ if r["drawers"])
+    request = {"think": False, "format": {"type": "object", "properties": {"who": {"type": "string", "enum": [*(r["id"] for r in all_ if r["drawers"]), "nobody"]}}, "required": ["who"]},
+               "messages": [{"role": "system", "content": f"You sit at the front desk of a company and send people to the right colleague. Who can answer the question? What somebody wants built or automated is for whoever builds agents. Contracts, documents, backups and what an AI may do belong together. Pick nobody only if no one fits.\n\n{lists}"},
+                            {"role": "user", "content": str(text)[:1000]}], "options": {"temperature": 0, "seed": 7, "num_ctx": 2048, "num_predict": 24}}
+    try:
+        who = json.loads(desk.meter.ask("home", here[0], request, 20, "Front desk", 1)).get("who")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return found
+    room = next((r for r in all_ if r["id"] == who), None)
+    if not room:
+        return found
+    score = ontology.about(text, reader(desk))
+    return {"room": who, "drawer": max(room["drawers"], key=lambda d: score.get(d, 0)), "by": here[0]["label"]}
+
+
+def card(kind, r):
+    return {"kind": kind, "id": r["id"], "name": called(kind, r)}
+
+
+def around(desk, kind, id_, read=None):
+    read = read or reader(desk)
+    groups = {}
+    for how, other, r in ontology.around(kind, id_, read):
+        groups.setdefault(how, []).append(card(other, r))
+    r = ontology.one(kind, id_, read)
+    return {**card(kind, r), "links": [{"how": how, "to": to} for how, to in groups.items()], "ways": [w[0] for w in can(kind, r, read)]}
+
+
+def drawer(d, read, mine, hr):
+    if d in KINDS:
+        rows = read(KINDS[d][0])
+        test, words = WAITS.get(d, (None, ""))
+        needs = [r["id"] for r in rows if test and test(r)]
+        return {"id": d, "name": THINGS[d].many, "count": len(rows), "waits": words.format(len(needs)) if needs else None, "needs": needs}
+    if d.startswith("pages:"):
+        name, pages = PAGES[d[6:]]
+        return {"id": d, "name": name, "pages": [{"id": i, "line": line} for i, line in pages]}
+    if d == "documents":
+        return {"id": d, "name": THINGS[d].many}
+    if d in STAFF:
+        return {"id": d, "name": THINGS[d].many, "count": hr.get(d), "waits": f"{hr['asked']} to decide" if d == "leave" and hr["asked"] else None, "staff": True}
+    return {"id": d, "name": mine[d]["name"], "count": mine[d]["rows"], "base": mine[d]["base"]}
+
+
+def fits(name, all_):
+    """The department whose drawers sound most like a new table. The back office takes what fits nowhere."""
+    words = name.casefold()
+    score = {r["id"]: sum(bool(re.search(rf"(?<!\w)(?:{THINGS[d].words})", words)) for d in r["drawers"] if d in THINGS) for r in all_}
+    best = max(score, key=score.get)
+    return best if score[best] else all_[-1]["id"]
+
+
+def greeting(desk, room, drawers, read, hr):
+    """What the colleague says to somebody who walks in. It is made from the records, and no model is asked."""
+    who = {d["id"]: d for d in drawers}
+    if "invoice" in who and (late := [r for r in read("invoices") if r["status"] in ("late", "overdue")]):
+        first = min(late, key=lambda r: r["due"])
+        return f"{money(desk)(sum(r['total'] for r in late))} is overdue. The oldest is invoice {first['id']} of {first['customer']}, due {ontology.near(first['due'])}."
+    if "machine" in who and (down := [r for r in read("machines") if r["stopped"]]):
+        return " ".join(f"{r['name']} stands still: {r['stopped'].rstrip('.')}." for r in down[:2])
+    if "order" in who and (ship := next((n for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] == "ship"), None)):
+        return f"{colleagues.count(len(ship['orders']), 'order')} can go out today, worth {money(desk)(ship['money'])}: {', '.join(map(str, ship['orders'][:5]))}."
+    if set(STAFF) & set(who):
+        words = [f"{colleagues.count(hr['asked'], 'request')} for leave {'waits' if hr['asked'] == 1 else 'wait'} for you."] if hr["asked"] else []
+        return " ".join([*words, f"Payday is {ontology.near(str(hr['pay']))}.", *([f"{' and '.join(hr['off'])} {'is' if len(hr['off']) == 1 else 'are'} away today."] if hr["off"] else []), *([f"We are closed {ontology.near(str(hr['next'][0]))}, for {hr['next'][1]}."] if hr["next"] else [])])
+    if "pages:agents" in who:
+        return "Tell me what takes too long, or for whom you want an agent. I say first how I would build it, and what it needs."
+    if "pages:rules" in who:
+        waiting = len(desk.tower.waiting(reconcile=False))
+        return f"{colleagues.count(waiting, 'thing')} {'waits' if waiting == 1 else 'wait'} for your yes." if waiting else "No AI is asking for anything. What isn't allowed stays refused."
+    return colleagues.hello(room, drawers)
+
+
+def view(desk):
+    read = reader(desk)
+    all_, mine, hr, out = rooms(desk, read), tables(desk), staff(desk).counts(), []
+    placed = {d for r in all_ for d in r["drawers"]}
+    new = [t for t in mine if t not in placed]
+    for r in all_:
+        c, drawers = colleagues.of(r), [drawer(d, read, mine, hr) for d in r["drawers"] if d in mine or not d.startswith("table:")]
+        out.append({"id": r["id"], "name": r["name"], "who": c.name, "good": c.good, "way": c.way, "never": c.never, "brief": r.get("brief", ""), "drawers": drawers, "hello": greeting(desk, r, drawers, read, hr),
+                    "reads": sorted({op for d in r["drawers"] if d in THINGS for op in THINGS[d].reads})})
+    return {"rooms": out, "new": [{"id": t, "name": mine[t]["name"], "room": fits(mine[t]["name"], all_)} for t in new]}
+
+
+def name_of(said):
+    name = " ".join(str(said or "").split())
+    if not name or len(name) > 40 or not name.isprintable():
+        raise ValueError("Give it a name of at most 40 characters.")
+    return name
+
+
+def do(desk, body):
+    what = body.get("do")
+    if what == "around":
+        return around(desk, body.get("kind"), body.get("id"))
+    if what == "look":
+        read = reader(desk)
+        return {"things": [around(desk, kind, r["id"], read) for kind, r in ontology.look(body.get("text"), read)]}
+    if what == "where":
+        text = str(body.get("text") or "")[:4000]
+        said = where(desk, text, body.get("room"))
+        return said if said and said["room"] else guess(desk, text, said) or {"room": None, "drawer": None}
+    if what == "plan":
+        home = next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)
+        said = architect.plan(desk, body.get("text") or "", bool(home) and body.get("room") == home)
+        return {"plan": said, "room": home if said else None}
+    if what == "files":
+        if body.get("drawer") not in STAFF:
+            raise ValueError("That drawer isn't there any more.")
+        return {"files": staff(desk).files(body["drawer"], money(desk))}
+    if what == "staff":
+        return staff(desk).do(body.get("staff") if isinstance(body.get("staff"), dict) else {})
+    if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
+        text, at = str(body.get("text") or "")[:4000], body.get("room")
+        home = next((r["id"] for r in rooms(desk) if set(STAFF) & set(r["drawers"])), None)
+        there = home and (at == home or (where(desk, text, at) or {}).get("room") == home)
+        if there and (a := staff(desk).answer(text, money(desk))):
+            return {**a, "room": home}
+        if a := known.answer(desk, text, reader(desk), money(desk)):
+            return {**a, "room": next((r["id"] for r in rooms(desk) if a["drawer"] in r["drawers"]), None)}
+        return {"say": None}
+    with desk.lock:
+        all_ = rooms(desk)
+        room = next((r for r in all_ if r["id"] == body.get("room")), None)
+        if what == "add":
+            if len(all_) >= 12:
+                raise ValueError("Twelve departments are the most.")
+            all_.append({"id": secrets.token_hex(4), "name": name_of(body.get("name")), "drawers": []})
+        elif not room:
+            raise ValueError("That department isn't there any more.")
+        elif what == "rename":
+            room["name"] = name_of(body.get("name"))
+        elif what == "who":
+            room["who"] = name_of(body.get("name"))
+        elif what == "brief":
+            if len(text := str(body.get("text") or "").strip()) > 2000:
+                raise ValueError("Say it in at most 2,000 characters.")
+            room["brief"] = text
+        elif what == "remove":
+            if room["drawers"]:
+                raise ValueError("Move its drawers to other departments first.")
+            all_.remove(room)
+        elif what == "move":
+            d = body.get("drawer")
+            if d not in {x for r in all_ for x in r["drawers"]} | set(tables(desk)):
+                raise ValueError("That drawer isn't there any more.")
+            for r in all_:
+                r["drawers"] = [x for x in r["drawers"] if x != d]
+            room["drawers"].append(d)
+        else:
+            raise ValueError("Unknown action")
+        keep(desk, all_)
+    return view(desk)

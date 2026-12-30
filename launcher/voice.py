@@ -425,44 +425,17 @@ APPS.update({"usb stick": "stick", "stick": "stick", "spare": "stick", "usb": "s
 APPS.update({"ai setup": "setup", "inventory": "stock", "products": "stock", "machines": "production",
              "work orders": "production", "dashboard": "overview", "supply chain": "supply", "supply": "supply", "purchasing": "supply", "proofs": "proof", "kernel": "proof", "rattle": "proof"})
 APPS.update({"import": "bring", "imports": "bring", "bring in a file": "bring", "bring in files": "bring"})
-SETTINGS = {"printer": "printers", "printers": "printers", "display": "display", "screen": "display",
-            "battery": "battery", "wifi": "wifi", "sound": "sound", "bluetooth": "bluetooth", "volume": "sound"}
+
 
 
 def desktop(s):
-    s = s.replace("wi fi", "wifi").replace("blue tooth", "bluetooth")
-    if re.fullmatch(r"make (?:this|the) (?:window|app) (?:bigger|full screen)", s):
-        s = "maximize"
-    m = re.fullmatch(r"(close|minimize|maximize)(?: (?:the |this )?(?:window|app)| this)?", s)
-    if not m:
-        m = re.fullmatch(r"(?:snap|move|tile)(?: (?:this |the )?window| this)? (?:to )?(?:the )?(left|right)", s)
-    if m:
-        return reply("window", "Moving the window." if m[1] in ("left", "right") else "Okay.", what=m[1], value=None)
-    if s in ("show all windows", "all windows", "show windows"):
-        return reply("window", "Showing windows.", what="all", value=None)
-    m = re.fullmatch(r"(?:(?:go|switch) to |show )?(?:the )?(?:desktop (.+)|(.+) desktop)", s)
-    if m and number(m[1] or m[2]) in (1, 2, 3):
-        return reply("window", "Switching desktops.", what="desktop", value=number(m[1] or m[2]))
-    m = re.fullmatch(r"(?:set |turn )?(?:the )?volume(?: to| at)?(?: (.+?)(?: percent|%)?)?", s)
-    if m or s == "mute":
-        volume = number(m[1] or "") if m else 0
-        if volume is None or volume > 100:
-            return more(reply("control", "Setting volume.", what="volume", value=None), "value", "What volume?")
-        return reply("control", "Setting volume.", what="volume", value=volume)
-    m = re.fullmatch(r"(?:(?:turn|switch) )?(?:the )?(wifi|bluetooth) (on|off)", s)
-    if not m:
-        m = re.fullmatch(r"(?:turn|switch) (on|off) (?:the )?(wifi|bluetooth)", s)
-        if m:
-            return reply("control", "Changing the setting.", what=m[2], value=m[1] == "on")
-    if m:
-        return reply("control", "Changing the setting.", what=m[1], value=m[2] == "on")
-    m = re.fullmatch(r"(?:open |show |go to )?(\w+) settings", s)
-    if m and m[1] in SETTINGS:
-        return reply("control", "Opening settings.", what="settings", value=SETTINGS[m[1]])
+    if re.fullmatch(r"(?:close|minimize)(?: (?:the |this )?(?:window|app|page)| this)?|(?:go )?back", s):
+        return reply("window", "Okay.", what="close", value=None)
+    if re.fullmatch(r"(?:go |walk )?(?:back )?(?:to )?(?:the )?(?:office|front desk)", s):
+        return reply("window", "Back at the front desk.", what="office", value=None)
     for key, words, choices in (
         ("theme", "theme|mode", {"dark": "dark", "light": "light"}),
         ("density", "density|rows", {"compact": "compact", "comfortable": "comfortable"}),
-        ("wallpaper", "wallpaper|background", {"plain": "plain", "assembly hall": "hall", "hall": "hall", "servers": "servers", "data hall": "servers"}),
     ):
         m = re.fullmatch(rf"(?:(?:set|use|switch to) )?(?:the )?(?:(?:{words})(?: to)? )?(.+?)(?: (?:{words}))?", s)
         if m and m[1] in choices:
@@ -911,14 +884,6 @@ def interpret(text, state, context):
     m = re.fullmatch(r"(?:search|look in|search in) (?:my |the |company )?(?:documents|manuals|files)(?: for)? (.+)", s)
     if m:
         return show("documents", m[1])
-    m = re.fullmatch(r"(?:open|show|put) (.+?) (?:beside|next to|alongside) (.+)", s)
-    if not m:
-        m = re.fullmatch(r"(?:open|show|put) (.+?) and (.+?) side by side", s)
-    if m:
-        pair = [APPS.get(name.removeprefix("the ")) for name in m.groups()]
-        if None in pair or pair[0] == pair[1]:
-            return repeat()
-        return reply("pair", "Opening both windows.", apps=pair)
     known = bringing(s) or deciding(s, state) or buying(s, state) or promise(s, state) or running(s)
     if known:
         return known

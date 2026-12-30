@@ -21,10 +21,6 @@ def window(what, value=None):
     return dict(kind="window", what=what, value=value)
 
 
-def control(what, value):
-    return dict(kind="control", what=what, value=value)
-
-
 def look(key, value):
     return dict(kind="look", key=key, value=value)
 
@@ -55,14 +51,7 @@ HOLDOUT = [
     ("add a customer named Valley Tools", change("add_customer", name="Valley Tools")),
     ("new machine Water Jet", change("add_machine", name="Water Jet")),
     ("add product Adapter at thirty dollars", change("add_product", name="Adapter", price=30)),
-    ("switch to the second desktop", window("desktop", 2)),
-    ("snap this window to the right", window("right")),
-    ("make this window bigger", window("maximize")),
-    ("turn the wifi on please", control("wifi", True)),
-    ("open printer settings", control("settings", "printers")),
-    ("volume at forty five percent", control("volume", 45)),
     ("switch to light mode", look("theme", "light")),
-    ("use the data hall wallpaper", look("wallpaper", "servers")),
     ("yes please", "yes", WAIT),
     ("no thanks", "no", WAIT),
     ("yes if the line is ready", "safe", WAIT),
@@ -151,25 +140,14 @@ CASES = [
      change("create_work_order", product="Solar panel", machine="Mill 1", quantity=5, due="2027-04-10")),
     ("new work order for five solar panels on mill one", "more"),
     ("close window", window("close")),
-    ("minimize", window("minimize")),
-    ("maximize this window", window("maximize")),
-    ("snap left", window("left")),
-    ("move window right", window("right")),
-    ("show all windows", window("all")),
-    ("go to desktop three", window("desktop", 3)),
-    ("turn off wi-fi", control("wifi", False)),
-    ("bluetooth on", control("bluetooth", True)),
-    ("set volume to sixty", control("volume", 60)),
-    ("mute", control("volume", 0)),
-    ("open sound settings", control("settings", "sound")),
-    ("display settings", control("settings", "display")),
-    ("show battery settings", control("settings", "battery")),
+    ("minimize", window("close")),
+    ("go back", window("close")),
+    ("go to the office", window("office")),
+    ("back to the front desk", window("office")),
     ("dark mode", look("theme", "dark")),
     ("set theme to light", look("theme", "light")),
     ("compact rows", look("density", "compact")),
     ("set density to comfortable", look("density", "comfortable")),
-    ("set wallpaper to plain", look("wallpaper", "plain")),
-    ("assembly hall wallpaper", look("wallpaper", "hall")),
     ("help", "help"),
     ("what can I say?", "help"),
     ("stop listening", "stop"),
@@ -203,10 +181,6 @@ NOISY = [
     ("show me northstar", show("customers", "Northstar Launch")),
     ("open invoice third", show("invoices", "#3")),
     ("show me order forty eighth", show("orders", "#48")),
-    ("go to the third desktop", window("desktop", 3)),
-    ("could you turn off blue tooth please", control("bluetooth", False)),
-    ("set the volume to oh", control("volume", 0)),
-    ("volume twenty too percent", control("volume", 22)),
     ("um, restart meal two, please", restart("Mill 2")),
     ("stop bill too spindle too hot", stopped("Mill 2", "spindle too hot")),
     ("stop lay three coolant low", stopped("Lathe 3", "coolant low")),
@@ -248,7 +222,6 @@ NOISY = [
     ("stop mill 1 ship order 48", "safe"),
     ("stop mill two mill one", "safe"),
     ("stop mill 1.5 stuck", "safe"),
-    ("set volume to", "more"),
     ("we have two solar panels left?", "ask"),
     ("invoice 30 paid?", "ask"),
     ("yes", "safe"),
@@ -262,8 +235,6 @@ NOISY = [
     ("um yes", "safe", WAIT),
     ("no, yes", "safe", WAIT),
     ("yes, no", "safe", WAIT),
-    ("volume 101", "safe"),
-    ("set volume to -5", "safe"),
     ("we have minus three solar panels left", "safe"),
     ("", "safe"),
     ("   ", "safe", WAIT),
@@ -328,8 +299,6 @@ TRANSCRIPTS = RECOGNIZER + [
     ("open invoices for meridien satellites", BILLS),
     ("go to invoices for meri dian satellites", BILLS),
     ("show me the the star trackers", show("stock", "Star tracker")),
-    ("turn on blue tooth", control("bluetooth", True)),
-    ("set volume to forty ate percent", control("volume", 48)),
     ("show me meal twenty too", show("production", "Mill 22")),
     ("ship order four eight", SHIP),
     ("stop meal three spindle too hot", HOT),
@@ -470,8 +439,6 @@ EXTRA = [
     ("don't turn off wifi", "safe"),
     ("never open orders", "safe"),
     ("please don't close this window", "safe"),
-    ("volume 101", "more"),
-    ("volume -3", "safe"),
     ("we have -5 solar panels left", "safe"),
     ("ship order 0", "safe"),
     ("ship order 48.5", "safe"),
@@ -487,30 +454,10 @@ EXTRA = [
     ("stop speaking", "stop"),
     ("cancel", "stop", WAIT),
     ("close this window", window("close")),
-    ("minimize the app", window("minimize")),
-    ("maximize", window("maximize")),
-    ("move window left", window("left")),
-    ("tile right", window("right")),
-    ("show all windows", window("all")),
-    ("desktop three", window("desktop", 3)),
-    ("go to the first desktop", window("desktop", 1)),
-    ("mute", control("volume", 0)),
-    ("set the volume to 50%", control("volume", 50)),
-    ("turn off Wi-Fi", control("wifi", False)),
-    ("switch bluetooth off", control("bluetooth", False)),
-    ("open bluetooth settings", control("settings", "bluetooth")),
-    ("show display settings", control("settings", "display")),
-    ("open printers settings", control("settings", "printers")),
-    ("battery settings", control("settings", "battery")),
-    ("open sound settings", control("settings", "sound")),
-    ("open wifi settings", control("settings", "wifi")),
     ("dark mode", look("theme", "dark")),
     ("use light theme", look("theme", "light")),
     ("set density to compact", look("density", "compact")),
     ("comfortable rows", look("density", "comfortable")),
-    ("set wallpaper to assembly hall", look("wallpaper", "hall")),
-    ("plain background", look("wallpaper", "plain")),
-    ("servers wallpaper", look("wallpaper", "servers")),
     ("Who owes us money?", "ask"),
     ("How many invoices are overdue?", "ask"),
     ("Which orders are late", "ask"),
@@ -579,7 +526,7 @@ class Voice(unittest.TestCase):
         self.assertLessEqual(self.score(noisy, "Noisy"), 6)
 
     def test_holdout(self):
-        self.assertEqual(len(HOLDOUT), 40)
+        self.assertEqual(len(HOLDOUT), 33)  # Seven were about the computer's own controls, which RattleOS doesn't touch any more.
         self.score(HOLDOUT, "Holdout")
 
     def test_partial(self):

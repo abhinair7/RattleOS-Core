@@ -1,0 +1,45 @@
+{
+ "about": "What people walk in and ask, and who has to answer. `first` was written before the first run, and `second` after the words had been fitted to it: 29 of 40 were right then. The words were fitted to both after that. `third` was written afterwards. It is measured, and nothing is fitted to it.",
+ "first": [
+  ["Which orders can ship today?", "sales"], ["Who are our best customers?", "sales"], ["What did Lumen Optics order last?", "sales"], ["Is order 47 ready to go out?", "sales"],
+  ["How many open orders do we have?", "sales"], ["Which customer hasn't ordered in a while?", "sales"], ["Can we promise order 48 for Friday?", "sales"], ["Show me the customers in Ohio", "sales"],
+  ["What is running low?", "stock"], ["Which products are we out of?", "stock"], ["How much material do we have left?", "stock"], ["How long will our products last?", "stock"],
+  ["Which materials do we need to count again?", "stock"], ["Do we have enough raw material for next week?", "stock"], ["What do we have in stock?", "stock"], ["Which item sells out first?", "stock"],
+  ["Which machine stops most?", "production"], ["Why does Mill 2 keep stopping?", "production"], ["Which work orders are late?", "production"], ["How much scrap did we make this week?", "production"],
+  ["What runs on the lathe now?", "production"], ["When was the last maintenance of Mill 2?", "production"], ["Which jobs are still open on the floor?", "production"], ["What is our yield?", "production"],
+  ["Which supplier is late?", "purchasing"], ["What should we order next?", "purchasing"], ["Where are our purchase orders?", "purchasing"], ["When does the next delivery arrive?", "purchasing"],
+  ["Which vendor has the best price?", "purchasing"], ["What did we buy last month?", "purchasing"], ["Who supplies the aluminum?", "purchasing"], ["Is purchase order 3 here yet?", "purchasing"],
+  ["Who owes us money?", "finance"], ["Which invoices are overdue?", "finance"], ["How much is unpaid?", "finance"], ["Has invoice 30 been paid?", "finance"],
+  ["What comes in this month?", "finance"], ["How much revenue did we make?", "finance"], ["Who pays late?", "finance"], ["What is our cash position?", "finance"],
+  ["When is payday?", "people"], ["Who is off next week?", "people"], ["How many vacation days does Ana Ruiz have left?", "people"], ["When is the next holiday?", "people"],
+  ["What does Ben earn?", "people"], ["Did anybody work overtime?", "people"], ["Are we closed on Presidents' Day?", "people"], ["Who called in sick?", "people"],
+  ["Build an agent for a dental office", "software"], ["I want a bot that sorts our emails", "software"], ["Which AI model do we use?", "software"], ["Can you automate our quotes?", "software"],
+  ["Make me a workflow for new orders", "software"], ["We need an assistant that answers customer questions", "software"], ["Which agents are running?", "software"], ["Can I upload my own model?", "software"],
+  ["What may an AI do here?", "security"], ["What does our warranty say?", "security"], ["When was the last backup?", "security"], ["Who changed the records yesterday?", "security"],
+  ["Is any AI allowed to send email?", "security"], ["Find the contract with Polar Ground Stations", "security"], ["Did an AI try something it may not do?", "security"], ["Restore yesterday's copy", "security"]
+ ],
+ "second": [
+  ["What has to leave the building first?", "sales"], ["Has Vanguard Radar bought anything lately?", "sales"], ["What is the biggest order this year?", "sales"], ["Which clients are new?", "sales"],
+  ["Can I add a customer?", "sales"], ["Do we have flight computers in stock?", "stock"], ["What raw material is below its minimum?", "stock"], ["How many parts are left on the shelf?", "stock"],
+  ["Are we about to run out of anything?", "stock"], ["Which products move slowly?", "stock"], ["Is any machine down right now?", "production"], ["How many good pieces did we produce today?", "production"],
+  ["What is work order 5 waiting for?", "production"], ["Which faults come back?", "production"], ["How busy is the shop floor?", "production"], ["Who can deliver titanium faster?", "purchasing"],
+  ["What have we ordered from suppliers?", "purchasing"], ["Is anything stuck on its way to us?", "purchasing"], ["Should we buy more aluminum?", "purchasing"], ["Which vendor rejected our PO?", "purchasing"],
+  ["How much does Polar Ground Stations owe?", "finance"], ["Which bills are still open?", "finance"], ["When will Cobalt pay?", "finance"], ["What did we earn in November?", "finance"],
+  ["Are we making a profit?", "finance"], ["Can Dev take Friday off?", "people"], ["How much is payroll this month?", "people"], ["Is Grace on vacation?", "people"],
+  ["Do we work on Thanksgiving?", "people"], ["How many employees do we have?", "people"], ["Create an agent for a law firm", "software"], ["Automate the follow-up on quotes", "software"],
+  ["Is there a better model for this?", "software"], ["I need a small app for visitors", "software"], ["Which workflows ran today?", "software"], ["Can the AI see our salaries?", "security"],
+  ["What is in the lease agreement?", "security"], ["Did somebody change a price?", "security"], ["Are our records backed up?", "security"], ["What has the AI been denied?", "security"]
+ ],
+ "third": [
+  ["Which shipments go out tomorrow?", "sales"], ["What did we sell the most of?", "sales"], ["Which account is our largest?", "sales"], ["Has Redstone placed an order this month?", "sales"],
+  ["Who should I call about a renewal?", "sales"], ["Is there enough on the shelf for order 50?", "stock"], ["Which item do we have too much of?", "stock"], ["What is about to run out?", "stock"],
+  ["How many star trackers are left?", "stock"], ["Where do we keep the connectors?", "stock"], ["What is standing still?", "production"], ["Who works the night shift?", "production"],
+  ["How long does Lathe 1 need for this job?", "production"], ["What caused the last breakdown?", "production"], ["Are we behind schedule?", "production"], ["What is our lead time for titanium?", "purchasing"],
+  ["Which delivery is overdue?", "purchasing"], ["Who is our cheapest supplier?", "purchasing"], ["Has the steel arrived?", "purchasing"], ["What do we still wait for from vendors?", "purchasing"],
+  ["Which customer owes the most?", "finance"], ["Did Halcyon pay their bill?", "finance"], ["How much money is still coming?", "finance"], ["Send a reminder for invoice 31", "finance"],
+  ["What was our best month?", "finance"], ["When do we get paid?", "people"], ["Is anybody on leave in January?", "people"], ["What is Tom's salary?", "people"],
+  ["Can I have the day after Christmas off?", "people"], ["Who joined last year?", "people"], ["Make a bot for a bakery", "software"], ["Which model answers fastest?", "software"],
+  ["Can something read our invoices automatically?", "software"], ["I want an app for my drivers", "software"], ["Stop typing orders by hand", "software"], ["Which AI looked at my files?", "security"],
+  ["What do we promise in our terms?", "security"], ["Undo what the AI did", "security"], ["Where is the signed NDA?", "security"], ["Are we safe from prompt injection?", "security"]
+ ]
+}

@@ -23,15 +23,17 @@ import tempfile
 import threading
 import time
 
-from apps import ask, business, decisions, facts, search
+from apps import ask, business, decisions, facts, search, store
 from apps.ask import QUESTION
+from apps.staff import Staff
 from apps.figures import FIGURES
 from apps.records import named_in
 from infra.decoys import Decoys, STOP
 from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
-from . import catalog, controls, front, gateway, memory, native, placement, pointing, voice, watch
+from .panel import Panel
+from . import catalog, front, gateway, memory, native, office, placement, pointing, signin, voice, watch
 from .documents import Documents
 from .asking import Asking
 from .summary import Summaries
@@ -142,6 +144,8 @@ class Desk:
         self.bounds, self.noting, self.unlogged = bounds.Bounds(self.home), threading.Lock(), None
         self.links = Connections(self.home, self.name, policy, self.relinked, self.bounds.sealed)
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools", (base or home) / NAME / "company.sqlite")
+        self.panel = Panel(self)
+        self.staff = Staff(self.home / "staff" / "staff.sqlite")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
         self.summaries = Summaries(self)
         self.asking, self.errand = Asking(self), None
@@ -179,6 +183,14 @@ class Desk:
         atexit.register(self.close)
 
     # The company
+
+    def copies(self):
+        """The hourly copies of everything beside the company's records: the databases that people made, and the file of HR."""
+        self.bases.due()
+        try:
+            store.due(self.staff.file)
+        except (OSError, ValueError, sqlite3.Error) as error:
+            self.bases.trouble = f"The backup of HR failed. {error}"
 
     def ready(self):
         if not self.file.is_file():
@@ -1328,8 +1340,8 @@ class Desk:
             "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/rulings": self.rulings, "/api/desk/meter": self.meter.view, "/api/desk/meter/now": self.meter.now,
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/upkeep": self.upkeep.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
-            "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.seen, "/api/desk/voice": self.ears.ready, "/api/desk/controls": controls.read, "/api/desk/accounts": controls.accounts,
-            "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/advice": self.advice, "/api/desk/memory": lambda: memory.view(self), "/api/desk/pins": lambda: self.pins.view() if self.ready() else {"pins": []}, "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/prompts": self.prompts.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
+            "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.seen, "/api/desk/voice": self.ears.ready, "/api/desk/accounts": signin.accounts,
+            "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/office": lambda: office.view(self), "/api/desk/advice": self.advice, "/api/desk/memory": lambda: memory.view(self), "/api/desk/pins": lambda: self.pins.view() if self.ready() else {"pins": []}, "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/prompts": self.prompts.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
             **{f"/api/desk/{name}": work for name, work in self.bench.pages().items()},
         }
         if path not in pages:
@@ -1344,10 +1356,10 @@ class Desk:
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
-            "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
+            "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
-            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/pins": self.pins.do,
+            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/office": lambda body: office.do(self, body), "/api/desk/pins": self.pins.do,
             "/api/desk/section": self.documents.section,
             "/api/desk/recording": self.documents.recording, "/api/desk/note": self.documents.note, "/api/desk/note-text": self.documents.written, "/api/desk/folder": self.documents.folders.do, "/api/desk/caption": self.documents.caption, "/api/desk/smalls": self.documents.smalls,
             "/api/desk/summary": self.summaries.view, "/api/desk/sum-up": self.summaries.start, "/api/desk/sum-stop": self.summaries.stop,

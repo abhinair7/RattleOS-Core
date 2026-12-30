@@ -1,10 +1,9 @@
 'use strict';
 /* The start: one field that everything can be said to, typed or spoken. What comes of it happens right here. An answer from the records
    stands there at once, a change waits for a yes, and an agent reads what the job needs while you watch. */
-const VERBS = [['Bring in a file', () => launch('bring')], ['Set up an agent', () => launch('agents')], ['Train a model', () => launch('bases', { at: 'train' })], ['Make an app', () => launch('bases', { at: 'app' })], ['Open a database', () => launch('bases', { at: 'new' })]];
 const talk = { turns: null, before: null, options: null, into: null, pending: null, run: null, timer: 0, last: '', at: -1 };
 // What fits a company that has only just begun, and one that has records.
-const tries = () => S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', ...(S.machines.some(m => m.stopped) ? [`Why does ${S.machines.find(m => m.stopped).name} keep stopping?`] : ['Which machine stops most?'])] : ['Where does AI pay for us?', 'We retype orders from emails', 'Remember: we close at noon'];
+const tries = () => { const r = here(); if (r) return [...new Set(r.drawers.map(d => ASKS[d.id]).filter(Boolean))].slice(0, 3); return S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', S.machines.some(m => m.stopped) ? `Why does ${S.machines.find(m => m.stopped).name} keep stopping?` : 'Which orders can ship?'] : ['Where does AI pay for us?', 'We retype orders from emails', 'Remember: we close at noon']; };
 const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-label': 'What do you need?', autocomplete: 'off', spellcheck: false, maxLength: 4000, oninput: () => { talk.at = -1; under(); meanwhile(need, under); }, onkeydown: e => {
   const n = $('under').querySelectorAll('[role=option]').length;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); const step = e.key === 'ArrowDown' ? 1 : -1; talk.at = talk.at < 0 ? step > 0 ? 0 : n - 1 : talk.at + step >= n || talk.at + step < 0 ? -1 : talk.at + step; under(); }
@@ -17,8 +16,8 @@ const near4 = () => { const text = need.value.trim(); if (!text) return []; cons
 function under() {
   const near = near4(), line = (label, all) => h('p', {}, h('span', {}, label), all.map(([name, go]) => h('button', { type: 'button', onclick: go }, name)));
   $('under').replaceChildren(...need.value.trim() ? near.map((r, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === talk.at), onclick: () => { need.value = ''; under(); r.go(); } }, h('b', {}, r.name), h('small', {}, r.note)))
-    : [pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
-      line('Ask', tries().map(t => [t, () => tell(t)])), !document.body.classList.contains('told') && line('Make', VERBS), line('Connect', ['Claude', 'Gemini', 'GitHub', 'Hugging Face', 'Grafana'].map(name => [[logo(name), ' ', name], () => name === 'Claude' ? launch('accounts') : launch('connections', { at: 'add' })])), !S.drilled && line('Watch', [['What happens when an AI turns against you', () => launch('shield', { at: 'drill' })]]), talk.was?.length > 0 && line('Go on', [[`With ${list3(talk.was.map(id => APPS[id].name))}`, () => { const all = talk.was; talk.was = null; under(); all.forEach(id => launch(id)); }]])].filter(Boolean));
+    : [!here() && pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
+      line(here() ? 'Ask' : 'Try', tries().map(t => [t, () => tell(t)]))].filter(Boolean));
 }
 function home() {
   pins.load(); if ($('front').children.length) { under(); return index(); }
@@ -26,7 +25,7 @@ function home() {
   const speak_ = h('button', { type: 'button', class: 'speak', 'aria-label': 'Speak', title: 'Speak, or hold the space bar', onpointerdown: e => e.preventDefault(), onclick: () => { need.focus(); if (hear.why) return toast(hear.why, true); hear.on ? finish() : listen(); } }, icon('M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21'));
   // The day comes first, as a person would say it. The field to ask in stands below it.
   talk.today = h('section', { id: 'today', hidden: true });
-  $('front').replaceChildren(talk.today, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, speak_), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }));
+  talk.who = h('header', { id: 'who' }); talk.rest = h('nav', { id: 'index', 'aria-label': 'What RattleOS tested' }); $('front').replaceChildren(talk.who, talk.today, talk.rest, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || !roomNamed(text) && near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need, speak_), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }));
   under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
@@ -34,7 +33,7 @@ async function index() {
   let d; try { d = await api('/api/desk/front'); } catch { return; }
   const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], news = first && problem(null, first);
   // The day in a sentence, before anything else.
-  talk.today.hidden = !news; document.body.classList.toggle('told', !!news); need.placeholder = news ? 'Ask, or say what happened' : 'What do you need?';
+  talk.today.hidden = !news; document.body.classList.toggle('told', !!news); 
   if (news && talk.today.dataset.said !== news.head + news.text) { talk.today.dataset.said = news.head + news.text; talk.today.replaceChildren(h('h1', {}, news.head), h('p', {}, news.text), h('button', { type: 'button', class: 'primary', onclick: () => launch('overview') }, 'See what to do')); under(); }
   $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, open_.length ? 'Everything else' : 'Everything'), h('span', {}, 'Tested, and it works')));
 }
@@ -47,6 +46,14 @@ async function tell(text, aloud_) {
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus();
   try {
     if (/^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text)) { const last = undoable; undoable = []; if (!last.length) return show(h('p', {}, 'There is nothing to take back.')); await takeBack(last); return show(h('p', {}, 'Taken back.')); }
+    const to = !talk.pending && !talk.into && roomNamed(text); if (to) { await walk(to.id); return show(h('p', {}, to.id ? `This is ${to.name}.` : 'Back at the front desk.')); }
+    const free = !talk.pending && !talk.into, me = here(), own = me && free && small(text, me); if (own) { show(h('h1', {}, own)); return told(own); }
+    // Hestipuff's answers about people are never passed on to another colleague.
+    const staff = free && await api('/api/desk/office', { do: 'ask', text, room: office.room }).catch(() => null);
+    if (staff?.say) { await escort(text, root, staff); talk.before = staff.room === homeOf('person')?.id ? null : { ask: text, answer: staff.say }; show(h('h1', {}, staff.say), staff.rows.length > 0 && h('table', {}, h('tbody', {}, staff.rows.map(([k, v]) => h('tr', {}, h('td', {}, k), h('td', { class: 'num' }, v))))), staff.how && h('p', { class: 'dim' }, staff.how)); return told(staff.say); }
+    // Athenclaw says how it would be built before anything is.
+    const built = free && !staff?.say && (me?.drawers.some(d => d.id === 'pages:agents') || /\b(agents?|assistant|(chat)?bot|copilot|automation|worker)\b/i.test(text)) && await api('/api/desk/office', { do: 'plan', text, room: office.room }).catch(() => null);
+    if (built?.plan) { const who = roomOf(built.room); if (who && office.room !== who.id) { root.insertBefore(h('p', { class: 'dim' }, `${who.who} in ${who.name} builds that. Come along.`), out); await walk(who.id); } show(planned(built.plan)); return told(built.plan.say || `I would start with ${built.plan.name}. ${built.plan.why}`); }
     const { before, options, into, pending } = talk; Object.assign(talk, { options: null, into: null });
     const say = (words, more) => api('/api/desk/say', { text: words, context: { waiting: !!pending, options, before }, ...more });
     let a = into ? await say(text, { into }) : null; if (a?.kind !== 'do') a = await say(text);
@@ -55,7 +62,26 @@ async function tell(text, aloud_) {
     await answerTo(a, text, show, told);
   } catch (e) { show(h('p', { class: 'bad' }, e.message)); }
 }
+// A plan for something to build: how the problem looks, the steps it takes and who does each, what has to be there, and what can go wrong.
+function planned(p) {
+  if (!p.hurts) return [h('h1', {}, p.say), h('div', { class: 'ends' }, p.ways.map(w => button(w, () => tell(`Build an agent for ${w[0].toLowerCase()}${w.slice(1)}`), '')))];
+  const go = () => p.build.task ? launch('agents', { task: `${p.build.task.ask}. ${p.build.task.rules}` }) : p.build.say ? solveFor(p.build.say) : launch(p.build.app), missing = p.needs.filter(n => !n.here);
+  return [h('h1', {}, p.for ? `${p.for}: I’d start with “${p.name}”.` : `${p.name}.`), h('p', {}, p.hurts), h('p', {}, h('b', {}, p.why)),
+    h('ol', { class: 'plan' }, p.steps.map(s => h('li', { 'data-who': s.who }, h('b', {}, s.name), h('span', {}, s.say)))),
+    h('dl', { class: 'links' }, h('dt', {}, 'Where it fails'), h('dd', {}, p.fails), h('dt', {}, 'AI model'), h('dd', {}, p.model.say), h('dt', {}, 'To connect'), h('dd', {}, missing.length ? missing.map(n => n.app ? h('button', { type: 'button', class: 'plain', onclick: () => launch(n.app) }, n.name) : n.name) : 'Everything it needs is here.'),
+      p.time && [h('dt', {}, 'Work'), h('dd', {}, `About ${p.time} hours, with what has to be connected`)], p.worth && [h('dt', {}, 'Could be worth'), h('dd', {}, `${bare(p.worth.low * 100)} to ${bare(p.worth.high * 100)} a month at a usual size of company. `, h('button', { type: 'button', class: 'plain', onclick: () => launch('industry', { text: p.for }) }, 'Work it out for yours'))]),
+    h('div', { class: 'ends' }, button('Build it', go, 'main'), p.model.get && button('Get the model first', () => launch('models'), '')), p.next.length > 0 && h('p', { class: 'dim' }, 'Next in line: ', p.next.map((n, i) => [i ? ', ' : '', h('button', { type: 'button', class: 'plain', onclick: () => tell(n.ask) }, n.name)]))];
+}
+// What anybody asks a colleague first. It needs no model.
+function small(text, r) { const q = text.toLowerCase().trim().replace(/[.!?]+$/, ''); return /^(hi|hello|hey|good (morning|afternoon|evening)|what'?s (up|new|going on)|how is it going|how are things)( there| \w+)?$/.test(q) ? r.hello : /^(who are you|what (do|can) you do|what do you know|how can you help( me)?)$/.test(q) ? `I am ${r.who}, for ${r.name}. I know ${r.good[0].toLowerCase()}${r.good.slice(1)}. ${r.never}` : null; }
+// The answer is given where it lies, by whoever knows it, and the person is taken along. What concerns several departments is answered at the front desk.
+async function escort(text, root, at) {
+  const to = at || await api('/api/desk/office', { do: 'where', text, room: office.room }).catch(() => null), from = here(), next = roomOf(to?.room);
+  if (next) { if (from && next !== from) root?.insertBefore(h('p', { class: 'dim' }, `${next.who} in ${next.name} knows that. Come along.`), root.lastChild); if (next.id !== office.room || to.drawer !== office.drawer) await walk(next.id, to.drawer); }
+  else if (to?.also && from) { root?.insertBefore(h('p', { class: 'dim' }, `${to.also.map(id => roomOf(id).who).join(' and ')} each know a part of that, so it is answered at the front desk.`), root.lastChild); await walk(null); }
+}
 async function answerTo(a, text, show, told) {
+  if (a.kind === 'answer' || a.kind === 'agent') await escort(text, talk.turns.lastChild);
   if (a.kind === 'answer') { const r = await api('/api/desk/answer', { text: a.text }); talk.before = { ask: text, answer: a.say }; show(replies(r, text)); return told(a.say); }
   if (a.kind === 'do') return proposed(a, show, told);
   if (a.kind === 'agent') return agentHere(a, text, show, told);
@@ -87,9 +113,10 @@ async function agentHere(a, text, show, told) {
     const more = await api('/api/desk/advice').catch(() => null), load = async id => { try { await api('/api/desk/pulls', { name: id }); launch('connections', { at: 'here' }); } catch (e) { toast(e.message, true); } };
     return show(facts_ || h('h1', {}, 'The records don’t say.'), h('p', {}, found.length ? 'That is what your records say. A model could read more into it.' : 'A model could read your documents and records for this.'), more && advised(more, load), h('div', { class: 'ends' }, button('Build something for it', () => solveFor(text), '')));
   }
-  const reads = [...a.reads.map(r => r.label.toLowerCase()), a.documents.length && 'your documents'].filter(Boolean); show(facts_, words, state, acts); state.textContent = 'Starting…';
+  // In a department it reads the records of that department and no others. The gate holds it to that.
+  const at = here(), reads = [...a.reads.filter(r => !at || at.reads.includes(r.name)).map(r => r.label.toLowerCase()), a.documents.length && (!at || at.drawers.some(d => d.id === 'documents')) && 'your documents'].filter(Boolean); show(facts_, words, state, acts); state.textContent = 'Starting…';
   if (talk.run?.busy) await api('/api/desk/agents', { do: 'stop' });
-  let run; for (let n = 0; ; n++) try { ({ run } = await api('/api/desk/agents', { do: 'spawn', text, before: talk.before })); break; } catch (e) { if (n > 20 || !/still working/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); }
+  let run; for (let n = 0; ; n++) try { ({ run } = await api('/api/desk/agents', { do: 'spawn', text, before: talk.before, ...(at ? { room: at.id } : {}) })); break; } catch (e) { if (n > 20 || !/still working/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); }
   const mine = run.id, began = Date.now(); clearInterval(talk.timer); let asking = false;
   const paint = () => {
     talk.run = run; const passed = Math.round((Date.now() - began) / 1000), open = !run.busy && OPEN_ENDS[run.end]; words.textContent = run.answer || ''; words.classList.toggle('bad', !!run.failed);
@@ -100,7 +127,3 @@ async function agentHere(a, text, show, told) {
   };
   paint(); talk.timer = setInterval(async () => { if (asking) return; asking = true; try { const got = (await api('/api/desk/agents', { do: 'run' })).run; if (!got || got.id !== mine) { clearInterval(talk.timer); state.textContent = 'Another agent took over. Ask again if you still need this.'; } else { const grew = got.answer !== run.answer; run = got; paint(); if (grew) words.scrollIntoView({ block: 'nearest' }); } } catch (e) { state.textContent = e.message; } finally { asking = false; } }, 400);
 }
-// The picture answers the pointer a little, as a view through a window does.
-function scenery() { if ($('scenes').children.length) return paintScene(); $('scenes').replaceChildren(...['hall', 'day', 'servers'].map(art => h('i', { 'data-scene': art, style: `background-image:url(/art/${art}.jpg)` }))); paintScene(); }
-function paintScene() { const art = look.wallpaper === 'servers' ? 'servers' : look.theme === 'light' ? 'day' : 'hall'; document.documentElement.dataset.scene = art; for (const e of $('scenes').children) e.classList.toggle('on', e.dataset.scene === art); }
-if (!calm) addEventListener('pointermove', e => { if (e.target.closest?.('.win')) return; const s = $('scenes').style; s.setProperty('--x', (e.clientX / innerWidth - .5) * -14 + 'px'); s.setProperty('--y', (e.clientY / innerHeight - .5) * -8 + 'px'); }, { passive: true });

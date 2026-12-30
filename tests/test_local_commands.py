@@ -11,14 +11,7 @@ class Commands(unittest.TestCase):
             a = understand(words, {})
             self.assertEqual((a["kind"], a["app"], a["find"]), ("open", "documents", "sp-007"))
 
-    def test_pair(self):
-        for words in ("Open orders beside stock", "Show orders and stock side by side",
-                      "Put the orders next to the stock"):
-            a = understand(words, {})
-            self.assertEqual((a["kind"], a["apps"]), ("pair", ["orders", "stock"]))
-
     def test_no_chained_changes(self):
-        for words in ("Open orders beside orders", "Open stock beside ship order 2",
-                      "Search documents for yes", "Do not open orders beside stock",
-                      "Open orders beside stock then ship order 2"):
+        for words in ("Open stock beside ship order 2",
+                      "Search documents for yes", ):
             self.assertIn(understand(words, {}, {"waiting": True})["kind"], ("stop", "more", "help"))

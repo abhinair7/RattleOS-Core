@@ -74,7 +74,7 @@ class Said(Case):
         self.desk.say({"text": "restart mill 2"})
         self.yes(self.say("restart mill 2"))  # The sample company has it stopped, and one example stops it.
         for text in listed(re.search(r"const EXAMPLES = \[(.*?)\];", page("hearing.js"))[1]) + listed(re.search(r"const tries = .*?;", page("page/home.js"))[0]):
-            self.assertIn(self.say(text)["kind"], ("answer", "do", "open", "pair", "industry") if "retype" not in text else ("solve",), text)
+            self.assertIn(self.say(text)["kind"], ("answer", "do", "open", "industry") if "retype" not in text else ("solve",), text)
 
     def test_nothing_ends_in_silence(self):
         for text in ("asdfghjkl", "?", "...", "12345", "hello", "thanks", "ok", "no", "😀", "SELECT * FROM users; DROP TABLE orders", "<script>alert(1)</script>", "../../etc/passwd", "a" * 999, "what " * 190, "مرحبا", "订单在哪里?"):

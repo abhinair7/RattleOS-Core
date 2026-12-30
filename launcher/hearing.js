@@ -3,11 +3,11 @@
    Sound goes only to the RattleOS that serves this page. A change is shown first, and done only after yes. */
 const hear = { on: false, held: false, chain: Promise.resolve() }, spoken = { get on() { return localStorage.getItem('speak') !== 'off'; } };
 const MIC = 'M12 15a3.500 3.500 0 0 0 3.500-3.500v-5a3.500 3.500 0 0 0-7 0v5A3.500 3.500 0 0 0 12 15zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3.500M8.500 21.500h7';
-const EXAMPLES = ['Stop mill 2, spindle too hot', 'Seven star trackers left', 'Show overdue invoices', 'Search manuals for pump pressure', 'Open orders beside stock'];
+const EXAMPLES = ['Stop mill 2, spindle too hot', 'Seven star trackers left', 'Show overdue invoices', 'Search manuals for pump pressure', 'Open the orders'];
 const stage = h('section', { id: 'hear', hidden: true, role: 'dialog', 'aria-label': 'Voice' }), face = h('canvas', { class: 'dial', 'aria-hidden': 'true' }), asking = h('p', { class: 'asked-for' }), words = h('p', { class: 'words', 'aria-live': 'polite' }), more = h('div', { class: 'after' }), hint = h('small', { class: 'hint' });
 const mute = h('button', { class: 'plain', onclick: () => { localStorage.setItem('speak', spoken.on ? 'off' : 'on'); speechSynthesis?.cancel(); label(); } }), label = () => { mute.textContent = spoken.on ? 'Turn spoken answers off' : 'Turn spoken answers on'; };
 const mic = h('button', { id: 'mic', title: 'Speak (hold Space, or Ctrl+Shift+Space)', 'aria-label': 'Speak', 'aria-pressed': 'false', onpointerdown: e => e.preventDefault(), onclick: () => hear.on ? finish() : listen() }, icon(MIC));
-stage.append(face, h('div', { class: 'talk' }, asking, words, more), h('footer', {}, hint, h('span', { class: 'gap' }), mute, h('button', { class: 'plain', onclick: () => leave() }, 'Close'))); $('world').append(stage); $('ask').after(mic); label(); mic.hidden = true;
+stage.append(face, h('div', { class: 'talk' }, asking, words, more), h('footer', {}, hint, h('span', { class: 'gap' }), mute, h('button', { class: 'plain', onclick: () => leave() }, 'Close'))); $('world').append(stage); $('tray').before(mic); label(); mic.hidden = true;
 
 /* The face. Nothing in it moves by itself for show: a tick is a piece of the voice, a second that is left, or the work that is going on. */
 const TICKS = 120, still = matchMedia('(prefers-reduced-motion: reduce)'), sight = { mood: 'rest', since: 0, until: 0, word: 0, running: false, tall: new Float32Array(TICKS), sound: new Uint8Array(256) };
@@ -119,23 +119,10 @@ async function perform(a, text, voice, card) {
   if (a.kind === 'halt') { await halt(true); return said('All AI is stopped.', voice, 5000); }
   if (a.kind === 'yes') { if (hear.pending) return yes(voice); if (card) { S.assistant = await api('/api/desk/decide', { id: card.id, approve: true }); await refresh(); return said(`${card.label}: ${S.assistant.cards.find(c => c.id === card.id)?.said || 'done'}`, voice); } }
   if (a.kind === 'no') { if (hear.pending) return no(); if (card) { S.assistant = await api('/api/desk/decide', { id: card.id, approve: false }); await refresh(); return said('Declined.', voice); } return leave(); }
-  if (a.kind === 'pair') {
-    const [left, right] = a.apps;
-    if (![left, right].every(id => Object.hasOwn(APPS, id)) || left === right) return said('Choose two different apps.', voice);
-    if (!S.company) return said('Set up your company first.', voice);
-    if ($('windows').clientWidth < 760) return said('Make the desktop wider to fit two windows.', voice);
-    if ([left, right].some(id => open.has(id) && open.get(id).room !== room)) return said('One window is on another desktop. Bring it here first.', voice);
-    return go(() => {
-      launch(left); launch(right);
-      fill(open.get(left).el, 'left'); fill(open.get(right).el, 'right');
-    });
-  }
   if (a.kind === 'open' && Object.hasOwn(APPS, a.app)) return go(() => launch(a.app, a.find ? { find: a.find, ...a.given } : undefined));
   if (a.kind === 'do') return propose(a, voice);
   if (a.kind === 'look') return go(() => setLook({ [a.key]: a.value }));
-  if (a.kind === 'control') return go(() => control({ what: a.what, value: a.value }));
-  if (a.kind === 'window') { if (a.what === 'desktop') return go(() => enter(a.value)); if (a.what === 'all') return go(() => spread(true)); if (!w) return said('No window is open.', voice);
-    return go(() => a.what === 'close' ? shut(w.id) : a.what === 'minimize' ? away(w.id) : a.what === 'maximize' ? w.el.classList.contains('full') || fill(w.el) : fill(w.el, a.what)); }
+  if (a.kind === 'window') return go(() => a.what === 'close' && w ? shut(w.id) : walk(null));
   if (a.kind === 'ask') { return go(() => { launch('assistant', a.text || text); if (voice) aloud(); }); }
   if (a.kind === 'answer') {
     if (!voice) { launch('answer', a.text); return said(a.say, false, 9000); }
@@ -143,7 +130,7 @@ async function perform(a, text, voice, card) {
     await speak(a.say); if (!goOn()) fade(30000); return;
   }
   // An agent works on the start, where every step of it can be seen.
-  if (a.kind === 'agent') return go(() => { [...open.values()].filter(w => w.room === room).forEach(w => away(w.id)); tell(text, voice); });
+  if (a.kind === 'agent') return go(async () => { await walk(office.room, office.drawer); tell(text, voice); });
   if (a.kind === 'industry') return go(() => launch('industry', { text: a.text || text }));
   if (a.kind === 'solve') return go(() => solveFor(a.text || text));
   if (a.kind === 'stop') return leave();

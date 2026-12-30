@@ -80,8 +80,6 @@ def check():
             request("/api/desk/remove-document", 200, {"id": revised})
             assert not json.loads(request("/api/desk/find", 200, query))
             assert solved == request("/api/desk/builder", 200, problem)
-            request("/api/desk/controls", 401, {"what": "invalid"}, token="")
-            request("/api/desk/controls", 400, {"what": "invalid"})
             request("/api/desk/accounts", 200)
             for (
                 page

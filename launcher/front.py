@@ -146,7 +146,7 @@ def plan(desk, text, reads, about=(), veil=False):
 
 def spawn(desk, body):
     """Start the agent for a sentence. What a person took away from it stays away."""
-    from . import agents
+    from . import agents, office
 
     text = body.get("text")
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
@@ -168,15 +168,20 @@ def spawn(desk, body):
         raise ValueError("Say what it may not read as a list.")
     case = agents.suggest(text)["cases"][0]
     settings = {**{k: case[k] for k in agents.USUAL if k in case}, "context": 8192, "max_tokens": 700, "steps": 6, "seconds": 300, "size": 900, "count": 4}
+    # In a department a model gets the records of its drawers and no others. The gate holds it to this list.
+    reach, papers, brief, private = office.reads(desk, body["room"], full) if body.get("room") else (set(READS), True, "", "")
+    if private and remote:
+        raise ValueError("What HR knows about people stays on this computer. Pick a model that runs here.")
+    without = [*without, *(set(READS) | {f["name"] for f in ready["facts"]}) - reach]
     found = [f for f in ready["facts"] if f["name"] not in without]
     # A model on this computer reads slowly. What the facts already hold isn't offered to it a second time.
     held = set() if remote else {f["name"] for f in found}
     records = [r["name"] for r in ready["reads"] if r["name"] not in without and r["name"] not in held]
     return desk.agents.start({
-        **settings, "ask": text if full == text else earlier, "rules": f"{case['rules']}\n{works(desk, records)}", "model": picked, "veil": veil,
-        "facts": "\n\n".join(filter(None, [told(found, ready["about"], desk.ready()["currency"]), "" if "facts" in without else memory.told(desk, full, veil or remote, 6)[0]])), "others": [] if body.get("model") else [m["id"] for m in here[1:]],
+        **settings, "ask": text if full == text else earlier, "rules": f"{brief or case['rules']}\n{works(desk, records)}", "model": picked, "veil": veil,
+        "facts": "\n\n".join(filter(None, [private, told(found, ready["about"], desk.ready()["currency"]), "" if "facts" in without else memory.told(desk, full, veil or remote, 6)[0]])), "others": [] if body.get("model") else [m["id"] for m in here[1:]],
         "records": records,
-        "documents": [d["id"] for d in ready["documents"] if d["id"] not in without],
+        "documents": [d["id"] for d in ready["documents"] if papers and d["id"] not in without],
     })
 
 

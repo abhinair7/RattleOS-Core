@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local setup UI. Run python3 -m launcher from the project root."""
+from .panel import ORIGIN
 from .policy import NAME, Policy, overview
 from .activity import activity
 from .advice import GUIDE
@@ -911,6 +912,28 @@ class Handler(BaseHTTPRequestHandler):
         said = self.browsers.enter(port, body.get("id"), body.get("nonce"), body["proof"]) if "proof" in body else self.browsers.hello(port, body.get("id"), body.get("mine"))
         return self.reply(200, said) if said else self.reply(401, {"error": "Not allowed."})
 
+    def side(self):
+        """The panel in the browser. Only an extension can ask, since a website can't choose what stands in Origin. Its key opens this address and
+        no other, and the desktop's key doesn't open this one."""
+        size = self.headers.get("Content-Length", "")
+        if not ORIGIN.fullmatch(self.headers.get("Origin", "")) or not self.desk or not size.isdigit() or not 0 < int(size) <= 100_000:
+            return self.reply(403, {"error": "Not allowed."})
+        panel, port = self.desk.panel, self.server.server_address[1]
+        try:
+            body = decode(self.rfile.read(int(size)), 100_000)
+            if body.get("do") == "pair":
+                return self.reply(200, panel.pair(body.get("code"), self.headers.get("User-Agent", ""), port))
+            if body.get("do") in ("hello", "enter"):
+                said = panel.keys.hello(port, body.get("id"), body.get("mine")) if body["do"] == "hello" else panel.keys.enter(port, body.get("id"), body.get("nonce"), body.get("proof"))
+                return self.reply(200, said) if said else self.reply(401, {"error": "Not allowed."})
+            if not panel.keys.knows(self.headers.get("X-Token", "")):
+                return self.reply(401, {"error": "Not allowed."})
+            return self.reply(200, panel.answer(body))
+        except ValueError as error:
+            return self.reply(400, {"error": str(error)})
+        except (OSError, sqlite3.Error):
+            return self.reply(500, {"error": "The records can’t be read right now."})
+
     def browser(self, body=None):
         """Which browsers are signed in. A person can sign one out, or all others."""
         key = self.headers.get("X-Token", "")
@@ -1025,6 +1048,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.enter()
             except ValueError:
                 return self.reply(400, {"error": "Not allowed."})
+        if self.path == "/api/panel" and not self.barred(False):
+            return self.side()
         if barred := self.barred(True):
             return self.reply(barred, {"error": "Not allowed."})
         try:
@@ -1043,6 +1068,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/browser":
                 return self.browser(body)
             if self.path.startswith("/api/desk/"):
+                if self.path == "/api/desk/panel":
+                    return self.reply(200, self.desk.panel.do(body, self.server.server_address[1]))
                 if self.path == "/api/desk/stick" and self.stick:
                     return self.reply(200, self.stick.do(body))
                 said = self.desk.post(self.path, body)
@@ -1186,7 +1213,7 @@ if __name__ == "__main__":
         if home != ROOT:
             Handler.desk.health.spare = Handler.stick.noted
         if Handler.preview is None:
-            threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.bases.due,), daemon=True).start()
+            threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.copies,), daemon=True).start()
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
 
