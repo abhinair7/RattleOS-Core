@@ -2,6 +2,10 @@
 
 For whoever goes on from here, a person or an AI with an empty memory. Read this first, then [AGENTS.md](../AGENTS.md) for who has which files, and [PLAN.md](PLAN.md) for the design. Rewrite it whenever a piece of work ends. Last updated on 29 December 2026.
 
+## Company model preview
+
+Read [the session limits](COMPANY_MODEL.md). Keep examples out of logs, disable background capture and test the installed engine before shipping.
+
 ## Decision preview, 29 December
 
 See [PREDICTIONS.md](PREDICTIONS.md) for the evaluation contract and the [contributor checks](../CONTRIBUTING.md#reproduce-a-decision) for the portable ZIP. The desktop and CLI share apps/predictions.py. Keep ERP answers outside the audit inputs. Gate the optional local model worker on the current company policy and check pinned weights. The portable replay, desktop checks, CPU model integration and native Linux proofs have separate scopes. Report their results separately.
