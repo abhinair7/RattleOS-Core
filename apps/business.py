@@ -1106,8 +1106,9 @@ def load(path, kind, content):
     return {"done": f"Added {count} {kind}."}
 
 
-def start(path, name, currency="USD", tax=0, sample=False):
-    """Set up the company once, empty or with a made-up one's records to try things on."""
+def start(path, name, currency="USD", tax=0, sample=False, stays=()):
+    """Set up the company once, empty or with a made-up one's records to try things on. `stays` are the kinds of records that no model elsewhere
+    may read from the first moment on."""
     name = text(name, "Company name", 80)
     if currency not in CURRENCIES:
         raise Refused("Pick a currency.")
@@ -1122,7 +1123,9 @@ def start(path, name, currency="USD", tax=0, sample=False):
             db.execute("INSERT INTO company(id, name, currency, tax, sample) VALUES(1,?,?,?,?)", (name, currency, tax, bool(sample)))
             if sample:
                 invent(db)
-            store.note(db, "person", "start", {"name": name, "sample": bool(sample)}, "Set up the company.")
+            for kind in stays:
+                keep_here(db, True, every=kind)
+            store.note(db, "person", "start", {"name": name, "sample": bool(sample), **({"stays": sorted(stays)} if stays else {})}, "Set up the company.")
         except BaseException:
             db.execute("ROLLBACK")
             raise

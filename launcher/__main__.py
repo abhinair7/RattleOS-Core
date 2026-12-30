@@ -43,6 +43,7 @@ HERE = Path(__file__).resolve().parent
 LEAVE = b"""oninstall = () => skipWaiting();
 onactivate = e => e.waitUntil(registration.unregister().then(() => clients.matchAll({ type: 'window' })).then(all => Promise.all(all.map(c => c.navigate(c.url)))));
 """
+LEAVING = "Your own company is on its way. Try that again in a moment."
 TOKEN, HANDED, BORN = secrets.token_urlsafe(24), {}, secrets.token_hex(6)
 # The page's own script and pictures. They hold nothing private, so they need no token.
 PUBLIC = {
@@ -776,6 +777,7 @@ class Handler(BaseHTTPRequestHandler):
     preview = None
     browsers = None
     link, shown = "", 0.0
+    calm, within, leaving = threading.Condition(), 0, False  # How many changes are being made, and whether the example is making room. See own.
     windows = {}  # The keys of the Mac app's windows, each with whether it is this program's own. They are never in a browser.
 
     protocol_version = "HTTP/1.1"
@@ -1029,6 +1031,21 @@ class Handler(BaseHTTPRequestHandler):
             return self.side()
         if barred := self.barred(True):
             return self.reply(barred, {"error": "Not allowed."})
+        if self.path == "/api/desk/own":
+            return self.posted()
+        with Handler.calm:
+            if Handler.leaving:
+                self.close_connection = True  # What it sent is never read.
+                return self.reply(409, {"error": LEAVING})
+            Handler.within += 1
+        try:
+            return self.posted()
+        finally:
+            with Handler.calm:
+                Handler.within -= 1
+                Handler.calm.notify_all()
+
+    def posted(self):
         try:
             size = int(self.headers.get("Content-Length") or 0)
             if self.path == "/api/desk/documents":  # The file itself. Its name is in a header, since an address may be kept in logs.
@@ -1197,28 +1214,26 @@ if __name__ == "__main__":
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
 
-    leaving = threading.Lock()
-
     def own():
         """From the example to a company of one's own. The example stays beside it as it is, and nothing of it is left in the memory."""
         desk = Handler.desk
         company = desk.ready() if isinstance(desk, Desk) else None
         if not company or not company["sample"] or desk.home != ROOT / COMPANY:
             raise ValueError("Only the example makes room for your own company.")
+        with Handler.calm:
+            if Handler.leaving:  # A second click would move the new company.
+                raise ValueError(LEAVING)
+            Handler.leaving = True  # From here on nothing is changed any more, so no rule that a person sets can get lost on the way.
         aside, fresh = ROOT / time.strftime("example company %Y-%m-%d %H%M%S"), ROOT / f".new-{secrets.token_hex(4)}"
-        if not leaving.acquire(blocking=False):  # A second click would move the new company.
-            raise ValueError("Your own company is on its way.")
-        try:
-            carry(desk, fresh)
-        except BaseException:
-            shutil.rmtree(fresh, ignore_errors=True)
-            leaving.release()
-            raise
 
         def go():
             time.sleep(.3)  # The page gets its answer first.
             strip()
             try:
+                with Handler.calm:
+                    if not Handler.calm.wait_for(lambda: not Handler.within, 5):
+                        raise TimeoutError("Something is still being changed.")
+                carry(desk, fresh)
                 for file in (desk.profile / "connections.json", desk.profile / "mcp.json", *desk.profile.glob("agent-*.json"), *desk.profile.glob("flow-*.json")):
                     file.unlink(missing_ok=True)  # Ways to the connections of the example. They are written again when they are needed.
                 desk.home.rename(aside)
@@ -1228,6 +1243,7 @@ if __name__ == "__main__":
                     aside.rename(desk.home)
                     raise
             finally:  # If it can't be moved, the example opens again.
+                shutil.rmtree(fresh, ignore_errors=True)
                 anew({}, server.server_port)
         threading.Thread(target=go, daemon=True).start()
     Handler.own = staticmethod(own)

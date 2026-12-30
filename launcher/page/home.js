@@ -72,7 +72,8 @@ async function handed(from, dates, due) {
 }
 // From the example to a company of one's own. Mellobell starts anew for it, so the page waits until it answers.
 async function ownNow() {
-  await api('/api/desk/own', {}); for (let n = 0; n < 80; n++) { await new Promise(r => setTimeout(r, 250)); try { const now = await api('/api/desk'); if (!now.company) break; } catch { /* It is starting. */ } }
+  await api('/api/desk/own', {}); let gone = false; for (let n = 0; n < 80 && !gone; n++) { await new Promise(r => setTimeout(r, 250)); try { const now = await api('/api/desk'); gone = !now.company; } catch { /* It is starting. */ } }
+  if (!gone) throw Error('I couldn’t make room for your own company. The example is as it was. Try it again.');
   born = null; changes = undefined; S = await api('/api/desk/start', { name: 'My company', currency: money5(), tax: '0', sample: false }); office.key = '';
 }
 const nameIt = () => sheet({ el: $('world') }, 'What is your company called?', [['name', 'Name', { required: true, maxLength: 80, autocomplete: 'organization' }]], async v => { S = await api('/api/desk/start', { rename: true, name: v.name }); paintOffice(); index(); }, 'Save');

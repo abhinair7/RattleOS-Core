@@ -107,6 +107,17 @@ def carry(desk, to):
     replace(to / "stays.json", [kind for kind, much in desk.holds_back().items() if much == "all"])
 
 
+def stay(home):
+    """Which kinds of records stayed on this computer in the example, so that they do from the first moment of the company that follows it."""
+    try:
+        held = json.loads((home / "stays.json").read_text())
+        return sorted({"customer", "supplier"} & set(held)) if type(held) is list and set(held) <= {"customer", "supplier"} else ["customer", "supplier"]
+    except FileNotFoundError:
+        return []
+    except (OSError, ValueError, TypeError):  # Nobody can say what it was, so all of them stay.
+        return ["customer", "supplier"]
+
+
 # Every decision about AI, in words
 
 

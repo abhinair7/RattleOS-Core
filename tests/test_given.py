@@ -1,5 +1,6 @@
 """A list that somebody hands over: what in it needs them, in the file as it came, and each day after it was kept."""
 
+from contextlib import closing
 from datetime import date, timedelta
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from apps import business
 from launcher import bounds, given, office
@@ -135,6 +137,16 @@ class GivenTests(unittest.TestCase):
         self.assertTrue(bounds.Bounds(to).sealed())
         self.assertEqual((to / "connections.json").read_text(), "{")
         self.assertEqual({oct(f.stat().st_mode & 0o777) for f in to.iterdir()}, {"0o600"})
+        # The rule about records is there in the same step as the company, or the company isn't there either.
+        for said, kinds in (("{", {"customer": "all", "supplier": "all"}), ('["other"]', {"customer": "all", "supplier": "all"}), ('["customer"]', {"customer": "all"})):
+            (to / "stays.json").write_text(said)
+            (to / "company.sqlite").unlink(missing_ok=True)
+            with patch.object(business, "keep_here", side_effect=OSError), self.assertRaises(OSError):
+                business.start(to / "company.sqlite", "Vega", stays=bounds.stay(to))
+            with closing(business.connect(to / "company.sqlite")) as db:
+                self.assertIsNone(business.company(db))
+            business.start(to / "company.sqlite", "Vega", stays=bounds.stay(to))
+            self.assertEqual(business.holds_back(to / "company.sqlite"), kinds)
 
     def test_a_company_that_began_with_a_list_gets_its_name(self):
         self.assertEqual(self.desk.post("/api/desk/start", {"rename": True, "name": "Vega Works"})["company"]["name"], "Vega Works")

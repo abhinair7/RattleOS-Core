@@ -206,12 +206,9 @@ class Desk:
             raise ValueError(f"{self.home} belongs to an AI setup called {NAME}. Move that folder first.")
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
         business.start(
-            self.file, body.get("name"), body.get("currency", "USD"), body.get("tax", 0), body.get("sample") is True
+            self.file, body.get("name"), body.get("currency", "USD"), body.get("tax", 0), body.get("sample") is True, bounds.stay(self.home)
         )
-        if (stays := self.home / "stays.json").is_file():  # What stayed here in the example. See bounds.carry.
-            for kind in json.loads(stays.read_text()):
-                business.run(self.file, "keep_here", {"stays": True, "every": kind})
-            stays.unlink()
+        (self.home / "stays.json").unlink(missing_ok=True)  # It is in the records now.
         self.security.lay()
         if body.get("sample") is True and body.get("papers") is True:  # An example company has papers too, so that they can be asked.
             for name, words in json.loads((Path(__file__).parent / "example_papers.json").read_text()).items():

@@ -145,7 +145,16 @@ class Door(TestCase):
         card = json.loads(self.ask(port, "/api/desk/do", key, {"name": "keep_here", "arguments": {"stays": True, "every": "customer"}})[1])
         do("/api/desk/confirm", id=card["id"], yes=True)
         do("/api/desk/halt", on=True)
+        # A rule is on its way in, while somebody presses the button.
+        late, words = socket.create_connection(("127.0.0.1", port), 20), b'{"fresh": false}'
+        self.addCleanup(late.close)
+        late.sendall(f"POST /api/desk/bounds HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nX-Token: {key}\r\nContent-Length: {len(words)}\r\n\r\n".encode() + words[:4])
+        time.sleep(.2)
         self.assertEqual(self.ask(port, "/api/desk/own", key, {"yes": True})[0], 200)
+        # From now on nothing can be changed, or it would be told that a rule holds which the next company never gets.
+        self.assertEqual([self.ask(port, path, key, body)[0] for path, body in (("/api/desk/bounds", {"fresh": False}), ("/api/desk/allow", {"tools": reads}), ("/api/desk/own", {"yes": True}))], [409, 409, 400])
+        late.sendall(words[4:])
+        came = late.recv(100).startswith(b"HTTP/1.1 200")
         until = time.monotonic() + 30
         while time.monotonic() < until:
             time.sleep(.2)
@@ -162,6 +171,7 @@ class Door(TestCase):
         self.assertEqual({p["name"] for p in state["permissions"] if p["allowed"]}, set(reads))
         self.assertEqual((rules["sealed"], rules["kept"]["customer"], state["assistant"]["stopped"], state["customers"]), (True, "all", True, []))
         self.assertEqual([r["limit"] for r in see("/api/desk/spend")["rows"]], [5])
+        self.assertEqual(not rules["fresh"], came)  # Whoever was told that a rule is set finds it here.
         held = json.loads((self.root / "company" / "connections.json").read_text())
         self.assertEqual(held["apps"], {"assistant": {"private": True}})
         self.assertEqual([f.name for f in self.root.glob(".new-*")] + [f.name for f in (self.root / "company").glob("stays.json")], [])
