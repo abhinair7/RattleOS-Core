@@ -1,20 +1,20 @@
 'use strict';
 /* The office. Every department is a cabinet. A person walks over to one, pulls a drawer and leafs through it, and the one assistant comes along.
    What lies in which drawer is in office.py, which also holds a model to the records of the department that it is asked in. */
-const office = { rooms: [], fresh: [], room: null, drawer: null, file: null, moving: false, key: '', again: null, hr: {} };
-const roomOf = id => office.rooms.find(r => r.id === id), here = () => roomOf(office.room), homeOf = drawer => office.rooms.find(r => r.drawers.some(d => d.id === drawer));
+const office = { rooms: [], guests: [], fresh: [], open: false, room: null, drawer: null, file: null, moving: false, key: '', again: null, hr: {} };
+const roomOf = id => office.rooms.find(r => r.id === id) || office.guests.find(g => g.id === id), here = () => roomOf(office.room), homeOf = drawer => office.rooms.find(r => r.drawers.some(d => d.id === drawer));
 // A first question for each drawer. The records alone answer every one of them.
 const ASKS = { order: 'Which orders can ship?', customer: 'Who are our best customers?', invoice: 'Who owes us money?', product: 'What is running low?', material: 'Which materials are running low?', machine: 'Which machine stops most?', job: 'Which work orders are late?', purchase: 'What should we order next?', supplier: 'Which supplier is late?', person: 'How many vacation days are left?', leave: 'Who is off next week?', payroll: 'When is payday?', holiday: 'When is the next holiday?', 'pages:agents': 'Build an agent for a dental office', 'pages:rules': 'What may an AI do here?' };
 
 async function laidOut() {
   if (!S.company) return; let d; try { d = await api('/api/desk/office'); } catch (e) { return toast(e.message, true); }
-  office.hr = {}; const key = JSON.stringify(d); Object.assign(office, { rooms: d.rooms, fresh: d.new }); if (key === office.key) return office.again?.(); office.key = key; paintOffice();
+  office.hr = {}; const key = JSON.stringify(d); Object.assign(office, { one: d.one, rooms: d.rooms, guests: d.guests, fresh: d.new }); if (key === office.key) return office.again?.(); office.key = key; paintOffice();
 }
-const layOut = oops(async body => { const d = await api('/api/desk/office', body); Object.assign(office, { rooms: d.rooms, fresh: d.new, key: JSON.stringify(d) }); paintOffice(); });
+const layOut = oops(async body => { const d = await api('/api/desk/office', body); Object.assign(office, { one: d.one, rooms: d.rooms, guests: d.guests, fresh: d.new, key: JSON.stringify(d) }); paintOffice(); });
 
 // Walk over to a department, to one of its drawers and to one file in it. With no department it is back to the middle of the office.
 async function walk(room, drawer, file) {
-  trail = []; front(); const r = roomOf(room), same = office.room === (r?.id || null); if (!same) talk.before = null; // What was said to one colleague isn't carried to the next.
+  trail = []; front(); const r = roomOf(room), same = office.room === (r?.id || null); if (!same) talk.before = null; // What was said in one department isn't carried to the next.
   Object.assign(office, { room: r?.id || null, drawer: r ? (r.drawers.find(d => d.id === drawer) || r.drawers.find(d => same && d.id === office.drawer) || r.drawers[0])?.id : null, file: file ?? null, moving: false });
   if (same || calm || document.hidden || !document.startViewTransition) paintOffice(); else await document.startViewTransition(paintOffice).updateCallbackDone;
 }
@@ -73,14 +73,15 @@ function drawerOpen(d) {
 }
 
 function paintOffice() {
-  const r = here(), d = r?.drawers.find(d => d.id === office.drawer), root = $('office'); office.again = null; root.dataset.at = r ? 'room' : 'floor';
+  const r = here(), d = r?.drawers.find(d => d.id === office.drawer), root = $('office'); office.again = null; root.dataset.at = r ? 'room' : 'floor'; root.toggleAttribute('data-open', office.open || !!r); $('walk').hidden = !office.open && !r;
   $('walk').replaceChildren(...office.rooms.map(o => h('button', { type: 'button', 'aria-current': o.id === office.room ? 'page' : null, onclick: () => walk(o.id) }, o.name)));
   $('home').textContent = S.company?.name || 'RattleOS';
+  if (talk.door) talk.door.textContent = r ? 'Back to the start' : office.open ? 'Close the office' : 'Walk through the office';
   if (r) $('cabinets').replaceChildren(cabinet(r), d ? drawerOpen(d) : h('p', { class: 'none' }, 'This department has no drawers yet. Move some here with Rearrange.'));
   else $('cabinets').replaceChildren(h('div', { class: 'row' }, office.rooms.map(cabinet), office.moving && h('form', { class: 'cabinet', onsubmit: e => { e.preventDefault(); layOut({ do: 'add', name: e.target.elements.name.value }); } }, h('input', { class: 'plate', name: 'name', placeholder: 'New department', 'aria-label': 'Name of the new department', maxLength: 40, required: true }), h('button', { class: 'do' }, 'Add'))),
     h('footer', {}, office.fresh.map(n => h('p', {}, `Your table ${n.name} isn’t in a drawer yet. `, h('button', { type: 'button', class: 'plain', onclick: () => layOut({ do: 'move', drawer: n.id, room: n.room }) }, `Put it in ${roomOf(n.room)?.name}`))), h('button', { type: 'button', class: 'plain', onclick: () => { office.moving = !office.moving; paintOffice(); } }, office.moving ? 'Done' : 'Rearrange')));
-  if (r) talk.who?.replaceChildren(h('h1', {}, r.who), h('p', { class: 'dim' }, `${r.name}. ${r.good}`), h('p', { class: 'hello' }, r.hello), h('p', { class: 'dim' }, `An AI that reads only what lies in this cabinet. ${r.never} `, h('button', { type: 'button', class: 'plain', onclick: () => teach(r) }, `What ${r.who} should know`)));
-  need.placeholder = r ? `Talk to ${r.who}` : 'Ask, or say what happened'; $('under') && under();
+  if (r) talk.who?.replaceChildren(h('h1', {}, r.name), h('p', { class: 'dim' }, `${r.who} looks after this and answers to ${office.one}. ${r.good}`), h('p', { class: 'hello' }, r.hello), h('p', { class: 'dim' }, `An AI that reads only ${r.drawers.some(d => d.id === 'pages:figures') ? 'the records of the business, and nothing about people' : 'what lies in this cabinet'}. ${r.never} `, h('button', { type: 'button', class: 'plain', onclick: () => teach(r) }, `What ${r.who} should know`)));
+  need.placeholder = r ? `Ask about ${r.name}` : talk.with ? `Ask about ${roomOf(talk.with).name.toLowerCase()}` : 'Ask anything, or name a field'; $('under') && under();
 }
 // What this company wants its colleague to know, in its own words.
 function teach(r) { const box = h('textarea', { rows: 6, maxLength: 2000, 'aria-label': `What ${r.who} should know` }, r.brief); sheet({ el: $('world') }, `What should ${r.who} know?`, [], async () => { await layOut({ do: 'brief', room: r.id, text: box.value }); }, 'Keep', { show: h('div', { class: 'teach' }, h('p', { class: 'dim' }, 'How you do things here, what matters to you, what to avoid. It is told to the model each time.'), box) }); }

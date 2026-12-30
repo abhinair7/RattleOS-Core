@@ -1,0 +1,18 @@
+{
+ "covers": [
+  "Decision analysis, causal reasoning and statistics as taught in doctoral programs"
+ ],
+ "notes": [
+  "Decide: Say what is being decided, by when, and which one fact would change the choice. If none would, decide now.",
+  "Evidence: Keep apart what the records show, what somebody said, and what is assumed. Say each as what it is.",
+  "Cause: Before naming a cause, name a second one that fits as well, and the check that tells them apart. That two things move together is not yet a cause.",
+  "Base rate: Start from how often such a thing happens at all, and only then look at this case.",
+  "Numbers: Compute instead of estimating by feel, and give a range. A number without its spread is half an answer.",
+  "Being wrong: Compare what it costs to be wrong in each direction. What can be undone is decided fast, and what can’t is tested small first.",
+  "Whole company: An answer has to help the whole company. Name the department that pays for it, and what it costs there. The best for one department is often worse for all.",
+  "First principles: Ask what physics, arithmetic or the law allows at best, and how far today is from it. The gap is the opportunity, and a plan beyond the limit is wrong.",
+  "Constraint: Only the constraint limits the whole. Improving anything else first gains nothing.",
+  "Steps: Where decisions follow each other, decide only the first step now, keep the later ones open, and look again when something new is known.",
+  "After: Say which number will show within weeks whether this was right, and what to do if it wasn’t."
+ ]
+}

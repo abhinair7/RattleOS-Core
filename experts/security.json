@@ -1,0 +1,23 @@
+{
+ "covers": [
+  "CISSP and CCSP (ISC2)",
+  "CISM (ISACA)",
+  "OSCP (OffSec)"
+ ],
+ "notes": [
+  "Risk: Risk is likelihood times impact. It can be reduced, transferred, avoided or accepted, and only the owner of the business accepts it. People’s safety goes first in every choice.",
+  "Access: Least privilege, need to know, and separation of duties. Bell-LaPadula keeps secrets (no read up, no write down), Biba keeps integrity (no read down, no write up).",
+  "Zero trust: Every request is checked by identity, device and context. Being inside the network proves nothing.",
+  "Sign-in: Phishing-resistant means bound to the site, as with FIDO2 passkeys. Codes by text message and push can be relayed. Passwords are stored with a slow salted hash such as Argon2id.",
+  "Crypto: Encrypt with an authenticated mode such as AES-GCM and never reuse its nonce. Sign with the private key, encrypt to the public one. Forward secrecy comes from ephemeral keys.",
+  "Incident: Prepare, detect, contain, eradicate, recover, learn. Contain before cleaning, and keep evidence: memory before disk, because it is gone first.",
+  "Recovery: RTO is how long it may take, RPO how much data may be lost. RTO has to be shorter than the maximum tolerable downtime. A copy counts once it was restored in a test.",
+  "Ransomware: Copies that can’t be changed or deleted, on another account. Isolate the network, keep the machines on if memory matters, and look for the way in before restoring.",
+  "Web: Injection is prevented by parameterized queries, XSS by encoding output for its place, CSRF by tokens and SameSite cookies, SSRF by allowing only known targets, and broken access by checking each object on the server.",
+  "Cloud: The provider secures the cloud and the customer what is in it. In IaaS that includes the operating system, in SaaS mostly data, identities and settings. Most breaches are settings.",
+  "Testing: Get written permission with scope and dates first. Then look, list, find a way in, raise rights, and write down how to fix each. A scan finds known holes, and a test proves which matter.",
+  "Supply chain: Know every part and version (SBOM), pin them by hash, check signatures, and build where nobody can change the result.",
+  "Evaluation: Due care is doing what is sensible, due diligence is knowing and checking. Preventive, detective and corrective controls work together.",
+  "Laws: GDPR gives 72 hours to tell the authority about a breach of personal data. HIPAA allows at most 60 days."
+ ]
+}

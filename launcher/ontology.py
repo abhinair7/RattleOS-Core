@@ -33,7 +33,8 @@ PAGES = {
     "pages:rules": r"(?:may|can|could|allowed?|let|stop|forbid\w*|did|is) (?:an? |any |the |all )?ais?|ai (?:do|try|tried|allowed|may)|permissions?|allowed|rules for|attack\w*|kernel|gate|secure|security|denied|refused|blocked|(?:ai|bot|agent)s? (?:see|read|open|touch)\w*",
     "pages:agents": r"agents?|bots?|chatbots?|workflows?|automat\w+|databases?|build (?:me|us|an?)|apps?",
     "pages:models": r"(?:ai |own |local |language |which |a |the |new |better |faster |cheaper |bigger |smaller )models?|gpus?|upload my|tokens?|fine-?tun\w+",
-    "pages:records": r"back(?:ed)? ?ups?|restor\w+|copy|copies|who changed|(?:somebody|someone|anybody|anyone|who) (?:has |have )?(?:chang|edit|delet|alter)\w*|change log|changed the records|import|undo",
+    "pages:figures": r"trends?|forecasts?|spreadsheets?|csv|import\w*|statistic\w*|significan\w+|sample sizes?|a/b tests?|charts?|own tables?|figures by|week by week|month by month|correlat\w+|outliers?",
+    "pages:records": r"back(?:ed)? ?ups?|restor\w+|copy|copies|who changed|(?:somebody|someone|anybody|anyone|who) (?:has |have )?(?:chang|edit|delet|alter)\w*|change log|changed the records|undo",
 }
 OPEN = {"order": lambda r: r["status"] == "open", "invoice": lambda r: r["status"] != "paid", "purchase": lambda r: r["status"] == "open", "job": lambda r: not r["finished"]}
 

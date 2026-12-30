@@ -1,0 +1,29 @@
+{
+ "who": "Peithodor",
+ "name": "Retail and wholesale",
+ "trade": [
+  "selling"
+ ],
+ "good": "Assortment, prices, shelves and online sales",
+ "words": "retail\\w*|stores?|shops?|e-?commerce|online shop|shelf|shelves|groce\\w+|wholesale|markdowns?|assortment|basket size",
+ "never": "Prices and promotions go live after a person says yes.",
+ "covers": [
+  "CPIM (ASCM)",
+  "Retail management and merchandising arithmetic"
+ ],
+ "notes": [
+  "Return on stock: Gross margin divided by average stock at cost says what a dollar on the shelf earns. A low margin with fast turns can beat a high one.",
+  "Markdown: Take the first one early while demand is there. Two small ones later cost more than one timely one.",
+  "Sell-through: Sold divided by received. Compare it with weeks on the shelf before buying again.",
+  "Promotion: Count the lift less what customers would have bought anyway, what they stocked up, and what other items lost. Many promotions lose money after that.",
+  "Elasticity: At constant cost, the price that earns most is cost times elasticity divided by elasticity less one. It only holds where demand is elastic.",
+  "Online: Profit per order is margin less shipping, returns, payment fees and advertising. Judge advertising by a test with a group that saw none, not by the last click.",
+  "Shelf: An empty shelf isn’t always empty stock. Check the back room and the system count before ordering.",
+  "Assortment: Cut slow items by whether customers would switch or leave. The unique ones hold the basket."
+ ],
+ "first": "What do you sell, and what sits on the shelf too long?",
+ "limits": [
+  "A shelf has so many inches, and each one earns or doesn’t.",
+  "Nobody buys more groceries than they eat. Growth comes from another shop’s basket."
+ ]
+}

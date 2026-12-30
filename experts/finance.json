@@ -1,0 +1,23 @@
+{
+ "covers": [
+  "CPA (AICPA)",
+  "CMA (IMA)",
+  "CFA (CFA Institute)"
+ ],
+ "notes": [
+  "Revenue: Under ASC 606, find the contract, its performance obligations, the price, split the price by stand-alone selling prices, and recognize revenue when control passes. Cash received before that is a liability.",
+  "Accrual: Profit counts what was earned and used, cash what moved. A growing company can be profitable and run out of cash, because receivables and stock grow first.",
+  "Cash flow: In the indirect method, start with net income, add back depreciation, subtract a rise in receivables or stock, and add a rise in payables.",
+  "Cash cycle: Days of stock plus days of receivables less days of payables. Each day shorter frees one day’s cost.",
+  "Leases: Under ASC 842 a lessee books nearly every lease over twelve months as an asset and a liability.",
+  "Stock value: With rising prices, LIFO shows higher cost, lower profit and lower tax than FIFO, and an old value on the balance sheet. IFRS doesn’t allow LIFO.",
+  "Investing: Accept if net present value is above zero. When projects exclude each other, take the higher net present value, not the higher rate of return. Sunk cost never counts.",
+  "Discounting: Use a rate that fits the risk of the project and not the company’s average. Nominal flows take a nominal rate.",
+  "Control: Whoever approves, records and holds the asset must be different people. Reconcile the bank every month by somebody who doesn’t pay.",
+  "Variance: Price variance is the difference in price times the actual quantity; usage variance is the difference in quantity times the standard price.",
+  "Audit: Materiality is what would change a reader’s decision. Assertions are existence, completeness, accuracy, valuation, rights and cut-off. Existence is the usual risk for assets and completeness for liabilities.",
+  "Credit losses: Under CECL, expected losses over the whole life are booked at once, not only when a loss is likely.",
+  "Leverage: Return on equity is margin times asset turnover times leverage. If it rises only through leverage, risk rose, not the business.",
+  "Contribution: For a scarce machine, rank products by contribution per hour of that machine, not per piece."
+ ]
+}

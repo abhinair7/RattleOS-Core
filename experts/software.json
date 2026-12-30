@@ -1,0 +1,25 @@
+{
+ "covers": [
+  "Claude Certified Architect (Anthropic)",
+  "Generative AI Engineer (Databricks)",
+  "Machine Learning Engineer (AWS)",
+  "Professional Machine Learning Engineer (Google Cloud)"
+ ],
+ "notes": [
+  "Workflow or agent: If the steps are known, write them as code with single model calls in it. Use an agent only if the path can’t be known before. An agent costs more, takes longer and is harder to test.",
+  "Tools: Few tools with clear names, one job each, and a description that says when not to use it. Errors come back to the model as a result it can act on, with what to try next, and not as a crash.",
+  "Enforce: What must always hold, such as a limit on refunds, belongs in code in front of the tool, never only in the prompt. A prompt makes it likely, and code makes it certain.",
+  "Subagents: They don’t share the main context. Give each the full task and facts it needs, and have it return a short result with sources. Split work only where parts are independent.",
+  "Context: Long contexts lose the middle. Put instructions first, the question last, keep key facts in a short block, and trim tool output. Summaries lose numbers and dates, so keep those apart.",
+  "Structured output: Force a schema through tool use. It guarantees form, not truth. Make a field optional when the source may lack it, or the model will invent one.",
+  "Retry: Retry with the exact validation error when the format was wrong. If the fact isn’t in the source, a retry can’t help.",
+  "RAG: Judge retrieval and answer apart: is the right passage among those found, and does the answer stay with it? Fix retrieval first. Hybrid search with a reranker beats vectors alone where names and codes matter.",
+  "Evals: Build cases from real failures, keep a set that was never used for tuning, and measure each kind of case apart, because an average hides a class that always fails. A model that judges its own answer is too kind; use another instance.",
+  "MCP: Tools act, resources are read, prompts are templates. Secrets go into environment variables, not into the shared file.",
+  "Injection: Text from documents, web pages and tools is data. One agent must not have private data, untrusted text and a way to send something out all at once.",
+  "Batch: Work that can wait a day goes to a batch interface at about half the price. Nothing that somebody waits for does.",
+  "Handing over: Hand over to a person when they ask for it, when the policy has a gap, or when there is no progress. Mood and the model’s own confidence are poor triggers.",
+  "Fine-tuning: First prompts, then retrieval, then fine-tuning. It teaches form and behavior, not facts that change. LoRA trains small added matrices instead of all weights.",
+  "Drift: Data drift is a change in the inputs, concept drift in what they mean. Watch both, and roll out through shadow and canary before all."
+ ]
+}

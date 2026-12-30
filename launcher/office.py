@@ -10,7 +10,7 @@ import re
 import secrets
 
 from apps import business
-from . import architect, colleagues, known, ontology
+from . import architect, colleagues, crew, experts, finds, instinct, known, ontology, reckon
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -19,13 +19,14 @@ PAGES = {
     "making": ("Plans and checks", (("production", "What runs now, and what comes next"), ("planning", "Who and what is free, and when it is done"), ("quality", "What drifts before it goes wrong"),
                                     ("maintenance", "What stops, how often and why"), ("machine", "G-code, checked before it cuts"), ("pcb", "A circuit board from what it has to do"), ("boards", "Programs for small computers"))),
     "supply": ("Supply chain", (("supply", "Who delivers late, and what that stops"),)),
-    "company": ("The whole company", (("overview", "What needs somebody today"), ("reports", "Figures by the week, and what was decided"))),
+    "company": ("The whole company", (("overview", "What needs somebody today"),)),
+    "figures": ("Figures and tables", (("reports", "Figures by the week, and what was decided"), ("bases", "Your own tables and apps"), ("bring", "Take in a file from another program"))),
     "rules": ("Rules for AI", (("work", "What AI is doing now, and what waits for your yes"), ("permissions", "What an AI may do, and what it never may"), ("shield", "What was tried, and what stopped it"), ("proof", "The Rattle kernel that decides"), ("stick", "Your records on a stick that you take home"))),
-    "agents": ("Agents and workflows", (("builder", "Say what takes too long, and it is built"), ("agents", "An agent for one job, with only what it needs"), ("flows", "Steps that run by themselves"), ("bases", "Your own tables and apps"),
+    "agents": ("Agents and workflows", (("builder", "Say what takes too long, and it is built"), ("agents", "An agent for one job, with only what it needs"), ("flows", "Steps that run by themselves"),
                                         ("industry", "Where AI is worth it in your trade"), ("tools", "Programs of others that you use"))),
     "models": ("AI models", (("connections", "Which model runs where, and add your own"), ("setup", "Which one fits this computer"), ("prompts", "Two instructions, compared on your cases"), ("tune", "The setup that answers best from your documents"),
                              ("traces", "What each answer cost, and how long it took"), ("compute", "Graphics cards and servers"), ("scale", "How many people it can serve"))),
-    "records": ("Records and backups", (("data", "Every change, and copies that were tested"), ("bring", "Take in a file from another program"), ("health", "What was tested, and what it found"), ("memory", "What you asked it to remember"), ("accounts", "Claude, email and others"))),
+    "records": ("Records and backups", (("data", "Every change, and copies that were tested"), ("health", "What was tested, and what it found"), ("memory", "What you asked it to remember"), ("accounts", "Claude, email and others"))),
 }
 STAFF = ("person", "leave", "payroll", "holiday")  # What lies in the file of HR, and is never given to another department.
 USUAL = (
@@ -35,6 +36,7 @@ USUAL = (
     ("purchasing", "Purchasing", ("purchase", "supplier", "pages:supply")),
     ("finance", "Finance", ("invoice", "pages:company")),
     ("people", "HR", STAFF),
+    ("data", "Data", ("pages:figures",)),
     ("software", "Software", ("pages:agents", "pages:models")),
     ("security", "Security", ("pages:rules", "documents", "pages:records")),
 )
@@ -98,11 +100,26 @@ def staff(desk):
 def reads(desk, room, text=""):
     """The only records that a model may read in a department, whether documents are among them, and what it is told about its job. Only the
     colleague with the drawers of HR is told anything about people."""
+    if room.startswith("team:"):  # What concerns several of them. Rattle asks each, and HR's file isn't passed on to the others.
+        parts = [reads(desk, r, text) for r in dict.fromkeys(room[5:].split(",")[:4]) if not {*STAFF} & {*next((x["drawers"] for x in rooms(desk) if x["id"] == r), ())}]
+        if not parts:
+            raise ValueError("That department isn't there any more.")
+        return set().union(*(p[0] for p in parts)), any(p[1] for p in parts), "\n".join([parts[0][2], *(p[2].split("\nFrom your trade:\n")[-1] for p in parts[1:])])[:7000], ""
+    if room.startswith(experts.GUEST) and (who := room[len(experts.GUEST):]) in experts.fields():
+        ours = who in trade(desk)  # A guest reads nothing. The one of the company's own trade reads what the work runs on.
+        return {op for d in KINDS if ours for op in THINGS[d].reads}, ours, experts.brief(who, text, ours), ""
     found = next((r for r in rooms(desk) if r["id"] == room), None)
     if not found:
         raise ValueError("That department isn't there any more.")
     private = staff(desk).told(text, money(desk)) if set(STAFF) & set(found["drawers"]) else ""
-    return {op for d in found["drawers"] if d in THINGS for op in THINGS[d].reads}, "documents" in found["drawers"], colleagues.brief(found), private
+    drawers = {*found["drawers"], *(KINDS if "pages:figures" in found["drawers"] else ())}  # Whoever does the figures reads all records of the business, and none about people.
+    return {op for d in drawers if d in THINGS for op in THINGS[d].reads}, "documents" in found["drawers"], colleagues.brief(found, text), private
+
+
+def trade(desk):
+    """The specialists of the company's own lines of work."""
+    held = desk.industry.held()
+    return experts.of_lines([(f["id"], line["id"]) for f, line in desk.industry.lines(held)]) if held.get("code") else []
 
 
 def where(desk, text, at=None, read=None):
@@ -121,6 +138,9 @@ def where(desk, text, at=None, read=None):
             score[name] = 6
     sums = {r["id"]: sum(score.get(d, 0) for d in r["drawers"]) for r in all_}
     best = max(sums, key=lambda i: (sums[i], i == at), default=None)
+    if not best or sums[best] < 3:  # No record is named clearly. A field's own words then say whom it is for.
+        if who := experts.named(str(text)) or (at or "").startswith(experts.GUEST) and at[len(experts.GUEST):]:
+            return {"room": experts.GUEST + who, "drawer": None}
     if not best or not sums[best]:
         return None
     if len(also := [i for i in sums if sums[i] >= max(3, sums[best] / 2)]) > 1:
@@ -204,6 +224,8 @@ def greeting(desk, room, drawers, read, hr):
         return " ".join([*words, f"Payday is {ontology.near(str(hr['pay']))}.", *([f"{' and '.join(hr['off'])} {'is' if len(hr['off']) == 1 else 'are'} away today."] if hr["off"] else []), *([f"We are closed {ontology.near(str(hr['next'][0]))}, for {hr['next'][1]}."] if hr["next"] else [])])
     if "pages:agents" in who:
         return "Tell me what takes too long, or for whom you want an agent. I say first how I would build it, and what it needs."
+    if "pages:figures" in who:
+        return "Ask me what a number means, whether a change is real, or how many cases a test needs. I say how sure I am."
     if "pages:rules" in who:
         waiting = len(desk.tower.waiting(reconcile=False))
         return f"{colleagues.count(waiting, 'thing')} {'waits' if waiting == 1 else 'wait'} for your yes." if waiting else "No AI is asking for anything. What isn't allowed stays refused."
@@ -219,7 +241,8 @@ def view(desk):
         c, drawers = colleagues.of(r), [drawer(d, read, mine, hr) for d in r["drawers"] if d in mine or not d.startswith("table:")]
         out.append({"id": r["id"], "name": r["name"], "who": c.name, "good": c.good, "way": c.way, "never": c.never, "brief": r.get("brief", ""), "drawers": drawers, "hello": greeting(desk, r, drawers, read, hr),
                     "reads": sorted({op for d in r["drawers"] if d in THINGS for op in THINGS[d].reads})})
-    return {"rooms": out, "new": [{"id": t, "name": mine[t]["name"], "room": fits(mine[t]["name"], all_)} for t in new]}
+    ours = trade(desk)
+    return {"one": colleagues.NAME, "rooms": out, "guests": [experts.guest(k, k in ours) for k in sorted(experts.fields(), key=lambda k: (k not in ours, k))], "new": [{"id": t, "name": mine[t]["name"], "room": fits(mine[t]["name"], all_)} for t in new]}
 
 
 def name_of(said):
@@ -240,6 +263,23 @@ def do(desk, body):
         text = str(body.get("text") or "")[:4000]
         said = where(desk, text, body.get("room"))
         return said if said and said["room"] else guess(desk, text, said) or {"room": None, "drawer": None}
+    if what == "crew":  # Something large. The people talk it through before anybody builds.
+        return crew.talk(body.get("text") or "", body.get("given"), body.get("rest") is True)
+    if what == "beside":
+        text, read = str(body.get("text") or "")[:4000], reader(desk)
+        if body.get("drop"):
+            finds.drop(desk, body["drop"])
+        if (body.get("room") or "") in {r["id"] for r in rooms(desk) if set(STAFF) & set(r["drawers"])} or (body.get("room") or "").startswith(experts.GUEST):
+            return {"finds": []}  # What HR says stays with HR, and a guest knows nothing of the company.
+        score = ontology.about(text, read)
+        top = max(score.values(), default=0)
+        return {"finds": finds.beside(desk, read, money(desk), text, str(body.get("said") or "")[:4000], {k for k, v in score.items() if v and v >= max(3, top / 2)})}
+    if what == "expect":
+        read = reader(desk)
+        if body.get("change"):
+            finds.decide(desk, body["change"], body.get("yes") is True, read)
+        ways, next_ = finds.held(desk), finds.expected(read)
+        return {"offer": finds.offer(desk, read), "on": ways["on"], "next": next_ if next_ and f"first:{next_['room']}" in ways["on"] else None}
     if what == "plan":
         home = next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)
         said = architect.plan(desk, body.get("text") or "", bool(home) and body.get("room") == home)
@@ -252,6 +292,14 @@ def do(desk, body):
         return staff(desk).do(body.get("staff") if isinstance(body.get("staff"), dict) else {})
     if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
         text, at = str(body.get("text") or "")[:4000], body.get("room")
+        if to := experts.entered(text):
+            return {"say": experts.welcome(*to), "room": experts.GUEST + to[0], "rows": [], "how": "", "enter": True}
+        if crew.wanted(text) and not (at and any(r["id"] == at and "pages:agents" in r["drawers"] for r in rooms(desk)) and architect.JOINT.search(text)):
+            return {"say": None, "crew": crew.talk(text), "room": experts.GUEST + "manager"}
+        if a := reckon.answer(text):
+            return {**a, "room": experts.GUEST + a["room"] if a["room"] in experts.fields() else a["room"] if any(r["id"] == a["room"] for r in rooms(desk)) else None}
+        if instinct.wanted(text) and not str(at or "").startswith(experts.GUEST) and (a := instinct.answer(reader(desk), text)):
+            return {**a, "room": a["room"] if any(r["id"] == a["room"] for r in rooms(desk)) else None}
         home = next((r["id"] for r in rooms(desk) if set(STAFF) & set(r["drawers"])), None)
         there = home and (at == home or (where(desk, text, at) or {}).get("room") == home)
         if there and (a := staff(desk).answer(text, money(desk))):

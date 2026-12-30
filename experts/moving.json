@@ -1,0 +1,30 @@
+{
+ "who": "Poseidor",
+ "name": "Transport and logistics",
+ "trade": [
+  "moving"
+ ],
+ "good": "Loads, routes, customs and drivers’ hours",
+ "words": "truck(?:s|ing|ers?)?|freight|shipments?|logistics|customs|containers?|carriers?|warehouses?|last mile|cold chain|ports?|railways?",
+ "never": "Dispatch never asks a driver to go beyond legal hours.",
+ "covers": [
+  "Licensed customs broker (CBP)",
+  "CTP (NPTC)",
+  "CLTD (ASCM)"
+ ],
+ "notes": [
+  "Hours: A driver of property may drive 11 hours within a 14-hour window after 10 hours off, with 30 minutes of break after 8 hours of driving, and 60 hours in 7 or 70 in 8 days.",
+  "Cost per mile: Fixed cost falls with miles, and empty miles earn nothing. A load that pays less but ends near the next one can beat the better rate.",
+  "Detention: Record arrival and departure at every stop. Unpaid waiting is often the difference between profit and loss, and the data wins the talk with the shipper.",
+  "Dimensional weight: Carriers bill the larger of real and volume weight. A smaller box is a price cut.",
+  "Customs: Classification, value and origin set the duty. The importer of record is liable even if a broker filed. Keep records for five years.",
+  "Routing: Saving stops beats saving miles in cities. Time windows cost more than distance, so ask customers for wider ones and give something for it.",
+  "Warehouse: Walking is about half of picking. Put fast movers near and pick in batches or zones. Measure order lines per hour, and errors.",
+  "Cold chain: Look at time above the limit and not only the peak. Pre-cool the trailer; it holds temperature and doesn’t cool warm goods."
+ ],
+ "first": "What moves, from where to where, and by when?",
+ "limits": [
+  "Moving mass takes energy for each mile, and an empty return costs nearly as much as a full one.",
+  "A driver has 11 hours a day. Waiting burns the same clock."
+ ]
+}

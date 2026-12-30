@@ -13,6 +13,7 @@ import threading
 import time
 
 from launch import PLATFORM, PREBUILT
+from .polish import polish
 from .voice import NUM, compact, interpret, near, sound, tidy, understand
 
 EARS = PREBUILT / PLATFORM / "hear"
@@ -297,6 +298,8 @@ class Listening:
         text = turn.end()
         if body.get("dictate") is True:
             text = tidy(text, turn.words)
+            if turn.english and text not in turn.words:
+                text = polish(text, turn.words)
         elif turn.english:
             text = spelling(text, turn.state)
         return {"text": text,

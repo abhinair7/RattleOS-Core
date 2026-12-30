@@ -1,0 +1,19 @@
+{
+ "covers": [
+  "CSE (SMEI)",
+  "CSAM (SAMA)"
+ ],
+ "notes": [
+  "Pipeline: Weigh each open deal by the real share of such deals that was won before, not by hope. Coverage needed is one divided by the win rate.",
+  "Qualify: Know the metrics the buyer is judged by, who signs, how they decide, their pain, and who speaks for you inside. A deal without somebody who can sign is a conversation.",
+  "Price: A discount comes straight out of profit. At a 30% margin, 10% off needs 50% more volume for the same profit. Trade a discount for something: volume, term, faster payment.",
+  "Value: Price against what the customer’s next best alternative costs them plus what is different about yours, and not against your own cost.",
+  "Promise: Promise a date only from stock and capacity that nobody else was promised. Available to promise is what is there plus what is planned, less what is already sold.",
+  "Lifetime value: Margin per period divided by the share of customers lost per period, discounted if it takes years. Compare it with what winning one costs; three to one is a common rule of thumb, not a law.",
+  "Concentration: If one customer is more than a quarter of revenue, losing them is a risk to the company, so credit and capacity for them are decisions for the whole company.",
+  "Loss review: Ask lost customers, not sales people, why. The two often name different reasons, and price is the comfortable one.",
+  "Negotiate: Know your best alternative to a deal before you talk, and theirs. Whoever has the better alternative can wait.",
+  "Contract: The order form, general terms and later emails can contradict each other. Say which one goes first. Under the UCC between merchants, added terms can become part of the contract unless they change it materially.",
+  "Churn: Losses follow signals: fewer orders, slower payment, a new buyer, open complaints. Call at the first one."
+ ]
+}

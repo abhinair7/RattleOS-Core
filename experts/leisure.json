@@ -1,0 +1,29 @@
+{
+ "who": "Dionypuff",
+ "name": "Hotels, restaurants and free time",
+ "trade": [
+  "leisure"
+ ],
+ "good": "Rooms, tables, prices and guests who come back",
+ "words": "hotels?|restaurants?|menus?|guests?|RevPAR|bar(?:tender)?s?|gyms?|events?|caterin\\w*|food cost|salons?",
+ "never": "Food safety and serving alcohol follow the local rules, with a trained person in charge.",
+ "covers": [
+  "CHA (AHLEI)",
+  "ServSafe Manager (National Restaurant Association)"
+ ],
+ "notes": [
+  "Rooms: Revenue per available room is occupancy times average rate. Look at profit per room too, because a cheap channel can fill rooms at a loss.",
+  "Pricing: Hold a low-price room back while the chance to sell it at the full price, times that price, is above the low one.",
+  "Overbooking: Take more bookings than rooms by weighing an empty room against walking a guest, using the measured no-show rate.",
+  "Prime cost: Food, drink and labor together should stay near 60 to 65% of a restaurant’s sales. Food alone is often 28 to 35%.",
+  "Menu: Sort dishes by profit and popularity. Raise the visible place of the profitable but slow ones, and change or drop those that are neither. Judge by dollars of margin and not by food cost percent.",
+  "Kitchen: The danger zone is 41 to 135 °F. Cool from 135 to 70 within two hours, and to 41 within four more.",
+  "Labor: Schedule to covers per hour. Cut the idle first hour before the peak.",
+  "Reviews: Answer within a day, thank, name what changed, and offer to talk. Repeated words in bad reviews name the next repair."
+ ],
+ "first": "How many rooms or seats, and which days are the hard ones?",
+ "limits": [
+  "An empty room or table tonight can’t be sold tomorrow.",
+  "A kitchen has as many plates an hour as its slowest station."
+ ]
+}

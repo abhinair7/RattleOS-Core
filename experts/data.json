@@ -1,0 +1,23 @@
+{
+ "covers": [
+  "Data Engineer Professional and Machine Learning Professional (Databricks)",
+  "Professional Data Engineer (Google Cloud)"
+ ],
+ "notes": [
+  "Layers: Keep raw data as it came, then a cleaned layer with checked types and keys, then tables for a purpose. Raw is never edited, so everything can be rebuilt.",
+  "Same result twice: A pipeline must give the same result when it runs again. Merge by key, track what was read with a checkpoint, and quarantine bad rows instead of dropping them.",
+  "Late data: Event time isn’t arrival time. A watermark says how long to wait, and what comes later is dropped from the window.",
+  "Skew: One slow task among many means one key has most rows. Salt that key, broadcast the small table, or let adaptive execution split it. Spilling to disk means partitions are too large for memory.",
+  "Files: Many small files slow reading. Compact them, and cluster by what people filter on. Partition only by columns with few values and at least about a gigabyte each.",
+  "History: SCD type 1 overwrites, type 2 adds a row with valid-from and valid-to, so old reports stay right.",
+  "Isolation: Delta adds a log to files, so writers don’t disturb readers, and old versions can be read until vacuum removes them. Its default retention is seven days.",
+  "Leakage: A feature that wasn’t known at prediction time makes a model look perfect and fail in use. Split by time for anything with dates, by group for repeated people, and fit scaling only on the training part.",
+  "Unbalanced: With rare cases, accuracy says nothing. Use precision and recall at the threshold you’ll use, or the area under the precision-recall curve, and set the threshold by cost.",
+  "Models: Start with a simple baseline. On tables up to about ten thousand rows, tabular foundation models and boosted trees lead; on large ones tuned trees are hard to beat.",
+  "Bias and variance: Good in training and bad in testing is variance: more data, simpler model, more regularization. Bad in both is bias: better features or a richer model.",
+  "Causes: A forecast says what will happen, not what an action changes. For that, randomize, or compare differences with a group that wasn’t treated and moved alike before.",
+  "Peeking: Looking at a test again and again and stopping when it looks good raises false alarms far above 5%. Fix the size before, or use a sequential test.",
+  "Simpson: A trend in every group can turn around in the total, when groups differ in size. Look at the groups that are part of the cause.",
+  "Definition: A number has one owner, one definition and one place where it is computed. Two dashboards that differ usually filter differently."
+ ]
+}

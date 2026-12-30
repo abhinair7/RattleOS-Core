@@ -1,0 +1,30 @@
+{
+ "who": "Phoebiclaw",
+ "name": "Professional services",
+ "trade": [
+  "professional"
+ ],
+ "good": "Projects, hours, proposals and clients",
+ "words": "consult(?:ing|ants?)|accounting firm|architects?|agency|billable|utili[sz]ation|retainer|proposal|call cent(?:er|re)s?|staffing agency",
+ "never": "Whoever holds the license signs the work.",
+ "covers": [
+  "PMP (PMI)",
+  "CMC (IMC)",
+  "COPC for contact centers"
+ ],
+ "notes": [
+  "Economics: Profit per partner is margin times hours times rate times leverage. Realization, what is collected of the standard rate, usually hides the largest leak.",
+  "Scope: Write what isn’t included. A change gets a price before the work, however small, or the exception becomes the contract.",
+  "Fixed price: It rewards those who know their hours. Take it where you have done ten alike, and take time and materials where the problem is still open.",
+  "Proposal: Begin with the client’s problem in their words, then the result, the proof and the price. Give three options, of which the middle is the one you’d choose.",
+  "Problem solving: Split the question into parts that don’t overlap and leave nothing out. State the likely answer early and try to break it.",
+  "Calls: Staffing follows Erlang C: small teams need more spare time than large ones for the same waiting. Merging queues helps more than hurrying people.",
+  "First contact: Calls solved the first time lift satisfaction and lower cost at once. Handling time alone teaches people to hang up early.",
+  "Bench: Up to about 85% use there is time to learn and sell. Above it quality falls first and people leave second."
+ ],
+ "first": "Who is the client, and what do they believe they are buying?",
+ "limits": [
+  "There are about 1,800 working hours in a person’s year. Growth beyond that is price, leverage or something that works without them.",
+  "A client pays for the change and not for the hours."
+ ]
+}

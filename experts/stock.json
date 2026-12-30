@@ -1,0 +1,19 @@
+{
+ "covers": [
+  "CPIM (ASCM)",
+  "CLTD (ASCM)"
+ ],
+ "notes": [
+  "Safety stock: It covers the variation of demand during lead time and of lead time itself. Doubling lead time raises it by the square root of two, not by two, if only demand varies.",
+  "Service: Cycle service is the share of cycles without a shortage. Fill rate is the share of pieces delivered from stock, and is usually higher. Say which one is meant.",
+  "ABC: Sort by yearly value. The A items, about 20% of items and 80% of value, are counted often and planned closely. XYZ sorts by how regular demand is.",
+  "MRP: Net need is gross need less stock on hand and scheduled receipts, plus safety stock. It is moved forward by lead time. Independent demand is forecast, dependent demand is calculated.",
+  "Bullwhip: Orders vary more the further up the chain they are placed. Causes are batching, promotions, rationing games and forecasts made from orders. Share real demand.",
+  "Counting: Cycle counts beat one yearly count, because each error is found while its cause can still be found. Fix the cause, not only the number.",
+  "Turns: Cost of goods sold divided by average stock at cost. Days of supply is 365 divided by turns.",
+  "Pooling: Stock for several places with independent demand held in one place needs less safety stock, by the square root of the number of places.",
+  "Forecast error: Bias says whether it is always too high or low; mean absolute error says how far off it is. A tracking signal beyond about four means the forecast has lost its level.",
+  "Obsolete: Past use of zero and no open demand for a year means write it down now. What it once cost doesn’t matter for the choice, only what it brings now.",
+  "Rotation: First expired, first out for anything with a shelf life; first in, first out otherwise."
+ ]
+}

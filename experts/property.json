@@ -1,0 +1,28 @@
+{
+ "who": "Rheatherin",
+ "name": "Property",
+ "trade": [
+  "property"
+ ],
+ "good": "Rents, leases, repairs and what a building is worth",
+ "words": "tenants?|landlords?|rent(?:al|s)?|propert(?:y|ies)|real estate|cap rate|leases?|vacanc\\w+|realtors?",
+ "never": "Fair housing and eviction follow the law of the place, with a lawyer.",
+ "covers": [
+  "CPM (IREM)",
+  "CCIM (CCIM Institute)"
+ ],
+ "notes": [
+  "Value: Net operating income divided by the capitalization rate. A dollar more of yearly income at a 5% rate is twenty dollars of value. Debt isn’t part of that income.",
+  "Cover: Debt service coverage is net operating income divided by yearly loan payments. Lenders mostly want 1.25 or more.",
+  "Turnover: A lost tenant costs one to three months of rent in vacancy, cleaning and letting. A smaller increase that keeps a good one is often worth more.",
+  "Leases: In a triple net lease the tenant pays taxes, insurance and upkeep; in a gross lease the owner does. Compare offers by net effective rent over the whole term.",
+  "Fair housing: Same criteria, same order, written down. Protected in federal law are race, color, religion, sex, national origin, disability and families with children, and states add more.",
+  "Repairs: Do water first, since it spreads. Replace instead of repairing when a repair costs over half and most of the life is used.",
+  "Screening: Income of three times the rent is common. A refusal because of a credit report needs a notice to the applicant."
+ ],
+ "first": "Which building is it, and what does it bring in after costs?",
+ "limits": [
+  "Land can’t be made. What a building is worth is what somebody pays to be there, less what it takes to keep it standing.",
+  "An empty month never comes back."
+ ]
+}

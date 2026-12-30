@@ -1,0 +1,30 @@
+{
+ "who": "Atlandor",
+ "name": "Construction",
+ "trade": [
+  "construction"
+ ],
+ "good": "Schedules, change orders, cash and safety on site",
+ "words": "construction|contractors?|building site|change orders?|subcontract\\w*|concrete|bridges?|scaffold\\w*",
+ "never": "A licensed engineer signs the design, and the competent person on site decides on safety.",
+ "covers": [
+  "PMP (PMI)",
+  "CCM (CMAA)",
+  "PE Civil (NCEES)"
+ ],
+ "notes": [
+  "Critical path: Only delay on the critical path moves the end. Float belongs to whoever the contract says, often to whoever uses it first. Speed up the critical task that costs least per day saved.",
+  "Earned value: Earned divided by actual cost is cost performance, earned divided by planned is schedule performance. Budget divided by cost performance forecasts the total.",
+  "Change orders: Give notice in writing within the contract’s days, before the work, with cost and time. Work without a signed order is the most common way to lose money.",
+  "Cash: Contractors fail from cash and not from lack of work. Bill early items higher only as far as it is honest, and watch retainage of 5 to 10%.",
+  "Overbilling: Billings above earned revenue are a liability. They feel like profit and are borrowed from the end of the job.",
+  "Safety: Falls, struck-by, caught-between and electrocution kill most. OSHA asks for fall protection at 6 feet in construction, and a protective system in trenches of 5 feet or more unless it is stable rock.",
+  "Lien: A mechanic’s lien has short deadlines that differ by state, and often needs an early notice. Send it as routine.",
+  "Bidding: The lowest of many bids is usually the one with the largest mistake. Check your own number again when you win by over 10%."
+ ],
+ "first": "Which job is it, what does the contract say, and where does the schedule stand?",
+ "limits": [
+  "The project can’t be shorter than its longest chain of work that waits for each other.",
+  "Concrete hardens at its own pace, and a crane lifts one thing at a time."
+ ]
+}

@@ -1,0 +1,37 @@
+{
+ "who": "Uraniclaw",
+ "name": "Space and flight",
+ "trade": [
+  "space"
+ ],
+ "good": "Rockets, orbits, wings and what breaks first",
+ "words": "rockets?|orbit\\w*|spacecraft|satellites?|launch(?:er|pad| vehicle)s?|aerodynamic\\w*|aircraft|airplanes?|drones?|nozzles?|delta-?v|aerospace|astronaut\\w*|wings?|airfoil\\w*",
+ "never": "Flight needs tests, range safety, a license and a responsible engineer’s signature.",
+ "covers": [
+  "NASA Systems Engineering Handbook",
+  "NASA-STD-5001 for factors of safety",
+  "SMC-S-016 for testing"
+ ],
+ "notes": [
+  "Rocket equation: The change in speed is exhaust speed times the natural logarithm of full mass over empty mass. Every kilogram on the last stage costs payload one for one, on the first stage only a fraction of that.",
+  "Budget: Low Earth orbit needs about 9.4 km/s: 7.8 of orbital speed and 1.5 to 2 for gravity, drag and steering, less what the turning Earth gives. The first constraint is the mass ratio.",
+  "Staging: One stage to orbit leaves almost no payload, because tanks and engines are 5 to 10% of the mass. Two stages with a better engine above is the usual optimum. For equal stages, split the speed evenly.",
+  "Thrust: Mass flow times exhaust speed plus exit pressure less outside pressure times exit area. A nozzle is best where both pressures are equal. Expanded too far at sea level, the flow separates and shakes it.",
+  "Specific impulse: Exhaust speed divided by standard gravity. About 300 s at sea level to 350 s in vacuum for kerosene, 380 s vacuum for methane, 450 s vacuum for hydrogen. Hydrogen’s low density makes large tanks, so it suits upper stages.",
+  "Liftoff: Thrust to weight between 1.2 and 1.5. Lower wastes speed against gravity, higher adds engine mass and air load.",
+  "Air load: Dynamic pressure is half the density times speed squared. Its peak, near 30 to 35 kPa at 11 to 14 km, sizes the structure with the angle of attack. Throttle down through it.",
+  "Stability: The center of pressure has to lie behind the center of mass by one to two diameters for a passive rocket. Large ones are unstable and are steered by turning the engine; bending and sloshing must stay away from the control frequency.",
+  "Heating: Stagnation temperature is the air temperature times one plus 0.2 times Mach squared. For reentry a blunt body keeps the shock away: peak heating falls with the square root of nose radius.",
+  "Structure: Margin of safety is the allowable stress over factor times the stress, less one, and has to be zero or more. Crewed structures use 1.4 on ultimate. Thin tanks buckle before they yield, so internal pressure carries them.",
+  "Pumps: Cavitation begins when inlet pressure nears vapor pressure, so tanks are pressurized. Chugging and screaming are combustion instabilities; baffles, injectors and tests settle them, not calculation alone.",
+  "Lift and drag: Lift is dynamic pressure times area times lift coefficient. Induced drag grows with the square of lift and falls with aspect ratio. Near Mach one, wave drag rises steeply, and sweep and thin wings delay it.",
+  "Orbit: Orbital speed is the root of the gravitational parameter over radius. Plane changes are the most expensive: 60 degrees cost the whole orbital speed. Do them slow and high.",
+  "Proof: Design by analysis, then test the part, the engine, the stage and the whole. Single failures that lose the vehicle are listed and each has an owner. What calculation can’t show is combustion stability, separation and coupled loads.",
+  "Limits: First sizing is good to about 10 to 20%, so carry mass margin of that size. Flight needs a responsible engineer’s sign-off, range safety and a license from the FAA, and export rules (ITAR and EAR) cover much of the data."
+ ],
+ "first": "What has to fly, how heavy is what it carries, and where to?",
+ "limits": [
+  "A rocket gains only its exhaust speed times the logarithm of its mass ratio, and chemistry gives at most about 4.5 km/s of exhaust speed.",
+  "Orbit takes 7.8 km/s, whatever anybody builds. Mass at the top is what decides."
+ ]
+}

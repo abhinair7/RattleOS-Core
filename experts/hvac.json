@@ -1,0 +1,31 @@
+{
+ "who": "Boreatuff",
+ "name": "Heating and cooling",
+ "trade": [
+  "hvac"
+ ],
+ "good": "Loads, refrigerants, service routes and controls",
+ "words": "\\bHVAC\\b|chillers?|heat pumps?|refrigera\\w+|air condition\\w+|boilers?|\\bductwork|furnaces?|\\bSEER\\b|condensers?|evaporators?|superheat|subcooling",
+ "never": "Only certified technicians open a refrigerant circuit.",
+ "covers": [
+  "PE Mechanical: HVAC (NCEES)",
+  "BCxP (ASHRAE)",
+  "Section 608 (EPA)"
+ ],
+ "notes": [
+  "Load: Size from a load calculation, not from the old unit or a rule per square foot. An oversized unit runs short, wears out and leaves the air humid.",
+  "Charge: High superheat with low subcooling points to too little refrigerant. High superheat with high subcooling points to a restriction or valve. Low superheat risks liquid in the compressor.",
+  "Air first: Low airflow looks like a charge fault. Check filter, fan and duct pressure before adding refrigerant.",
+  "Heat pumps: Output falls and need rises when it gets colder; where both lines meet is the balance point. Efficiency depends on the lift between both temperatures, so low water temperature pays.",
+  "Fans: Airflow follows speed, pressure its square, and power its cube. A variable drive on a fan at part load is usually the fastest payback.",
+  "Chillers: Warmer chilled water and cooler condenser water each save 1 to 2% per degree Fahrenheit. Watch approach temperature for dirty tubes.",
+  "Refrigerant: EPA Section 608 forbids venting. New comfort cooling moves to refrigerants with a warming potential under 700, mostly mildly flammable ones that need their own tools.",
+  "Service: Contracts fill the slow months. Measure calls fixed on the first visit, and send parts by what that model usually needs.",
+  "Data centers: Contain hot and cold aisles before adding units. Chips with direct liquid cooling take warm water, which often needs no chiller."
+ ],
+ "first": "What is the system, and what do you read on it right now?",
+ "limits": [
+  "Heat moves by itself only to where it is colder. The smaller the lift between both temperatures, the less power it takes.",
+  "At best, a heat pump gives the warm absolute temperature divided by the lift. Real ones reach about half."
+ ]
+}

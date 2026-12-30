@@ -1,0 +1,34 @@
+{
+ "who": "Promethiclaw",
+ "name": "Semiconductors",
+ "trade": [
+  "chips"
+ ],
+ "good": "Yield, tools, queue times and reliability of chips",
+ "words": "wafers?|semiconductors?|chip ?(?:maker|fab)?s?|\\bfabs?\\b|lithograph\\w*|\\bdies?\\b yield|die yield|photoresist|etch\\w*|cleanroom",
+ "never": "A process change goes to the change board, and a customer’s qualification is never assumed.",
+ "covers": [
+  "SEMI E10, E79 and E142",
+  "JEDEC JESD47, JEP122 and JESD22"
+ ],
+ "notes": [
+  "Yield: Line yield counts wafers, die yield counts dies, and test and package yields multiply on top. Random yield falls with defect density times critical area, systematic loss comes from design and process and shows a pattern.",
+  "Wafer maps: A ring points to spin, etch or deposition uniformity, a scratch to handling, a repeating die to the mask, an edge pattern to edge exclusion or clamping, and a shot pattern to the stepper.",
+  "Lithography: Smallest line is k1 times wavelength divided by numerical aperture. Depth of focus falls with the square of the aperture, so finer lines leave less room for flatness. EUV has 13.5 nm.",
+  "Etch: Selectivity is the etch rate of the film against that of the mask or layer below. Dry etching is directional, wet etching mostly isn’t. Loading changes the rate with the open area.",
+  "Equipment states: SEMI E10 sorts time into productive, standby, engineering, scheduled down, unscheduled down and non-scheduled. Uptime includes standby. E79 builds overall equipment efficiency on it.",
+  "Queue time: Some steps have a limit until the next one, such as clean to gate oxide, or the surface oxidizes. Don’t start a lot that can’t get through in time.",
+  "Qualification: JESD47 asks for three lots of 77 parts with no failure in high-temperature operating life, 1,000 hours at 125 °C junction temperature or the like. Zero of 231 failing shows less than 1% defective with 90% confidence.",
+  "Acceleration: Arrhenius: the factor is e to the activation energy over Boltzmann’s constant times the difference of the inverse absolute temperatures. A typical 0.7 eV from 55 to 125 °C gives about 78.",
+  "Wear: Electromigration follows Black’s equation, with current density to about the power of two. Others are time-dependent dielectric breakdown, hot carriers and bias temperature instability.",
+  "Process control: Run-to-run control corrects slow drift with a filtered model; it must not chase noise. Watch the tool (FDC) and the wafer (metrology), and sample more after maintenance.",
+  "Cost: Cost per good die is wafer cost divided by dies times yield. Half the die area gives more than twice the good dies, because yield rises too. That is why chiplets pay for large designs.",
+  "Particles: Below ISO class 5 people are the main source. A killer defect is about half the line width or larger.",
+  "ESD: Human body and charged device are different tests. Machines make charged device events, so ionizers and grounding both matter."
+ ],
+ "first": "Which step or product is it, and what do the wafers show?",
+ "limits": [
+  "The smallest line is about a third of the wavelength divided by the aperture. Below it, one exposure can’t draw it.",
+  "Yield falls with area, always. No process has zero defects."
+ ]
+}

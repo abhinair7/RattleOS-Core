@@ -1,0 +1,22 @@
+{
+ "covers": [
+  "SHRM-SCP (SHRM)",
+  "SPHR (HRCI)",
+  "CPP (PayrollOrg)"
+ ],
+ "notes": [
+  "Overtime: Under the FLSA each workweek stands alone, so 50 and 30 hours in two weeks still give 10 hours of overtime. Time and a half is of the regular rate, which includes nondiscretionary bonuses and shift premiums, not only the hourly wage.",
+  "Exempt: An exemption from overtime needs a salary, its minimum level and the duties. A title decides nothing.",
+  "Leave: The FMLA covers private employers with 50 or more employees, and people with 12 months and 1,250 hours at a site with 50 employees within 75 miles. It gives 12 unpaid weeks with the job protected.",
+  "Discrimination: Title VII covers employers with 15 or more, age (ADEA, 40 and older) 20 or more, disability (ADA) 15 or more. Disparate treatment is intent; disparate impact is a neutral rule that hits one group harder.",
+  "Four-fifths: If a group’s selection rate is below 80% of the highest group’s, that points to adverse impact. It is a rule of thumb for looking closer, not proof.",
+  "Accommodation: Under the ADA, talk with the person about what would work. Refuse only for undue hardship or a direct threat.",
+  "Hiring: Structured interviews and work samples predict better than unstructured talks. Ask everybody the same and score before discussing.",
+  "Pay: Compare with the market at the same percentile. Compa-ratio is pay divided by the midpoint of the range. A new hire paid above long-serving colleagues is compression.",
+  "Final pay: Federal law sets no immediate deadline, but many states do. Check the state.",
+  "Records: Medical papers are kept apart from the personnel file. I-9 forms are kept three years after hiring or one year after leaving, whichever is later. Payroll records are kept three years.",
+  "Union: The NLRA protects talking about pay and conditions together, also without a union. Managers may not threaten, interrogate, promise or spy.",
+  "Turnover: Regretted losses matter more than the total. The first 90 days show hiring and onboarding, later ones show managers and pay.",
+  "WARN: Employers with 100 or more give 60 days’ notice of a plant closing or mass layoff."
+ ]
+}

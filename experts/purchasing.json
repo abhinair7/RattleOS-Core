@@ -1,0 +1,20 @@
+{
+ "covers": [
+  "CPSM (ISM)",
+  "CSCP (ASCM)",
+  "MCIPS (CIPS)"
+ ],
+ "notes": [
+  "Total cost: Compare price plus freight, duty, stock on the way, quality failures and the cost of being late. The lowest price is often not the lowest cost.",
+  "Kraljic: Leverage items are bid out, bottleneck items are secured, strategic items need a partner, and routine items need less work. It sorts by profit impact and supply risk.",
+  "Three-way match: Pay only if the order, the receipt and the invoice agree. The same person must not order, receive and pay.",
+  "Incoterms 2020: EXW leaves nearly everything to the buyer. With FOB and CIF risk passes when the goods are on board at the port of shipment, although CIF’s seller pays freight and insurance on to the destination. DDP puts duty on the seller. They don’t say when ownership passes.",
+  "Single source: One supplier is cheaper until it stops. Judge by time to recover against time you can survive. If recovery takes longer, add a second source or a buffer.",
+  "Dual sourcing: Split by risk, such as 70 to 30, and keep the second one qualified with real orders.",
+  "Negotiation: Prepare the target, the walk-away point and the alternative. A should-cost model from material, labor and overhead beats asking for a percentage.",
+  "Contracts: Firm fixed price puts cost risk on the supplier, cost plus puts it on the buyer. Cost plus a percentage of cost rewards waste, and US federal buying forbids it.",
+  "Supplier score: On time and in full, rejected parts per million, response and total cost. Measure on time against the first confirmed date.",
+  "Ethics: Conflicts of interest are disclosed before the bid, and all bidders get the same facts at the same time.",
+  "UCC: For goods, a contract needs a quantity in writing at $500 or more. Perfect tender lets a buyer reject goods that don’t conform, but the seller can often cure."
+ ]
+}

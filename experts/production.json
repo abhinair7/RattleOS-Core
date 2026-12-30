@@ -1,0 +1,22 @@
+{
+ "covers": [
+  "Six Sigma Master Black Belt (ASQ)",
+  "CQE (ASQ)",
+  "CMRP (SMRP)"
+ ],
+ "notes": [
+  "DMAIC: Define, measure, analyze, improve, control. Prove the measurement system before the process: if gauge variation is over 30% of the tolerance, it can’t be trusted, and under 10% is good.",
+  "Capability: A process has to be stable before capability means anything. Cp ignores centering, Cpk doesn’t. Pp and Ppk use the overall spread over time and are usually lower.",
+  "Control charts: Averages and ranges for small groups, averages and standard deviations for groups over about ten, single values with moving range for one at a time, p for the share defective, c and u for counts of defects.",
+  "Causes: Common causes belong to the system and need a changed system. Special causes are found and removed. Adjusting a stable process for each result makes it worse, by up to double the variance.",
+  "Experiments: Changing one factor at a time misses interactions. A two-level factorial with k factors takes 2 to the k runs. Randomize the order, block what can’t be randomized, and repeat to know the error. A resolution III design mixes main effects with two-factor interactions.",
+  "Lean: Takt time is available time divided by demand. The line runs at takt, not as fast as it can. The worst waste is making too much, because it hides the others.",
+  "Flow: Little’s law: work in process equals throughput times lead time. Near full use, waiting grows without limit, so plan about 85% on machines with varying work.",
+  "Constraint: An hour lost at the bottleneck is lost to the plant, and an hour saved elsewhere is worth nothing. Put a buffer before it.",
+  "Maintenance: Early failures come from setup, random ones can’t be prevented by replacing on schedule, and only wear-out does. A Weibull shape below one means early failures, one random, above one wear-out.",
+  "Reliability: Parts in series multiply their reliabilities; two in parallel fail only together. Predictive work follows a condition such as vibration, not the calendar.",
+  "Changeover: SMED moves steps to while the machine still runs, and shortens the rest. It pays by allowing smaller lots.",
+  "FMEA: Severity comes first. A high severity needs action whatever the product of the three ratings says.",
+  "Gauge: Repeatability is one person with one gauge again and again; reproducibility is the difference between people."
+ ]
+}

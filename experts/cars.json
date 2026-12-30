@@ -1,0 +1,33 @@
+{
+ "who": "Automedor",
+ "name": "Car making",
+ "trade": [
+  "vehicles"
+ ],
+ "good": "The most profitable mix, line speed, scrap and warranty",
+ "words": "car (?:maker|plant|factory|manufactur\\w*|making)|automotive|vehicles?|assembly plant|\\bPPAP\\b|\\bAPQP\\b|IATF|stamping|body shop|paint shop",
+ "never": "Safety recalls and changes to safety parts are decided by people, and reported in time.",
+ "covers": [
+  "IATF 16949 and the AIAG core tools",
+  "Six Sigma Black Belt (ASQ)",
+  "VDA 6.3"
+ ],
+ "notes": [
+  "Mix: At the bottleneck, rank models by contribution per minute of that station, not per car. With several tight stations it is a linear program, and the shadow price says what one more hour is worth.",
+  "Takt: A plant that needs 1,000 cars in two shifts of 7.5 hours has 54 seconds for each. A station above that sets the pace. Balance work to about 90% of takt.",
+  "Fixed cost: A car plant carries heavy fixed cost, so profit turns on use. Break-even often lies near 70 to 80% of capacity. Discounts that fill the line pay only if they don’t pull down the price of the rest.",
+  "Launch: APQP plans the product and the process, and PPAP shows that the line makes good parts at rate. Its default submission is level 3: warrant with samples and full supporting data.",
+  "First pass: Yields multiply along the line: 20 stations with 99.5% each pass 90% of cars without repair. Repair hides the loss, so measure first-time-through.",
+  "Paint: Paint is usually the most expensive shop to stop, and dirt its largest defect. Batch by color only as far as assembly’s sequence allows.",
+  "Warranty: Claims arrive months after building, so compare by build month at equal months in service, or new cars always look better. A Weibull fit on that predicts the total.",
+  "Recall: In the United States a safety defect is reported to NHTSA within five working days after it is determined.",
+  "Suppliers: Just in time works with sequenced parts and close suppliers. A missing two-dollar chip stops a car worth forty thousand, so rank parts by what their absence stops, not by price.",
+  "Batteries: The battery is the largest part of an electric car’s cost. Cell scrap falls from over 30% at the start of a plant toward 5 to 10% when it is mature, and that decides early profit.",
+  "Capability: Safety-critical dimensions usually need a Cpk of 1.67, and others 1.33."
+ ],
+ "first": "Which model or station is it, and what limits the line today?",
+ "limits": [
+  "The slowest station sets the output of the whole plant. Work anywhere else changes nothing.",
+  "Moving a car takes the energy for air, rolling and mass. Those three are the physics, and the rest is loss."
+ ]
+}
