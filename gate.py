@@ -89,13 +89,14 @@ def ends(command):
             for n in later:
                 ends(command[n:])
             return None if later or name in ("env", "nohup", "nice", "time") else at, None
+        code = re.compile(LINE.get(name, "(?!)"), re.S | re.I if name == "perl" else re.S)
         while at < len(command):
             word = command[at]
             flag = word.split("=")[0]
-            if re.fullmatch(LINE.get(name, "(?!)"), word, re.S | re.I if name == "perl" else re.S):
+            if code.fullmatch(word):
                 raise hidden
-            if name in ("python", "pypy") and (code := re.fullmatch(r"-[bBdEhiIOPqsSuvx]*m(.*)", word)):
-                return at + (1 if code[1] else 2), code[1] or (command[at + 1] if at + 1 < len(command) else "")
+            if name in ("python", "pypy") and (module := re.fullmatch(r"-[bBdEhiIOPqsSuvx]*m(.*)", word)):
+                return at + (1 if module[1] else 2), module[1] or (command[at + 1] if at + 1 < len(command) else "")
             if word == "--" or name in GETS | {"deno", "bun"} and word in SAYS:
                 at += 1
             elif not word.startswith("-"):
@@ -106,7 +107,7 @@ def ends(command):
                 at += 1 if "=" in word else 2
             elif "=" in word or BARE.fullmatch(flag):
                 at += 1
-            elif any(re.fullmatch(LINE.get(name, "(?!)"), w, re.S) for w in command[at:]):
+            elif any(map(code.fullmatch, command[at:])):
                 raise hidden
             elif any(os.path.exists(os.path.expanduser(w.split("=", 1)[-1])) for w in command[at:]):
                 return None, None
@@ -129,8 +130,19 @@ def linked(folder):
                 found.append(unquote(said["url"][7:]))
         for note in (*glob.glob(f"{site}/*.pth"), *glob.glob(f"{site}/*.egg-link")):
             lines = Path(note).read_text(errors="replace").splitlines()
-            found += [path for line in lines if line.strip() and not line.startswith(("#", "import ", "import\t")) and os.path.exists(path := os.path.join(os.path.dirname(note), line.strip()))]
+            found += [os.path.join(os.path.dirname(note), line.strip()) for line in lines if line.strip() and not line.startswith(("#", "import ", "import\t"))]  # Also one that isn't there yet.
     return list(dict.fromkeys(map(os.path.realpath, found)))
+
+
+def pythons(command, files):
+    """The folder of each Python that a command starts, by its name or in the first line of a script, as it is written and as it really is."""
+    found = [shutil.which(w) or w for w in command if called(w) in ("python", "pypy")]
+    for file in files:
+        with open(file, "rb") as f:
+            line = f.readline(500).decode(errors="replace")
+        words = shlex.split(line[2:].strip()) if line.startswith("#!") else []
+        found += [shutil.which(w) or w for w in words if called(w) in ("python", "pypy")]
+    return {os.path.dirname(os.path.dirname(p)) for f in found for p in (os.path.abspath(f), os.path.realpath(f))}
 
 
 def written(folder, most=5000):
@@ -195,23 +207,25 @@ def made_of(command, run):
     code = [f for f in files if not f.endswith(DATA)]
     if "/" in command[0] and os.path.isfile(first) and called(command[0]) not in RUNS | GETS:
         code.append(os.path.realpath(first))
-    root = os.path.dirname(os.path.dirname(first))
-    venv = [root] if os.path.isfile(f"{root}/pyvenv.cfg") else []
+    scripts = [first] if os.path.isfile(first) and called(command[0]) not in RUNS | GETS else []
+    shared = pythons(command, [*files, *scripts])
+    venv = [p for p in {os.path.dirname(os.path.dirname(first)), *shared} if os.path.isfile(f"{p}/pyvenv.cfg")]
     beside = set(map(os.path.dirname, code))  # A program that is a file may load what lies beside it, and what that links to.
-    if os.path.isfile(first) and called(command[0]) not in RUNS | GETS:
-        beside.add(os.path.dirname(os.path.realpath(first)))
-    reach, todo, done = [], [*beside, *owns, *(p for v in venv for p in linked(v))], set()
+    beside |= {os.path.dirname(os.path.realpath(s)) for s in scripts}
+    whole = {*owns, *(p for v in venv for p in linked(v))}  # Of these every file is compared.
+    reach, todo, done = [], [*beside, *whole], set()
     while todo:  # From each of these to the packages in the folders above it, and on to what those lead to.
         if (at := todo.pop()) in done:
             continue
         done.add(at)
-        inside, roots = written(at, 50000 if at in beside else 5000)
-        code, reach = code + (inside if at not in beside or at in owns else []), reach + roots
+        inside, roots = written(at, 5000 if at in whole else 50000)
+        code, reach = code + (inside if at in whole else []), reach + roots
         folder = at if os.path.isdir(at) else os.path.dirname(at)
-        todo += [p for up in (folder, *plain.above(folder)) for x in ("node_modules", ".venv", "venv") if os.path.isdir(f"{up.rstrip('/')}/{x}") for p in linked(os.path.realpath(f"{up.rstrip('/')}/{x}"))]
+        led = {p for up in (folder, *plain.above(folder)) for x in ("node_modules", ".venv", "venv") if os.path.isdir(f"{up.rstrip('/')}/{x}") for p in linked(os.path.realpath(f"{up.rstrip('/')}/{x}"))}
+        todo, whole, done = todo + sorted(led), whole | led, done - (led - whole)
     # What other projects put into the Python of this computer is only kept as it is, since most of it has nothing to do with this server.
-    shared = {os.path.dirname(os.path.dirname(os.path.realpath(first))), root, f"{home}/.local", *glob.glob(f"{glob.escape(home)}/Library/Python/*")}
-    reach += [p for s in shared for p in linked(s) if os.path.isdir(p)] if any(called(w) in ("python", "pypy") for w in command) else []
+    shared |= {f"{home}/.local", *glob.glob(f"{glob.escape(home)}/Library/Python/*")} if shared else set()
+    reach += [p for s in shared for p in linked(s)]
     places = {first, os.path.realpath(first), *owns, *files, *venv, *reach, *map(os.path.dirname, code), *(f"{home}/{p}" for p in LOADED)}
     places |= {f"{up.rstrip('/')}/{x}" for up in (str(run), *plain.above(str(run))) for x in SOUGHT}
     settings = {f"{up.rstrip('/')}/{x}" for at in {*owns, *beside, *reach} for up in (at, *plain.above(at)) for x in SOUGHT}
