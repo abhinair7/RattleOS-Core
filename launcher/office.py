@@ -275,6 +275,20 @@ def name_of(said):
     return name
 
 
+def judged(desk, whole):
+    """A table that somebody of the staff knows by its columns, judged by them."""
+    inside = lambda room: room if any(r["id"] == room for r in rooms(desk)) else None  # noqa: E731
+    if a := ads.answer(whole):
+        return {**a, "room": experts.GUEST + "ads"}
+    if a := steps.answer(whole):  # Before a failed log, since a table of steps has failures in it too.
+        return {**a, "room": inside("data")}
+    if a := signins.answer(whole):
+        return {**a, "room": inside("security")}
+    if a := lab.answer(whole) or usage.answer(whole):
+        return {**a, "room": experts.GUEST + ("construction" if a["id"] == "lab" else "adoption")}
+    return None
+
+
 def do(desk, body):
     what = body.get("do")
     if what == "around":
@@ -317,14 +331,8 @@ def do(desk, body):
         return stack.write(desk, desk.scale.exports, str(body.get("text") or "")[:30_000])
     if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
         whole, at = str(body.get("text") or "")[:30_000], body.get("room")
-        if a := ads.answer(whole):
-            return {**a, "room": experts.GUEST + "ads"}
-        if a := steps.answer(whole):  # Before a failed log, since a table of steps has failures in it too.
-            return {**a, "room": "data" if any(r["id"] == "data" for r in rooms(desk)) else None}
-        if a := signins.answer(whole):
-            return {**a, "room": "security" if any(r["id"] == "security" for r in rooms(desk)) else None}
-        if a := lab.answer(whole) or usage.answer(whole):
-            return {**a, "room": experts.GUEST + ("construction" if a["id"] == "lab" else "adoption")}
+        if a := judged(desk, whole):
+            return a
         if a := trouble.answer(whole) or factcheck.answer(desk, whole):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None) if a["id"] == "trouble" else None}
         if jobs.wanted(whole):  # What a company looks for in a person is what it can't do yet.

@@ -1130,6 +1130,21 @@ def start(path, name, currency="USD", tax=0, sample=False):
         return company(db)
 
 
+def rename(path, name):
+    """A company that began with a list, and is given its name later."""
+    name = text(name, "Company name", 80)
+    with closing(connect(path)) as db:
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            db.execute("UPDATE company SET name=?", (name,))
+            store.note(db, "person", "rename", {"name": name}, "Named the company.")
+        except BaseException:
+            db.execute("ROLLBACK")
+            raise
+        db.execute("COMMIT")
+        return company(db)
+
+
 def invent(db):
     """Six months of records for a made-up manufacturer of satellite parts. The addresses can't receive mail."""
     pick = random.Random(7)

@@ -14,7 +14,22 @@ cd RattleOS-Core
 python3 launch.py
 ```
 
-It opens in your browser with a made-up company to try. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
+It opens in your browser and asks for one thing.
+
+## Give it a list. It tells you what needs you
+
+Open invoices, orders, stock, contracts, tasks or sign-ins, as you have them in Excel or as CSV. Choose the file, drop it, or paste the rows.
+
+![A list of invoices was dropped in. The answer says how many are overdue and how much money that is, which one to start with and why, and which columns it read](docs/screens/list.jpg)
+
+- **It says how it read the list**: which column it took for the day, which for the money, and what counts as done. If a day such as 03/04 can be read in two ways, it asks.
+- **It guesses nothing.** It counts and compares. If no column says what is due, it says so.
+- **Keep it with one click**, and it looks at the list again each day, because what is on time today may be late tomorrow.
+- **The file stays on your computer.** It works without internet and without an AI model.
+
+No list at hand? "Look at an example" opens a made-up company, and from there one click starts your own.
+
+An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
 
 ## Say one of these
 

@@ -62,5 +62,5 @@ function bring(w) {
   paint(); return { show: root, update() {}, go: k => { const kind = k.kind || k.find; if (k.file) take(k.file); else if (LISTS[kind]) { wish = kind; said = null; text = ''; paint(); } } };
 }
 // A file that is dropped anywhere is taken by the window that reads its kind, and never opened in place of RattleOS.
-addEventListener('dragover', e => { if ([...e.dataTransfer?.types || []].includes('Files')) e.preventDefault(); });
-addEventListener('drop', e => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); if (!S.company) return; const f = e.dataTransfer.files[0]; if (/\.(csv|tsv|xls\w?|edi|x12)$/i.test(f.name)) launch('bring', { file: f }); else launch('documents', { files: [...e.dataTransfer.files] }); });
+let dropped = 0; addEventListener('dragover', e => { if ([...e.dataTransfer?.types || []].includes('Files')) { e.preventDefault(); document.body.classList.add('dropping'); clearTimeout(dropped); dropped = setTimeout(() => document.body.classList.remove('dropping'), 200); } });
+addEventListener('drop', e => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if (/\.(csv|tsv|txt|xls\w?)$/i.test(f.name)) handed(f); else if (!S.company) toast('Take an Excel or CSV file first.', true); else if (/\.(edi|x12)$/i.test(f.name)) launch('bring', { file: f }); else launch('documents', { files: [...e.dataTransfer.files] }); });

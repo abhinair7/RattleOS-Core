@@ -128,6 +128,25 @@ class Door(TestCase):
         finally:
             talk.close()
 
+    def test_the_example_makes_room_for_a_company_of_ones_own(self):
+        """Whoever looked at the example first has to get out of it, with nothing of it lost."""
+        _, port, key = self.start("--no-open", "--port", "0")
+        begin = lambda sample: self.ask(port, "/api/desk/start", key, {"name": "Vega", "currency": "USD", "tax": "0", "sample": sample})[0]  # noqa: E731
+        self.assertEqual(self.ask(port, "/api/desk/own", key, {"yes": True})[0], 400)  # There is nothing to leave.
+        self.assertEqual((begin(True), self.ask(port, "/api/desk/own", "", {"yes": True})[0]), (200, 401))
+        self.assertEqual(self.ask(port, "/api/desk/own", key, {"yes": True})[0], 200)
+        until = time.monotonic() + 30
+        while time.monotonic() < until:
+            time.sleep(.2)
+            try:
+                if json.loads(self.ask(port, "/api/desk", key)[1]).get("company", 0) is None:
+                    break
+            except (OSError, ValueError, http.client.HTTPException):
+                pass
+        kept = [f for f in self.root.iterdir() if f.name.startswith("example company")]
+        self.assertEqual((len(kept), (kept[0] / "company.sqlite").exists()), (1, True))
+        self.assertEqual((begin(False), self.ask(port, "/api/desk/own", key, {"yes": True})[0]), (200, 400))  # Never a real company.
+
     def test_it_opens_goes_on_and_keeps_others_out(self):
         # Don't compete with a parallel desktop test for the default port on takeover.
         with socket.socket() as spare:

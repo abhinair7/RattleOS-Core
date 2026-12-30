@@ -34,7 +34,7 @@ from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
 from .panel import Panel
-from . import catalog, experts, front, gateway, memory, native, office, placement, pointing, signin, voice, watch
+from . import catalog, experts, front, gateway, given, memory, native, office, placement, pointing, signin, voice, watch
 from .documents import Documents
 from .asking import Asking
 from .summary import Summaries
@@ -200,6 +200,8 @@ class Desk:
             return business.company(db)
 
     def start(self, body):
+        if body.get("rename") is True and self.ready():
+            return business.rename(self.file, body.get("name")) and self.state()
         if (self.home / "setup.json").exists():
             raise ValueError(f"{self.home} belongs to an AI setup called {NAME}. Move that folder first.")
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -312,6 +314,9 @@ class Desk:
 
     def pinned(self, pin):
         """Today's answer to a question that a person wants to see on the start screen, or None."""
+        if pin.get("list"):
+            said = given.again(self, pin, office.money(self))
+            return {"text": said["say"], "value": None}
         if pin.get("base"):
             file = self.bases.file(pin["base"])
             if pin.get("sql"):
@@ -1369,7 +1374,7 @@ class Desk:
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
-            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/office": lambda body: office.do(self, body), "/api/desk/pins": self.pins.do,
+            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/office": lambda body: given.do(self, body) or office.do(self, body), "/api/desk/pins": self.pins.do,
             "/api/desk/section": self.documents.section,
             "/api/desk/recording": self.documents.recording, "/api/desk/note": self.documents.note, "/api/desk/note-text": self.documents.written, "/api/desk/folder": self.documents.folders.do, "/api/desk/caption": self.documents.caption, "/api/desk/smalls": self.documents.smalls,
             "/api/desk/summary": self.summaries.view, "/api/desk/sum-up": self.summaries.start, "/api/desk/sum-stop": self.summaries.stop,
@@ -1377,7 +1382,7 @@ class Desk:
             "/api/desk/find": self.documents.find, "/api/desk/source": self.documents.source, "/api/desk/document": self.documents.govern, "/api/desk/remove-document": self.documents.remove, "/api/desk/serve": self.links.serve,
             "/api/desk/toolbox": self.toolbox.do, "/api/desk/kit": self.kit.do, "/api/desk/care": self.care.do, "/api/desk/shield": self.shield.drill, "/api/desk/skill": self.shield.skill, "/api/desk/attack": self.attack.do, "/api/desk/kernel": self.kernel.view, "/api/desk/scale": self.scale.do, "/api/desk/tune": self.tune.do, "/api/desk/prompts": self.prompts.do, "/api/desk/boards": self.boards.do, "/api/desk/again": self.kernel.again, "/api/desk/judge": self.kernel.ask, "/api/desk/bases": self.bases.do, "/api/desk/agents": self.agents.do, "/api/desk/flows": self.flows.do, "/api/desk/carry": self.carry, "/api/desk/cut": lambda body: machining.do(self.policy, body), "/api/desk/pcb": lambda body: pcb.do(self, body), "/api/desk/builder": lambda body: builder.do(self, body), "/api/desk/industry": lambda body: self.industry.do(body) if body else self.industry.view(), "/api/desk/openapi": lambda body: openapi(body.get("text")), "/api/desk/facts": self.facts, "/api/desk/pulls": self.pull,
             "/api/desk/recall": self.supply.recall, "/api/desk/promise": self.making.plan, "/api/desk/time": self.making.time, "/api/desk/signals": self.supply.listen, "/api/desk/figure": self.figure, "/api/desk/example": lambda body: self.making.example() if body.get("making") else self.supply.example(body), "/api/desk/allow": lambda body: self.allow(body.get("tools")),
-            "/api/desk/bring": lambda body: bring.do(self, body) if self.ready() else self.start(body),
+            "/api/desk/bring": lambda body: bring.do(self, body) if self.ready() or body.get("do") in ("open", "edi") else self.start(body),
             "/api/desk/load": lambda body: business.load(self.file, body.get("kind"), body.get("text")) if self.ready() else self.start(body),
             **{f"/api/desk/{name}": work for name, work in self.bench.actions().items()},
         }

@@ -1043,6 +1043,9 @@ class Handler(BaseHTTPRequestHandler):
             body = decode(self.rfile.read(size), 4_000_000, fractions=self.path in FRACTIONS)
             if self.path == "/api/browser":
                 return self.browser(body)
+            if self.path == "/api/desk/own":
+                Handler.own()
+                return self.reply(200, {})
             if self.path.startswith("/api/desk/"):
                 if self.path == "/api/desk/panel":
                     return self.reply(200, self.desk.panel.do(body, self.server.server_address[1]))
@@ -1192,6 +1195,22 @@ if __name__ == "__main__":
             threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.copies,), daemon=True).start()
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
+
+    def own():
+        """From the example to a company of one's own. The example stays beside it as it is, and nothing of it is left in the memory."""
+        company = Handler.desk.ready() if isinstance(Handler.desk, Desk) else None
+        if not company or not company["sample"] or Handler.desk.home != ROOT / COMPANY:
+            raise ValueError("Only the example makes room for your own company.")
+
+        def go():
+            time.sleep(.3)  # The page gets its answer first.
+            strip()
+            try:
+                (ROOT / COMPANY).rename(ROOT / time.strftime("example company %Y-%m-%d %H%M%S"))
+            finally:  # If it can't be moved, the example opens again.
+                anew({}, server.server_port)
+        threading.Thread(target=go, daemon=True).start()
+    Handler.own = staticmethod(own)
 
     def strip():
         """End the desktop, and everything that it started."""

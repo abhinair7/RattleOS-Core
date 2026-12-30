@@ -3,22 +3,23 @@
    stands there at once, a change waits for a yes, and an agent reads what the job needs while you watch. */
 const talk = { turns: null, crew: null, door: null, with: null, room: null, before: null, options: null, into: null, pending: null, run: null, timer: 0, last: '', at: -1 };
 // What fits a company that has only just begun, and one that has records.
-const tries = () => { const r = here(); if (!r && talk.with) return ['What do most people get wrong here?', 'Where would you start?']; if (r) return [...new Set(r.drawers.map(d => ASKS[d.id]).filter(Boolean))].slice(0, 3); return S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', S.machines.some(m => m.stopped) ? `Why does ${S.machines.find(m => m.stopped).name} keep stopping?` : 'Which orders can ship?'] : ['Where does AI pay for us?', 'We retype orders from emails', 'Remember: we close at noon']; };
-const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-label': 'What do you need?', autocomplete: 'off', spellcheck: false, maxLength: 30000, onpaste: e => { const all = e.clipboardData?.getData('text') || ''; if (!/\n/.test(all)) return; /* One line would swallow the ends of the others. */ e.preventDefault(); need.setRangeText(all.trim().replace(/\s+/g, ' ').slice(0, 30000), need.selectionStart, need.selectionEnd, 'end'); need.dispatchEvent(new Event('input')); }, oninput: () => { talk.at = -1; under(); meanwhile(need, under); }, onkeydown: e => {
+const tries = () => { const r = here(); if (!r && talk.with) return ['What do most people get wrong here?', 'Where would you start?']; if (r) return [...new Set(r.drawers.map(d => ASKS[d.id]).filter(Boolean))].slice(0, 3); return S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', S.machines.some(m => m.stopped) ? `Why does ${S.machines.find(m => m.stopped).name} keep stopping?` : 'Which orders can ship?'] : ['Where does AI pay for us?', 'Remember: we close at noon']; };
+const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-label': 'What do you need?', autocomplete: 'off', spellcheck: false, maxLength: 30000, onpaste: e => { const all = e.clipboardData?.getData('text') || ''; if (!/\n/.test(all)) return; /* One line would swallow the ends of the others. */ e.preventDefault(); const typed = need.value.trim(); if (tableIn(all)) return handed({ text: typed ? `${typed}\n${all}` : all }); need.setRangeText(all.trim().replace(/\s+/g, ' ').slice(0, 30000), need.selectionStart, need.selectionEnd, 'end'); need.whole = { line: need.value.trim(), all: `${typed}\n${all}`.trim().slice(0, 30000) }; need.dispatchEvent(new Event('input')); }, oninput: () => { talk.at = -1; under(); meanwhile(need, under); }, onkeydown: e => {
   const n = $('under').querySelectorAll('[role=option]').length;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); const step = e.key === 'ArrowDown' ? 1 : -1; talk.at = talk.at < 0 ? step > 0 ? 0 : n - 1 : talk.at + step >= n || talk.at + step < 0 ? -1 : talk.at + step; under(); }
   else if (e.key === 'ArrowUp' && !need.value && talk.last) { e.preventDefault(); need.value = talk.last; }
   else if (e.key === 'Escape') { e.stopPropagation(); if (need.value) { need.value = ''; under(); } else if (talk.turns?.children.length) settle(); }
 } });
 // What this person wants to know each time, answered now.
-const pins = { all: [], async load() { try { this.all = (await api('/api/desk/pins')).pins; under(); } catch { /* The rest of the start works without them. */ } }, async drop(p) { this.all = (await api('/api/desk/pins', { remove: p.id })).pins; under(); } };
+const pins = { all: [], async load() { try { this.all = (await api('/api/desk/pins')).pins; under(); index(); } catch { /* The rest of the start works without them. */ } }, async drop(p) { this.all = (await api('/api/desk/pins', { remove: p.id })).pins; under(); } };
 const near4 = () => { const text = need.value.trim(); if (!text) return []; const known = instantly(text); return [known, ...find(text).filter(r => !/^(Solve|Ask): /.test(r.name))].filter(Boolean).slice(0, 4); };
 function under() {
   const near = near4(), line = (label, all) => h('p', {}, h('span', {}, label), all.map(([name, go]) => h('button', { type: 'button', onclick: go }, name)));
   $('under').replaceChildren(...need.value.trim() ? near.map((r, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === talk.at), onclick: () => { need.value = ''; under(); r.go(); } }, h('b', {}, r.name), h('small', {}, r.note)))
-    : [!here() && pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
+    : [!here() && pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.filter(p => !document.body.classList.contains('told') || S.summary?.needs?.length || p !== pins.all.find(x => x.list && !x.gone)).map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
       line(here() ? 'Ask' : 'Try', tries().map(t => [t, () => tell(t)]))].filter(Boolean));
 }
+const LIST = ['Give me a list. I’ll tell you what needs you.', 'Invoices, orders, stock, contracts or sign-ins, from Excel or as CSV. Choose a file, drop it anywhere here, or paste the rows.'];
 function home() {
   pins.load(); if ($('front').children.length) { under(); return index(); }
   talk.turns = h('div', { class: 'turns', 'aria-live': 'polite' });
@@ -27,7 +28,7 @@ function home() {
   talk.today = h('section', { id: 'today', hidden: true });
   talk.who = h('header', { id: 'who' }); talk.rest = h('nav', { id: 'index', 'aria-label': 'What Mellobell tested' }); talk.ahead = h('section', { id: 'ahead', hidden: true });
   talk.door = h('button', { type: 'button', class: 'plain', id: 'door', onclick: () => { if (here()) return walk(null); office.open = !office.open; paintOffice(); index(); } }, 'Walk through the office');
-  $('front').replaceChildren(speak_, talk.who, talk.today, talk.ahead, talk.rest, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || !roomNamed(text) && near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(text); } }, need), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }), talk.door); ahead();
+  $('front').replaceChildren(speak_, talk.who, talk.today, talk.ahead, talk.rest, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || !roomNamed(text) && near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(need.whole?.line === text ? need.whole.all : text); } }, need, talk.hand = button('Choose a file', chooseList, 'hand')), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }), talk.door); ahead();
   under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
@@ -35,19 +36,56 @@ function home() {
 let hailed = null; const hail = () => { if (hailed === null) { const day_ = new Date().toDateString(), hour = new Date().getHours(); hailed = localStorage.getItem('met') === day_ ? '' : `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. `; localStorage.setItem('met', day_); } return hailed; };
 async function index() {
   let d; try { d = await api('/api/desk/front'); } catch { return; }
-  const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], news = first && problem(null, first);
+  const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], list = !first && pins.all.find(p => p.list && !p.gone), news = first ? problem(null, first) : list && { head: list.text, text: `From ${list.table}, read again today.`, go: () => tell(list.question) };
   // The day in a sentence, before anything else.
-  talk.today.hidden = !news; document.body.classList.toggle('told', !!news); 
-  if (news && talk.today.dataset.said !== news.head + news.text) { talk.today.dataset.said = news.head + news.text; talk.today.replaceChildren(h('h1', {}, hail() + news.head), h('p', {}, news.text), h('button', { type: 'button', class: 'primary', onclick: () => launch('overview') }, 'See what to do')); under(); }
-  $('index').hidden = !!news && !office.open; $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').slice(0, office.open ? 9 : 1).map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), ...(!open_.length || !office.open ? [] : [h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, 'Everything else'), h('span', {}, 'Tested, and it works'))]));
+  const blank = !news && !['machines', 'products', 'customers', 'orders'].some(k => S[k]?.length) && !pins.all.length; talk.today.hidden = !news && !blank; document.body.classList.toggle('told', !!news || blank); talk.hand.hidden = blank;
+  if (blank && talk.today.dataset.said !== 'list') { talk.today.dataset.said = 'list'; talk.today.replaceChildren(h('h1', {}, LIST[0]), h('p', {}, LIST[1]), button('Choose a file', chooseList, 'main')); }
+  if (news && talk.today.dataset.said !== news.head + news.text) { talk.today.dataset.said = news.head + news.text; talk.today.replaceChildren(h('h1', {}, hail() + news.head), h('p', {}, news.text), button(news.go ? 'See which' : 'See what to do', news.go || (() => launch('overview')), 'main')); under(); }
+  $('index').hidden = (!!news || blank) && !office.open; $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').slice(0, office.open ? 9 : 1).map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), ...(!open_.length || !office.open ? [] : [h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, 'Everything else'), h('span', {}, 'Tested, and it works'))]));
 }
 function settle() { talk.crew = talk.with = talk.job = talk.lean = null; clearInterval(talk.timer); if (talk.run?.busy) api('/api/desk/agents', { do: 'stop' }).catch(() => {}); if (talk.pending) api('/api/desk/confirm', { id: talk.pending, yes: false }).catch(() => {}); Object.assign(talk, { before: null, options: null, into: null, pending: null, run: null }); talk.turns.replaceChildren(); document.body.classList.remove('talking'); paintOffice(); need.focus(); }
 
+/* A list that was handed over: chosen, dropped or pasted. What in it needs somebody stands there at once, and it is kept only after a yes. */
+const TABS = ['\t', ';', ',', '|'], tableIn = text => { const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 5); return [0, 1].some(from => { const [head, ...rest] = lines.slice(from); return rest.length > 0 && TABS.some(m => { const n = head.split(m).length; return n > (m === ',' ? 2 : 1) && rest.every(l => l.split(m).length >= n); }); }); };
+const chooseList = () => pickSheet(handed);
+// Somebody who asks how a list gets in is given the way in.
+const wantsIn = text => /^(?:(?:how|where) (?:do|can|should|could) (?:i|we) (?:get|bring|put|import|upload|add|load|open|send|give)|can (?:i|we) (?:bring|import|upload|add|load|open|give)|(?:i|we) (?:have|got|want to (?:import|upload|load|bring in))|(?:import|upload|load|open|read|bring in)) (?:you )?(?:(?:my|our|a|an|some|the|this) )?(?:\w+ )?(?:data|excel|csv|spreadsheet|list|file|table)s?(?: (?:file|sheet|list)s?)?(?: (?:in|into|to|here|mellobell|this|it))*[ .?!]*$/i.test(text.trim());
+async function handed(from, dates, due) {
+  let list = from; if (from instanceof File) try { const got = await sheetOf(from); list = { text: got.text, name: titleOf(got.edi ? got.name : from.name), others: got.others }; } catch (e) { return toast(e.message, true); }
+  try { if (!S.company) { S = await api('/api/desk/start', { name: 'My company', currency: money5(), tax: '0', sample: false }); $('hello').hidden = true; await ready(); } } catch (e) { return toast(e.message, true); }
+  while (trail.length) shut(trail.at(-1)); if (here()) await walk(null); const { root, show, told } = turn(list.name || 'What you pasted'); talk.crew = talk.with = null;
+  try {
+    const usual = new Date(2027, 0, 31).toLocaleDateString().startsWith('31') ? 'day' : 'month', a = await api('/api/desk/office', { do: 'given', name: list.name || 'what you pasted', text: list.text, dates, due, usual }); if (a.text) list = { ...list, text: a.text }; if (a.room) credit(root, [a.room]);
+    const keepIt = async () => {
+      try {
+        if (S.company.sample) { show(h('p', { class: 'dim' }, 'Making room for your own company…')); await ownNow(); }
+        const r = await api('/api/desk/office', { do: 'keep', name: list.name || a.called, text: list.text, dates, due }); await refresh(); await laidOut(); await pins.load(); index();
+        const asks = r.ask ? [r.ask] : [{ orders: 'Which orders can ship?', products: 'What is running low?', customers: 'Who are our best customers?', purchases: 'Which supplier is late?', machines: 'Which machine stops most?' }[r.kind], 'What needs me today?'].filter(Boolean);
+        show(h('h1', {}, r.say), r.out > 0 && h('p', {}, `${many(r.out, 'row')} stayed out. `, h('button', { type: 'button', class: 'plain', onclick: () => launch('bring', { file: new File([list.text], `${list.name || 'List'}.csv`) }) }, 'See why')), h('div', { class: 'ends' }, S.company.name === 'My company' && button('Name your company', nameIt, 'main'), asks.map(t => button(t, () => tell(t), '')), button('Another list', chooseList, '')));
+      } catch (e) { show(h('p', { class: 'bad' }, e.message), h('div', { class: 'ends' }, button('Another list', chooseList, ''))); }
+    };
+    talk.before = { ask: list.name || 'A list', answer: a.say };
+    show(h('h1', {}, a.say), a.more && h('p', {}, a.more), a.odd && h('p', {}, `I read ${a.odd.text} as ${a.odd.is}. `, h('button', { type: 'button', class: 'plain', onclick: () => { root.remove(); handed(list, a.odd.first, due); } }, `No, ${a.odd.or}`)),
+      a.rows.length > 0 && h('table', {}, h('tbody', {}, a.rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x)))))),
+      h('div', { class: 'ends' }, a.days?.map(c => button(c, () => { root.remove(); handed(list, dates, c); }, '')), a.keep && !a.days?.length && button(S.company.sample ? 'Start my own company with it' : 'Keep it, and look each day', keepIt, 'main'), a.asks.map(t => button(t, () => tell(t), '')), button('Another list', chooseList, '')), h('p', { class: 'dim' }, `${list.others?.length ? `Only the first sheet. ` : ''}${a.how}`)); told(a.say);
+  } catch (e) { show(h('p', { class: 'bad' }, e.message), h('div', { class: 'ends' }, button('Another list', chooseList, 'main'))); }
+}
+// From the example to a company of one's own. Mellobell starts anew for it, so the page waits until it answers.
+async function ownNow() {
+  await api('/api/desk/own', {}); for (let n = 0; n < 80; n++) { await new Promise(r => setTimeout(r, 250)); try { const now = await api('/api/desk'); if (!now.company) break; } catch { /* It is starting. */ } }
+  born = null; changes = undefined; S = await api('/api/desk/start', { name: 'My company', currency: money5(), tax: '0', sample: false }); office.key = '';
+}
+const nameIt = () => sheet({ el: $('world') }, 'What is your company called?', [['name', 'Name', { required: true, maxLength: 80, autocomplete: 'organization' }]], async v => { S = await api('/api/desk/start', { rename: true, name: v.name }); paintOffice(); index(); }, 'Save');
+
 /* One thing that was said, and what came of it */
+function turn(title, aloud_) {
+  need.value = ''; talk.at = -1; under(); document.body.classList.add('talking');
+  const text = title, out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' }); }, told = words => { if (aloud_) speak(words); };
+  talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
+}
 async function tell(text, aloud_) {
-  need.value = ''; talk.last = text; talk.at = -1; under(); document.body.classList.add('talking');
-  const out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' }); }, told = words => { if (aloud_) speak(words); };
-  talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus();
+  talk.last = text; const { root, show, told } = turn(text, aloud_);
+  if (wantsIn(text)) return show(h('h1', {}, 'Choose the file, and I’ll read it.'), h('p', {}, 'Excel or CSV. You can also drop it anywhere here, or paste the rows. Nothing is kept before you say so.'), h('div', { class: 'ends' }, button('Choose a file', chooseList, 'main')));
   try {
     if (/^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text)) { const last = undoable; undoable = []; if (!last.length) return show(h('p', {}, 'There is nothing to take back.')); await takeBack(last); return show(h('p', {}, 'Taken back.')); }
     const to = !talk.pending && !talk.into && roomNamed(text); if (to) { await walk(to.id); return show(h('p', {}, to.id ? `This is ${to.name}.` : 'Back at the front desk.')); }

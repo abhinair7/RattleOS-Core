@@ -88,7 +88,7 @@ const TOOLS = Object.fromEntries([
   ['changes', 'Change history', 'Every change to the records, in a log that shows if it was altered', 'audit log hash chain', 'data', 'changes'],
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
-function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; document.title = n ? `${n} waiting, Mellobell` : 'Mellobell'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
+function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company || !n && !atOnce; document.title = n ? `${n} waiting, Mellobell` : 'Mellobell'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 // The money of the place where this browser is.
 function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean); return /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '') ? 'EUR' : away[here] || 'USD'; }
 // What anybody sees first is what RattleOS is, and no form. The form for their own company is one click away.
@@ -98,9 +98,9 @@ function hello() {
     try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true, papers: true }); } catch (x) { all.forEach(b => { b.disabled = false; }); return error.textContent = x.message; }
     $('hello').hidden = true; ready(); then?.();
   };
-  $('hello').replaceChildren(h('form', { onsubmit: e => e.preventDefault() }, h('h1', {}, 'Walk over, pull a drawer, ask.'), h('p', {}, 'Mellobell keeps what your company knows by department. One assistant answers from it, and an AI does only what you allowed.'), error,
-    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: ownCompany }, 'Set up your own company'), h('button', { class: 'do main', type: 'button', onclick: into() }, 'Look around an example')),
-    h('p', { class: 'dim' }, 'It all runs on this computer, without an account. ', h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
+  $('hello').replaceChildren(h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('i', { class: 'dot', 'aria-hidden': 'true' }), h('h1', {}, LIST[0]), h('p', {}, LIST[1]), error,
+    h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: chooseList }, 'Choose a file'), h('button', { class: 'do', type: 'button', onclick: into() }, 'Look at an example')),
+    h('p', { class: 'dim' }, 'Your file stays on this computer. No account, no internet, no AI model needed.'), h('p', { class: 'dim' }, h('button', { class: 'plain', type: 'button', onclick: ownCompany }, 'Start without a list'), h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
 }
 // What the company does, in its own words. The plan that fits its work is one click away after that.
 function ownCompany() {
@@ -121,6 +121,7 @@ function locked() {
   const go = h('button', { class: 'do main', type: 'button', onclick: async () => { go.disabled = true; const r = await fetch('/api/page', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r?.opened) said.textContent = 'Mellobell is open in your usual browser. You can close this page.'; else { row.remove(); byHand(); } } }, 'Open Mellobell'), row = h('div', { class: 'ends' }, go);
   form.append(row); $('hello').replaceChildren(form); $('hello').hidden = false; go.focus();
 }
+addEventListener('paste', e => { if (e.target.closest?.('input,textarea,[contenteditable]') || document.querySelector('.sheet')) return; const text = e.clipboardData?.getData('text') || ''; if (tableIn(text)) { e.preventDefault(); handed({ text }); } });
 addEventListener('storage', e => { if (e.key === 'signed' && e.newValue && $('lock')) location.reload(); });
 async function ready() { tray(); if (S.company) { home(); await laidOut(); front(); need.focus({ preventScroll: true }); } }
 function film() {

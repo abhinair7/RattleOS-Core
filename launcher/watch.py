@@ -184,6 +184,8 @@ class Pins:
                     one |= {"base": str(body["base"])[:64], "table": str(body.get("table") or "")[:100]}
                     if body.get("sql"):  # Written down once, by a model or by hand. So no model is needed for it again.
                         one |= {"sql": str(body["sql"])[:20_000], "was": str(body.get("was") or "")[:10]}
+                    if body.get("list") is True:  # A list that was handed over. See given.py.
+                        one |= {"list": True, **({"due": str(body["due"])[:200]} if body.get("due") else {}), **({"dates": body["dates"]} if body.get("dates") in ("day", "month") else {})}
                 if any({**p, "id": ""} == {**one, "id": ""} for p in held):
                     raise ValueError("That is on the start screen already.")
                 if len(held) >= MOST:
