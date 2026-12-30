@@ -69,6 +69,12 @@ class PrebuiltTests(TestCase):
 
 
 class CompiledInputs(TestCase):
+    def test_what_ships_is_from_these_sources(self):
+        """Otherwise a fresh download asks for Rust. Nobody with Rust would notice."""
+        shipped = json.loads((launch.PREBUILT / "manifest.json").read_text())
+        self.assertEqual(shipped["sources"], launch.sources_digest(), "The programs in prebuilt/ are older than the sources. Run make prebuilt.")
+        self.assertEqual(shipped["platforms"]["darwin-arm64"], {name: launch.digest(launch.PREBUILT / "darwin-arm64" / name) for name in launch.INSTALLED})
+
     def test_recipes_change_the_fingerprint(self):
         original = launch.digest
         before = launch.sources_digest()
