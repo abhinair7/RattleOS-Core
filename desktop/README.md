@@ -20,7 +20,7 @@ The shell trusts the local checkout and installed tools. It does not need a runn
 
 ## Engineering studio
 
-Open [Workflow Lab](../docs/WORKFLOW_LAB.md) to compare a model and its adapter on synthetic profiles. The [industry notes](../docs/INDUSTRIES.md) explain the choice of workloads. **Build hardware** has a [local idea compiler](../docs/ENGINEERING.md) and standalone **3D inspection** accepts binary STL. Each local workflow has its own dependencies. Building the Mac shell alone does not install models or KiCad.
+Open Workflow Lab to compare a model and its adapter on synthetic profiles. The [industry notes](../docs/INDUSTRIES.md) explain the choice of workloads. **Build hardware** has a [local idea compiler](../docs/ENGINEERING.md) and standalone **3D inspection** accepts binary STL. Each local workflow has its own dependencies. Building the Mac shell alone does not install models or KiCad.
 
 ## Company apps
 

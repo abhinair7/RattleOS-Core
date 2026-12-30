@@ -32,6 +32,6 @@ A connected program runs with your rights. **Tools** run as you, outside the gat
 
 ### Credential checks before export
 
-The local MCP builder checks the description and decoded snapshot, including nested fields, before generating a program. The release and offline kit builders check the bytes written to the application ZIP. They reject common credential patterns, private configuration files and unexpected links. An installed copy reuses its release file list when preparing an offline kit. This list limits accidental inclusion and is not a signed attestation.
+The release and offline kit builders check the bytes written to the application ZIP. They reject common credential patterns, private configuration files and unexpected links. An installed copy reuses its release file list when preparing an offline kit. This list limits accidental inclusion and is not a signed attestation.
 
 Run `python3 ci/check.py leaks` to check project source locally. Review the files selected for release. Detection is pattern-based and cannot prove that a file is safe. It does not inspect Git history, external model files, supplied third-party tool archives or arbitrary encodings. If a real credential has been shared, revoke or rotate it at the provider before removing copies. Never paste a credential into an issue.

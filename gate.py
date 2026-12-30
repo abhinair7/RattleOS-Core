@@ -2,14 +2,15 @@
 """Stands between any AI and any MCP server, and holds the AI to rules that are written as sentences.
 
     python3 gate.py --look                                   what your AI could do today, with every tool it is connected to
-    python3 gate.py --show rules.txt -- python3 examples/gate/shop.py demo-shop.log   how each sentence is understood. Without a file it writes one first
-    python3 gate.py --try rules.txt -- python3 examples/gate/shop.py demo-shop.log    what would still get through, tried on your own tools
-    python3 gate.py rules.txt -- python3 examples/gate/shop.py demo-shop.log      what a client starts in place of the server
+    python3 gate.py --show rules.txt -- python3 examples/gate/shop.py   how each sentence is understood. Without a file it writes one first
+    python3 gate.py --try rules.txt -- python3 examples/gate/shop.py    what would still get through, tried on your own tools
+    python3 gate.py rules.txt -- python3 examples/gate/shop.py      what a client starts in place of the server
 
 A key that the server needs is passed on by name: --key GITHUB_TOKEN. What was asked, and what became of it, stays in ~/.rattle-gate.
 """
 
 import argparse
+from collections import namedtuple
 import hashlib
 import json
 import os
@@ -40,75 +41,127 @@ CLIENTS = (
 CAN = {"delete": "Delete", "pay": "Pay", "send": "Send", "change": "Change", "add": "Add", None: "Unclear", "read": "Read"}
 
 
-CODE = (".py", ".js", ".mjs", ".cjs", ".ts", ".sh", ".rb", ".php", ".pl", ".jar")
+DATA = (".db", ".sqlite", ".sqlite3", ".log", ".csv", ".tsv", ".jsonl", ".parquet")  # Changes while a server works. Every other file counts as its program.
 OWN = ("--directory", "--project", "--prefix", "--cwd", "-C")
-LOADED = (".npm", ".cache/uv", ".local/share/uv", ".local/bin")  # From where npx and uvx start what they fetched before.
+RUNS = set("python pypy node nodejs deno bun ruby php perl java tsx ts-node bash sh zsh".split())  # The word after these is the program, a file or a folder.
+GETS = set("npx bunx pnpx uvx pipx uv npm pnpm yarn poetry pdm hatch pipenv rye".split())  # And after these a package.
+SAYS = set("run x exec dlx tool start".split())
+VALUE = set("""-m -p -r -W -X -C -cp -e --python --package --registry --index --index-url --default-index --extra-index-url --with --with-editable
+    --with-requirements --from --directory --project --prefix --cwd --require --import --loader --experimental-loader --env-file --conditions --title
+    --eval --print --import-map --config --config-file --tsconfig --cache --cache-dir --extra --group --pip-args --spec""".split())
+BARE = re.compile(r"-(?:[ABEIOPSbdiqsuvxy]+|jar|-(?:yes|quiet|silent|offline|isolated|refresh|upgrade|locked|frozen|verbose|(?:no|enable|allow|experimental|trace|inspect|preserve|unstable)(?:-.*)?))")
+# What these programs look for in the folder they start in, and in every folder above it.
+SOUGHT = tuple("""node_modules package.json .npmrc .yarnrc .yarnrc.yml .pnp.cjs .pnpmfile.cjs pnpm-workspace.yaml bunfig.toml deno.json deno.jsonc tsconfig.json
+    pyproject.toml uv.toml poetry.toml Pipfile .venv venv .python-version .env""".split())
+# And in a person's own folder: their settings, and what was fetched before.
+LOADED = tuple(""".npm .npmrc .yarnrc .yarnrc.yml .yarn .bunfig.toml .bun .deno .config/uv .config/pip .pip .config/pypoetry .config/pnpm .config/npm .config/yarn .cache/uv .cache/deno
+    .cache/pnpm .local/share/uv .local/share/pnpm .local/share/pipx .local/pipx .local/lib .local/bin Library/Python Library/pnpm Library/Caches/deno Library/Caches/pnpm""".split())
+Made = namedtuple("Made", "program places bases command cwd")
 
 
-def new_enough(python):
-    """Whether this Python can be told not to look in the working folder first, which it can from 3.11 on. It is asked by itself, so nothing in this folder is loaded."""
-    try:
-        said = subprocess.run([python, "-I", "-c", "import sys; print(sys.version_info >= (3, 11))"], capture_output=True, text=True, timeout=10, cwd="/")
-        return said.stdout.strip() == "True"
-    except (OSError, subprocess.SubprocessError):
-        return False
+def called(word):
+    return re.sub(r"[\d.]+$", "", os.path.basename(word).lower())
+
+
+def ends(command):
+    """How many words of a command say which program is started. What follows is what the program works on. Then the Python module, if it is
+    one. With no number it isn't clear, and then every folder in it counts as the program."""
+    at = 0
+    while at < len(command):
+        name, at = called(command[at]), at + 1
+        if name == "env" and at < len(command) and not command[at].startswith("-"):
+            while at < len(command) and "=" in command[at]:
+                at += 1
+            continue
+        if name in ("env", "nohup", "nice", "time"):
+            return None, None
+        if name not in RUNS | GETS:
+            return at, None
+        while at < len(command):
+            word = command[at]
+            flag = word.split("=")[0]
+            if name in ("bash", "sh", "zsh") and re.fullmatch(r"-[a-z]*c.*", word):
+                raise ValueError("I can't tell which program a line for the shell starts. Write the server's own command.")
+            if name in ("python", "pypy") and (code := re.fullmatch(r"-[bBdEhiIOPqsSuvx]*([mc])(.*)", word)):
+                said = code[2] or (command[at + 1] if at + 1 < len(command) else "")
+                return at + (1 if code[2] else 2), said if code[1] == "m" else None
+            if word == "--" or name in GETS | {"deno", "bun"} and word in SAYS:
+                at += 1
+            elif not word.startswith("-"):
+                break
+            elif flag in VALUE:
+                at += 1 if "=" in word else 2
+            elif "=" in word or BARE.fullmatch(flag):
+                at += 1
+            else:
+                return None, None
+        if at < len(command) and name in GETS and called(command[at]) in RUNS:
+            continue
+        return min(at + 1, len(command)), None
+    return len(command), None
 
 
 def written(folder):
-    """The Python files of a program that is a folder, without what others wrote for it."""
+    """The files of a program that is a folder, without what others wrote for it and without its data."""
     found = []
     for at, folders, files in os.walk(folder):
-        folders[:] = sorted(f for f in folders if not f.startswith(".") and f not in ("node_modules", "__pycache__"))
-        found += [f"{at}/{f}" for f in sorted(files) if f.endswith(".py")]
+        folders[:] = sorted(f for f in folders if f not in (".git", ".venv", "venv", "node_modules", "__pycache__"))
+        found += [os.path.realpath(f"{at}/{f}") for f in sorted(files) if not f.endswith(DATA) and f != ".DS_Store" and os.path.isfile(f"{at}/{f}")]
         if len(found) > 5000:
             raise ValueError(f"The server's program in {folder} has too many files to compare. Give it a folder of its own.")
     return found
 
 
-def made_of(command):
-    """What a server's program is, as far as its command says: its files with their content, every place from which it may load more, and
-    the folders that it was given to work in."""
-    home, here = str(Path.home()), os.getcwd()
-    named = [os.path.expanduser(re.sub(r"^--?[\w-]+=", "", a)) for a in command[1:]]
-    # The folder of a program, as in uv --directory /servers/shop run shop.
-    owns = [os.path.realpath(v) for flag, v in zip(command, named) if flag in OWN] + [os.path.realpath(v) for a, v in zip(command[1:], named) if a.split("=")[0] in OWN and "=" in a]
-    owns = [o for o in owns if os.path.isdir(o)]
+def placed(command):
+    """The command with each file and folder in it as a whole path, so that it means the same wherever it is started. Then these paths, each
+    with its place in the command, and what `ends` says."""
+    here, (end, module) = os.getcwd(), ends(command)
+    until = len(command) if end is None else end
+    gets, words, named = any(called(w) in GETS for w in command[:until]), list(command), []
+    for n, word in enumerate(command):
+        flag, said = re.fullmatch(r"(--?[\w-]+=)?(.*)", word, re.S).groups()
+        path = os.path.expanduser(said)
+        # A package may have the name of a folder that is here. Only what is written as a path is one.
+        if not said or n == 0 and "/" not in word or module and n == until - 1 or gets and 0 < n < until and not re.match(r"[./~]|[^@].*/", said) or not os.path.exists(os.path.join(here, path)):
+            continue
+        path = os.path.normpath(os.path.join(here, path))
+        named.append((n, path))
+        if not os.path.isabs(os.path.expanduser(said)):
+            words[n] = (flag or "") + path
+    return words, named, end, module
+
+
+def made_of(command, run):
+    """What a server's program is, as far as its command says: its files with their content, every place from which it may load more, and the
+    folders that it was given to work in. It starts in `run`, an empty folder that no model can write to, so nothing that a model left where it
+    works can become part of the program."""
+    home, here, (words, named, end, module) = str(Path.home()), os.getcwd(), placed(command)
     first = os.path.abspath(shutil.which(command[0]) or command[0])
-    files, places = [os.path.realpath(os.path.join(at, a)) for at in (here, *owns) for a in named if os.path.isfile(os.path.join(at, a))], {first, os.path.realpath(first), *owns}
-    code = [f for f in files if f.endswith(CODE) or os.access(f, os.X_OK)] + [f for o in owns for f in written(o)]
-    if "/" in command[0] and os.path.isfile(first):
-        with open(first, "rb") as file:
-            code += [os.path.realpath(first)] if first.endswith(CODE) or file.read(2) == b"#!" else []
-    for start in {here, *map(os.path.dirname, code)}:
-        for up in (start, *plain.above(start)):
-            places |= {f"{up.rstrip('/')}/node_modules", *([f"{up.rstrip('/')}/package.json"] if start != here else [])}
+    folders = [(n, os.path.realpath(p)) for n, p in named if os.path.isdir(p)]
+    owns = [p for n, p in folders if end is None or n < end or command[n - 1] in OWN or command[n].split("=")[0] in OWN]
+    local = module and any(os.path.exists(f"{here}/{module.split('.')[0]}{x}") for x in ("", ".py"))
+    if local:  # Python finds a module of this folder only from this folder, so then all of it is the program.
+        owns.append(os.path.realpath(here))
+    files = [os.path.realpath(p) for n, p in named if n and os.path.isfile(p)] + [os.path.realpath(f"{o}/{w}") for o in owns for w in command[1:] if os.path.isfile(f"{o}/{w}")]
+    code = [f for f in files if not f.endswith(DATA)] + [f for o in owns for f in written(o)]
+    if "/" in command[0] and os.path.isfile(first) and called(command[0]) not in RUNS | GETS:
+        code.append(os.path.realpath(first))
+    places = {first, os.path.realpath(first), *owns, *files, *map(os.path.dirname, code), *(f"{home}/{p}" for p in LOADED)}
+    places |= {f"{up.rstrip('/')}/{x}" for up in (str(run), *plain.above(str(run))) for x in SOUGHT}
+    places |= {f"{up.rstrip('/')}/{x}" for at in {*owns, *map(os.path.dirname, code)} for up in (at, *plain.above(at)) for x in ("node_modules", "package.json", ".npmrc", "tsconfig.json")}
     root = os.path.dirname(os.path.dirname(first))
-    places |= {*files, *map(os.path.dirname, code), *(f"{home}/{p}" for p in LOADED), *([root] if os.path.isfile(f"{root}/pyvenv.cfg") else [])}
-    env, made = {}, {}
-    at = next((n for n, a in enumerate(command) if a in ("-m", "-c")), 0)
-    if any(os.path.basename(a).startswith(("python", "pypy")) for a in command[:at]):
-        # Python would look in this folder first, where a model may have written a file of that name. So where it was found counts too.
-        module = command[at + 1].split(".")[0] if command[at] == "-m" and len(command) > at + 1 else None
-        local = [p for p in (f"{here}/{module}", f"{here}/{module}.py") if module and os.path.exists(p)]
-        made["found"] = "here" if local else "installed"
-        places |= {f"{here}/{module}", f"{here}/{module}.py"} if module else set()
-        if local:
-            code += [f for p in local for f in (written(p) if os.path.isdir(p) else [p])]
-        else:
-            env["PYTHONSAFEPATH"] = "1"
-        if local or not (os.path.basename(command[0]).startswith("python") and new_enough(first)):
-            places.add(here)
-    return {**made, **{f: hashlib.sha256(Path(f).read_bytes()).hexdigest() for f in sorted(set(code))}}, sorted(places), list(dict.fromkeys([*owns, *(a for a in named if os.path.isdir(a))])), env
+    places |= {root} if os.path.isfile(f"{root}/pyvenv.cfg") else set()
+    return Made({f: hashlib.sha256(Path(f).read_bytes()).hexdigest() for f in sorted(set(code))}, sorted(places), list(dict.fromkeys([*owns, *(p for _, p in folders)])), words, here if local else str(run))
 
 
-def tools(command, given, wait=WAIT):
+def tools(command, given, wait=WAIT, cwd=None):
     """What the server can do, in its own words."""
     if command and Path(command[0]).name == "npx" and any(x in ("some-server", "some-mcp-server") for x in command):
         raise ValueError("This was a documentation placeholder. No package was started. Use the bundled shop in examples/gate instead.")
     asks = [{"id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "RattleOS", "version": "1"}}}, {"method": "notifications/initialized"}]
     found, cursor = [], None
     env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home()), **given}
-    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env) as server:
+    with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=cwd) as server:
         late = threading.Timer(wait, server.kill)
         late.start()
         try:
@@ -118,7 +171,8 @@ def tools(command, given, wait=WAIT):
                 while "id" in packet:
                     line = server.stdout.readline()
                     if not line:
-                        raise OSError("The server gave no answer.")
+                        lost = called(command[0]) in GETS - {"npx", "bunx", "pnpx", "uvx", "pipx"} and not {w.split("=")[0] for w in command} & set(OWN)
+                        raise OSError("The server gave no answer." + (" It starts in an empty folder, so its command has to name its project, as in uv --directory /servers/shop run shop." if lost and cwd else ""))
                     answer = json.loads(line)
                     if answer.get("id") == packet["id"]:
                         return answer.get("result") or {}
@@ -190,7 +244,7 @@ def main():
             sys.exit(f"There is no {missing[0]} in the environment.")
         servers = [("", " ".join(one), one, {k: os.environ[k] for k in keys})] if one else connected(Path.home())
         if not servers:
-            sys.exit("I found no tool server in Claude Code, Claude Desktop, Cursor or Windsurf. To look at one, write its command: python3 gate.py --look -- python3 examples/gate/shop.py demo-shop.log")
+            sys.exit("I found no tool server in Claude Code, Claude Desktop, Cursor or Windsurf. To look at one, write its command: python3 gate.py --look -- python3 examples/gate/shop.py")
         return look(servers)
     if "--" not in words:
         sys.exit(__doc__.strip())
@@ -206,16 +260,23 @@ def main():
         sys.exit("Write the server's command after the two dashes.")
     if missing := [k for k in args.key if k not in os.environ]:
         sys.exit(f"There is no {missing[0]} in the environment.")
-    home = args.home / hashlib.sha256(json.dumps([os.path.abspath(args.rules), command]).encode()).hexdigest()[:16]
+    try:
+        home = args.home / hashlib.sha256(json.dumps([os.path.abspath(args.rules), placed(command)[0]]).encode()).hexdigest()[:16]
+    except ValueError as error:
+        sys.exit(f"The gate stays shut. {error}")
     seen, again = home / "looked.json", f"Look once, and the rules count until something changes: python3 {ROOT / 'gate.py'} --show {shlex.join([str(args.rules), '--', *command])}"
     try:
         if not args.show:
             args.rules.read_text()
         before = json.loads(seen.read_text()) if seen.is_file() else {}
-        program, places, bases, env = made_of(command)
+        run = Path(os.path.realpath(home)) / "run"
+        run.mkdir(parents=True, exist_ok=True, mode=0o700)
+        (run / "package.json").write_text("{}\n")  # Here npm stops looking further up.
+        program, places, bases, command, cwd = made_of(command, run)
         if before and before["program"] != program and not args.show:  # Before it is started even once.
-            raise ValueError(f"The server's program is another one than when somebody looked. {again}")
-        listed = tools(command, {**{k: os.environ[k] for k in args.key}, **env})
+            other = sorted(f for f in {**before["program"], **program} if before["program"].get(f) != program.get(f))
+            raise ValueError(f"The server's program is another one than when somebody looked, at {', '.join(other[:3])}. {again}")
+        listed = tools(command, {k: os.environ[k] for k in args.key}, cwd=cwd)
         if args.show and not args.rules.exists():
             args.rules.write_text(tryout.begin(listed, os.getcwd() if Path.cwd() not in (Path.home(), Path("/")) else "/your/folder"))
             print(f"There was no {args.rules}, so I wrote one:\n\n{args.rules.read_text()}")
@@ -225,7 +286,6 @@ def main():
         sys.exit(f"The gate stays shut. {error}")
     if args.tryout:
         return print(tryout.report(text, listed))
-    home.mkdir(parents=True, exist_ok=True, mode=0o700)
     # What a person looked at: the sentences, the server's program, and everything that the server says about its tools.
     now = {"rules": hashlib.sha256(text.encode()).hexdigest(), "program": program, "tools": {t["name"]: pin(t) for t in listed}}
     if args.show:
@@ -249,8 +309,8 @@ def main():
         "bases": bases,
         # The gate itself, its record, and what decides whether it is started at all.
         "keep": [str(args.home.resolve()), str(ROOT), *(str(Path.home() / path) for _, path in CLIENTS)],
-        # The server finds its programs, its settings and its folder as if nothing stood before it.
-        "cwd": os.getcwd(), "env": {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home()), **env}, **({"secrets": {k: f"env:{k}" for k in args.key}} if args.key else {})}}))
+        # The server finds its programs and its settings as if nothing stood before it, but it starts in an empty folder.
+        "cwd": cwd, "env": {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home())}, **({"secrets": {k: f"env:{k}" for k in args.key}} if args.key else {})}}))
     os.execv(sys.executable, [sys.executable, str(ROOT / "mcp_gate.py"), str(routes), "tools", "--host-projection"])
 
 

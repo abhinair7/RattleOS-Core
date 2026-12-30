@@ -1,18 +1,5 @@
 'use strict';
 /* Compute: what a model needs, what a server really does, and what machines there are */
-// Compare decimal meter registers at their displayed precision. Never infer resource use from bits or tokens.
-function meterInterval(start, end, hours, limit = '') {
-  function reading(raw) {
-    if (!/^\d{1,12}(?:\.\d{1,3})?$/.test(raw)) throw Error('Use nonnegative readings with up to 12 digits and three decimal places.');
-    const [whole, fraction = ''] = raw.split('.');
-    return Number(whole) * 1000 + Number(fraction.padEnd(3, '0'));
-  }
-  const used = reading(end) - reading(start);
-  if (used < 0) throw Error('The closing reading is lower. Check the meter, units and any reset before comparing.');
-  if (!/^\d{1,6}(?:\.\d{1,3})?$/.test(hours) || Number(hours) <= 0) throw Error('Enter a positive duration in hours, with up to three decimal places.');
-  return { total: used / 1000, average: used / (1000 * Number(hours)), difference: limit === '' ? null : (used - reading(limit)) / 1000 };
-}
-
 function compute(w) {
   const front = standing(w, { label: 'Compute' }); let timer, planned; const saved = key => JSON.parse(localStorage.getItem(key) || '{}');
   const field = (label, props, kind = '') => { const i = props.choices ? h('select', {}, props.choices.map(([v, t]) => h('option', { value: v, selected: v === props.value }, t))) : h('input', { spellcheck: false, autocomplete: 'off', ...props }); return [i, h('label', { class: kind }, label, i)]; };
@@ -30,7 +17,7 @@ function compute(w) {
       const m = found.model, fact = (k, v) => h('span', {}, `${k} `, h('b', {}, v)); info.hidden = false;
       info.replaceChildren(fact('Commit', m.revision.slice(0, 12)), fact('Parameters', `${n(m.params / 1e9)} B`), fact('On disk', `${gb(m.stored)} GB`), fact('Layers', m.layers), fact('Attention', m.attention), m.experts ? fact('Experts', `${m.used} of ${m.experts}`) : '', fact('Precision', m.precision), fact('Context', m.context.toLocaleString()), fact('KV cache per request', `${n(found.each / 1e9, 2)} GB`), ...m.notes.map(t => h('span', { class: 'bad' }, t)));
       const rows = found.rows, table = grid([['Hardware', r => h('a', { href: r.source, target: '_blank', rel: 'noreferrer noopener', title: 'The maker’s own figures', style: 'color:inherit' }, r.name), 'main'], ['GPUs', r => r.count, 'num'], ['Weights', r => gb(r.weights), 'num'], ['KV + reserve', r => gb(r.usable - r.weights - r.spare), 'num'], ['Spare', r => h('span', { class: r.spare < 0 ? 'bad' : '' }, gb(r.spare)), 'num edge'], ['Most at once', r => r.most == null ? '–' : r.most.toLocaleString(), 'num'],
-        ['TTFT ≥', r => r.ttft_ms == null ? '–' : `${n(r.ttft_ms)} ms`, 'num'], ['ITL ≥', r => `${n(r.itl_ms, 2)} ms`, 'num'], ['Tokens/s ≤', r => n(r.rate, 0), 'num'], ['Limit', r => r.bound === 'memory' ? 'Bandwidth' : 'Compute'], ['Rated GPU power', r => r.watts ? `${n(r.watts / 1000)} kW` : '–', 'num'], ['Kernel', r => r.ok ? mark('ok', 'Fits') : mark('bad', `No: ${r.why}`)], ['', r => r.memory && button('Files', () => write(r)), 'acts']], rows, r => r.memory && write(r));
+        ['TTFT ≥', r => r.ttft_ms == null ? '–' : `${n(r.ttft_ms)} ms`, 'num'], ['ITL ≥', r => `${n(r.itl_ms, 2)} ms`, 'num'], ['Tokens/s ≤', r => n(r.rate, 0), 'num'], ['Limit', r => r.bound === 'memory' ? 'Bandwidth' : 'Compute'], ['Power', r => r.watts ? `${n(r.watts / 1000)} kW` : '–', 'num'], ['Kernel', r => r.ok ? mark('ok', 'Fits') : mark('bad', `No: ${r.why}`)], ['', r => r.memory && button('Files', () => write(r)), 'acts']], rows, r => r.memory && write(r));
       out.replaceChildren(table, h('p', { class: 'none' }, 'GB are per GPU. Each row uses the fewest GPUs that meet both targets. Times are floors and throughput is a ceiling, from peak bandwidth and peak dense BF16 rate, with nothing for the network or the engine. A dash means that the maker doesn’t publish the figure. Measure before you buy.'));
       out.mark = r => rows.forEach((x, i) => table.tBodies[0].rows[i].classList.toggle('picked', x === r));
     }
@@ -56,40 +43,6 @@ function compute(w) {
     watch(); return [form, out];
   }
   /* Paid by the token, rented, or bought: what a month costs, and how busy a GPU has to be before it pays */
-  function readings() {
-    const [resource, choose] = field('Meter type', { choices: [['electric', 'Electricity (kWh)'], ['water', 'Water (L)']], value: 'electric' }, 'mid');
-    const form = h('form', { class: 'knobs', autocomplete: 'off' });
-    const result = h('div', { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true' });
-    function prepare() {
-      const electric = resource.value === 'electric', unit = electric ? 'kWh' : 'L';
-      const entry = (label, required = true) => field(label, { type: 'text', inputMode: 'decimal', required }, 'mid');
-      const [start, first] = entry('Opening reading (' + unit + ')'), [end, last] = entry('Closing reading (' + unit + ')');
-      const [hours, period] = entry('Elapsed hours'), [limit, target] = entry('Optional limit (' + unit + ')', false);
-      form.replaceChildren(first, last, period, target, h('button', { class: 'do main', type: 'submit' }, 'Check usage'));
-      result.replaceChildren();
-      form.onsubmit = e => {
-        e.preventDefault();
-        try {
-          const value = input => input.value.trim();
-          const r = meterInterval(value(start), value(end), value(hours), value(limit));
-          const amount = v => v.toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' ' + unit;
-          const verdict = r.difference == null ? '' : r.difference === 0 ? 'Exactly at the limit.' :
-            amount(Math.abs(r.difference)) + (r.difference > 0 ? ' over the limit.' : ' below the limit.');
-          const rate = r.average.toLocaleString(undefined, { maximumSignificantDigits: 4 });
-          result.replaceChildren(h('h3', {}, amount(r.total) + ' used'), h('p', {}, verdict),
-            h('p', {}, electric ? 'Average power was about ' + rate + ' kW.' : 'Average flow was about ' + rate + ' L/h.'),
-            h('p', { class: 'dim' }, 'Based on the readings you entered. The total includes everything on this meter. It cannot isolate one AI request or establish what caused a change.'));
-        } catch (err) { result.textContent = err.message; }
-      };
-    }
-    resource.addEventListener('change', prepare);
-    form.addEventListener('input', () => result.replaceChildren());
-    prepare();
-    return h('div', { class: 'scroll', 'data-secret': 'apart' }, h('div', { class: 'lean' },
-      h('p', {}, 'Use two readings from the same cumulative meter. Set a limit for that interval if you want to check a target. Use a decimal point and no thousands separators.'),
-      h('div', { class: 'knobs' }, choose), form, result,
-      h('p', { class: 'dim' }, 'Manual readings stay in this view. Switching meters clears them.')));
-  }
   function ways() {
     const kept = saved('ways'), form = h('form', { class: 'knobs', onsubmit: e => { e.preventDefault(); go(); } }), out = h('div', { class: 'scroll' }), inputs = {}; let d;
     const usd = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', maximumFractionDigits: v < 100 ? 2 : 0 }).format(v), million = v => `${Number(v.toPrecision(v < 100 ? 2 : 3)).toLocaleString()} million`, part_ = v => `${v < .01 ? 'less than 1' : Math.round(v * 100)}%`;
@@ -106,16 +59,15 @@ function compute(w) {
       const links = [d.prices.rent[hardware], d.prices.buy[hardware], d.prices.power, d.prices.token.find(t => t.model === model)].filter(Boolean).filter((x, i, all) => all.findIndex(y => y.source === x.source) === i);
       out.replaceChildren(h('div', { class: 'lean ways' }, h('h1', {}, `${NAMES[r.best]}.`), h('p', {}, `That is about ${usd(m[r.best])} a month. In comparison, ${other.map(k => `${does[k]} ${usd(m[k])}`).join(', and ')}.`), h('p', {}, even, turn ? ` ${{ token: 'Tokens become', rent: 'Renting becomes', buy: 'Buying becomes' }[turn.to]} the cheapest at about ${million(turn.at * ask.write)} written tokens a month.` : ''),
         curve_(r, ask.write, usd, million), grid([['', k => NAMES[k], 'main'], ['A month', k => usd(m[k]), 'num'], ['A million tokens written', k => usd(r.each[k]), 'num'], ['GPUs', k => k === 'token' ? 'None' : r.cards.toLocaleString(), 'num'], ['Your text', k => k === 'buy' ? 'Stays with you' : 'Is on someone else’s computer']], Object.keys(NAMES)),
-        h('p', {}, ask.watts > 0 ? 'Estimated electricity for owned hardware is ' + n(r.cards * ask.watts * 730 / 1000) + ' kWh per month.' : 'No electricity use is budgeted. Enter watts to include power costs.'),
         r.months && r.best === 'buy' ? h('p', {}, `Against renting, they have paid for themselves after ${many(Math.ceil(r.months), 'month')}.`) : '',
-        h('p', { class: 'dim' }, `Prices were read on ${day(d.prices.read)} at `, links.map((x, i) => [i ? ', ' : '', h('a', { href: x.source, target: '_blank', rel: 'noreferrer noopener' }, x.from.split(/[,:]/)[0])]), `. ${d.prices.buy[hardware] ? '' : 'No seller’s own page gave a price for buying this one, so enter your quote. '}The speed is ${planned ? 'half of what the hardware could do at the very most' : 'yours to enter'}, until you time a real server. The estimate assumes ${n(ask.watts)} W per GPU including its share of the server, for 730 hours. The default is 1.8 times rated GPU power. Nobody’s working time is counted unless you add it.`)));
+        h('p', { class: 'dim' }, `Prices were read on ${day(d.prices.read)} at `, links.map((x, i) => [i ? ', ' : '', h('a', { href: x.source, target: '_blank', rel: 'noreferrer noopener' }, x.from.split(/[,:]/)[0])]), `. ${d.prices.buy[hardware] ? '' : 'No seller’s own page gave a price for buying this one, so enter your quote. '}The speed is ${planned ? 'half of what the hardware could do at the very most' : 'yours to enter'}, until you time a real server. The power is 1.8 times what the GPU draws, for the server around it. Nobody’s working time is counted unless you add it.`)));
     }
     (async () => {
       try { d = await api('/api/desk/ways'); if (!planned) planned = (await api('/api/desk/capacity', { ...START, ...saved('plan') }).catch(() => ({}))).rows; } catch (e) { return out.replaceChildren(h('p', { class: 'none bad' }, e.message)); }
       const name = ({ ...START, ...saved('plan') }).model.toLowerCase(), like = d.prices.token.find(t => name.includes(t.like)) || d.prices.token[0], first = d.hardware.find(c => c.id === planned?.filter(r => r.ok && d.prices.rent[r.id]).sort((a, b) => a.count * d.prices.rent[a.id].hour - b.count * d.prices.rent[b.id].hour)[0]?.id) || d.hardware[0];
       form.append(make('read', 'Read, million tokens a month', num(160), 'mid'), make('write', 'Written, million a month', num(20), 'mid'), make('busy', 'Busiest hour, times the average', num(3.7, 1), 'mid'), make('model', 'Token price of', { choices: [...d.prices.token.map(t => [t.model, `${t.model}, ${t.from}`]), ['', 'Another']], value: kept.model ?? like.model }, 'mid'),
         make('hardware', 'GPU', { choices: d.hardware.map(c => [c.id, c.name]), value: kept.hardware ?? first.id }, 'mid'), make('speed', 'Written a second, by a group', num('', .01), 'mid'), h('button', { class: 'do main' }, 'Compare'),
-        h('details', { class: 'how' }, h('summary', {}, 'Prices and power'), h('div', { class: 'knobs' }, make('read_price', '$ a million read', num(like.read)), make('write_price', '$ a million written', num(like.write)), make('rent', '$ a GPU-hour', num(0)), make('price', '$ to buy a GPU', num('')), make('gpus', 'GPUs in a group', num(1, 1)), make('years', 'Years it is used', num(4, .5)), make('watts', 'W per GPU, with server', num(0)), make('power', '$ a kWh, cooled', num(d.prices.power.kwh)), make('care', '$ a month to run', num(0)))));
+        h('details', { class: 'how' }, h('summary', {}, 'Prices and power'), h('div', { class: 'knobs' }, make('read_price', '$ a million read', num(like.read)), make('write_price', '$ a million written', num(like.write)), make('rent', '$ a GPU-hour', num(0)), make('price', '$ to buy a GPU', num('')), make('gpus', 'GPUs in a group', num(1, 1)), make('years', 'Years it is used', num(4, .5)), make('watts', 'Watts, with server', num(0)), make('power', '$ a kWh, cooled', num(d.prices.power.kwh)), make('care', '$ a month to run', num(0)))));
       if (kept.speed == null) built(); if (!inputs.price.value) put('price', 0); if (inputs.speed.value) go(); else out.replaceChildren(h('p', { class: 'none' }, 'Enter how many tokens a second a group writes. Time a real server shows it.'));
     })(); return [form, out];
   }
@@ -148,11 +100,11 @@ function compute(w) {
   }
   // The answer first: the fitting hardware that draws the least power, for the load that was last planned.
   const START = { model: 'Qwen/Qwen3-32B', prompt: 4096, output: 512, concurrency: 32, ttft_ms: 500, itl_ms: 25, weights: 'published', kv: 'bf16', utilization: .9, reserve_gb: 2, watts: 1200 };
-  const chapters = here => front.chapters([['plan', 'Plan hardware', 'Any model, any load', '', planner, true, true], ['ways', 'Tokens, rent or buy', 'What a month costs in each way', '', ways, true, true], ['readings', 'Meter readings', 'Check electricity or water use against a limit', '', readings, true, true], ['newest', 'New open models', 'Three from December', '', newest, true, true], ['test', 'Time a real server', 'Every token, from a server that runs', '', tester, true, true], ['machines', 'Machines', here ? [here.chip || here.system, here.memory && `${n(here.memory / 2 ** 30, 0)} GiB`].filter(Boolean).join(', ') : 'This computer and your servers', '', fleet, true]]);
+  const chapters = here => front.chapters([['plan', 'Plan hardware', 'Any model, any load', '', planner, true, true], ['ways', 'Tokens, rent or buy', 'What a month costs in each way', '', ways, true, true], ['newest', 'New open models', 'Three from December', '', newest, true, true], ['test', 'Time a real server', 'Every token, from a server that runs', '', tester, true, true], ['machines', 'Machines', here ? [here.chip || here.system, here.memory && `${n(here.memory / 2 ** 30, 0)} GiB`].filter(Boolean).join(', ') : 'This computer and your servers', '', fleet, true]]);
   async function answer() {
     const ask = { ...START, ...saved('plan') }, name = ask.model.split('/').pop();
     try { const { rows } = await api('/api/desk/capacity', ask); planned = rows; const fits = rows.filter(r => r.ok && r.watts && r.spare >= 0).sort((a, b) => a.watts - b.watts), best = fits[0]; if (!best) throw Error(`Nothing we know holds ${name} for ${ask.concurrency} at once with these targets.`);
-      front.say(`${best.count} × ${best.name} runs ${name}.`, `That is enough for ${many(ask.concurrency, 'request')} at once. Its rated GPU power is ${n(best.watts / 1000)} kW, the least of the ${fits.length} that fit, and no first word can come sooner than ${n(best.ttft_ms, 0)} ms.`, button('Change the load', () => front.open('plan'), 'main'), button('What would it cost?', () => front.open('ways'), ''), button('Time a real server', () => front.open('test'), '')); } catch (e) { front.say('What does your model need?', e.message, button('Plan hardware', () => front.open('plan'), 'main')); }
+      front.say(`${best.count} × ${best.name} runs ${name}.`, `That is enough for ${many(ask.concurrency, 'request')} at once. It draws ${n(best.watts / 1000)} kW, the least of the ${fits.length} that fit, and no first word can come sooner than ${n(best.ttft_ms, 0)} ms.`, button('Change the load', () => front.open('plan'), 'main'), button('What would it cost?', () => front.open('ways'), ''), button('Time a real server', () => front.open('test'), '')); } catch (e) { front.say('What does your model need?', e.message, button('Plan hardware', () => front.open('plan'), 'main')); }
   }
   front.picture('/art/servers.jpg'); front.say('What does your model need?', 'Reading the plan…'); chapters(); answer(); api('/api/desk/nodes').then(d => chapters(d.here)).catch(() => {}); addEventListener('focus', answer);
   w.closed = () => { clearTimeout(timer); removeEventListener('focus', answer); };

@@ -279,8 +279,6 @@ class Agents:
         if not company:
             raise ValueError("Set up the company first.")
         chosen = self.desk.chosen(APP, body.get("model"), body.get("consent") is True)
-        if body.get("local_only") is True and (chosen["remote"] or chosen["place"] != "here" or body.get("others")):
-            raise ValueError("This task must use only the selected model on this computer.")
         if chosen["place"] == "cloud":
             raise ValueError("Pick a model on this computer or on your own server.")
         facts, others = body.get("facts") or "", body.get("others") or []

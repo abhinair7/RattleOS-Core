@@ -11,25 +11,8 @@ KEYS = re.compile(
     rb"|(?i:\b(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis[s]?|amqps?|https?)://[^\s/:@]+:[^@\s/]+@)"
     rb"|(?i:\bauthorization[\x22']?\s*[:=]\s*[\x22']?bearer[ \t]+[a-z0-9._~+/-]{16,})"
 )
-FIELDS = {"apikey", "password", "passwd", "clientsecret", "privatekey", "accesstoken",
-          "refreshtoken", "authorization", "secretaccesskey", "awssecretaccesskey", "token",
-          "connectionstring", "databaseurl", "mongouri", "secret", "signingkey"}
 WARNING = ("Export blocked. Remove credentials and private paths, then try again. "
            "If a real credential was already shared, revoke or rotate it.")
-
-def snapshot(name, description, data):
-    pending = [name, description, data]
-    while pending:
-        value = pending.pop()
-        if isinstance(value, dict):
-            for key, item in value.items():
-                if re.sub('[^a-z0-9]', '', key.casefold()) in FIELDS and item is not None and item != "":
-                    raise ValueError(WARNING)
-                pending.extend((key, item))
-        elif isinstance(value, list):
-            pending.extend(value)
-        elif isinstance(value, str) and KEYS.search(value.encode("utf-8", "replace")):
-            raise ValueError(WARNING)
 
 
 def archive_entry(archive, root, name, source):

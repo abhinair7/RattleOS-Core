@@ -23,7 +23,7 @@ import tempfile
 import threading
 import time
 
-from apps import ask, business, decisions, erpcheck, facts, mailreport, mcpdraft, monthly, search
+from apps import ask, business, decisions, facts, search
 from apps.ask import QUESTION
 from apps.figures import FIGURES
 from apps.records import named_in
@@ -33,7 +33,6 @@ from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
 from . import catalog, controls, front, gateway, memory, native, placement, pointing, voice, watch
 from .documents import Documents
-from . import mailreport as mail_workflow, pilot, prediction
 from .asking import Asking
 from .summary import Summaries
 from .agents import Agents
@@ -257,8 +256,6 @@ class Desk:
         if not meant and not (body.get("context") or {}).get("options") and not body.get("into"):
             meant = memory.heard(self, body.get("text"))
         meant = meant or self.ears.meaning(body)
-        if meant["kind"] == "solve" and meant.get("explicit_build"):
-            return meant  # Draft only; the Builder requires a separate build approval.
         if meant["kind"] in ("ask", "solve"):  # The records and documents come before any model, and before building something.
             found = self.asked({"text": meant.get("text") or body.get("text")})
             if found["records"]:
@@ -731,8 +728,6 @@ class Desk:
         """What the page says that a window shows. It is used for one question and not kept."""
         if given is None:
             return None
-        if isinstance(given, dict) and given.get("window") in ("mailreport", "mcpdraft", "predictions"):
-            raise ValueError("This private workspace is not available to the general assistant. Use its local controls.")
         if isinstance(given, dict) and given.get("window") in ("shield", "stick"):
             raise ValueError(f"{'Security' if given['window'] == 'shield' else 'The USB stick'} stays off the assistant’s screen.")
         if not isinstance(given, dict) or not all(isinstance(given.get(k), str) for k in ("window", "name", "text", "picked")) or len(given["text"]) > 12_000 or len(given["picked"]) > 4000:
@@ -1329,7 +1324,7 @@ class Desk:
 
     def get(self, path):
         pages = {
-            "/api/desk/mail-preferences": lambda: mail_workflow.preferences(self), "/api/desk/catalog": lambda: catalog.view(self), "/api/desk/decisions": self.decided,
+            "/api/desk/catalog": lambda: catalog.view(self), "/api/desk/decisions": self.decided,
             "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/rulings": self.rulings, "/api/desk/meter": self.meter.view, "/api/desk/meter/now": self.meter.now,
             "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/upkeep": self.upkeep.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
@@ -1352,10 +1347,7 @@ class Desk:
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/controls": controls.change, "/api/desk/signin": controls.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
-            "/api/desk/company-model": lambda body: engine("company", body, seconds=5),
-            "/api/desk/erp-check": erpcheck.audit,
-            "/api/desk/predict-inspect": prediction.inspect, "/api/desk/predict": lambda body: prediction.run(self, body),
-            "/api/desk/mail-preferences": lambda body: mail_workflow.preferences(self, body), "/api/desk/mail-import": monthly.import_messages, "/api/desk/mail-inspect": mailreport.inspect, "/api/desk/mail-report": mailreport.report, "/api/desk/mail-synthesize": lambda body: mail_workflow.synthesize(self, body), "/api/desk/mcp-draft": mcpdraft.build, "/api/desk/pilot-evaluate": lambda body: pilot.run(self.documents, body), "/api/desk/pilot-suggest": lambda body: pilot.suggest(self.documents, body), "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/pins": self.pins.do,
+            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/pins": self.pins.do,
             "/api/desk/section": self.documents.section,
             "/api/desk/recording": self.documents.recording, "/api/desk/note": self.documents.note, "/api/desk/note-text": self.documents.written, "/api/desk/folder": self.documents.folders.do, "/api/desk/caption": self.documents.caption, "/api/desk/smalls": self.documents.smalls,
             "/api/desk/summary": self.summaries.view, "/api/desk/sum-up": self.summaries.start, "/api/desk/sum-stop": self.summaries.stop,

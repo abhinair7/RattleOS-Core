@@ -31,7 +31,8 @@ for line in sys.stdin:
     elif asked["method"] == "tools/list":
         result = {"tools": TOOLS}
     else:
-        with open(sys.argv[1], "a") as seen:  # What really reached this server.
-            seen.write(json.dumps(asked["params"]) + "\n")
+        if sys.argv[1:]:
+            with open(sys.argv[1], "a") as seen:  # What really reached this server.
+                seen.write(json.dumps(asked["params"]) + "\n")
         result = {"content": [{"type": "text", "text": do(asked["params"]["name"], asked["params"]["arguments"])}]}
     print(json.dumps({"jsonrpc": "2.0", "id": asked["id"], "result": result}), flush=True)

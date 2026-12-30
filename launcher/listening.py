@@ -20,8 +20,6 @@ RATE, LONGEST = 16000, 120
 TIMEOUT = 2.0
 FAILED = "The listening program stopped. Please try again."
 LATE = "The listening program took too long. Please try again."
-# Acoustic context only; not an instruction or a change to the meaning/approval parser.
-COMMAND_VOCABULARY = ("MCP", "Model Context Protocol", "ticketing system", "help desk", "automate my emails", "customer service", "workflow", "knowledge base")
 
 
 def names(state, most=120):
@@ -143,7 +141,7 @@ class Turn:
         try:
             # Even the vocabulary can fill a pipe if the helper hangs before reading it.
             os.set_blocking(self.child.stdin.fileno(), False)
-            self.write(json.dumps({"locale": locale, "names": list(dict.fromkeys([*self.words, *COMMAND_VOCABULARY]))}).encode() + b"\n")
+            self.write(json.dumps({"locale": locale, "names": self.words}).encode() + b"\n")
         except Exception:
             self.close()
             raise

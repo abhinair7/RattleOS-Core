@@ -7,32 +7,10 @@ import unittest
 from unittest.mock import patch
 from zipfile import ZipFile
 
-from apps import mcpdraft
 from infra import export_guard, kit
 
 
 class ExportGuard(unittest.TestCase):
-    def test_nested_credentials_stop_before_generation(self):
-        sentinel = "synthetic-value"
-        values = [{"service": [{"accessToken": sentinel}]}, {"API_KEY": sentinel},
-                  {"uri": "mongodb+srv://" + "test:" + sentinel + "@db.example.invalid"},
-                  {"header": "Authorization: Bearer " + "x" * 32}]
-        with patch.object(mcpdraft.subprocess, "run") as run, patch.object(mcpdraft.tempfile, "TemporaryDirectory") as tmp:
-            for value in values:
-                with self.subTest(field=next(iter(value))), self.assertRaises(ValueError) as caught:
-                    mcpdraft.build(dict(name="get_sample", description="Inventory", data=json.dumps(value)))
-                self.assertEqual(str(caught.exception), export_guard.WARNING)
-                self.assertNotIn(sentinel, str(caught.exception))
-            run.assert_not_called()
-            tmp.assert_not_called()
-
-    def test_description_and_escaped_json(self):
-        token = "ghp_" + "a" * 36
-        for desc, raw in [(token, "{}"), ("Sample", json.dumps([token]).replace("ghp", r"\u0067hp"))]:
-            with self.assertRaisesRegex(ValueError, "Export blocked"):
-                mcpdraft.build(dict(name="get_sample", description=desc, data=raw))
-        export_guard.snapshot("get_stock", "Status", {"token_count": 24, "password_required": True})
-
     def test_archive_rejects_before_writing(self):
         with tempfile.TemporaryDirectory() as folder, ZipFile(io.BytesIO(), "w") as archive:
             root = Path(folder).resolve()

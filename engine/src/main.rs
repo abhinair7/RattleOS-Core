@@ -21,7 +21,6 @@ mod attack;
 mod base;
 mod called;
 mod calls;
-mod company;
 mod cut;
 mod dated;
 mod db;
@@ -156,7 +155,6 @@ fn main() -> ExitCode {
         [serve, folder, port, kernel] if serve == "serve" => port.parse().map_err(|_| "That isn't a port.".to_string())
             .and_then(|port| serve::serve(Path::new(folder), port, Path::new(kernel))).map(|()| Value::Null),
         [door, port] if door == "door" => port.parse().map_err(|_| "That isn't a port.".to_string()).and_then(door::run),
-        [one] if one == "company" => input().and_then(|given| company::run(&given)),
         [tune] if tune == "tune" => tune::run(),
         [split] if split == "split" => split::run(),
         [flow, check] if flow == "flow" && check == "check" => input().and_then(|given| flow::check(&given)),

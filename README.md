@@ -1,74 +1,60 @@
 # RattleOS
 
-## Start
-
-**Stay in your inbox.** [Rattle Companion](companion/README.md) reviews pasted invoice rows beside Gmail, Outlook or your ERP. Try the fictional sample, pick an overdue balance and edit a follow-up. Nothing is sent. Open the extracted index.html directly or load the extension in Chrome or Edge.
-
-**Full desktop on Apple silicon** · [Download the source ZIP](https://github.com/abhinair7/RattleOS-Core/archive/refs/heads/main.zip), unzip it and double-click **RattleOS.command** in Finder. Requires Python 3.9 or later. Leave Terminal open while using Rattle. This is a source launcher, not a signed installer. If macOS blocks it, keep security settings on and use the reviewed source workflow below.
-
-**Already cloned in your home folder?** Run only this block.
-
-```sh
-cd "$HOME/RattleOS-Core" && python3 launch.py
-```
-
-**First time using Git?** Run this instead from the folder where you want the project.
-
-```sh
-git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git && cd RattleOS-Core && python3 launch.py
-```
-
-The browser opens locally. Try the sample company. No account or general-purpose LLM is bundled. Choose a provider later in **AI setup**. Other architectures require Rust. Linux desktop verification is pending. Windows is unsupported.
-
-**Start → Models → Company model** learns short sequences in this tab. Try the fictional handoff and select **Approve and test locally**. See [how learning and deletion work](docs/COMPANY_MODEL.md).
-
-**Browser only** · [Download Rattle Shift](https://github.com/abhinair7/RattleOS-Core/releases/download/shift-v0.2.0-preview.1/Rattle-Shift.zip), unzip and open **Rattle-Shift.html**. This standalone planner needs no Python.
-
-## Try a business decision
-
-**Can the next shift cover demand, and would closing the gap pay off?**
-
-Open **Rattle Shift** from [Releases](https://github.com/abhinair7/RattleOS-Core/releases), or [build it locally](examples/decision/README.md). One CSV stays in your browser. Rattle checks case counts, fits a demand model and tests it against three simple alternatives. Change the available power, shift length or costs to see what would actually help.
-
-In the fictional example, 8 cases hold 96 units. Energy limits the shift to another 100. Expected demand is 217. The gap represents **$3,780 in potential sales**. At $100 per extra unit and $2,000 in setup costs, filling it would **lose $320** on those assumptions. Try changing the setup cost before approving anything.
-
-**Which order comes first?** The [original offline replay](https://github.com/abhinair7/RattleOS-Core/releases/tag/decision-demo-v0.1.0-preview.1) shows when a better ranking helps. On fictional records, reviewing one order per day flagged 10 of 11 delays versus 6 in file order. With two reviews both methods flagged all 11.
-
-[Real transformer sensor experiments](docs/PREDICTIONS.md#test-outside-the-selection-period) · [Start the desktop](#start) · [Run the examples](docs/PREDICTIONS.md)
-
-**Bring your own question.** Forecast demand from a dated CSV, [check messy ERP records](docs/PREDICTIONS.md#which-records-can-we-trust), [check a customer reply over MCP](#check-a-customer-reply-over-mcp) or [collect a month of email findings](#monthly-reports-from-a-synced-mailbox).
-
-## What can an agent change?
-
-Predictions are for review. For actions, run RattleOS between your agents and their tools. A small kernel written in [Rattle](https://github.com/anthropics/rattle) enforces the decision rules. Read the [security boundaries](#what-you-can-rely-on-and-what-not) before connecting real systems.
+**Tell an AI what it may do, the way you would tell a new colleague. A small kernel, written in [Rattle](https://github.com/anthropics/rattle) with machine-checked proofs, holds it to that.**
 
 <img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
-**Would you let $142 through?** A shop starts the day at $120. You let an assistant change prices by 10%. It raises the price to $130, then asks for $142. Both increases are under 10% individually. Together they exceed the daily limit.
-
-RattleOS sits between an AI and its tools over MCP. Optional developer demo from the project folder. Run the real gate against a disposable shop with scripted requests. No account, desktop or model is needed.
+It stands between any AI and the tools you connect to it over MCP, and needs no desktop, no model and no account. See it happen, in about a second:
 
 ```sh
+git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
+cd RattleOS-Core
 python3 examples/gate/try.py
 ```
 
 An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust.
 
-The shop confirms $130. Run `python3 examples/gate/try.py --limit 20` to see $142 go through. The script checks the shop’s write log against the decisions and reads the final price back.
+### On your own tools
 
-For an **offline replay**, open `examples/gate/index.html` in a browser from the downloaded folder. Switch between 5%, 10% and 20% and inspect the recorded decisions. Rebuild the recordings with `python3 examples/gate/capture.py` and check them with `python3 -m unittest tests.test_example`.
+**1. See what your AI could do today.** This asks the servers that Claude Code, Claude Desktop, Cursor or Windsurf already start what they can do, and calls none of their tools.
 
-### Optional developer setup
+```console
+$ python3 gate.py --look
+shop, in Claude Code
+  Delete   delete_everything
+  Change   set_price
+  Read     price
 
-**The shop test ends at $130.** Nothing else is required. No Claude Code registration is needed. If you copied the old placeholder into Claude Code, verify the local entry named `shop` points to `some-server` before removing it with `claude mcp remove shop --scope local` from that project.
-
-To inspect the bundled disposable shop, run this from the project root. The gate starts the named program, so use only trusted local programs.
-
-```sh
-python3 gate.py --look -- python3 examples/gate/shop.py demo-shop.log
+Of 3 tools, 1 can delete, 1 can change.
 ```
 
-For a real integration, use the trusted server's actual command after the separator. Review generated rules with `--show`, test them with `--try`, then configure the client. Never paste sample output or source code into Terminal.
+**2. Let it write your first rules.** The shop here is a small made-up one that comes with RattleOS. Put your own server's command in its place. The decision is made, and each one says why. You only change what you disagree with. If a tool reads files, it is held to the folder you are in, and one that opens web addresses stays closed, because both can leak what you have.
+
+```console
+$ python3 gate.py --show rules.txt -- python3 examples/gate/shop.py
+# Reading is allowed, because it changes nothing.
+The assistant may read anything.
+
+# Everything else is off until somebody needs it, because a mistake there costs money, data or trust.
+# To allow one of these, change its limit to yours and take the # away:
+# It may set the price by up to 10 percent.
+```
+
+**3. Try to break them.** It attacks your rules on your own tools, says what would still get through, and offers a sentence that was tried and stops it. No attempt reaches the server. This is what it says when somebody allowed `set_price` without a limit:
+
+```console
+$ python3 gate.py --try rules.txt -- python3 examples/gate/shop.py
+Tried 7 ways to break these rules with 3 tools. 1 got through.
+
+  set_price  any price, such as 1,000,000
+             To stop it: It may set the price up to 100 each.
+```
+
+**4. Put it in front of the server.** In Claude Code, for example:
+
+```sh
+claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- python3 "$PWD/examples/gate/shop.py"
+```
 
 ### What you can rely on, and what not
 
@@ -78,6 +64,7 @@ For a real integration, use the trusted server's actual command after the separa
 - **The kernel compares each amount with its limit**, by a decision rule that has a machine-checked proof. [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
 - **Rules count once a person has looked at them.** If the file changes, or the server's program, or what it says about its tools, nothing starts until you ran `--show` again.
 - **It keeps an AI away from what holds it.** No sentence lets it write to the rules, the gate, the folder of the server's program, or settings that start programs by themselves, such as `.mcp.json`, `.claude` and `.git`.
+- **A server starts in an empty folder of its own**, so nothing that an AI wrote can slip into its program. Files and folders in its command are found as before. A project is named, as in `uv --directory /servers/shop run shop`.
 - **It holds what passes through it.** An AI that also has a shell or another server can go around it. It believes what a server says about its own tools, and the server itself isn't locked in here. In the desktop it is. A tool that runs commands can do anything, so `--try` names it.
 - **It is young.** It was tried with small servers of its own and not yet by a company. If you find a way around a sentence, [say so](https://github.com/abhinair7/RattleOS-Core/issues).
 
@@ -125,13 +112,24 @@ Four parties share the work of running the company, and none can do another's pa
 
 ![A model proposes a call to the gate. The gate asks the Rattle kernel, writes the call down, and passes it on only after a yes](docs/design.svg)
 
-The [release_data rule](kernel/sys_gate.rt) allows local use and requires consent and nonprivate data for remote release.
+This is the rule for whether something may leave the computer, as it stands in [`kernel/sys_gate.rt`](kernel/sys_gate.rt). The line that begins with `ensures` is what the proof has to show for every input there is, and the proof build fails if it can't:
+
+```rust
+/// Allow local use. Remote release requires consent and nonprivate data.
+#[total]
+pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
+    ensures { result ≡ specs.gate.release_data private remote consent }
+{
+    if remote == 0 { 1 } else
+    if remote == 1 && consent == 1 && private == 0 { 1 } else { 0 }
+}
+```
 
 **Why GitHub shows Python and Rust, and no Rattle.** GitHub doesn't know the language yet, so it counts the kernel as Rust. The kernel is also small on purpose: under 1,000 lines of Rattle, with another 600 for its specifications and proofs. What you have to trust should be short enough to read in an afternoon. Python and Rust gather the facts and do the work, and the kernel says yes or no. Those facts are tested, not proven, so a wrong fact can still lead to a wrong yes.
 
 ### The whole of it
 
-The same rules sit beneath the local desktop, command-line tools and agent workflows. [See how to run the checks](CONTRIBUTING.md) or [inspect the latest runs](https://github.com/abhinair7/RattleOS-Core/actions).
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,186 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 
@@ -139,62 +137,15 @@ No model reliably tells an order in a document from yours. So RattleOS doesn't a
 
 Around that kernel stands a desktop where a company runs its AI. It works without a network, and most of it without any model. It is for any company: say what yours does, and **Where AI pays** works out what to begin with, for 135 lines of work from data center cooling to dental offices. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
 
-The daily workspace can also propose a concrete opportunity from the records already present, such as a read-only customer-service copilot. It explains what knowledge is missing, lets you compare illustrative local and cloud inference workloads, and prepares a pilot in Agents. It does not claim live telephony integration, actual savings or a provider benchmark. Test against held-back cases before deploying.
-
-**Measure before using AI on a call.** The customer-service opportunity includes local typed source lookup and a knowledge-readiness evaluation on questions you hold back. Compare BM25 and RattleOS results, exact supporting quotations, missing evidence and local latency. It reads only selected current documents permitted for Agents. It cannot make a call or change a record.
-
-Run the synthetic three-domain evaluation with `python3 examples/pilot/run.py` and paired gate comparisons with `python3 examples/pilot/governance.py` and `python3 examples/pilot/budget.py`. See [the research evaluation laboratory](docs/RESEARCH.md) for methodology, results and limitations.
-
-**Start from an outcome.** Home offers demand forecasts, order risk, monthly email findings, ticketing, workflow creation, customer-service assistance, MCP creation, and industry-specific opportunity discovery. Type or speak the goal. The ticketing path builds a local table and workflow after review. The MCP path generates and tests an explicitly supplied read-only JSON snapshot. The monthly email path filters imported body/subject/sender/date data, remembers sender selection only on request, and optionally drafts an executive synthesis using a model on this computer. For a synced mailbox, use the local command below.
-
-### Check a customer reply over MCP
-
-A customer asks about a refund. Three assistants say the receipt is optional. Your handbook says it is required. RattleOS compares each proposed reply with complete quotes retrieved from the records you selected. Repeated claims carry no extra weight.
-
-Run a disposable example with four scripted drafts. It starts the real MCP process, checks its answers and tries to read outside the allowed scope. Start with `make host` on machines without a supported prebuilt host.
+## Start
 
 ```sh
-python3 examples/pilot/support.py
+git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
+cd RattleOS-Core
+python3 launch.py
 ```
 
-On Home, open the customer service pilot, choose the approved documents, and try a typed customer question. **Check proposed replies** accepts up to four single-line drafts. **Read nearby text** shows conditions on the same page. An exact quote can still be wrong for the customer. A paraphrase may be accurate but will stay unconfirmed. Search can miss exceptions.
-
-**Use this lookup in a workflow** shows commands for eligible documents. Use your company's actual IDs in place of 7. For a nondefault company, put `--home /path/to/company-root` before `evidence`.
-
-```sh
-./rattleos evidence --document 7 --json < question.txt
-./rattleos evidence --document 7 --check --json < drafts.json
-./rattleos evidence --document 7 --mcp
-```
-
-The first command takes one question on stdin. The second accepts this input shape in `drafts.json`.
-
-```json
-{"question":"Refund requests?","drafts":["Refund requests need a receipt.","A receipt is optional."]}
-```
-
-The last command speaks MCP over standard input and output to a trusted client. It exposes only `check_support_evidence` with a question and optional drafts. The operator fixes the allowed documents at startup. The caller cannot supply paths, document IDs, tool destinations or approval decisions. The result includes `outcome` (excerpt, review or no_match), sources and `requires_review: true`. Neither a quote nor a successful tool call grants permission to send.
-
-Treat stdout as disclosure to the caller. Connect only a client you trust with the selected material. Each lookup checks current versions, agent read permissions and release policy. Local-only documents stay in the desktop. An AI stop, a company seal or model restrictions block external lookup. The server opens no listening port, calls no model and saves no chat history. Place it behind the gate for client-specific rules and audit records. Treat all returned source text as untrusted data.
-
-### Build a historical price tool
-
-Choose **Build an MCP tool** and **OpenBB · Daily prices**. Replace the fictional example with an approved export containing provider, symbol, currency and daily results. Use dates in YYYY-MM-DD format and numeric open, high, low and close values. Volume is optional. Review the normalized rows and date range before downloading the local read-only server. It embeds the data you supply. It cannot authenticate its source, fetch live prices, access accounts or trade.
-
-### Monthly reports from a synced mailbox
-
-Keep using Gmail, Outlook or any client that can export messages. In the desktop, choose **Email files or CSV** and open one UTF-8 CSV or up to 100 saved `.eml` messages, up to 1 MB combined. Choose the month and people. The report shows which selected senders are missing, even if they never appear in the export. Check the plain-text records before relying on a summary. RattleOS needs no access to your inbox for this workflow.
-
-For repeat reports, point the command at a dedicated, locally synced Maildir containing `cur` and `new`. Preview counts first. Repeat `--sender` for each person.
-
-```sh
-python3 -m apps.monthly "$HOME/Mail/Findings" --sender analyst@example.com --preview
-python3 -m apps.monthly "$HOME/Mail/Findings" --sender analyst@example.com --save-to "$HOME/PrivateReports"
-```
-
-The command defaults to the previous calendar month, including across a year boundary. For recurring use, run the second command monthly from this directory with your existing scheduler after sync. It installs no job. Use `--month YYYY-MM` for a specific month. Each JSON file is private to its owner by default and existing files are never replaced. Keep the output outside shared folders. A missing sender, an empty selection, a skipped file or a missing plain-text body blocks automatic saving. Check the preview and narrow the folder if needed.
-
-This reads local message files only. It uses the stated From address and message date, which do not authenticate a sender or prove completeness. It ignores attachments and HTML, makes no network calls and sends nothing. Limit the folder to 5,000 messages of at most 1 MB each. The selection must fit one million characters.
+No account, no key and no sign-up. It opens in your browser with a made-up company to try, and everything stays on this computer. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
 
 ## Works with
 
