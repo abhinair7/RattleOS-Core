@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import secrets
 import time
-from typing import Any, Awaitable, Callable, Dict, Optional
+from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
@@ -61,6 +61,17 @@ async def written(request: Request, go: Callable[[Request], Awaitable[Response]]
 @app.get("/", include_in_schema=False)
 def page() -> FileResponse:
     return FileResponse(Path(__file__).resolve().parents[2] / "web/index.html", headers={"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
+
+
+@app.get("/review", include_in_schema=False)
+def review() -> FileResponse:
+    return FileResponse(Path(__file__).resolve().parents[2] / "web/review.html", headers={"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
+
+
+@app.get("/waiting", dependencies=[Depends(person)])
+def waiting() -> List[Dict[str, Any]]:
+    """What an agent wants to change, for the one who decides."""
+    return [{"ticket": w.ticket, "about": desk.tools[w.tool].about, "given": w.given} for w in list(desk.waiting.values())]
 
 
 @app.get("/health")

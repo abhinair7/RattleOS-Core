@@ -2,7 +2,6 @@
 
 Exact    reads every row. Right for some hundred thousand passages, and what the others are measured against.
 Faiss    the same in fast C++, in the memory of one process.
-Chroma   keeps the rows in a folder, for one service.
 Weaviate a server of its own, for several services at once, with search by words and by meaning together."""
 
 from __future__ import annotations
@@ -53,21 +52,6 @@ class Faiss:
     def search(self, row: Rows, text: str, most: int) -> Hits:
         scores, ids = self.index.search(row.reshape(1, -1), most)
         return [(int(i), float(s)) for i, s in zip(ids[0], scores[0]) if i >= 0]
-
-
-class Chroma:
-    def __init__(self, folder: str, name: str = "passages") -> None:
-        import chromadb
-
-        self.collection: Any = chromadb.PersistentClient(path=folder).get_or_create_collection(name)
-
-    def add(self, ids: Sequence[int], rows: Rows, texts: Sequence[str]) -> None:
-        self.collection.upsert(ids=[str(i) for i in ids], embeddings=rows.tolist(), documents=list(texts))
-
-    def search(self, row: Rows, text: str, most: int) -> Hits:
-        found = self.collection.query(query_embeddings=[row.reshape(-1).tolist()], n_results=most, include=["distances"])
-        # It gives squared distances. For rows of length one, that is 2 - 2 * similarity.
-        return [(int(i), 1.0 - d / 2.0) for i, d in zip(found["ids"][0], found["distances"][0])]
 
 
 class Weaviate:

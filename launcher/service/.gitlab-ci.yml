@@ -1,0 +1,21 @@
+# The same checks as on GitHub. The image is only built from the main branch, and carries the commit as its name.
+stages: [test, image]
+test:
+  stage: test
+  image: python:3.12-slim
+  variables: { PYTHONPATH: src }
+  script:
+    - pip install "pydantic>=2" numpy fastapi uvicorn httpx pytest mypy pip-audit
+    - mypy
+    - pytest
+    - python -m service.evaluate company/cases.jsonl company/papers.jsonl
+    - pip-audit
+image:
+  stage: image
+  image: docker:27
+  services: ["docker:27-dind"]
+  rules: [{ if: "$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH" }]
+  script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+    - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA" .
+    - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHA"

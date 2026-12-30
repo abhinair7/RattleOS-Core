@@ -516,7 +516,30 @@ def said_mix(text):
     return (products, limits) if products and limits else None
 
 
+THREE = re.compile(r"([A-Za-z][\w ’'&/]{1,40}?)[:, ]+(\d+(?:\.\d+)?) ?(?:-|/|to) ?(\d+(?:\.\d+)?) ?(?:-|/|to) ?(\d+(?:\.\d+)?)\b")
+
+
+def estimate(text):
+    """Tasks with three numbers each: the good case, the likely one and the bad one. What goes wrong in one often goes wrong in the next, so they aren't added up as if they were independent."""
+    unit = re.search(r"(?i)\b(day|week|hour|month)s?\b", text)
+    tasks = [(m[1].strip(), *(float(m[i]) for i in (2, 3, 4))) for m in THREE.finditer(re.sub(r"(?i)^.*?\bestimat\w*\b[^:]*:", "", text))]
+    if not unit or not re.search(r"(?i)\bestimat|how long|\bpert\b", text) or len(tasks) < 2 or any(not a <= b <= c for _, a, b, c in tasks):
+        return None
+    mean = [.3 * a + .4 * b + .3 * c for _, a, b, c in tasks]  # Swanson's rule: the good and the bad case happen about one time in ten each.
+    sds = [sqrt(.3 * (a - m) ** 2 + .4 * (b - m) ** 2 + .3 * (c - m) ** 2) for (_, a, b, c), m in zip(tasks, mean)]
+    sd = sqrt(sum(s * s for s in sds) / 2 + sum(sds) ** 2 / 2)  # Half of what delays one delays all.
+    likely, whole = sum(b for _, _, b, _ in tasks), sum(mean)
+    promise = whole + .8416 * sd
+    late = 1 - NORMAL.cdf((likely - whole) / sd) if sd else 0
+    word = lambda x: f"{num(x, 0 if x >= 10 else 1)} {unit[1].lower()}{'' if round(x, 1) == 1 else 's'}"  # noqa: E731
+    risky = max(zip(sds, tasks))[1][0]
+    return f"Promise {word(promise)}, and expect {word(whole)}.", [*[(name, word(m)) for (name, *_), m in zip(tasks, mean)], ("The likely numbers alone", f"{word(likely)}, and you would be late {round(10 * late)} times out of 10"),
+            ("Do first", f"{risky[0].upper()}{risky[1:]}, since nobody knows less about any other")], "Your low and high numbers count as what happens one time in ten each, and half of what delays one task delays the others. Both are assumptions, so hold them against your last five projects. The promise is kept four times out of five."
+
+
 def special(text):
+    if done := estimate(text):
+        return "estimate", "manager", done
     """Calculations that take a row of numbers or pairs instead of a few named ones."""
     if re.search(r"(?i)control (?:chart|limits?)|in control|is (?:it|this|the process) stable", text) and len(row := listed(text, r"values?|data|measure\w*|readings?|limits?|for|:")) >= 4:
         return "chart", "production", chart(row)

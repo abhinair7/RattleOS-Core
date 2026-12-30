@@ -11,7 +11,7 @@ import re
 import secrets
 
 from apps import business
-from . import ads, aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, instinct, jobs, known, ontology, reckon, release, sales, stack, trouble
+from . import ads, aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, instinct, jobs, known, ontology, reckon, release, sales, stack, steps, trouble
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -319,6 +319,8 @@ def do(desk, body):
         whole, at = str(body.get("text") or "")[:30_000], body.get("room")
         if a := ads.answer(whole):
             return {**a, "room": experts.GUEST + "ads"}
+        if a := steps.answer(whole):  # Before a failed log, since a table of steps has failures in it too.
+            return {**a, "room": "data" if any(r["id"] == "data" for r in rooms(desk)) else None}
         if a := trouble.answer(whole) or factcheck.answer(desk, whole):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None) if a["id"] == "trouble" else None}
         if jobs.wanted(whole):  # What a company looks for in a person is what it can't do yet.

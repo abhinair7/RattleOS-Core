@@ -6,7 +6,7 @@ authors = []
 packages = [{ include = "service", from = "src" }]
 
 [tool.poetry.dependencies]
-python = ">=3.10,<3.14"
+python = ">=3.11,<3.14" # Below 3.11 there are no repaired versions of Pillow, filelock and pyarrow.
 pydantic = "^2"
 numpy = "*"
 fastapi = "*"
@@ -17,17 +17,13 @@ uvicorn = "*"
 optional = true
 [tool.poetry.group.embed.dependencies]
 torch = "*"
-transformers = "*"
+transformers = ">=5.25.0"
+filelock = ">=4.3.0"
 
 [tool.poetry.group.faiss]
 optional = true
 [tool.poetry.group.faiss.dependencies]
 faiss-cpu = "*"
-
-[tool.poetry.group.chroma]
-optional = true
-[tool.poetry.group.chroma.dependencies]
-chromadb = "*"
 
 [tool.poetry.group.weaviate]
 optional = true
@@ -41,6 +37,7 @@ langgraph = "*"
 langgraph-checkpoint-sqlite = "*"
 langchain-openai = "*"
 llama-index-core = "*"
+pillow = ">=13.0.0"
 llama-index-llms-openai-like = "*"
 llama-index-embeddings-huggingface = "*"
 crewai = "*"
@@ -55,7 +52,8 @@ scikit-learn = "*"
 msgspec = "*"
 pyspark = "*"
 ray = { version = "*", extras = ["data"] }
-apache-airflow = "^3"
+apache-airflow = "^3.4.1"
+pyarrow = ">=26.0.1"
 metaflow = "*"
 
 [tool.poetry.group.cloud]
@@ -63,7 +61,7 @@ optional = true
 [tool.poetry.group.cloud.dependencies]
 google-cloud-bigquery = { version = "*", extras = ["pandas"] }
 google-cloud-pubsub = "*"
-snowflake-connector-python = { version = "*", extras = ["pandas"] }
+snowflake-connector-python = { version = ">=4.8.1", extras = ["pandas"] }
 
 [tool.poetry.group.aws]
 optional = true

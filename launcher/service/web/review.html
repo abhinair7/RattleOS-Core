@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>What waits for you</title>
+<style>
+  body { font: 18px/1.5 system-ui; max-width: 40rem; margin: 12vh auto; padding: 0 1rem }
+  article { border-top: 1px solid #ccc; padding: 1.2rem 0 }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem 1.2rem; margin: .5rem 0 1rem }
+  dt { color: #555 } dd { margin: 0; overflow-wrap: anywhere }
+  button { font: inherit; padding: .5rem 1.2rem; margin-right: .6rem }
+</style>
+<h1>What waits for you</h1>
+<div role="status"></div>
+<main></main>
+<script type="module">
+  // This takes the token of a person, and never the one that an agent has. Everything is put in as text.
+  const token = sessionStorage.person ||= prompt('Your own token') ?? '', who = localStorage.who ||= prompt('Your name, for the log') ?? '', [out, all] = [document.querySelector('[role=status]'), document.querySelector('main')];
+  const make = (tag, ...inside) => { const e = document.createElement(tag); e.append(...inside); return e; };
+  const call = async (way, method = 'GET') => {
+    const r = await fetch(way, { method, headers: { Authorization: `Bearer ${token}` } });
+    if (r.status === 401) { delete sessionStorage.person; throw new Error('That token isn’t right. Load the page again.'); }
+    if (r.status === 404) throw new Error('Somebody decided that already.');
+    if (!r.ok) throw new Error(`The service answered ${r.status}.`);
+    return r.json();
+  };
+  const show = async () => {
+    const waits = await call('waiting');
+    all.replaceChildren(...waits.map(w => {
+      const buttons = [['Yes, do it', true], ['No', false]].map(([word, yes]) => {
+        const b = make('button', word);
+        b.addEventListener('click', async () => {
+          buttons.forEach(x => { x.disabled = true; });  // One click counts once.
+          try { await call(`decide/${encodeURIComponent(w.ticket)}?yes=${yes}&who=${encodeURIComponent(who)}`, 'POST'); out.textContent = yes ? 'Done.' : 'It won’t be done.'; } catch (e) { out.textContent = e.message; }
+          show().catch(e => { out.textContent = e.message; });
+        });
+        return b;
+      });
+      return make('article', make('strong', w.about), make('dl', ...Object.entries(w.given).flatMap(([k, v]) => [make('dt', k.replaceAll('_', ' ')), make('dd', typeof v === 'object' ? JSON.stringify(v) : String(v))])), ...buttons);
+    }));
+    if (!waits.length) all.replaceChildren(make('p', 'Nothing.'));
+  };
+  show().catch(e => { out.textContent = e.message; });
+</script>

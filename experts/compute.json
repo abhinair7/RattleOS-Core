@@ -7,7 +7,7 @@
   "compute"
  ],
  "good": "Data centers, networks, inference and uptime",
- "words": "data ?cent(?:er|re)s?|kubernetes|servers?|cloud provider|networks?|latency|inference provider|telecom\\w*|\\bSLOs?\\b|\\bGPU cloud",
+ "words": "data ?cent(?:er|re)s?|kubernetes|servers?|cloud provider|networks?|latency|inference provider|telecom\\w*|\\bSLOs?\\b|\\bGPU cloud|\\bIoT\\b|eSIMs?|firmware",
  "never": "Changes to running systems go through whoever is on call.",
  "covers": [
   "CKA (CNCF)",
@@ -33,7 +33,12 @@
   "How fast it feels: Two numbers count: the seconds until the first word, and the words a second after it. Look at the slowest five in a hundred, with as many people at once as you expect and texts as long as yours. An average hides those who gave up.",
   "AWS: Files go to S3 with public access blocked, and machines into a private network without an address of their own. A security group lets in only what must come, and a role gives each machine its rights, so no key lies on it. Set an alarm on the bill on the first day, and switch off what nobody uses at night.",
   "Google Cloud: Cloud Run runs a container and goes to zero when nobody asks. Pub/Sub carries news between programs and may bring it twice. BigQuery is for questions over many rows, not for single records. Give each service an account of its own with the one right it needs, and no key files.",
-  "A lower AWS bill: Look at the bill by service first, for three of them make up most of it. Switch off what runs at night for nobody. Then NAT gateways, logs that are kept forever, and disks without a machine. Then smaller machines, ARM where it runs, and only at the end a commitment for a year. For models: a smaller one for easy cases, and a cache."
+  "A lower AWS bill: Look at the bill by service first, for three of them make up most of it. Switch off what runs at night for nobody. Then NAT gateways, logs that are kept forever, and disks without a machine. Then smaller machines, ARM where it runs, and only at the end a commitment for a year. For models: a smaller one for easy cases, and a cache.",
+  "Putting devices into service: Give each a key of its own, never one for all. Register it, activate its SIM, wait for its first contact, send its settings: each step asks first whether it’s done already, so that running it twice does no harm. Twenty go ahead, and the rest wait for them. A device is in service once it has reported twice by itself.",
+  "The end of a device: Take away its key first, then end its SIM, then delete its data, and write down who did it. Go through the list each month for SIMs that cost money while their device has been silent for thirty days. A device that was replaced and still holds a working key is an open door.",
+  "A device that doesn’t connect: Ask in this order. Is it known to the network at all? Is its data session open? Does anything come through? Behind the first is mostly a SIM that isn’t active or may not roam, behind the second a wrong APN, behind the third a firewall. After an outage let devices come back at random times, or they all call at once.",
+  "Updates over the air: One in a hundred first, then a day of waiting. Keep the old version in a second place, so that a device that doesn’t start goes back by itself. Sign each update and let the device check it. Stop as soon as fewer report than the day before, and don’t update on a weak battery.",
+  "Telemetry of a fleet: Measure each step from its beginning to its end, and look at the slowest one in twenty and not at the average. Then split those that failed by firmware, carrier, place and batch. Mostly one of them explains it. Silence is a signal too, so count who should have reported and didn’t."
  ],
  "first": "What runs, what does it have to hold, and what was the last failure?",
  "limits": [
@@ -51,6 +56,11 @@
   "How fast it feels": "latency first token ttft slow answer load test percentile",
   "AWS": "aws ec2 s3 vpc subnet security group iam networking",
   "Google Cloud": "gcp google cloud run pub/sub pubsub bigquery",
-  "A lower AWS bill": "lower aws bill cost costs cut reduce cloud spend save"
+  "A lower AWS bill": "lower aws bill cost costs cut reduce cloud spend save",
+  "Putting devices into service": "put thousand devices service provision provisioning onboarding rollout iot",
+  "The end of a device": "life lifecycle end retire decommission replace device devices iot",
+  "A device that doesn’t connect": "device not connect connects connection offline sim apn roaming connectivity telecom",
+  "Updates over the air": "ota firmware update updates devices over air",
+  "Telemetry of a fleet": "telemetry fleet devices bottleneck analyze iot data"
  }
 }

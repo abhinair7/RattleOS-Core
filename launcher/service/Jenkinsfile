@@ -1,0 +1,18 @@
+// The same checks as on GitHub, for Jenkins with the Docker Pipeline plugin.
+pipeline {
+  agent { docker { image 'python:3.12-slim' } }
+  options { timeout(time: 20, unit: 'MINUTES') }
+  environment {
+    HOME = "${env.WORKSPACE}"
+    PYTHONPATH = 'src'
+  }
+  stages {
+    stage('Test') {
+      steps {
+        sh 'python -m venv .venv && . .venv/bin/activate && pip install "pydantic>=2" numpy fastapi uvicorn httpx pytest mypy pip-audit'
+        sh '. .venv/bin/activate && mypy && pytest && pip-audit'
+        sh '. .venv/bin/activate && python -m service.evaluate company/cases.jsonl company/papers.jsonl'
+      }
+    }
+  }
+}

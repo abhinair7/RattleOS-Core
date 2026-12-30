@@ -29,6 +29,7 @@ def test_nobody_gets_in_without_a_token(client):
     assert client.post("/ask", json={"text": "How long?"}).status_code == 401
     assert client.post("/decide/x?yes=true&who=a", headers={"Authorization": "Bearer t"}).status_code == 401  # An agent's token doesn't say yes.
     assert client.post("/decide/x?yes=true&who=a", headers={"Authorization": "Bearer p"}).status_code == 404
+    assert client.get("/waiting", headers={"Authorization": "Bearer t"}).status_code == 401 and client.get("/waiting", headers={"Authorization": "Bearer p"}).json() == []
 
 
 def test_the_papers_still_answer_when_the_model_is_silent(client):

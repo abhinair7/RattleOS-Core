@@ -24,12 +24,12 @@ def test_the_right_page_comes_first():
     assert found[0].passage.paper == "Quality.txt"
 
 
-@pytest.mark.parametrize("name", ["Faiss", "Chroma"])
+@pytest.mark.parametrize("name", ["Faiss"])
 def test_every_store_finds_what_the_exact_one_finds(name, tmp_path):
-    pytest.importorskip({"Faiss": "faiss", "Chroma": "chromadb"}[name])
+    pytest.importorskip({"Faiss": "faiss"}[name])
     rows = Words(64)([f"word{i} word{i % 7} word{i % 3}" for i in range(200)])
     ids, texts = list(range(200)), [""] * 200
-    exact, other = stores.Exact(), stores.Faiss(64) if name == "Faiss" else stores.Chroma(str(tmp_path))
+    exact, other = stores.Exact(), stores.Faiss(64)
     exact.add(ids, rows, texts)
     other.add(ids, rows, texts)
     want, got = exact.search(rows[5], "", 5), other.search(rows[5], "", 5)

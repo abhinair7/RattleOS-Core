@@ -14,7 +14,7 @@ PYTHONPATH=src poetry run python -m service.load http://127.0.0.1:11434/v1 MODEL
 |---|---|
 | `chunks.py` | Papers become passages that keep their page |
 | `embed.py` | Passages become numbers, by their words or with PyTorch and Transformers |
-| `stores.py` | Finds the nearest passages: exact, or with FAISS, Chroma or Weaviate |
+| `stores.py` | Finds the nearest passages: exact, or with FAISS or Weaviate. Chroma is left out on purpose: on December 30, 2026 its server had two critical holes without a repaired version |
 | `rag.py` | Answers from what was found, and names the page |
 | `model.py` | One way to ask any model: on this computer, from Claude, or from others. `MODEL` and `MODEL_ADDRESS` choose it |
 | `guard.py` | Takes out personal data before a model outside sees it, and checks what comes back |
@@ -44,9 +44,16 @@ PYTHONPATH=src poetry run python -m service.load http://127.0.0.1:11434/v1 MODEL
 | `aws/app.py` | The table, the functions, the steps and the alarm, with CDK |
 | `agent.py` | An agent in plain code that waits for a yes, goes on after a crash and can take back what it did |
 | `flows/langgraph_agent.py` | The same agent in LangGraph, with its state in a checkpoint, helpers and memory |
+| `devices.py` | Many devices through the same steps, a few first, and none twice |
+| `openshift.yaml`, `kustomization.yaml` | What OpenShift needs besides `kubernetes.yaml` |
+| `.gitlab-ci.yml`, `Jenkinsfile` | The checks for GitLab and for Jenkins |
 | `trajectory.py` | How well it worked: the right tools, in order, without detours |
 | `aws/main.tf` | The service in ECS with its rights, its alarm and a limit for costs, with Terraform |
 | `aws/buildspec.yml` | Test, gate and image for CodeBuild and CodePipeline |
+| `links.py` | What belongs to what, over several steps, each with its source |
+| `fields.py` | Scores for extracted fields and for SQL that a model wrote |
+| `web/review.html` | What waits for a person, with a yes and a no |
+| `clients/ask.ts` | A question to the service, from TypeScript |
 | `fair.py` | Whether each group is treated alike, and what a decision hung on |
 | `gate.py` | Stops a version that got worse, dearer or slower |
 | `router.py` | The cheapest model that does as well, and what each agent may cost a day |

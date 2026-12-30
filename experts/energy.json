@@ -7,7 +7,7 @@
   "energy"
  ],
  "good": "Grids, solar, batteries, wells and what they earn",
- "words": "power grids?|electric(?:al)? grid|wind (?:farm|turbine)s?|batter(?:y|ies) storage|megawatts?|utilities|wastewater|oil (?:and gas|wells?)|mining|drilling",
+ "words": "power grids?|electric(?:al)? grid|wind (?:farm|turbine)s?|batter(?:y|ies) storage|megawatts?|utilities|wastewater|oil (?:and gas|wells?)|mining|drilling|outages?|smart meters?|transformers?|NERC",
  "never": "Switching, blasting and well control are for the qualified people on site.",
  "covers": [
   "PE Power (NCEES)",
@@ -22,11 +22,21 @@
   "Demand charge: Large users pay for the highest 15 minutes of the month. Shaving one peak can save more than a month of careful use.",
   "Interconnection: The queue and the network upgrades decide a project more than panels do. Find out the place in line and who pays before buying land.",
   "Pumping: Flow follows pump speed, and power follows its cube. A pump at 80% speed takes about half the power where friction is the main load.",
-  "Power factor: Correcting it lowers current and charges, not the energy that is used in the machine. Overcorrecting raises voltage at night."
+  "Power factor: Correcting it lowers current and charges, not the energy that is used in the machine. Overcorrecting raises voltage at night.",
+  "Grid controls: Let an AI read, and keep it off the controls. It may sort work orders, find a page in a manual, and compare a report with the map. It never writes to the control system. In North America the systems that matter most to the grid fall under NERC CIP, so their drawings, addresses and settings leave the house only if whoever answers for that says yes.",
+  "An outage: The call, the last word of a meter and the breaker mostly tell of one fault. Put them on one line of the map before anybody drives. Only the crew gives a time for when it’s back. Afterwards count three things: minutes without power for each customer (SAIDI), how often (SAIFI), and how long each one lasted (CAIDI).",
+  "Smart meters: Mark each value that was estimated, or later nobody knows. Add up all meters behind one transformer and compare: where it doesn’t fit, the map is wrong, a meter is broken, or somebody takes power. Use readings only for a purpose that the customer knows, for they show when a house is empty.",
+  "Old equipment: Age alone says little. Take the chance that it fails, times the customers behind it, times the weeks until a new one is there. For large transformers that can be years, so order before they fail. In your data, one that was replaced in time counts as survived until then, and not as good forever."
  ],
  "first": "Which plant or line is it, and what does an hour of it earn?",
  "limits": [
   "Wind gives at most 59% of its energy to a turbine, and heat at most the share that the two temperatures allow.",
   "Supply equals demand in each second. What isn’t stored is lost."
- ]
+ ],
+ "asked": {
+  "Grid controls": "grid utility stay out touch nerc cip scada control",
+  "An outage": "outage outages power out saidi saifi caidi restore crew feeder",
+  "Smart meters": "smart meter meters ami interval data theft transformer load",
+  "Old equipment": "old equipment assets transformer replace replacement asset maintenance priority"
+ }
 }

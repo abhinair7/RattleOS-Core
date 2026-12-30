@@ -26,7 +26,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("pydantic", r"pydantic", "shapes.py", "Data crosses a border: a request, a file, a model’s answer", "It stays inside one function"),
     tool("msgspec", r"msgspec", "pipelines/read_fast.py", "Reading files is what takes the time", "pydantic is quick enough, which it mostly is"),
     tool("FAISS", r"faiss", "stores.py", "The exact search gets slow, and one process searches", "Several services search at once", "passages"),
-    tool("Chroma", r"chroma ?db|chroma\b", "stores.py", "One service has to keep its passages over a restart", "Several services search at once", "passages"),
+    tool("Chroma", r"chroma ?db|chroma\b", "stores.py", "A repaired version is out. This project leaves it out until then", "Its server had two critical holes without a repair on December 30, 2026. Take FAISS or Weaviate"),
     tool("Weaviate", r"weaviate|pinecone|qdrant|milvus|vector (?:database|db|store)s?", "stores.py", "Several services search the same passages at once", "One service does, for this is a server that somebody has to look after", "passages"),
     tool("LangGraph", r"lang ?graph", "flows/langgraph_agent.py", "Steps loop, wait for a person, or go on after a crash", "The steps are known and quick. Plain code does that", ran="its steps ran here, and their wiring in LangGraph itself didn’t"),
     tool("LangChain", r"lang ?chain", "flows/langchain_flow.py", "You need one of its many connectors", "It’s one call to one model"),
@@ -70,6 +70,13 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("Terraform", r"terraform|cloud ?formation|infrastructure as code|(?:amazon |aws )?(?:ecs|fargate)", "aws/main.tf", "Somebody who doesn’t write your code has to read it, or there is more than one cloud", "You try something out for a day", ran="no Terraform is installed here, so it was only read and never planned"),
     tool("CDK", r"(?:aws )?cdk", "aws/app.py", "All of it is on AWS, and those who write the code also set it up", "Others have to read it. They read Terraform more easily", ran="its form was checked, and it never ran on AWS"),
     tool("CodeBuild and CodePipeline", r"code ?(?:build|pipeline)", "aws/buildspec.yml", "Your code goes to AWS anyway", "GitHub builds it already", ran="it’s checked for form, and never ran on AWS"),
+    tool("OpenShift", r"(?:red ?hat )?open ?shift", "openshift.yaml", "Your company runs OpenShift already", "It doesn’t. Plain Kubernetes needs less", ran="its form was checked, and it never ran on OpenShift"),
+    tool("GitLab and Jenkins", r"git ?lab|jenkins", ".gitlab-ci.yml", "Your code lives in GitLab, or your builds run in Jenkins", "It lives on GitHub. The file for that is here too", ran="its form was checked, and it never ran there"),
+    tool("Putting devices into service", r"\biot\b|(?:device|fleet) (?:provisioning|management|lifecycle)|provision\w* devices", "devices.py", "Many devices go through the same steps, and some get stuck", "You have ten. A list does it"),
+    tool("A knowledge graph", r"knowledge graphs?|graph ?rag|graph[- ](?:backed|database|data)|neo4j", "links.py", "An answer takes several steps, such as which customers hang on one transformer", "It stands in one paper. Then a search finds it"),
+    tool("Scoring fields and SQL", r"text[- ]to[- ]sql|structured (?:data )?extraction|extracted fields", "fields.py", "A model fills in forms or writes SQL", "It writes free text. Then evaluate.py does it"),
+    tool("A review screen", r"review (?:interfaces?|screens?|queues?)|approval (?:screens?|queues?)", "web/review.html", "A person says yes to what an agent wants to change", "It only reads"),
+    tool("TypeScript", r"typescript|node\.?js", "clients/ask.ts", "Your other programs are in TypeScript or JavaScript", "They aren’t. Then stay with Python"),
     tool("A fairness check", r"(?:model|ai|agent|answers?) for bias|bias (?:detection|tests?|testing|audits?|checks?)|fairness (?:checks?|tests?|audits?)|(?:is|are) (?:our|the|this|my) (?:model|ai|agent|assistant)s? (?:fair|biased)|explainab\w+|shap\b", "fair.py", "It decides about people, or about their money or care", "It decides nothing about anybody"),
     tool("Model routing", r"model rout\w+|rout\w+ (?:between|across) models|(?:per[- ]agent|agent) (?:costs?|budgets?)|cost per agent", "router.py", "A small model does most of it, and only the hard cases need a large one", "One model on your own computer does all of it"),
     tool("Java", r"(?-i:Java)(?! ?[Ss]cript)|spring ?boot", "clients/Ask.java", "Your other services are in Java", "Nothing else is. Then stay with Python", ran="it’s checked by eye alone, since no Java is installed here"),
@@ -85,7 +92,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("A chat page", r"java ?script|react|chat (?:page|widget|window)|front ?end", "web/index.html", "People outside Mellobell should ask your papers", "They have Mellobell", ran="it’s plain JavaScript, checked for form"),
     tool("Coding assistants", r"github co-?pilot|(?<!microsoft )(?<!365 )co-?pilot(?! studio)|claude code|cursor (?:ai|ide|editor)|coding (?:assistants?|agents?)|spec[- ]driven", "AGENTS.md", "A task is small, clear, and has a test", "Nobody would read what it wrote", ran="seven rules, with nothing to run"),
 )
-RAN = {"agent.py", "trajectory.py", "trace.py", "router.py", "fair.py", "gate.py", "src/service", "training/lora.py", "embed.py", "shapes.py", "training/table.py", "pipelines/clean_pandas.py", "pipelines/features.py", "tests", "flags.py", "model.py", "connect.py", "background.py"}  # Their tests have run with the real libraries.
+RAN = {"links.py", "fields.py", "clients/ask.ts", "devices.py", "agent.py", "trajectory.py", "trace.py", "router.py", "fair.py", "gate.py", "src/service", "training/lora.py", "embed.py", "shapes.py", "training/table.py", "pipelines/clean_pandas.py", "pipelines/features.py", "tests", "flags.py", "model.py", "connect.py", "background.py"}  # Their tests have run with the real libraries.
 CODE = re.compile(r"(?i)\b(?:give|write|build|make|create|show|set up|generate|export|hand|get|send|need|want)\b.{0,60}\b(?:code|project|service|repo\w*|api|scaffold\w*|boilerplate|starter|pipeline)\b.{0,40}|\b(?:code|starter project|python project) (?:for|of|to)\b")
 ASKS = re.compile(r"(?i)\?|\b(?:do|should|can|could|would|will|when|which|what|how|why|is|are|need|use|using|know|support\w*|work with|write|build|make|give|create|show|set up|compare|vs|versus|or)\b")
 
@@ -104,6 +111,8 @@ def named(text):
 
 SRC, ALWAYS = SOURCE / "src/service", ("pyproject.toml", "README.md", "AGENTS.md", "src/service/__init__.py")
 BESIDE = {
+    "web/review.html": ("src/service/api.py", "src/service/tools.py"), "clients/ask.ts": ("src/service/api.py",), "src/service/links.py": ("src/service/rag.py",),
+    "openshift.yaml": ("kustomization.yaml", "kubernetes.yaml"), ".gitlab-ci.yml": ("Jenkinsfile", "Dockerfile", "src/service/evaluate.py"),
     "src/service/flows/langgraph_agent.py": ("src/service/flows/langgraph_flow.py", "src/service/trajectory.py"),
     "src/service/agent.py": ("src/service/trajectory.py", "src/service/tools.py"), "src/service/trajectory.py": ("src/service/gate.py",), "aws/main.tf": ("aws/buildspec.yml", "Dockerfile", "src/service/api.py", "src/service/trace.py"), "aws/buildspec.yml": ("src/service/gate.py", "Dockerfile"),
     "clients/main.go": ("src/service/api.py",), "service.proto": ("src/service/shapes.py",),  # What a file is of no use without, where no import says so.
@@ -203,7 +212,7 @@ def fits(t, has):
 
 def spoken(t):
     """Its name within a sentence. Only a real name keeps its capital."""
-    return t["name"][0].lower() + t["name"][1:] if t["name"].split()[0] in ("A", "An", "Feature", "Background", "Coding", "Training", "Model", "Scoring") else t["name"]
+    return t["name"][0].lower() + t["name"][1:] if t["name"].split()[0] in ("A", "An", "Feature", "Background", "Coding", "Training", "Model", "Scoring", "Putting") else t["name"]
 
 
 def ran(t):

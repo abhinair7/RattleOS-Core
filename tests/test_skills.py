@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from apps import business
-from launcher import ads, aiwork, architect, colleagues, experts, factcheck, jobs, known, office, release, sales, stack, trouble
+from launcher import ads, aiwork, architect, colleagues, experts, factcheck, jobs, known, office, reckon, release, sales, stack, steps, trouble
 from launcher.desk import Desk
 from launcher.policy import Policy
 
@@ -22,6 +22,12 @@ Display,$700,3000,0,$0
 Video,$60,300,0,$0
 Total,$10160,8500,321,$38520"""
 ADS = {
+    "utility": """You will embed with utilities to build retrieval over graph-backed data sources, evaluations for structured extraction and text-to-SQL, and review interfaces for operators. You manage scope against statements of work. Required: 5 years of
+        experience, Python and TypeScript, and experience with outages or other asset-heavy work.""",
+    "house": """You will turn business requirements into estimates, development tasks and test plans, and build REST APIs, webhooks and retrieval-augmented generation with vector search. Required: 3 years of experience, Azure OpenAI and Copilot Studio,
+        Workday, CI/CD, and human-in-the-loop review.""",
+    "devices": """You will build agents and MCP servers in Python or Java that automate IoT device provisioning and lifecycle management, and find bottlenecks in telemetry data. Required: 8 years of experience, LLM tool calling, evaluation frameworks,
+        knowledge of wireless telecom, Docker, Kubernetes and Red Hat OpenShift, PostgreSQL or MySQL, GitLab, Jenkins and OAuth2.""",
     "marketing": """You will work with brands to build agents for their advertising: retail media, search, social and programmatic, with campaign management, optimization and measurement. You scope paid engagements with Sales, write delivery playbooks,
         and use Claude Code and MCP. Required: 5 years of experience in engineering or adtech.""",
     "office": """You will build agents in Microsoft Copilot Studio and Azure AI Foundry, with Power Automate flows and connectors over MCP. You set data policies and an intake review for our center of excellence, keep a release checklist, and test for
@@ -176,6 +182,33 @@ class Skills(unittest.TestCase):
             self.assertIsNone(ads.answer(text), text)
         low, high = ads.between(10)
         self.assertTrue(4.7 < low < 4.9 and 18.3 < high < 18.5, (low, high))  # The exact limits for 10 are 4.80 and 18.39.
+
+    # Steps
+    def rollout(self, bad, cases=120):
+        """Devices of three carriers. SIMs take longest, and the first contact fails with carrier B for a share of `bad` in ten."""
+        lines = ["device_id,step,started_at,ended_at,result,carrier,firmware"]
+        for i in range(cases):
+            fails = i % 3 == 1 and i % 10 < bad or i % 40 == 0
+            lines += [f"D{i},Activate SIM,2026-12-01T08:00:00,2026-12-01T08:{20 + i % 30}:00,ok,{'ABC'[i % 3]},{1 + i % 2}", f"D{i},First contact,2026-12-01T09:00:00,2026-12-01T09:0{1 + i % 5}:00,{'timeout' if fails else 'ok'},{'ABC'[i % 3]},{1 + i % 2}"]
+        return "\n".join(lines)
+
+    def test_a_log_of_steps_says_what_holds_it_up_and_what_failures_share(self):
+        said = self.ask(self.rollout(6))
+        self.assertEqual((said["id"], said["room"]), ("steps", "data"))
+        self.assertTrue(said["say"].startswith("Activate SIM holds it up"), said["say"])
+        self.assertIn("carrier B first", said["more"])
+        chance = self.ask(self.rollout(0))  # Only a few failures, spread over all.
+        self.assertNotIn("more than chance", chance["more"])
+        self.assertIsNone(steps.answer("order,product,quantity,price\n1,Bolt,5,3"))
+
+    # An estimate
+    def test_three_numbers_for_each_task_become_a_date(self):
+        said = self.ask("Estimate: login 2-3-8 days, export 1-2-5 days, tests 2-4-6 days")
+        self.assertEqual((said["id"], said["room"]), ("estimate", "expert:manager"))
+        self.assertIn("expect 11 days", said["say"])  # 4.2 + 2.6 + 4.0
+        self.assertEqual(dict(map(tuple, said["rows"]))["Do first"].split(",")[0], "Login")
+        self.assertIsNone(reckon.estimate("Order 41 is due on 2026-12-30 and order 42 on 2027-01-05, how long does it take in days?"))
+        self.assertIsNone(reckon.estimate("Estimate our sales for 3 days"))
 
     # Before an agent goes out
     def test_an_agent_is_ready_only_when_people_say_so(self):

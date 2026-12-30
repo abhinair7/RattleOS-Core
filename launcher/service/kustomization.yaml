@@ -1,0 +1,6 @@
+resources: [kubernetes.yaml, openshift.yaml]
+patches:
+  - target: { kind: Deployment, name: service }
+    patch: |
+      - { op: remove, path: /spec/template/spec/securityContext/runAsUser }
+      - { op: remove, path: /spec/template/spec/securityContext/fsGroup }

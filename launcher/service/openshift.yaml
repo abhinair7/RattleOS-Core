@@ -1,0 +1,8 @@
+# For OpenShift: oc apply -k . takes kubernetes.yaml, leaves out the user number, since OpenShift gives each project its own, and adds this way in.
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata: { name: service }
+spec:
+  to: { kind: Service, name: service }
+  port: { targetPort: 8080 }
+  tls: { termination: edge, insecureEdgeTerminationPolicy: Redirect }
