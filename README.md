@@ -129,7 +129,7 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 
 ### The whole of it
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,186 tests.
+On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,187 tests.
 
 ![Everything in RattleOS, in seven layers](docs/whole.svg)
 

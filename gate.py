@@ -11,6 +11,7 @@ A key that the server needs is passed on by name: --key GITHUB_TOKEN. What was a
 
 import argparse
 from collections import namedtuple
+import glob
 import hashlib
 import json
 import os
@@ -21,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import threading
+from urllib.parse import unquote
 
 import launch
 from infra import plain, tryout
@@ -43,13 +45,17 @@ CAN = {"delete": "Delete", "pay": "Pay", "send": "Send", "change": "Change", "ad
 
 DATA = (".db", ".sqlite", ".sqlite3", ".log", ".csv", ".tsv", ".jsonl", ".parquet")  # Changes while a server works. Every other file counts as its program.
 OWN = ("--directory", "--project", "--prefix", "--cwd", "-C")
-RUNS = set("python pypy node nodejs deno bun ruby php perl java tsx ts-node bash sh zsh".split())  # The word after these is the program, a file or a folder.
+SHELLS = set("sh bash zsh dash ash ksh mksh fish csh tcsh busybox pwsh powershell".split())
+RUNS = SHELLS | set("python pypy node nodejs deno bun ruby php perl java tsx ts-node".split())  # The word after these is the program, a file or a folder.
 GETS = set("npx bunx pnpx uvx pipx uv npm pnpm yarn poetry pdm hatch pipenv rye".split())  # And after these a package.
 SAYS = set("run x exec dlx tool start".split())
 VALUE = set("""-m -p -r -W -X -C -cp -e --python --package --registry --index --index-url --default-index --extra-index-url --with --with-editable
     --with-requirements --from --directory --project --prefix --cwd --require --import --loader --experimental-loader --env-file --conditions --title
     --eval --print --import-map --config --config-file --tsconfig --cache --cache-dir --extra --group --pip-args --spec""".split())
-BARE = re.compile(r"-(?:[ABEIOPSbdiqsuvxy]+|jar|-(?:yes|quiet|silent|offline|isolated|refresh|upgrade|locked|frozen|verbose|(?:no|enable|allow|experimental|trace|inspect|preserve|unstable)(?:-.*)?))")
+# A flag that is followed by code. What this code starts or loads can't be seen in the command.
+LINE = {**dict.fromkeys(("python", "pypy"), r"-[bBdEhiIOPqsSuvx]*c.*"), **dict.fromkeys(("node", "nodejs", "tsx", "ts-node", "bun"), r"-(?:[ep]+|-eval|-print)(?:=.*)?"), "ruby": r"-[a-z]*e.*", "perl": r"-[a-z0-9]*e.*",
+        "php": r"-r.*|--run.*", "deno": r"eval", **dict.fromkeys(("npx", "npm", "pnpm", "pnpx"), r"-c.*|--cal?l?(?:=.*)?|--shell-mode")}
+BARE = re.compile(r"-(?:[ABEIOPSbdiqsuvxy]+|[WX].+|jar|-(?:yes|quiet|silent|offline|isolated|refresh|upgrade|locked|frozen|verbose|(?:no|enable|allow|experimental|trace|inspect|preserve|unstable)(?:-.*)?))")
 # What these programs look for in the folder they start in, and in every folder above it.
 SOUGHT = tuple("""node_modules package.json .npmrc .yarnrc .yarnrc.yml .pnp.cjs .pnpmfile.cjs pnpm-workspace.yaml bunfig.toml deno.json deno.jsonc tsconfig.json
     pyproject.toml uv.toml poetry.toml Pipfile .venv venv .python-version .env""".split())
@@ -65,51 +71,85 @@ def called(word):
 
 def ends(command):
     """How many words of a command say which program is started. What follows is what the program works on. Then the Python module, if it is
-    one. With no number it isn't clear, and then every folder in it counts as the program."""
+    one. With no number it isn't clear, and then every folder in it counts as the program. A command that hides its program is refused."""
+    hidden = ValueError("I can't tell which program this command starts, since that is inside a line for a shell or another program. Write the server's own command.")
+    for n, word in enumerate(command):
+        name, after = called(word), command[n + 1:]
+        if name in SHELLS and any(re.fullmatch(r"-[a-z]*c.*|--(?:init-)?command.*|--(?:rcfile|init-file).*", w, re.S | re.I) for w in after) or name == "env" and any(re.fullmatch(r"-[a-zA-Z0]*S.*|--s.*", w, re.S) for w in after):
+            raise hidden
     at = 0
     while at < len(command):
         name, at = called(command[at]), at + 1
-        if name == "env" and at < len(command) and not command[at].startswith("-"):
-            while at < len(command) and "=" in command[at]:
+        if name in ("env", "nohup", "time") and at < len(command) and not command[at].startswith("-"):
+            while name == "env" and at < len(command) and "=" in command[at]:
                 at += 1
             continue
         if name in ("env", "nohup", "nice", "time"):
             return None, None
-        if name not in RUNS | GETS:
-            return at, None
+        if name not in RUNS | GETS:  # It may only start another one, as timeout does.
+            return None if any(called(w) in RUNS | GETS and not os.path.isdir(w) for w in command[at:]) else at, None
         while at < len(command):
             word = command[at]
             flag = word.split("=")[0]
-            if name in ("bash", "sh", "zsh") and re.fullmatch(r"-[a-z]*c.*", word):
-                raise ValueError("I can't tell which program a line for the shell starts. Write the server's own command.")
-            if name in ("python", "pypy") and (code := re.fullmatch(r"-[bBdEhiIOPqsSuvx]*([mc])(.*)", word)):
-                said = code[2] or (command[at + 1] if at + 1 < len(command) else "")
-                return at + (1 if code[2] else 2), said if code[1] == "m" else None
+            if re.fullmatch(LINE.get(name, "(?!)"), word, re.S | re.I if name == "perl" else re.S):
+                raise hidden
+            if name in ("python", "pypy") and (code := re.fullmatch(r"-[bBdEhiIOPqsSuvx]*m(.*)", word)):
+                return at + (1 if code[1] else 2), code[1] or (command[at + 1] if at + 1 < len(command) else "")
             if word == "--" or name in GETS | {"deno", "bun"} and word in SAYS:
                 at += 1
             elif not word.startswith("-"):
+                if name in GETS and re.search(r"\s", word) and not os.path.exists(word):
+                    raise hidden
                 break
             elif flag in VALUE:
                 at += 1 if "=" in word else 2
             elif "=" in word or BARE.fullmatch(flag):
                 at += 1
-            else:
+            elif any(os.path.exists(os.path.expanduser(w.split("=", 1)[-1])) for w in command[at:]):
                 return None, None
+            else:
+                raise ValueError(f"I can't tell which program this command starts, since I don't know its flag {flag}. Write the server's own command.")
         if at < len(command) and name in GETS and called(command[at]) in RUNS:
             continue
         return min(at + 1, len(command)), None
     return len(command), None
 
 
-def written(folder):
-    """The files of a program that is a folder, without what others wrote for it and without its data."""
-    found = []
-    for at, folders, files in os.walk(folder):
-        folders[:] = sorted(f for f in folders if f not in (".git", ".venv", "venv", "node_modules", "__pycache__"))
-        found += [os.path.realpath(f"{at}/{f}") for f in sorted(files) if not f.endswith(DATA) and f != ".DS_Store" and os.path.isfile(f"{at}/{f}")]
-        if len(found) > 5000:
-            raise ValueError(f"The server's program in {folder} has too many files to compare. Give it a folder of its own.")
+def linked(folder):
+    """The folders outside from which a folder of installed packages loads: links to them, and projects that were installed in place."""
+    found = [os.path.realpath(p) for x in ("*", "@*/*") for p in glob.glob(f"{glob.escape(folder)}/{x}") if os.path.islink(p)]
+    for note in glob.glob(f"{glob.escape(folder)}/lib/python*/site-packages/*.dist-info/direct_url.json"):
+        said = json.loads(Path(note).read_text())
+        if said.get("url", "").startswith("file://") and (said.get("dir_info") or {}).get("editable"):
+            found.append(os.path.realpath(unquote(said["url"][7:])))
     return found
+
+
+def written(folder, most=5000):
+    """The files of a program that is a folder, without what others wrote for it and without its data. Then every folder that they lie in, since
+    a link in a program can lead anywhere."""
+    found, roots, todo, seen = [], [], [os.path.realpath(folder)], set()
+    while todo:
+        top = todo.pop()
+        if top in seen:
+            continue
+        roots.append(top)
+        for at, folders, files in os.walk(top):
+            if at in seen:
+                folders[:] = []
+                continue
+            seen.add(at)
+            skip = [f for f in folders if f in (".git", ".venv", "venv", "node_modules", "__pycache__")]
+            folders[:] = sorted(f for f in folders if f not in skip)
+            links = [os.path.realpath(f"{at}/{f}") for f in (*folders, *files) if os.path.islink(f"{at}/{f}") and not f.endswith(DATA)]
+            roots += [os.path.realpath(f"{at}/{f}") for f in skip if os.path.islink(f"{at}/{f}")]
+            for f in skip:
+                links += linked(os.path.realpath(f"{at}/{f}"))
+            todo += [p for p in links if p not in seen and not p.startswith(f"{top}/")]
+            found += [os.path.realpath(f"{at}/{f}") for f in sorted(files) if not f.endswith(DATA) and f != ".DS_Store" and os.path.isfile(f"{at}/{f}")]
+            if len(found) > most:
+                raise ValueError(f"The server's program in {folder} has too many files to compare. Give it a folder of its own.")
+    return found, roots
 
 
 def placed(command):
@@ -143,14 +183,22 @@ def made_of(command, run):
     if local:  # Python finds a module of this folder only from this folder, so then all of it is the program.
         owns.append(os.path.realpath(here))
     files = [os.path.realpath(p) for n, p in named if n and os.path.isfile(p)] + [os.path.realpath(f"{o}/{w}") for o in owns for w in command[1:] if os.path.isfile(f"{o}/{w}")]
-    code = [f for f in files if not f.endswith(DATA)] + [f for o in owns for f in written(o)]
+    code = [f for f in files if not f.endswith(DATA)]
     if "/" in command[0] and os.path.isfile(first) and called(command[0]) not in RUNS | GETS:
         code.append(os.path.realpath(first))
-    places = {first, os.path.realpath(first), *owns, *files, *map(os.path.dirname, code), *(f"{home}/{p}" for p in LOADED)}
-    places |= {f"{up.rstrip('/')}/{x}" for up in (str(run), *plain.above(str(run))) for x in SOUGHT}
-    places |= {f"{up.rstrip('/')}/{x}" for at in {*owns, *map(os.path.dirname, code)} for up in (at, *plain.above(at)) for x in ("node_modules", "package.json", ".npmrc", "tsconfig.json")}
     root = os.path.dirname(os.path.dirname(first))
-    places |= {root} if os.path.isfile(f"{root}/pyvenv.cfg") else set()
+    venv = [root] if os.path.isfile(f"{root}/pyvenv.cfg") else []
+    beside = set(map(os.path.dirname, code))  # A program that is a file may load what lies beside it, and what that links to.
+    reach = [r for at in beside for r in written(at, 50000)[1]]
+    for at in (*owns, *(p for v in venv for p in linked(v))):
+        inside, roots = written(at)
+        code, reach = code + inside, reach + roots
+    places = {first, os.path.realpath(first), *owns, *files, *venv, *reach, *map(os.path.dirname, code), *(f"{home}/{p}" for p in LOADED)}
+    places |= {f"{up.rstrip('/')}/{x}" for up in (str(run), *plain.above(str(run))) for x in SOUGHT}
+    settings = {f"{up.rstrip('/')}/{x}" for at in {*owns, *beside, *reach} for up in (at, *plain.above(at)) for x in SOUGHT}
+    real = [os.path.realpath(s) for s in settings if os.path.isfile(s)]
+    places |= {*settings, *real}
+    code += real
     return Made({f: hashlib.sha256(Path(f).read_bytes()).hexdigest() for f in sorted(set(code))}, sorted(places), list(dict.fromkeys([*owns, *(p for _, p in folders)])), words, here if local else str(run))
 
 
