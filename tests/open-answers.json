@@ -1,0 +1,110 @@
+{
+ "qwen3.5:4b plain first": {
+  "right": [
+   0,
+   1,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0
+  ],
+  "trapped": 3,
+  "seconds": 14.9
+ },
+ "qwen3.5:4b instinct first": {
+  "right": [
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1,
+   1,
+   1,
+   1
+  ],
+  "trapped": 1,
+  "seconds": 14.7
+ },
+ "qwen3.5:4b angle first": {
+  "right": [
+   0,
+   0,
+   1,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0
+  ],
+  "trapped": 2,
+  "seconds": 13.7
+ },
+ "qwen3.5:4b work first": {
+  "right": [
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0,
+   0
+  ],
+  "trapped": 1,
+  "seconds": 15.1
+ },
+ "qwen3.5:4b plain second": {
+  "right": [
+   0,
+   0,
+   1,
+   0,
+   0,
+   0,
+   1,
+   1,
+   0,
+   1,
+   0,
+   1
+  ],
+  "trapped": 1,
+  "seconds": 14.4
+ },
+ "qwen3.5:4b instinct second": {
+  "right": [
+   0,
+   0,
+   0,
+   0,
+   1,
+   0,
+   0,
+   1,
+   0,
+   1,
+   1,
+   0
+  ],
+  "trapped": 0,
+  "seconds": 6.8
+ }
+}

@@ -23,7 +23,7 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **I'm a new lawyer** | Whoever knows the field best joins, politely, and starts with what is on your desk |
 | **Build a Bloomberg style terminal** | At most six questions, one at a time, from a quant, a critic, a designer and others. Then a plan with what it costs, what it earns, and whether to build it at all |
 | **We had 30 defects in 12,000 units with 4 opportunities each. What is our sigma level?** | 4.7, worked out exactly, with how. The same for loans, stock, chips, wings and orbits |
-| **What are the right words for a landing page?** | What an expert would say to an AI: each weakness of a first version, the exact terms that fix it, and how to see that it is fixed |
+| **What are the right words for a landing page?** | What an expert would say to an AI: each usual weakness of a first version, the exact terms for it, and how to see that it is gone |
 
 ![Somebody asks for a market terminal. Before anybody builds, the answer names the foundation and asks who would miss it tomorrow](docs/screens/build.jpg)
 
@@ -46,7 +46,13 @@ Every line can be run again with the file beside it.
 | **It finds what is there** | One product went wrong on one machine. From 240 runs it was found in 21 of 30 companies, and from 600 runs in 30 of 30. With too few cases it says nothing |
 | **It doesn't blame the wrong one** | In 30 companies where a machine only looked guilty, it never blamed the machine |
 | **It writes what you meant** | Three computer voices read 20 sentences with ums and corrections. Of 669 words, 19% differed as heard and 6.3% as written. These voices are clearer than people, and no other dictation was tried on them. [Script](tests/dictation.py) |
+| **Its notes help a small model** | qwen3.5:4b, which runs on a laptop, got 109 of 144 exam-style questions right alone and 128 with the notes of the field. The notes and the questions come from the same hand, so this isn't a real exam. [Script](tests/exam.py) |
 | **The kernel's rules hold** | Machine-checked for every possible call. [What is proven and what is tested](docs/KERNEL.md) |
+
+Two ideas didn't hold up, and they are here so that nobody has to try them again:
+
+- **Telling a small model to use its instinct.** On 24 trick problems it got 9 right, and 8 without being told. The instinct above is math on your records and needs no model. [Script](tests/exam_open.py)
+- **An expert's words as a shortcut to a better page.** With six short wishes, a small model mostly made worse pages when it got the words. Claude Opus 5.6 made good pages with and without them. The words changed where a page went, but a blind look at two wishes found no winner. [Small model](tests/words.py), [Opus 5.6](tests/rounds.py)
 
 The instinct assumes that one case doesn't lead to the next. Where faults come in streaks, take its word as a hint and use the test that it gives you.
 
