@@ -1,0 +1,10 @@
+name: Try it at your company
+description: Say what your company does and what you would want to ask
+body:
+  - type: textarea
+    id: does
+    attributes: {label: What does your company do, and how many people work there?, description: No names are needed}
+    validations: {required: true}
+  - type: textarea
+    id: ask
+    attributes: {label: The three questions that you would ask it first}

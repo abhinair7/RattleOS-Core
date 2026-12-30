@@ -91,6 +91,20 @@ Agents run on demand, on a model here or on your own server. [`agent.rs`](../eng
 
 What it doesn't do: run on a schedule, keep a setup for later, or use AWS or Azure. A run shows its steps on screen but keeps no lasting log of them. Tests with a stand-in model: [`tests/test_agents.py`](../tests/test_agents.py).
 
+## 10. A guess counts once it survived an attack
+
+A model that is asked for patterns always finds some. [`instinct.py`](../launcher/instinct.py) uses none. It guesses from the older half of the records and carries at most five guesses. Each has to pass Fisher's exact test on the newer half, with Holm's correction for the number carried. Then it is compared among cases that are alike in everything else, which is how a wrong culprit is let go.
+
+- Test: [`test_instinct.py`](../tests/test_instinct.py) builds companies in which the truth is known, with a link, without one, and with a false one.
+- Limit: it needs cases that don't lead to each other, and about ten of a kind in each half. It finds what goes together, and not why.
+
+## 11. Freedom is earned by being right
+
+Each prediction about a late payment or delivery is made again from what was known on its day, and marked. [`finds.py`](../launcher/finds.py) treats the record as a bet against the usual rate. Only at 20 to 1 may it ask to change one thing on a fixed list, with a yes that can be taken back. The rules for AI, the gate and the kernel aren't on that list.
+
+- Test: [`test_crew.py`](../tests/test_crew.py) checks that luck reaches those odds in at most 1 of 20 records, and that no prediction uses something that was only known later.
+- Limit: in the example company 5 of 6 predictions were right, which isn't enough yet, so it has earned nothing.
+
 ## Choices, and what they cost
 
 | Choice | Instead of | Why | Cost |

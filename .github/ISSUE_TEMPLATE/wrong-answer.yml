@@ -1,0 +1,11 @@
+name: A wrong answer
+description: Something that it said is wrong, or an expert in your field would say it differently
+body:
+  - type: textarea
+    id: said
+    attributes: {label: What you asked, and what it said}
+    validations: {required: true}
+  - type: textarea
+    id: right
+    attributes: {label: What is right, and where that can be looked up}
+    validations: {required: true}

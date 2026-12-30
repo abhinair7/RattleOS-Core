@@ -8,7 +8,7 @@ before its tests pass. None of this needs a model: what each of them insists on 
 from collections import namedtuple
 import re
 
-from . import colleagues, experts
+from . import colleagues, craft, experts
 from .reckon import num
 
 BIG = re.compile(r"(?i)\b(?:build|make|create|develop|design|launch|code)\b.{0,60}?\b(?:terminal|platform|product|software|system|app|application|website|web ?site|portal|dashboard|marketplace|tool|engine|simulator|startup|company|saas|game|store|rocket|car)\b")
@@ -237,6 +237,9 @@ def written(plan, points_):
              "## Who builds what, in this order", ""]
     for i, s in enumerate(plan["steps"], 1):
         lines += [f"{i}. **{s['who']}**: {s['part']}. About {s['hours']} hours{', after ' + ' and '.join(s['after']) if s['after'] else ''}.", *[f"   - Done when: {d}" for d in s["done"]]]
+    if better := craft.layers(plan["text"]):
+        lines += ["", "## Layer by layer", "", "Build the plainest version that works first. Then fix one weakness at a time, in this order, and show before and after next to each other. Leave everything else as it is.", "",
+                  *[f"{i}. **{weak}.** Use: {terms}.\n   - Done when: {done}" for i, (weak, terms, done) in enumerate(better, 1)]]
     return "\n".join([*lines, "", "## What it has to hold", "", *[f"- {who(p.who, plan['text'])}: {p.says} {p.so}" for p in points_], ""])
 
 

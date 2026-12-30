@@ -43,6 +43,10 @@ Add one entry to `TOOLS` in [`launcher/toolbox.py`](launcher/toolbox.py): its co
 
 Write `launcher/page/NAME.js` with a function that returns its screen, load it in `launcher/desk.html`, and list it in `APPS` in `launcher/desk.js`. Its icon is a photograph in `art/icons/`. The shared pieces (tables, dialogs, buttons) are in `core.js` and `pieces.js`.
 
+## Correct what somebody knows
+
+Everything the experts know is in [`experts/`](experts), one file for each, in plain text. If you work in a field and something is wrong or missing, change the line under `notes` and say in the pull request where it can be looked up. The words that an expert would say to an AI are in [`launcher/craft.py`](launcher/craft.py): a weakness that anybody can see, the exact terms that fix it, and a check.
+
 ## Before a pull request
 
 - `make check` passes, and a new behaviour has a test that fails without it.

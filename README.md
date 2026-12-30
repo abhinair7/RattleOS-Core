@@ -1,118 +1,75 @@
 # RattleOS
 
-**Tell an AI what it may do, the way you would tell a new colleague. A small kernel, written in [Rattle](https://github.com/anthropics/rattle) with machine-checked proofs, holds it to that.**
+**You talk to one. Behind it stands somebody for every department and field, who works from your own records, tries to break each guess with exact math, and tells you what to do.**
 
-<img src="docs/gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
+![Somebody asks: What am I missing? The answer names one machine whose runs are cut off far more often, says what to do and what would prove it wrong, and shows four guesses that broke](docs/screens/missing.jpg)
 
-It stands between any AI and the tools you connect to it over MCP, and needs no desktop, no model and no account. See it happen, in about a second:
+It runs on your computer. No account, no key, no cloud, and most of it needs no AI model at all.
 
 ```sh
 git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
 cd RattleOS-Core
-python3 examples/gate/try.py
+python3 launch.py
 ```
 
-An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust.
+It opens in your browser with a made-up company to try. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
 
-### On your own tools
+## Say one of these
 
-**1. See what your AI could do today.** This asks the servers that Claude Code, Claude Desktop, Cursor or Windsurf already start what they can do, and calls none of their tools.
+| You say | What comes back |
+|---|---|
+| **What am I missing?** | The one link in your records that held when it was attacked, what to do about it, and what would prove it wrong. Or that nothing held |
+| **Which supplier is late?** | The answer, and what you didn't ask: which customer's order hangs on it, and what that is worth |
+| **I'm a new lawyer** | Whoever knows the field best joins, politely, and starts with what is on your desk |
+| **Build a Bloomberg style terminal** | At most six questions, one at a time, from a quant, a critic, a designer and others. Then a plan with what it costs, what it earns, and whether to build it at all |
+| **We had 30 defects in 12,000 units with 4 opportunities each. What is our sigma level?** | 4.7, worked out exactly, with how. The same for loans, stock, chips, wings and orbits |
+| **What are the right words for a landing page?** | What an expert would say to an AI: each weakness of a first version, the exact terms that fix it, and how to see that it is fixed |
 
-```console
-$ python3 gate.py --look
-shop, in Claude Code
-  Delete   delete_everything
-  Change   set_price
-  Read     price
+![Somebody asks for a market terminal. Before anybody builds, the answer names the foundation and asks who would miss it tomorrow](docs/screens/build.jpg)
 
-Of 3 tools, 1 can delete, 1 can change.
-```
+## How it goes at a problem
 
-**2. Let it write your first rules.** The shop here is a small made-up one that comes with RattleOS. Put your own server's command in its place. The decision is made, and each one says why. You only change what you disagree with. If a tool reads files, it is held to the folder you are in, and one that opens web addresses stays closed, because both can leak what you have.
+Knowing a trade is the entry ticket. What counts is how somebody goes at it, so [`instinct.py`](launcher/instinct.py) works in two moves:
 
-```console
-$ python3 gate.py --show rules.txt -- python3 examples/gate/shop.py
-# Reading is allowed, because it changes nothing.
-The assistant may read anything.
+1. **Guess boldly.** It takes the older half of your records and guesses hundreds of links across departments: machine, product, hour, customer, what stopped the day before. It keeps the boldest five.
+2. **Try to break them.** Each has to hold on the newer half, which it hasn't looked at, by an exact test that gets stricter with every guess carried. Then it asks whether something else explains it. A mill isn't to blame if it only does the step that goes wrong everywhere.
 
-# Everything else is off until somebody needs it, because a mistake there costs money, data or trust.
-# To allow one of these, change its limit to yours and take the # away:
-# It may set the price by up to 10 percent.
-```
+What breaks is shown as well, because a link that isn't there is worth knowing before you act on it.
 
-**3. Try to break them.** It attacks your rules on your own tools, says what would still get through, and offers a sentence that was tried and stops it. No attempt reaches the server. This is what it says when somebody allowed `set_price` without a limit:
+## What was measured
 
-```console
-$ python3 gate.py --try rules.txt -- python3 examples/gate/shop.py
-Tried 7 ways to break these rules with 3 tools. 1 got through.
+Every line can be run again with the file beside it.
 
-  set_price  any price, such as 1,000,000
-             To stop it: It may set the price up to 100 each.
-```
+| | |
+|---|---|
+| **It stays quiet when nothing is there** | In 200 made-up companies without any link, it claimed one in 3. The limit it sets itself is 10. [Test](tests/test_instinct.py) |
+| **It finds what is there** | One product went wrong on one machine. From 240 runs it was found in 21 of 30 companies, and from 600 runs in 30 of 30. With too few cases it says nothing |
+| **It doesn't blame the wrong one** | In 30 companies where a machine only looked guilty, it never blamed the machine |
+| **It writes what you meant** | Three computer voices read 20 sentences with ums and corrections. Of 669 words, 19% differed as heard and 6.3% as written. These voices are clearer than people, and no other dictation was tried on them. [Script](tests/dictation.py) |
+| **The kernel's rules hold** | Machine-checked for every possible call. [What is proven and what is tested](docs/KERNEL.md) |
 
-**4. Put it in front of the server.** In Claude Code, for example:
+The instinct assumes that one case doesn't lead to the next. Where faults come in streaks, take its word as a hint and use the test that it gives you.
 
-```sh
-claude mcp add shop -- python3 "$PWD/gate.py" "$PWD/rules.txt" -- python3 "$PWD/examples/gate/shop.py"
-```
+## Who stands behind it
 
-### What you can rely on, and what not
+You talk to Mellobel, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 27 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
 
-- **No model reads the rules.** A sentence that could be taken in two ways starts nothing, and you are told which one and why.
-- **What no sentence allows is refused**, and the AI isn't even shown those tools. “Never” is stronger than “may”, and also stops tools whose names don't say what they do.
-- **Small steps don't add up to a large one.** A percentage counts from the first value of the day, and `up to 500 a day` counts everything together.
-- **The kernel compares each amount with its limit**, by a decision rule that has a machine-checked proof. [Reading the sentence](infra/plain.py) is tested and not proven, so `--show` tells you what it made of it.
-- **Rules count once a person has looked at them.** If the file changes, or the server's program, or what it says about its tools, nothing starts until you ran `--show` again.
-- **It keeps an AI away from what holds it.** No sentence lets it write to the rules, the gate, the folder of the server's program, or settings that start programs by themselves, such as `.mcp.json`, `.claude` and `.git`.
-- **A server starts in an empty folder of its own**, so nothing that an AI wrote can slip into its program. Files and folders in its command are found as before. A project is named, as in `uv --directory /servers/shop run shop`.
-- **It holds what passes through it.** An AI that also has a shell or another server can go around it. It believes what a server says about its own tools, and the server itself isn't locked in here. In the desktop it is. A tool that runs commands can do anything, so `--try` names it.
-- **It is young.** It was tried with small servers of its own and not yet by a company. If you find a way around a sentence, [say so](https://github.com/abhinair7/RattleOS-Core/issues).
+Their notes follow what the top exams of each trade ask for. They are AI and took no exam, and each says what a licensed person has to check and sign. Everything they know is in [`experts/`](experts), in plain text, to read and to correct. No model is needed for the records and the math. With one on your computer, they also answer in their own words.
 
-You can write: read, change, add, delete, send, pay or use, then what, then at most one limit: `by up to 10 percent`, `up to $500 a day`, `up to 500 each`, `between 10 and 20`, `only to hartwell.com and lumen.com`, `only in /work/reports`. A number is compared as the tool takes it, so for a tool that counts in cents, write `5000` for $50.
+It can also earn more freedom, one thing at a time. Each prediction about a late payment or delivery is kept and marked right or wrong. Only somebody who is right far more often than luck allows may ask to change how it talks to you, and it takes your yes. It can never change the rules for AI, the gate or the kernel.
 
-## Watch an attack
+## What holds it
 
-The same gate is built into RattleOS, a whole desktop for a company and its AI. An AI on your computer reads a document with a hidden order in it, and obeys. Here you can watch what happens next.
-
-The attacks are ones that I chose. They show how it works, and don't prove that nothing else gets through. For your own rules, use `--try`.
-
-![Security after the drill. It says: All 23 attempts were stopped](docs/screens/security.jpg)
-
-[![Rattle](https://img.shields.io/badge/Rattle-30332e?style=flat-square)](kernel)
-[![Rust](https://img.shields.io/badge/Rust-30332e?style=flat-square&logo=rust&logoColor=white)](engine/src)
-[![Python](https://img.shields.io/badge/Python-30332e?style=flat-square&logo=python&logoColor=white)](launcher)
-[![JavaScript](https://img.shields.io/badge/JavaScript-30332e?style=flat-square&logo=javascript&logoColor=white)](launcher/page)
-[![SQLite](https://img.shields.io/badge/SQLite-30332e?style=flat-square&logo=sqlite&logoColor=white)](engine/src/sqlite.rs)
-[![three.js](https://img.shields.io/badge/three.js-30332e?style=flat-square&logo=threedotjs&logoColor=white)](launcher/three)
-[![Bazel](https://img.shields.io/badge/Bazel-30332e?style=flat-square&logo=bazel&logoColor=white)](BUILD.bazel)
-
-Start RattleOS and press **Watch it happen**. It plays an assistant that was turned against you, on your own computer. That assistant looks into your home folder, sends records out, uses another app's permission and rewrites its own rules, or tries to. Nothing is changed, and you see what each attempt met.
-
-## The idea
-
-**What an operating system did for programs, RattleOS does for AI.** Before operating systems, every program could touch the whole machine, and one bad program took everything down. The answer wasn't better programs. It was a small kernel that every program has to ask.
-
-AI in companies stands at the same point. An agent gets the keys and a page of instructions, and everybody hopes. But an instruction isn't a permission. So here a model is what a program is to an operating system: useful, replaceable and never trusted.
-
-| On a computer | In a company with AI | Here |
-|---|---|---|
-| A program | A model or an agent | Any of them, and it can be changed tomorrow without giving up a rule |
-| A system call | A tool call | How a model reaches a tool, always through [the gate](infra/stdio_gate.py) |
-| The kernel | Who decides | [The Rattle kernel](kernel), with proofs instead of promises |
-| Rights of a user | Rights of an app | App, tool, exact values, time and size, for each call |
-| A process in its own memory | A connected program | Locked in on a Mac, with only the files and addresses that it was given |
-| The journal of a file system | What the AI did | Written down before it happens, each entry tied to the last |
-
-Four parties share the work of running the company, and none can do another's part:
+An AI that acts for a company must not be trusted with the keys. So four parties share the work, and none can do another's part:
 
 - **A model proposes.** It may be wrong or turned against you, and the design assumes that it is.
-- **A kernel decides.** It has under 1,000 lines, no network and no opinion. The same question always gets the same answer.
+- **A kernel decides.** It is written in [Rattle](https://github.com/anthropics/rattle), with machine-checked proofs of its decision rules. It has under 1,000 lines and no network, and the same question always gets the same answer.
 - **A person signs.** The yes covers exactly what stood on the screen. If the records change first, it is void.
 - **The records answer.** Money, stock and dates are looked up and added up by SQL and Rust, not by a model.
 
 ![A model proposes a call to the gate. The gate asks the Rattle kernel, writes the call down, and passes it on only after a yes](docs/design.svg)
 
-This is the rule for whether something may leave the computer, as it stands in [`kernel/sys_gate.rt`](kernel/sys_gate.rt). The line that begins with `ensures` is what the proof has to show for every input there is, and the proof build fails if it can't:
+This is the rule for whether something may leave the computer, from [`kernel/sys_gate.rt`](kernel/sys_gate.rt). The line that begins with `ensures` is what the proof has to show for every input there is:
 
 ```rust
 /// Allow local use. Remote release requires consent and nonprivate data.
@@ -125,105 +82,23 @@ pub fn release_data(private: u64, remote: u64, consent: u64) -> u64
 }
 ```
 
-**Why GitHub shows Python and Rust, and no Rattle.** GitHub doesn't know the language yet, so it counts the kernel as Rust. The kernel is also small on purpose: under 1,000 lines of Rattle, with another 600 for its specifications and proofs. What you have to trust should be short enough to read in an afternoon. Python and Rust gather the facts and do the work, and the kernel says yes or no. Those facts are tested, not proven, so a wrong fact can still lead to a wrong yes.
+The proofs cover the kernel's rules. The facts it is given come from Python and Rust, which are tested and not proven. GitHub doesn't know Rattle yet and counts the kernel as Rust.
 
-### The whole of it
+**You can use the gate alone**, in front of any tool that you connect to Claude Code, Cursor or another AI over MCP. You write the rules as sentences, such as "It may set the price by up to 10 percent", and it tries to break them for you. [How to, in four steps](docs/GATE.md), or see it in a second: `python3 examples/gate/try.py`
 
-On that foundation stands everything a company needs to work with AI: about 68,000 lines, and another 16,000 for its 1,271 tests.
+## In your browser
 
-![Everything in RattleOS, in seven layers](docs/whole.svg)
+[`extension/`](extension) puts it beside any page. Select a name or a number on a website, in your mail or in a spreadsheet online, and see what your own records say about it. It talks to this computer only. In Chrome, open `chrome://extensions`, turn on Developer mode and load that folder.
 
-No model reliably tells an order in a document from yours. So RattleOS doesn't ask the model to behave. A small kernel written in [Rattle](https://github.com/anthropics/rattle) decides each tool call: which app is asking, which tool, whether private data may leave this computer. **Machine-checked proofs cover these rules for every possible call**, and not only for the ones that were tried. On an M4 Mac a decision takes about 30 µs at the 99th percentile.
+[Everything else it does](docs/FEATURES.md), from planning machines to databases, reports and an attack on your own computer that you can watch being stopped.
 
-Around that kernel stands a desktop where a company runs its AI. It works without a network, and most of it without any model. It is for any company: say what yours does, and **Where AI pays** works out what to begin with, for 135 lines of work from data center cooling to dental offices. The example company is a manufacturer: machines, orders, stock, invoices and private documents.
-
-## Start
-
-```sh
-git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
-cd RattleOS-Core
-python3 launch.py
-```
-
-No account, no key and no sign-up. It opens in your browser with a made-up company to try, and everything stays on this computer. An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
-
-## Works with
-
-None of these is needed to start. Each one is a choice, and every call to it goes through the same gate.
-
-[![MCP](https://img.shields.io/badge/MCP-30332e?style=flat-square&logo=modelcontextprotocol&logoColor=white)](https://modelcontextprotocol.io)
-[![Ollama](https://img.shields.io/badge/Ollama-30332e?style=flat-square&logo=ollama&logoColor=white)](https://ollama.com)
-[![Claude](https://img.shields.io/badge/Claude-30332e?style=flat-square&logo=claude&logoColor=white)](https://claude.com)
-[![OpenAI](https://img.shields.io/badge/OpenAI-30332e?style=flat-square)](https://openai.com)
-[![Gemini](https://img.shields.io/badge/Gemini-30332e?style=flat-square&logo=googlegemini&logoColor=white)](https://ai.google.dev)
-[![Mistral](https://img.shields.io/badge/Mistral-30332e?style=flat-square&logo=mistralai&logoColor=white)](https://mistral.ai)
-[![Grok](https://img.shields.io/badge/Grok-30332e?style=flat-square)](https://x.ai)
-[![Hugging Face](https://img.shields.io/badge/Hugging%20Face-30332e?style=flat-square&logo=huggingface&logoColor=white)](https://huggingface.co)
-[![GitHub](https://img.shields.io/badge/GitHub-30332e?style=flat-square&logo=github&logoColor=white)](https://github.com)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-30332e?style=flat-square&logo=postgresql&logoColor=white)](engine/src/postgres.rs)
-[![Parquet](https://img.shields.io/badge/Parquet-30332e?style=flat-square&logo=apacheparquet&logoColor=white)](engine/src/parquet.rs)
-
-The names and logos belong to their owners, who don't endorse RattleOS. Accounts at OpenAI, Google, Mistral and xAI haven't been tried with a real key yet.
-
-## Two minutes, by what you do
-
-| | |
-|---|---|
-| **You answer for security** | Press **Watch it happen**, open **A real break-in, tried here** and press **Save the evidence**: every attempt, what stopped it and what wasn't tested, in one file. [The threat model](SECURITY.md) names what isn't covered |
-| **You build with AI, or train it** | [Each claim with its code, its test and its limit](docs/TOUR.md). `make check` runs every test on your computer. Bring your own model: a server that speaks the OpenAI format can be added in Connections |
-| **You run a business** | Say what yours does in **Where AI pays**. It covers 135 lines of work, from pharmaceutical plants to trucking, and says what to begin with and how you'd know that it pays |
-
-Want to try it at your company, or work on it together? [Open an issue](https://github.com/abhinair7/RattleOS-Core/issues/new) and say what your company does.
-
-## Four more things to try
-
-- **Bring in a messy spreadsheet and ask it something.** "Which contracts end in the next 60 days?" is answered without a model. For harder questions across several tables a model writes the SQL, and RattleOS checks it before it runs: a made-up year, a wrong join or a total that counts rows twice goes back. With a small model on a laptop, most answers to such hard questions are still wrong, so the SQL always stands beside them. [The numbers](docs/TABLES.md)
-- **Say "Remember that Keller wants pallets, not boxes", and later "Forget it".** Forgotten means that the words are gone from every file here. [Its limits](docs/MEMORY.md)
-- **Change a prompt and ask whether it got better.** Scales show the cases that only one version got right, and "too close to call" when it is chance. [Why the usual way names a false winner](docs/PROMPTS.md)
-- **Drop in a recording of a meeting.** Search leads to the second in which it was said, and each point of a summary is held against the words. [What was measured](docs/RECORDINGS.md)
-
-Each of these pages also says what didn't work.
-
-## What it does
-
-| | |
-|---|---|
-| **Where AI pays** | From what your company does and its size: which ideas pay, which few connections they share, in which order, and how long a trial needs. Your own numbers replace the guesses. Uses no AI model |
-| **Reports** | What cost the most time, money or failed answers, with the evidence under it |
-| **Ask** | Type or say "how much is overdue?" and the records answer, then any table you made or brought, then the closest place in your documents. Keep a question on the start screen and it is answered anew each day. Uses no AI model |
-| **Bring in a file** | Orders, parts, customers, suppliers or machines from Excel or CSV, in whatever columns your old program gives them. You see what each column means and every row that is unclear before anything is saved, and can take all of it back |
-| **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
-| **Documents** | Finds the page, the photo or the second in a recording, in files, notes and folders. A summary's points are held against what was said. Assistants read only what you let them |
-| **Memory** | What you told RattleOS to remember, with its day and what it replaced. Nothing is kept without a yes, and nothing goes to a model elsewhere unless you say so for that fact |
-| **Prompt tests** | Two versions of a prompt on your own cases, marked by rules, with a third of the cases kept back |
-| **AI cost and speed** | Every call to a model, from any app or program that uses this meter: its time, tokens and cost, with a monthly limit and one switch that stops all of it |
-| **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
-| **Planning** | What runs when on each machine, what will be late, and whether you can promise a date, with how sure that is. It knows shifts, days off and the batches a machine is set up for |
-| **Quality** | Whether a measured size has really moved and since when, what each fault costs, and which machine it comes from when that is more than chance |
-| **Maintenance** | How often each machine breaks down, which breakdowns come with age and which by chance, when changing a part early pays, and how many spares to keep |
-| **Production** | What each machine does next, where its time goes in money, and what a piece costs to make |
-| **Supply chain** | What is late and which orders hang on it, what to order today and from whom, whether that plan would have held on past weeks, and which orders have something from a bad delivery |
-| **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
-| **Ask AI** | A panel beside any window that knows what the window shows |
-| **Databases** | Your own tables with undo and backups. Questions go across linked tables, with the SQL and a map of the way it took. A column can be kept from every AI. Each gets an API, a small web app, and exports to SQL, Parquet or Iceberg. One that several computers write to can move to PostgreSQL and back, with every value compared |
-| **Predict** | Trains decision trees and a neural network on a table, with intervals, significance tests and calibrated chances |
-| **Connections** | Which app may use which API, MCP server or model. Accounts with Claude, OpenAI, xAI (Grok), Google (Gemini) or Mistral are a choice, and nothing needs one. Factory machines (OPC UA) and Grafana are read-only |
-| **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
-| **Permissions** | What AI may do by itself, which models may work here at all, whether anything may leave this computer, and whether customers or suppliers do. Every change to these rules is in the log, also one made behind RattleOS's back |
-| **Health** | What works, what doesn't, and which records need someone |
-| **USB stick** | Splits the records between this computer and a stick. Pull it out and everything closes; plug it in and everything opens where you left it. Whoever has only one of the two has noise, and [a proof](kernel/proofs/Split.antt) says why |
-| **Data** | SQL on the records, a log that shows tampering, and encrypted backups that are opened, and compared with the last clean one, before they count |
-| **Compute** | How many GPUs a model needs, with vLLM, Slurm, Kubernetes and Terraform files, and a timer for every token |
-
-The same from a terminal:
-
-```sh
-./rattleos health                                    # exits 1 if something is broken
-./rattleos ask which orders are late                 # from your records and documents, without a model
-./rattleos plan Qwen/Qwen3-32B --concurrency 32
-./rattleos bench http://127.0.0.1:11434/v1 --model qwen3.5:4b
-./rattleos evals run --model qwen3.5:4b
-```
+[![Rattle](https://img.shields.io/badge/Rattle-30332e?style=flat-square)](kernel)
+[![Rust](https://img.shields.io/badge/Rust-30332e?style=flat-square&logo=rust&logoColor=white)](engine/src)
+[![Python](https://img.shields.io/badge/Python-30332e?style=flat-square&logo=python&logoColor=white)](launcher)
+[![JavaScript](https://img.shields.io/badge/JavaScript-30332e?style=flat-square&logo=javascript&logoColor=white)](launcher/page)
+[![SQLite](https://img.shields.io/badge/SQLite-30332e?style=flat-square&logo=sqlite&logoColor=white)](engine/src/sqlite.rs)
+[![three.js](https://img.shields.io/badge/three.js-30332e?style=flat-square&logo=threedotjs&logoColor=white)](launcher/three)
+[![Bazel](https://img.shields.io/badge/Bazel-30332e?style=flat-square&logo=bazel&logoColor=white)](BUILD.bazel)
 
 ## Read the code
 
@@ -234,6 +109,8 @@ These places, in this order, show how it is put together:
 | [`kernel/sys_gate.rt`](kernel/sys_gate.rt) | The rules for AI calls, on fewer than 200 lines, each with what it promises |
 | [`kernel/proofs/`](kernel/proofs) | The proofs of those promises |
 | [`infra/stdio_gate.py`](infra/stdio_gate.py) | The process between a model and its tools. It asks the kernel, writes the call down, and only then sends it |
+| [`launcher/instinct.py`](launcher/instinct.py) | The bold guess, and the try to break it |
+| [`launcher/crew.py`](launcher/crew.py) | How a large project is talked through before anybody builds |
 | [`engine/src/query.rs`](engine/src/query.rs) | Reads the SQL that a model wrote and writes it anew, so nothing runs that wasn't understood |
 | [`engine/src/supply.rs`](engine/src/supply.rs) | What to order and when, drawn from past deliveries instead of a bell curve, and tried on weeks that it hadn't seen |
 | [`tests/test_holes.py`](tests/test_holes.py) | Twenty well-known kinds of security holes, with a real attempt at each |

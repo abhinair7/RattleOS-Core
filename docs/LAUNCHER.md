@@ -257,7 +257,7 @@ The setup page asks what the job is, and suggests a model that fits this compute
 
 ## The film
 
-`art/film.swift`, `art/film.metal` and `art/hall.metal` are a path tracer for the opening film and the wallpaper. They need macOS 26 on Apple silicon, for MetalFX, and ffmpeg. Build `film.swift` with `swiftc -O` next to the two `.metal` files. The first lines of `film.swift` explain how to run it.
+`art/film.swift`, `art/film.metal` and `art/hall.metal` are a path tracer for the opening film. They need macOS 26 on Apple silicon, for MetalFX, and ffmpeg. Build `film.swift` with `swiftc -O` next to the two `.metal` files. The first lines of `film.swift` explain how to run it.
 
 ## What was integrated
 

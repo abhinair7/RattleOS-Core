@@ -1,0 +1,17 @@
+name: A way around a rule
+description: An AI got something through the gate that a sentence should have stopped
+body:
+  - type: markdown
+    attributes:
+      value: If it could harm somebody today, report it privately as SECURITY.md says.
+  - type: textarea
+    id: rule
+    attributes: {label: The sentence in your rules}
+    validations: {required: true}
+  - type: textarea
+    id: call
+    attributes: {label: The call that got through, description: The tool, its values, and what it did}
+    validations: {required: true}
+  - type: input
+    id: version
+    attributes: {label: The commit that you use}

@@ -10,7 +10,7 @@ import re
 import secrets
 
 from apps import business
-from . import architect, colleagues, crew, experts, finds, instinct, known, ontology, reckon
+from . import architect, colleagues, craft, crew, experts, finds, instinct, known, ontology, reckon
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -294,6 +294,8 @@ def do(desk, body):
         text, at = str(body.get("text") or "")[:4000], body.get("room")
         if to := experts.entered(text):
             return {"say": experts.welcome(*to), "room": experts.GUEST + to[0], "rows": [], "how": "", "enter": True}
+        if craft.wanted(text) and (a := craft.answer(text)):
+            return a
         if crew.wanted(text) and not (at and any(r["id"] == at and "pages:agents" in r["drawers"] for r in rooms(desk)) and architect.JOINT.search(text)):
             return {"say": None, "crew": crew.talk(text), "room": experts.GUEST + "manager"}
         if a := reckon.answer(text):
