@@ -57,9 +57,10 @@ def does(agent: Agent, method: str, given: Mapping[str, Any]) -> Dict[str, Any]:
         if not (known := message.get("taskId")):
             return {"task": task(agent.go(agent.start(text)))}
         run = agent.read(known)
-        if run.state != "asks":
-            raise Wrong(-32004, SAID.get(run.state, "This job takes no message now."))
-        agent.tell(known, text, "another agent", outside=True)
+        try:
+            agent.tell(known, text, "another agent", outside=True)
+        except (KeyError, PermissionError):
+            raise Wrong(-32004, SAID.get(run.state, "This job takes no message now.")) from None
         return {"task": task(agent.go(known))}
     if method == "GetTask":
         return task(agent.read(given["id"]))

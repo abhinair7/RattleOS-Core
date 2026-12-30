@@ -21,7 +21,7 @@ from typing import Annotated, Any, Callable, Dict, List, Sequence, TypedDict
 
 from pydantic import BaseModel, ValidationError
 
-from ..agent import RULES
+from ..agent import RULES, line
 from ..tools import Tool
 
 
@@ -60,7 +60,7 @@ class Steps:
             return {"end": "person", "said": f"Three steps in a row failed. The last one: {steps[-1]['result']}"}
         about = json.dumps([t.schema() for t in self.tools.values()])
         past = [f"{n}. {s['tool']} {json.dumps(s['given'])}: {s['state']}. {s['result'] if n > len(steps) - 3 else s['result'][:200]}" for n, s in enumerate(steps, 1)]
-        said = self.model(f"{RULES}\n\nTools: {about}", "\n".join([f"Job: {state['job']}", *(f"Known: {f}" for f in self.facts()), *past]))
+        said = self.model(f"{RULES}\n\nTools: {about}", "\n".join(map(line, [f"Job: {state['job']}", *(f"Known: {f}" for f in self.facts()), *past])))
         name, given = "answer", {}
         try:
             move = json.loads(said[said.index("{"):said.rindex("}") + 1])
