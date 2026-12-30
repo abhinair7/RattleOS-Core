@@ -69,7 +69,7 @@ def test_cut_off_while_paying_it_asks_and_never_pays_again(tmp_path):
     agent.decide(run.id, True, "Ana")
     agent.mark(run.id, 1, "begun")  # The computer went off right here.
     run = shop.agent(tmp_path).go(run.id)
-    assert run.state == "asks" and "Did it happen?" in run.said and shop.paid == []
+    assert run.state == "person" and "Did it happen?" in run.said and shop.paid == []
     agent.tell(run.id, "Yes, it was paid.", "Ana")
     assert agent.go(run.id).state == "done" and shop.paid == [] and "Yes, it was paid." in shop.told[-1]
     assert agent.back(run.id, "Ana") == ['refund {"order": 7}: Nobody knows whether it happened.']
@@ -83,7 +83,7 @@ def test_what_fails_is_told_to_the_model_and_three_times_is_enough(tmp_path):
     for bad in ("Sure!", {"use": "delete_all", "with": {}}, {"use": "look", "with": {"order": 9}}):
         agent = Shop(bad).agent(tmp_path)
         run = agent.go(agent.start("Look"))
-        assert run.state == "asks" and "Three steps in a row failed" in run.said and len(run.steps) == 3
+        assert run.state == "person" and "Three steps in a row failed" in run.said and len(run.steps) == 3
 
 
 def test_it_stops_in_circles_at_its_limit_and_at_the_switch(tmp_path):

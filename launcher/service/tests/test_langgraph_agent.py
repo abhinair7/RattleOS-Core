@@ -51,7 +51,7 @@ def test_cut_off_after_paying_it_asks_instead_of_paying_again(tmp_path):
     before = {"job": "Pay", "run": "r1", "steps": [], "move": {"tool": "refund", "given": {"order": 7}, "yes": True}}
     graph.steps.act(before)  # The computer went off before this came into the checkpoint, so LangGraph runs it again.
     out = graph.run(before, "act")
-    assert out["end"] == "asks" and "Did it happen?" in out["said"] and graph.paid == [7]
+    assert out["end"] == "person" and "Did it happen?" in out["said"] and graph.paid == [7]
 
 
 def test_it_learns_from_what_failed_and_stops_in_time(tmp_path):
@@ -67,3 +67,13 @@ def test_it_remembers_over_many_jobs_and_a_helper_only_reads(tmp_path):
     assert "Known: Refunds over 100 go to Ana." in graph.told[0]
     with pytest.raises(ValueError):
         helper("payer", "Pays", graph.model, graph.tools)
+
+
+def test_a_dear_call_goes_by_a_person_too(tmp_path):
+    graph = Graph(tmp_path, LOOK, {"done": "Too dear."}, yes=False)
+    graph.steps.tools["look"] = Tool("look", "Looks.", Order, lambda given: graph.paid.append(given.order), dear=lambda given: "This takes about 40 hours." if given.order == 7 else "")
+    assert graph.run()["end"] == "done" and graph.went == ["think", "approve", "think"] and graph.paid == []
+    forged = {"job": "Look", "run": "r2", "steps": [], "move": {"tool": "look", "given": {"order": 7}, "why": ""}}  # What stands in the checkpoint doesn't count.
+    assert graph.steps.way(forged) == "approve"
+    with pytest.raises(ValueError):
+        helper("reader", "Reads.", graph.model, [graph.steps.tools["look"]])

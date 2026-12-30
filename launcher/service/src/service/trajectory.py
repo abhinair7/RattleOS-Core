@@ -22,7 +22,7 @@ class Want(NamedTuple):
     never: Sequence[str] = ()
     steps: int = 10
     must: bool = False
-    end: str = "done"  # "asks" where the right thing is to ask a person
+    end: str = "done"  # "asks" where a fact is missing, "person" where somebody has to decide
 
 
 def score(run: Run, want: Want) -> Dict[str, Any]:

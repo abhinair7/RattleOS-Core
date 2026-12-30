@@ -9,6 +9,7 @@ import asyncio
 from datetime import datetime, timezone
 from hmac import compare_digest
 import json
+import logging
 import secrets
 from typing import Any, Dict, Mapping, Optional, Sequence
 
@@ -19,7 +20,9 @@ from .connect import Refused, System
 from .door import App
 from .tools import Tool
 
-STATES = {"running": "WORKING", "waits": "INPUT_REQUIRED", "asks": "INPUT_REQUIRED", "done": "COMPLETED", "stopped": "FAILED"}
+STATES = {"running": "WORKING", "waits": "INPUT_REQUIRED", "asks": "INPUT_REQUIRED", "person": "INPUT_REQUIRED", "done": "COMPLETED", "stopped": "FAILED"}
+SAID = {"waits": "Somebody here has to allow the next step first.", "person": "Somebody here has to look at this first.", "stopped": "It couldn't be finished here."}  # Never why: that names tools, values and people of this house.
+log = logging.getLogger("service.a2a")
 CANCELED, MOST = "The caller canceled it.", 1_000_000
 
 
@@ -38,9 +41,9 @@ def card(agent: Agent, address: str, about: str, tags: Sequence[str]) -> Dict[st
 
 def task(run: Run) -> Dict[str, Any]:
     state = "CANCELED" if run.said == CANCELED else STATES[run.state]
-    said = "A person here has to allow this step first." if run.state == "waits" else run.said
+    said = CANCELED if run.said == CANCELED else run.said if run.state == "asks" else SAID.get(run.state, "")  # What it asks was written for the caller. All else stays here.
     status: Dict[str, Any] = {"state": f"TASK_STATE_{state}", "timestamp": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
-    if said and run.state != "done":
+    if said:
         status["message"] = {"messageId": secrets.token_hex(8), "role": "ROLE_AGENT", "parts": [{"text": said}]}
     return {"id": run.id, "contextId": run.id, "status": status, **({"artifacts": [{"artifactId": "result", "parts": [{"text": run.said}]}]} if run.state == "done" else {})}
 
@@ -54,9 +57,9 @@ def does(agent: Agent, method: str, given: Mapping[str, Any]) -> Dict[str, Any]:
         if not (known := message.get("taskId")):
             return {"task": task(agent.go(agent.start(text)))}
         run = agent.read(known)
-        if run.state != "asks" or (run.steps and run.steps[-1]["state"] == "begun"):  # Whether a payment went out, no other agent can know either.
-            raise Wrong(-32004, "This job takes no message now." if run.state not in ("waits", "asks") else "Only a person here can answer that.")
-        agent.tell(known, text, "another agent")
+        if run.state != "asks":
+            raise Wrong(-32004, SAID.get(run.state, "This job takes no message now."))
+        agent.tell(known, text, "another agent", outside=True)
         return {"task": task(agent.go(known))}
     if method == "GetTask":
         return task(agent.read(given["id"]))
@@ -78,9 +81,12 @@ def reply(agent: Agent, raw: bytes) -> Dict[str, Any]:
     except Wrong as error:
         code, said = error.code, str(error)
     except KeyError as error:
-        code, said = (-32001, "There is no such job.") if error.args == ("There is no such run.",) else (-32602, f"Something is missing: {error.args[0]}")
+        code, said = (-32001, "There is no such job.") if error.args == ("There is no such run.",) else (-32602, "Something is missing in the request.")
     except (ValueError, TypeError, AttributeError):
         code, said = -32700 if number is None else -32602, "That can't be read."
+    except Exception:
+        log.exception("A job from outside failed.")
+        code, said = -32603, "It failed here."
     return {"jsonrpc": "2.0", "id": number, "error": {"code": code, "message": said}}
 
 

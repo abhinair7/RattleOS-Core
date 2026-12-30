@@ -30,7 +30,7 @@ class State(TypedDict, total=False):
     run: str
     steps: Annotated[List[Dict[str, Any]], operator.add]  # Each step is added, and none is ever changed.
     move: Dict[str, Any]
-    end: str  # done, asks or stopped
+    end: str  # done, asks (for a fact), person (somebody has to look) or stopped
     said: str
 
 
@@ -57,18 +57,19 @@ class Steps:
         if len(steps) >= self.most:
             return {"end": "stopped", "said": f"It reached its limit after {len(steps)} steps."}
         if len(steps) >= 3 and all(s["state"] == "failed" for s in steps[-3:]):
-            return {"end": "asks", "said": f"Three steps in a row failed. The last one: {steps[-1]['result']}"}
+            return {"end": "person", "said": f"Three steps in a row failed. The last one: {steps[-1]['result']}"}
         about = json.dumps([t.schema() for t in self.tools.values()])
         past = [f"{n}. {s['tool']} {json.dumps(s['given'])}: {s['state']}. {s['result'] if n > len(steps) - 3 else s['result'][:200]}" for n, s in enumerate(steps, 1)]
         said = self.model(f"{RULES}\n\nTools: {about}", "\n".join([f"Job: {state['job']}", *(f"Known: {f}" for f in self.facts()), *past]))
         name, given = "answer", {}
         try:
             move = json.loads(said[said.index("{"):said.rindex("}") + 1])
-            for end, key in (("done", "done"), ("asks", "ask")):
+            for end, key in (("done", "done"), ("person", "person"), ("asks", "ask")):
                 if key in move:
                     return {"end": end, "said": str(move[key])}
             name, given = str(move["use"]), move.get("with") or {}
-            return {"move": {"tool": name, "given": self.tools[name].takes.model_validate(given).model_dump(mode="json"), "plan": str(move.get("plan", ""))[:300]}}
+            checked = self.tools[name].takes.model_validate(given)
+            return {"move": {"tool": name, "given": checked.model_dump(mode="json"), "plan": str(move.get("plan", ""))[:300], "why": self.tools[name].waits(checked)}}
         except ValidationError as error:
             why = "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors())
         except KeyError:
@@ -87,8 +88,8 @@ class Steps:
     def act(self, state: State) -> State:
         move = state["move"]
         tool = self.tools[move["tool"]]
-        if tool.changes and not self.claim(f"{state['run']} {len(state.get('steps', []))}"):
-            return {"move": {}, "end": "asks", "said": f"I was cut off during {tool.name} with {json.dumps(move['given'])}. Did it happen?"}
+        if self.why(move) and not self.claim(f"{state['run']} {len(state.get('steps', []))}"):
+            return {"move": {}, "end": "person", "said": f"I was cut off during {tool.name} with {json.dumps(move['given'])}. Did it happen?"}
         try:
             result, how = json.dumps(tool.run(tool.takes.model_validate(move["given"])), ensure_ascii=False, default=str), "done"
         except Exception as error:  # The model reads it, and tries another way.
@@ -99,10 +100,15 @@ class Steps:
     def line(move: Dict[str, Any]) -> Dict[str, Any]:
         return {"tool": move["tool"], "given": move["given"]}
 
+    def why(self, move: Dict[str, Any]) -> str:
+        """Why this needs a yes, or nothing. It is asked of the tool each time, and not read from the checkpoint."""
+        tool = self.tools[move["tool"]]
+        return tool.waits(tool.takes.model_validate(move["given"]))
+
     def way(self, state: State) -> str:
-        """Where it goes from each step. A change without a yes can only go to a person."""
+        """Where it goes from each step. What needs a yes and has none can only go to a person."""
         move = state.get("move") or {}
-        return "end" if state.get("end") else "think" if not move else "act" if move.get("yes") or not self.tools[move["tool"]].changes else "approve"
+        return "end" if state.get("end") else "think" if not move else "act" if move.get("yes") or not self.why(move) else "approve"
 
 
 def build(model: Callable[[str, str], str], tools: Sequence[Tool], claim: Callable[[str], bool], saver: Any, **more: Any) -> Any:
@@ -123,8 +129,8 @@ class Task(BaseModel):
 
 def helper(name: str, about: str, model: Callable[[str, str], str], tools: Sequence[Tool]) -> Tool:
     """A second agent as a tool of the first, for work that takes much reading. It hands back only its result, and it can't change anything."""
-    if any(t.changes for t in tools):
-        raise ValueError("A helper only reads.")
+    if any(t.changes or t.dear for t in tools):  # Nobody is there to say yes.
+        raise ValueError("A helper only reads, and nothing dear.")
 
     def work(given: Task) -> str:
         out = build(model, tools, lambda key: True, None).invoke({"job": given.job, "run": name}, {"recursion_limit": 100})
