@@ -34,7 +34,7 @@ function answer(a) {
   const tried = a.id === 'instinct', head = a.head || (a.table?.[0]?.[0] === 'Month' ? a.table[0] : null), rows = head && !a.head ? a.table.slice(1) : a.table;
   return [by(a), h('h3', {}, a.say), a.more && h('p', {}, a.more),
     tried ? h('details', {}, h('summary', {}, 'What I guessed, and what broke'), a.table.map(([guess, came]) => h('p', {}, guess, ' ', h('b', {}, came))), h('p', { class: 'dim' }, a.how)) : table(rows, head),
-    a.of > rows?.length && h('p', { class: 'dim' }, `${a.of - rows.length} more are in the records below.`), a.copy && h('div', { class: 'ends' }, copy(a.copy, 'Copy it for your AI')), !tried && a.how && h('p', { class: 'dim' }, a.how),
+    a.of > rows?.length && h('p', { class: 'dim' }, `${a.of - rows.length} more are in the records below.`), a.copy && h('div', { class: 'ends' }, copy(a.copy, a.press?.[0] || 'Copy it for your AI')), !tried && a.how && h('p', { class: 'dim' }, a.how), a.asks?.length > 0 && h('div', { class: 'ends' }, a.asks.map(q => button(q, () => tell(q)))),
     a.beside?.length > 0 && h('section', { class: 'beside' }, h('p', { class: 'dim' }, 'You didn’t ask, but it touches this'), a.beside.map(f => h('p', {}, f.say, ' ', h('b', {}, f.so))))];
 }
 const planned = ({ plan: p, ...a }) => [by(a), h('h3', {}, `I’d start with “${p.name}”.`), h('p', {}, p.hurts, ' ', h('b', {}, p.why)), h('ol', {}, p.steps.map(s => h('li', {}, h('b', {}, s.name), ' ', s.say))), h('p', { class: 'dim' }, 'Where it fails: ', p.fails)];

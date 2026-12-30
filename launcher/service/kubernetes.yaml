@@ -1,0 +1,45 @@
+# kubectl create secret generic service --from-literal=TOKEN=... --from-literal=PERSON_TOKEN=... --from-literal=WEBHOOK_SECRET=...
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: service, labels: { app: service } }
+spec:
+  replicas: 1 # Open questions to a person are held in memory. Before a second copy, put them into a database.
+  selector: { matchLabels: { app: service } }
+  template:
+    metadata: { labels: { app: service } }
+    spec:
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, fsGroup: 1000, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: service
+          image: service:0.1.0 # Give the exact version, never latest, so that yesterday's can come back.
+          ports: [{ containerPort: 8080 }]
+          envFrom: [{ secretRef: { name: service } }]
+          env: [{ name: MODEL_ADDRESS, value: "http://ollama:11434/v1" }]
+          readinessProbe: { httpGet: { path: /health, port: 8080 }, periodSeconds: 5 }
+          livenessProbe: { httpGet: { path: /health, port: 8080 }, initialDelaySeconds: 20, periodSeconds: 20 }
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts: [{ name: log, mountPath: /app/log }]
+      volumes: [{ name: log, persistentVolumeClaim: { claimName: service-log } }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: service-log }
+spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Gi } } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: service }
+spec: { selector: { app: service }, ports: [{ port: 80, targetPort: 8080 }] }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy # It may reach the model and the name server, and nothing else.
+metadata: { name: service }
+spec:
+  podSelector: { matchLabels: { app: service } }
+  policyTypes: [Egress]
+  egress:
+    - to: [{ podSelector: { matchLabels: { app: ollama } } }]
+      ports: [{ port: 11434 }]
+    - ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]

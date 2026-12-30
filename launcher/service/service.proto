@@ -1,0 +1,11 @@
+// The same question and answer over gRPC. python -m grpc_tools.protoc -I. --python_out=src --grpc_python_out=src service.proto
+syntax = "proto3";
+package service.v1;
+option go_package = "example.com/service/v1;servicev1";
+
+service Papers {
+  rpc Ask(Question) returns (Answer);
+}
+message Question { string text = 1; }
+message Source { string paper = 1; int32 page = 2; string text = 3; }
+message Answer { string text = 1; repeated Source sources = 2; }

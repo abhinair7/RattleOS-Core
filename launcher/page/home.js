@@ -4,7 +4,7 @@
 const talk = { turns: null, crew: null, door: null, with: null, room: null, before: null, options: null, into: null, pending: null, run: null, timer: 0, last: '', at: -1 };
 // What fits a company that has only just begun, and one that has records.
 const tries = () => { const r = here(); if (!r && talk.with) return ['What do most people get wrong here?', 'Where would you start?']; if (r) return [...new Set(r.drawers.map(d => ASKS[d.id]).filter(Boolean))].slice(0, 3); return S.machines.length || S.orders.length ? ['Who owes us money?', 'What should we order next?', S.machines.some(m => m.stopped) ? `Why does ${S.machines.find(m => m.stopped).name} keep stopping?` : 'Which orders can ship?'] : ['Where does AI pay for us?', 'We retype orders from emails', 'Remember: we close at noon']; };
-const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-label': 'What do you need?', autocomplete: 'off', spellcheck: false, maxLength: 4000, oninput: () => { talk.at = -1; under(); meanwhile(need, under); }, onkeydown: e => {
+const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-label': 'What do you need?', autocomplete: 'off', spellcheck: false, maxLength: 30000, onpaste: e => { const all = e.clipboardData?.getData('text') || ''; if (!/\n/.test(all)) return; /* One line would swallow the ends of the others. */ e.preventDefault(); need.setRangeText(all.trim().replace(/\s+/g, ' ').slice(0, 30000), need.selectionStart, need.selectionEnd, 'end'); need.dispatchEvent(new Event('input')); }, oninput: () => { talk.at = -1; under(); meanwhile(need, under); }, onkeydown: e => {
   const n = $('under').querySelectorAll('[role=option]').length;
   if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); const step = e.key === 'ArrowDown' ? 1 : -1; talk.at = talk.at < 0 ? step > 0 ? 0 : n - 1 : talk.at + step >= n || talk.at + step < 0 ? -1 : talk.at + step; under(); }
   else if (e.key === 'ArrowUp' && !need.value && talk.last) { e.preventDefault(); need.value = talk.last; }
@@ -41,12 +41,12 @@ async function index() {
   if (news && talk.today.dataset.said !== news.head + news.text) { talk.today.dataset.said = news.head + news.text; talk.today.replaceChildren(h('h1', {}, hail() + news.head), h('p', {}, news.text), h('button', { type: 'button', class: 'primary', onclick: () => launch('overview') }, 'See what to do')); under(); }
   $('index').hidden = !!news && !office.open; $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').slice(0, office.open ? 9 : 1).map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), ...(!open_.length || !office.open ? [] : [h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, 'Everything else'), h('span', {}, 'Tested, and it works'))]));
 }
-function settle() { talk.crew = talk.with = null; clearInterval(talk.timer); if (talk.run?.busy) api('/api/desk/agents', { do: 'stop' }).catch(() => {}); if (talk.pending) api('/api/desk/confirm', { id: talk.pending, yes: false }).catch(() => {}); Object.assign(talk, { before: null, options: null, into: null, pending: null, run: null }); talk.turns.replaceChildren(); document.body.classList.remove('talking'); paintOffice(); need.focus(); }
+function settle() { talk.crew = talk.with = talk.job = talk.lean = null; clearInterval(talk.timer); if (talk.run?.busy) api('/api/desk/agents', { do: 'stop' }).catch(() => {}); if (talk.pending) api('/api/desk/confirm', { id: talk.pending, yes: false }).catch(() => {}); Object.assign(talk, { before: null, options: null, into: null, pending: null, run: null }); talk.turns.replaceChildren(); document.body.classList.remove('talking'); paintOffice(); need.focus(); }
 
 /* One thing that was said, and what came of it */
 async function tell(text, aloud_) {
   need.value = ''; talk.last = text; talk.at = -1; under(); document.body.classList.add('talking');
-  const out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' }); }, told = words => { if (aloud_) speak(words); };
+  const out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' }); }, told = words => { if (aloud_) speak(words); };
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus();
   try {
     if (/^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text)) { const last = undoable; undoable = []; if (!last.length) return show(h('p', {}, 'There is nothing to take back.')); await takeBack(last); return show(h('p', {}, 'Taken back.')); }
@@ -54,15 +54,15 @@ async function tell(text, aloud_) {
     if (talk.crew) { if (!/^(stop|cancel|never ?mind|forget it)[.!]?$/i.test(text)) return await crewed({ text: talk.crew.text, given: { ...talk.crew.given, [talk.crew.ask.id]: text } }, show, told); talk.crew = null; return show(h('p', {}, 'All right. Nothing was started.')); }
     const free = !talk.pending && !talk.into, me = here(), own = me && free && small(text, me); if (own) { show(h('h1', {}, own)); return told(own); }
     // Hestipuff's answers about people are never passed on to another colleague.
-    const staff = free && await api('/api/desk/office', { do: 'ask', text, room: at_() }).catch(() => null);
+    const staff = free && await api('/api/desk/office', { do: 'ask', text, room: at_(), job: talk.job }).catch(() => null);
     if (staff?.crew) { return crewShown(staff.crew, show, told); }
     if (staff?.enter) { talk.with = staff.room; paintOffice(); show(h('h1', { class: 'long' }, staff.say)); credit(root, [staff.room]); return told(staff.say); }
-    if (staff?.say) { credit(root, [staff.room], staff.drawer); talk.before = staff.room === homeOf('person')?.id ? null : { ask: text, answer: staff.say }; show(h('h1', {}, staff.say), staff.more && h('p', {}, staff.more), staff.id === 'instinct' ? h('details', {}, h('summary', {}, 'What I guessed, and what broke'), staff.rows.map(([guess, came]) => h('p', {}, guess, ' ', h('b', {}, came))), h('p', { class: 'dim' }, staff.how)) : staff.rows.length > 0 && h('table', { class: staff.id === 'craft' ? 'spoken' : null }, h('tbody', {}, staff.rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x)))))), staff.copy && h('div', { class: 'ends' }, button('Copy it for your AI', oops(async () => { await navigator.clipboard.writeText(staff.copy); toast('Copied, with a check for each step.'); }), 'main')), staff.id !== 'instinct' && staff.how && h('p', { class: 'dim' }, staff.how)); touching(text, staff.say, root); return told(staff.say); }
+    if (staff?.say) return spoke(staff, text, show, told, root);
     // Athenclaw says how it would be built before anything is.
     const built = free && !staff?.say && (me?.drawers.some(d => d.id === 'pages:agents') || /\b(agents?|assistant|(chat)?bot|copilot|automation|worker)\b/i.test(text)) && await api('/api/desk/office', { do: 'plan', text, room: at_() }).catch(() => null);
-    if (built?.plan) { credit(root, [built.room]); show(planned(built.plan)); return told(built.plan.say || `I would start with ${built.plan.name}. ${built.plan.why}`); }
+    if (built?.plan) { if (built.plan.steps) talk.job = text; credit(root, [built.room]); show(planned(built.plan)); return told(built.plan.say || `I would start with ${built.plan.name}. ${built.plan.why}`); }
     const { before, options, into, pending } = talk; Object.assign(talk, { options: null, into: null });
-    const say = (words, more) => api('/api/desk/say', { text: words, context: { waiting: !!pending, options, before }, ...more });
+    const say = (words, more) => api('/api/desk/say', { text: words, context: { waiting: !!pending, options, before, lean: talk.lean }, ...more });
     let a = into ? await say(text, { into }) : null; if (a?.kind !== 'do') a = await say(text);
     if (pending && ['yes', 'no'].includes(a.kind)) return await talk.decide(a.kind === 'yes', show, told);
     if (pending) { talk.pending = null; api('/api/desk/confirm', { id: pending, yes: false }).catch(() => {}); }
@@ -110,13 +110,18 @@ function small(text, r) { const q = text.toLowerCase().trim().replace(/[.!?]+$/,
 // Everybody talks to one, and to nobody else. Whoever was asked behind it stands in one quiet line, which leads to where the answer lies.
 const at_ = () => office.room || talk.with;
 function credit(root, ids, drawer) {
-  const all = ids.map(roomOf).filter(Boolean); talk.room = all.length === 1 ? all[0].id : null; root?.querySelector('.by')?.remove(); if (!all.length || !root) return;
-  root.insertBefore(h('p', { class: 'dim by' }, `${office.one} asked `, all.flatMap((r, i) => [i ? i === all.length - 1 ? ' and ' : ', ' : '', r.guest ? `${r.who} about ${r.name.toLowerCase()}` : h('button', { type: 'button', class: 'plain', onclick: () => walk(r.id, drawer) }, `${r.who} in ${r.name}`)])), root.lastChild);
+  const all = ids.map(roomOf).filter(Boolean); talk.room = all.length === 1 ? all[0].id : null; if (all[0]?.guest) talk.lean = [all[0].id]; root?.querySelector('.by')?.remove(); if (!all.length || !root) return;
+  root.insertBefore(h('p', { class: 'dim by' }, all.length === 1 && thingOf(all[0]), `${office.one} asked `, all.flatMap((r, i) => [i ? i === all.length - 1 ? ' and ' : ', ' : '', r.guest ? `${r.who} about ${r.name.toLowerCase()}` : h('button', { type: 'button', class: 'plain', onclick: () => walk(r.id, drawer) }, `${r.who} in ${r.name}`)])), root.lastChild);
 }
 async function escort(text, root) {
   const to = await api('/api/desk/office', { do: 'where', text, room: at_() }).catch(() => null), ids = to?.room ? [to.room] : to?.also || []; credit(root, ids, to?.drawer); if (ids.length > 1) talk.room = `team:${ids.join(',')}`;
 }
+// What somebody of the staff said, with what they worked out below it, and what can be done with it.
+function spoke(staff, text, show, told, root) {
+  credit(root, [staff.room], staff.drawer); talk.before = staff.room === homeOf('person')?.id ? null : { ask: text, answer: staff.say }; show(h('h1', {}, staff.say), staff.more && h('p', {}, staff.more), staff.id === 'instinct' ? h('details', {}, h('summary', {}, 'What I guessed, and what broke'), staff.rows.map(([guess, came]) => h('p', {}, guess, ' ', h('b', {}, came))), h('p', { class: 'dim' }, staff.how)) : staff.rows.length > 0 && h('table', { class: staff.id === 'craft' ? 'spoken' : null }, h('tbody', {}, staff.rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x)))))), (staff.copy || staff.go) && h('div', { class: 'ends' }, staff.copy && button(staff.press?.[0] || 'Copy it for your AI', oops(async () => { await navigator.clipboard.writeText(staff.copy); toast(staff.press?.[1] || 'Copied, with a check for each step.'); }), 'main'), staff.go && button(staff.go[1], () => launch(staff.go[0]), staff.copy ? '' : 'main')), staff.project && h('div', { class: 'ends' }, button(staff.project, oops(async () => { const r = await api('/api/desk/office', { do: 'project', text }); toast(`${many(r.files, 'file')} in ${r.folder}.${r.papers ? ` ${many(r.papers, 'paper')} of yours ${r.papers === 1 ? 'is' : 'are'} among them, so mind where it goes.` : ''}${r.kept.length ? ` ${r.kept.join(', ')} stayed as you changed it.` : ''}`); }), 'main')), staff.asks?.length > 0 && h('div', { class: 'ends' }, staff.asks.map(t => button(t, () => tell(t), ''))), staff.id !== 'instinct' && staff.how && h('p', { class: 'dim' }, staff.how)); touching(text, staff.say, root); return told(staff.say);
+}
 async function answerTo(a, text, show, told) {
+  if (a.kind === 'known') return spoke(a, text, show, told, talk.turns.lastChild);
   if (a.kind === 'answer' || a.kind === 'agent') await escort(text, talk.turns.lastChild);
   if (a.kind === 'answer') { const r = await api('/api/desk/answer', { text: a.text }); talk.before = { ask: text, answer: a.say }; show(replies(r, text)); touching(text, a.say, talk.turns.lastChild); return told(a.say); }
   if (a.kind === 'do') return proposed(a, show, told);

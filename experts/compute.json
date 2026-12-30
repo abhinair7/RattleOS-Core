@@ -1,5 +1,6 @@
 {
  "who": "Iriclaw",
+ "thing": "card",
  "name": "Computing and networks",
  "trade": [
   "compute"
@@ -20,11 +21,33 @@
   "Inference: Reading the prompt is limited by computing, writing the answer by memory bandwidth. Batching raises throughput and waiting. Goodput counts only answers that came in time.",
   "Network: Throughput of one TCP stream is at most window divided by round trip time. Long links need larger windows, not only more bandwidth. BGP picks by policy before path length.",
   "Consistency: When the network splits, a system stays either consistent or available. Say which one for each kind of data: money waits, likes don’t.",
-  "Cost: Reserve the base load, buy bursts on demand, and turn off what nobody used for 30 days. Moving data out is often the forgotten bill."
+  "Cost: Reserve the base load, buy bursts on demand, and turn off what nobody used for 30 days. Moving data out is often the forgotten bill.",
+  "Docker images: A small base, a fixed version, no root and nothing that isn’t needed. Copy the list of packages before the code, so that a small change builds in seconds. Scan it when it’s built and again each week, since holes are found later.",
+  "Kubernetes basics: Each service needs memory it asks for and a limit, a probe for ready and one for alive, and two copies on two machines. If a pod keeps restarting, kubectl logs --previous shows why the last one died.",
+  "Clouds side by side: Containers without servers are Cloud Run at Google, Fargate at Amazon and Container Apps in Azure. Secrets lie in Secret Manager, Secrets Manager and Key Vault. Give a service an identity of its own, and never a key in a file.",
+  "Serving with vLLM: It serves one model to many people at once, because new questions join a running batch instead of waiting for it to end. One person alone gains little over Ollama. Set the longest context that you need and not the model’s maximum, since every running answer holds memory for its context.",
+  "Quantization: Fewer bits per number make a model smaller and mostly faster. Eight bits rarely change an answer, four bits sometimes do, so measure on your own questions before and after. For the weights, billions of parameters times bits divided by 8 gives gigabytes. The context comes on top.",
+  "TensorRT, Triton and CUDA: Measure first where the time goes. Then take a smaller or quantized model, then a better server, and only last code of your own for the card. Triton means two things: NVIDIA’s inference server, and OpenAI’s language for such code. Ask which one is meant.",
+  "Training on several cards: First fill one card well. Then give every card a copy of the model and a share of the examples, and average what they learned before each step. Only a model that doesn’t fit on one card is split itself. If the cards aren’t busy, they wait for data or for each other.",
+  "How fast it feels: Two numbers count: the seconds until the first word, and the words a second after it. Look at the slowest five in a hundred, with as many people at once as you expect and texts as long as yours. An average hides those who gave up.",
+  "AWS: Files go to S3 with public access blocked, and machines into a private network without an address of their own. A security group lets in only what must come, and a role gives each machine its rights, so no key lies on it. Set an alarm on the bill on the first day, and switch off what nobody uses at night.",
+  "Google Cloud: Cloud Run runs a container and goes to zero when nobody asks. Pub/Sub carries news between programs and may bring it twice. BigQuery is for questions over many rows, not for single records. Give each service an account of its own with the one right it needs, and no key files."
  ],
  "first": "What runs, what does it have to hold, and what was the last failure?",
  "limits": [
   "Light in glass takes 5 milliseconds for 1,000 km. No software beats that.",
   "A program that is 5% serial can’t get more than 20 times faster, however many machines it gets."
- ]
+ ],
+ "asked": {
+  "Docker images": "dockerfile container smaller image scan build",
+  "Kubernetes basics": "pod restarting crashloopbackoff probe deploy cluster",
+  "Clouds side by side": "azure aws gcp google cloud run equivalent compare fargate",
+  "Serving with vLLM": "vllm serving inference server many users throughput batching",
+  "Quantization": "quantize quantized bits 4-bit 8-bit gguf awq smaller memory fit",
+  "TensorRT, Triton and CUDA": "tensorrt triton cuda kernel gpu parallelization compute optimization",
+  "Training on several cards": "multi-gpu distributed training ddp fsdp torchrun several cards",
+  "How fast it feels": "latency first token ttft slow answer load test percentile",
+  "AWS": "aws ec2 s3 vpc subnet security group iam networking",
+  "Google Cloud": "gcp google cloud run pub/sub pubsub bigquery"
+ }
 }

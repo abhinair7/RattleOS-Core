@@ -6,17 +6,17 @@ const SAYS = { order: 'Order number', customer: 'Customer', supplier: 'Supplier'
 async function sheetOf(f) {
   if (f.size > 2.8e6) throw Error('This file is too large. Take the rows that are still open, or split it.'); const raw = new Uint8Array(await f.arrayBuffer());
   if (/\.xls\w?$/i.test(f.name) || raw[0] === 80 && raw[1] === 75) { let out = ''; for (let i = 0; i < raw.length; i += 32768) out += String.fromCharCode(...raw.subarray(i, i + 32768)); return api('/api/desk/bring', { do: 'open', file: btoa(out) }); }
-  for (const code of raw[0] === 255 && raw[1] === 254 ? ['utf-16le'] : ['utf-8', 'windows-1252']) try { return { text: new TextDecoder(code, { fatal: true }).decode(raw) }; } catch { /* The next one. */ }
+  for (const code of raw[0] === 255 && raw[1] === 254 ? ['utf-16le'] : ['utf-8', 'windows-1252']) try { const text = new TextDecoder(code, { fatal: true }).decode(raw); return /^\s*(?:ISA|MSH)[^\w\s]|^\s*\{[^]{0,400}\"resourceType\"\s*:/.test(text) ? { ...await api('/api/desk/bring', { do: 'edi', text }), edi: true } : { text }; } catch (e) { if (!(e instanceof TypeError)) throw e; /* Otherwise the next one. */ }
   throw Error('This isn’t a table. Mellobell reads Excel and CSV files.');
 }
 // "open_orders_export.csv" is a file, and "Open orders export" is what a person would call the table.
 const titleOf = file => { const t = file.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim(); return capital(t) || 'Table'; };
-const pickSheet = go => { const pick = h('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm,text/csv', onchange: () => pick.files[0] && go(pick.files[0]) }); pick.click(); };
+const pickSheet = go => { const pick = h('input', { type: 'file', accept: '.csv,.tsv,.txt,.xlsx,.xlsm,.edi,.x12,.hl7,.json,text/csv', onchange: () => pick.files[0] && go(pick.files[0]) }); pick.click(); };
 
 function bring(w) {
   const at = standing(w, { label: 'The file' }), root = at.root; root.classList.add('intake'); let file = '', text = '', how = {}, said, wish = '', turn = 0;
   const window_ = () => APPS[said.window].name.toLowerCase(), used = () => said.columns.filter(c => c.means).length;
-  const take = f => work(async () => { const got = await sheetOf(f); file = f.name; text = got.text; how = wish ? { kind: wish } : {}; wish = ''; return got; });
+  const take = f => work(async () => { const got = await sheetOf(f); file = got.edi ? `${got.name}.csv` : f.name; text = got.text; how = wish ? { kind: wish } : {}; wish = ''; return got; });
   async function look(what = 'look', more) { return api('/api/desk/bring', { do: what, text, ...how, ...more }); }
   // One thing at a time: a file that is read slowly never overwrites what came after it.
   async function work(first, what, more) {
@@ -63,4 +63,4 @@ function bring(w) {
 }
 // A file that is dropped anywhere is taken by the window that reads its kind, and never opened in place of RattleOS.
 addEventListener('dragover', e => { if ([...e.dataTransfer?.types || []].includes('Files')) e.preventDefault(); });
-addEventListener('drop', e => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); if (!S.company) return; const f = e.dataTransfer.files[0]; if (/\.(csv|tsv|xls\w?)$/i.test(f.name)) launch('bring', { file: f }); else launch('documents', { files: [...e.dataTransfer.files] }); });
+addEventListener('drop', e => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); if (!S.company) return; const f = e.dataTransfer.files[0]; if (/\.(csv|tsv|xls\w?|edi|x12)$/i.test(f.name)) launch('bring', { file: f }); else launch('documents', { files: [...e.dataTransfer.files] }); });

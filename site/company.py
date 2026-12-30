@@ -41,6 +41,14 @@ class Desk:
     def halted(self):
         return False
 
+    def allowed(self):
+        return {name for name, operation in business.OPERATIONS.items() if not operation[1]}  # Looking up. No change goes through by itself.
+
+    def names(self):
+        """Whoever and whatever has a name here, so that a question about one of them isn't taken for a question of the trade."""
+        read = office.reader(self)
+        return [r["name"] for kind in ("machines", "customers", "suppliers", "materials", "products") for r in read(kind)]
+
     def ready(self):
         with business.closing(business.connect(self.file)) as db:
             return business.company(db)
@@ -66,6 +74,9 @@ class Desk:
             first = found[0]
             say = first["text"].split(": ")[0].rstrip(".") + "." if (first.get("of") or 0) > 1 and first.get("rows") else first["text"]  # The names stand in the table.
             return self.whole(text, {"say": say, "head": first.get("columns"), "table": (first.get("rows") or [])[:8], "of": first.get("of")}, [to["room"]] if to.get("room") else to.get("also") or [])
+        if found := experts.knows(text, [n for n in self.names() if n.casefold() in text.casefold()]):
+            field, title, say, more = found
+            return self.whole(text, {"id": "craft", "say": say, "more": more, "how": f"This is what the trade says about “{title}”. It isn’t from the records of this company."}, [field if field not in experts.fields() else experts.GUEST + field])
         if BUILDS.search(text) and (plan := office.do(self, {"do": "plan", "text": text})["plan"]) and plan.get("steps"):
             return {"plan": plan, "by": self.by(["software"])}
         if self.changes(text):

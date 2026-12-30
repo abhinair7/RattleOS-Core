@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Ask our papers</title>
+<style>
+  body { font: 18px/1.5 system-ui; max-width: 40rem; margin: 15vh auto; padding: 0 1rem }
+  input { font: inherit; width: 100%; padding: .7rem; box-sizing: border-box }
+  li { margin: .7rem 0 }
+  small { display: block; color: #555 }
+</style>
+<form>
+  <label>What do you want to know? <input name="question" minlength="3" maxlength="2000" required autofocus></label>
+</form>
+<div role="status"></div>
+<script type="module">
+  // The token stays in this tab. Text is only ever put in as text, so a paper can't bring a script along.
+  const token = sessionStorage.token ||= prompt('Your token') ?? '', [form, out] = [document.forms[0], document.querySelector('[role=status]')];
+  const make = (tag, text, ...inside) => { const e = document.createElement(tag); e.append(text, ...inside); return e; };
+  let last = 0;
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const mine = ++last;  // An answer that comes late never covers a newer one.
+    out.replaceChildren(make('p', 'Looking…'));
+    try {
+      const r = await fetch('ask', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ text: form.question.value }) });
+      if (r.status === 401) { delete sessionStorage.token; throw new Error('That token isn’t right. Load the page again.'); }
+      if (!r.ok) throw new Error(`The service answered ${r.status}.`);
+      const a = await r.json();
+      if (mine === last) out.replaceChildren(make('p', a.text), make('ul', '', ...a.sources.map(s => make('li', s.passage.text, make('small', `${s.passage.paper}, page ${s.passage.page}`)))));
+    } catch (e) { if (mine === last) out.replaceChildren(make('p', e.message)); }
+  });
+</script>

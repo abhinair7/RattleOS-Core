@@ -22,6 +22,16 @@ PAGE = (ROOT / "site/page.js").read_text()
 OFFERED = [t for block in re.findall(r"const (?:TRIES|MORE) = (.+)|const all = (.+)", PAGE) for t in re.findall(r"'([A-Z][^']+\?|Build a [^']+)'", "".join(block))]
 
 
+# Each kind of answer once. The page has no files, no papers and no other program, and none of these may break because of it.
+ASKED = (
+    ("What am I missing?", "Mill 2"), ("Which records have mistakes?", "need a look"), ("Which product runs out first?", "runs out first"), ("Give me the project code for Docker and Kubernetes", "comes with Mellobell"),
+    ("Do we need Kubernetes?", "Kubernetes"), ("Do we need fine-tuning?", "No."), ("Build a RAG pipeline over our documents", "papers"), ("Which guardrails do we have?", "changed, sent or paid"), ("Make a test set from our records", "questions with known right answers"),
+    ("Error: deployment \"shop\" exceeded its progress deadline\nexit code 1", "ready"), ("Check this against our papers: Every tracker is tested for 48 hours.", "no papers"), ("Make a business case", "customers pay sooner"),
+    ("Prepare me for a call", "With whom?"), ("What is an ontology for?", "names the things"),
+    ("Requirements\n5+ years of Python and FastAPI\nExperience with LangGraph, Docker and Kubernetes\nWork with customers on site\nResponsibilities\nBuild RAG and agents\nEvaluate models", ""),
+)
+
+
 class Site(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -77,10 +87,12 @@ class Site(unittest.TestCase):
                 code = {n: z.read(n).decode() for n in z.namelist() if n.endswith(".py")}
             for name, text in code.items():
                 self.assertNotRegex(text, r"(?m)^\s*(?:import|from) (?:socket|ssl|urllib|http|requests|ctypes)\b", name)
-            done = subprocess.Popen([sys.executable, "-I", "-c", "import sys, json; sys.path[:0] = ['site', '.']; import company; print(json.loads(company.begin('home', lambda text: '{}')('{\"do\": \"talk\", \"text\": \"What am I missing?\"}'))['say'])"],
+            done = subprocess.Popen([sys.executable, "-I", "-c", "import sys, json; sys.path[:0] = ['site', '.']; import company; say = company.begin('home', lambda text: json.dumps({'answers': [], 'missed': []})); [print(json.loads(say(json.dumps({'do': 'talk', 'text': q}))).get('say')) for q in json.loads(sys.argv[1])]", json.dumps([q for q, _ in ASKED])],
                                     cwd=Path(folder) / "x", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             out, err = done.communicate(timeout=60)
-            self.assertIn("Mill 2", out, err)
+            self.assertEqual(len(out.splitlines()), len(ASKED), out + err)
+            for (question, answer), said in zip(ASKED, out.splitlines()):
+                self.assertIn(answer, said, question)
 
     def test_the_page_loads_only_from_its_own_address(self):
         rule = re.search(r'Content-Security-Policy" content="([^"]+)"', (ROOT / "site/index.html").read_text())[1]

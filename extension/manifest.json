@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Mellobell",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "116",
-  "description": "Ask your company from any page. Select a name or a number, and see what your own records say about it. Nothing leaves this computer.",
+  "description": "Ask your company from any page. Select a name or a number, and see what your own records say. It can help while you write, on sites that you allow. Nothing leaves this computer.",
   "action": {"default_title": "Ask Mellobell"},
-  "permissions": ["sidePanel", "contextMenus", "storage"],
+  "permissions": ["sidePanel", "contextMenus", "storage", "scripting"],
   "host_permissions": ["http://127.0.0.1/*"],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {"service_worker": "worker.js"},
   "side_panel": {"default_path": "panel.html"},
   "content_security_policy": {"extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src http://127.0.0.1:*; base-uri 'none'; form-action 'none'"}

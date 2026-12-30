@@ -1,5 +1,6 @@
 {
  "who": "Daedalindor",
+ "thing": "chip",
  "name": "AI engineering",
  "trade": [
   "aiproducts"
@@ -20,6 +21,48 @@
   "Caching: Put what never changes first and the question last, so that the reading of the front part is reused.",
   "Fallback: Say what happens if the model is slow, wrong or gone. The product must still do its main job.",
   "Guardrails: Limits that must hold are code in front of the action. A second model that checks the first helps, and guarantees nothing.",
-  "Feedback: Keep what people corrected. It is the only data that nobody else has, and the next set of cases."
- ]
+  "Feedback: Keep what people corrected. It is the only data that nobody else has, and the next set of cases.",
+  "Chunks: Cut at headings and paragraphs, about 200 to 500 tokens each, and keep title and page with every piece. Small pieces are found more exactly and large ones explain more, so try two sizes on your own questions before you argue about it.",
+  "Embeddings: Choose the model on your own questions, not on a leaderboard. Papers and questions need the same model. When it changes, build the whole index again, since old and new vectors can’t be compared.",
+  "Vector search: Up to some hundred thousand passages an exact search is quick enough and misses nothing. Beyond that, HNSW trades a little recall for speed, so measure what it misses against the exact search.",
+  "Wrong answers: Take twenty and sort them: never read, cut badly, not found, found and ignored, or the paper itself is wrong. Each has another fix. The largest heap comes first.",
+  "Judge model: It favors long answers, the first of two, and its own style. Swap the order, give it yes or no questions instead of a score, and check it on a hundred cases that people marked before its marks count.",
+  "Synthetic data: Let a model write questions from your own papers and have a person throw out the silly ones. Score them apart from real questions, and never test on what was trained on.",
+  "Training examples: A few hundred clean and consistent ones beat thousands of careless ones for form and tone. Split them by customer or document, so that near copies don’t stand on both sides.",
+  "LoRA: Rank 8 to 16 is a sound start. Stop when the loss on held-out examples rises. Compare with the untrained model and a good prompt, or nobody knows what the training brought.",
+  "Which framework: LangGraph if steps loop, wait for a person or go on after a crash. LlamaIndex if the work is mostly reading papers. CrewAI for a quick try with roles. LangChain for its connectors. Plain code for the rest, which is most of it.",
+  "Serving: The time to the first word and the words per second are two promises. Continuous batching raises throughput and can slow the single answer, so measure both at the 95th percentile under the load you expect.",
+  "Service: Check input and output against a schema, set a time limit on each call, repeat only what is safe to repeat, and write one request number into every log line.",
+  "Profiling: Measure before you change anything. Most of the time goes into the model call and into reading, seldom into your own Python.",
+  "Design review: Ask for the problem, two ways that were dropped and why, what happens when each part fails, and how it is switched off. One page is enough, and it ends with a decision.",
+  "Explain it to executives: Say what it does, what it costs and what can go wrong, in that order, with one number for each. Keep the architecture for whoever asks.",
+  "Guiding engineers: Ask how they would know that it’s wrong before you say what you would do. Review the test first and the code second.",
+  "Recipe: Whatever was built twice becomes one part with a test, an owner and an example that runs. Whatever was built once stays where it is.",
+  "What an answer costs: Add up the tokens, the searches, the tries again and the minutes of whoever checks it, and divide by the cases that were really solved. Then shorten the context, cache what repeats, and send easy cases to a small model. Measure quality after each step, for a cheap wrong answer costs the most.",
+  "How sure a model is: It gives each next word a probability, and the temperature decides how often it takes a rarer one. At zero it is mostly the same each time, and still not true. Its own word on how sure it is tells little. Ask it several times and see whether it agrees, and hold that against cases with known answers.",
+  "Which approach: Start with a good prompt and ten real cases. If it lacks your facts, add search. If it knows the facts and misses the form or the tone, fine-tune. If the steps depend on what it finds, take an agent. Each step costs more to look after, so take the next one only when the cases show that this one isn’t enough.",
+  "Trend or lasting: Ask three things of something new: which of our cases does it solve that failed yesterday, what do we lose if it’s gone in a year, and how long does it take to try. A day’s trial on your own cases says more than any ranking. What lasts is your data, your cases and your people’s trust, whatever model runs."
+ ],
+ "asked": {
+  "Chunks": "split documents size length overlap passage tokens",
+  "Embeddings": "embedding vector model choose pick",
+  "Vector search": "faiss chroma weaviate hnsw database ann index approximate",
+  "Wrong answers": "error analysis failures hallucinate mistakes improve",
+  "Judge model": "llm-as-judge grader judge evaluate bias",
+  "Synthetic data": "generate test questions made artificial",
+  "Training examples": "how many data points dataset need fine-tuning",
+  "LoRA": "rank adapter peft qlora fine-tune",
+  "Which framework": "langgraph langchain llamaindex crewai autogen compare",
+  "Serving": "latency throughput vllm inference speed",
+  "Service": "fastapi api production timeout retry",
+  "Profiling": "slow faster performance bottleneck optimize",
+  "Design review": "architecture rfc review technical",
+  "Explain it to executives": "ceo board non-technical stakeholders present leadership vp",
+  "Guiding engineers": "mentor junior coach teach lead review code",
+  "Recipe": "reuse reusable component library standard",
+  "What an answer costs": "cost per answer token optimization cheaper optimize spend",
+  "How sure a model is": "probability probabilistic temperature logprobs sampling confidence calibration sure certain",
+  "Which approach": "approach prompt engineering rag fine-tuning agent choose architecture pattern when specialized model",
+  "Trend or lasting": "trend hype emerging new model framework evaluate adopt adopting worth technology"
+ }
 }

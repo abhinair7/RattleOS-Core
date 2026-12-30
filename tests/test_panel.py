@@ -1,5 +1,6 @@
 """The panel in the browser: who gets in, what it may ask, and that it reads no page and changes nothing."""
 
+from datetime import date
 import hashlib
 import hmac
 from http.client import HTTPConnection
@@ -13,7 +14,7 @@ import threading
 import unittest
 
 from apps import business
-from launcher import __main__ as main, desk, office, panel
+from launcher import __main__ as main, beside, desk, office, panel
 from launcher.pointing import KINDS
 from launcher.policy import Policy
 
@@ -123,13 +124,40 @@ class Panel(unittest.TestCase):
             for r in read(name):
                 self.assertTrue(panel.line(kind, r, money).endswith("."), kind)
 
-    def test_the_extension_asks_for_no_page(self):
+    def test_what_somebody_writes_is_held_against_the_records(self):
+        key, one = self.pair()["key"], business.run(self.desk.file, "invoices", {})[0]
+        good, before = office.money(self.desk)(one["total"]), self.desk.file.read_bytes()
+        write = lambda text: self.post({"do": "write", "text": text}, key)[1]["things"]  # noqa: E731
+        (wrong,) = write(f"Hello Ana, invoice {one['id']} comes to $1.")
+        self.assertEqual((wrong["was"], wrong["now"]), ("$1", good))
+        self.assertEqual(write(f"Invoice {one['id']} comes to {good}."), [])
+        self.assertEqual(write(f"\U0001f600 Invoice {one['id']} is for ??.")[0]["at"], len("xx Invoice  is for ") + len(str(one["id"])))  # A browser counts that face as two signs.
+        self.assertEqual(self.post({"do": "write", "text": 5}, key)[1], {"things": []})
+        self.assertEqual(self.post({"do": "write", "text": "Invoice 1 is for ??"})[0], 401)
+        self.assertEqual(self.desk.file.read_bytes(), before)
+
+    def test_it_stays_quiet_unless_it_is_sure(self):
+        held = {("order", 12): {"due": "2027-01-14", "day": "2026-12-02", "total": 1250000, "customer": "Tern", "status": "open"}, ("order", 13): {"due": None, "day": "2026-12-02", "total": 80000, "customer": "Tern", "status": "open"},
+                ("invoice", 7): {"due": "2027-01-17", "day": "2026-12-18", "total": 64050, "customer": "Tern", "status": "due", "paid": None}}
+        look = lambda text: [(x["was"], x["now"]) for x in beside.look(text, lambda *k: held.get(k), lambda c: f"${c / 100:,.2f}".replace(".00", ""), date(2026, 12, 30))]  # noqa: E731
+        for text in ("Order 12 ships on Jan. 14.", "Invoice 7 comes to $640.50 and is due on January 17.", "The deposit for invoice 7 is $100.", "Once invoice 7 is paid we ship.", "Order 12 was moved from January 10 to January 14.", "Orders 12 and 13 ship on May 2.",
+                     "Order 12 and invoice 7 are due on May 2.", "Order 99 ships on May 2.", "In order 2 make sense of it, call me on May 2.", "Order 13 ships on May 2.", "Is it true that order 12 is $5 per piece?", "Order 12 isn’t due on May 2.", "Order 12 ships on February 31."):
+            self.assertEqual(look(text), [], text)
+        for text, *right in (("Order 12 ships on January 12.", ("January 12", "January 14")), ("Order #12 arrives on 12 January 2027.", ("12 January 2027", "14 January 2027")), ("Invoice 7 (due 2027-01-18)", ("2027-01-18", "2027-01-17")), ("Invoice 7 is for $650.", ("$650", "$640.50")),
+                             ("Invoice 7 is already paid.", ("is already paid", None)), ("Order 12 is on its way. It arrives on ??, and the total is ??.", ("??", "January 14, 2027"), ("??", "$12,500")), ("Order 13 ships on ??.", ("??", None)), ("Order 12 costs $??", ("??", "12,500"))):
+            self.assertEqual(look(text), right, text)
+
+    def test_the_extension_reads_only_where_somebody_allowed_it(self):
         said = json.loads((FILES / "manifest.json").read_text())
-        self.assertEqual((sorted(said["permissions"]), said["host_permissions"]), (["contextMenus", "sidePanel", "storage"], ["http://127.0.0.1/*"]))
-        self.assertFalse({"content_scripts", "optional_permissions", "optional_host_permissions", "externally_connectable"} & set(said))
-        code = "".join(p.read_text() for p in FILES.glob("*.js"))
-        for never in ("innerHTML", "eval(", "executeScript", "https://", "localStorage"):
-            self.assertNotIn(never, code)
+        self.assertEqual((sorted(said["permissions"]), said["host_permissions"]), (["contextMenus", "scripting", "sidePanel", "storage"], ["http://127.0.0.1/*"]))
+        self.assertFalse({"content_scripts", "optional_permissions", "externally_connectable"} & set(said))  # No page is read until somebody says yes to it in the browser's own question.
+        code = {p.name: p.read_text() for p in FILES.glob("*.js")}
+        for never in ("innerHTML", "eval(", "localStorage", "XMLHttpRequest"):
+            self.assertNotIn(never, "".join(code.values()))
+        self.assertNotIn("fetch(", code["beside.js"] + code["worker.js"] + code["panel.js"])
+        self.assertEqual(code["talk.js"].count("fetch("), 1)
+        self.assertIn("fetch(`http://127.0.0.1:", code["talk.js"])
+        self.assertIn("permissions.contains", code["worker.js"])
         if node := shutil.which("node"):
             for p in FILES.glob("*.js"):
                 self.assertEqual(subprocess.run([node, "--check", str(p)], capture_output=True).returncode, 0, p.name)

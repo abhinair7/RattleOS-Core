@@ -128,7 +128,28 @@ def behind(desk, read, money, said=""):
 
 
 # Which drawer the question belongs to, and the words that ask it.
+def lasting(read, days=90):
+    """[(days that the stock lasts, product, in stock)], the shortest first. What open orders need is taken off, and the rest goes at the pace of the last months."""
+    since, gone, need = str((datetime.now() - timedelta(days=days)).date()), Counter(), Counter()
+    for o in read("orders"):
+        for line in o["lines"]:
+            if o["status"] == "open":
+                need[line["product"]] += line["quantity"]
+            elif o["status"] == "shipped" and o["day"] >= since:
+                gone[line["product"]] += line["quantity"]
+    return sorted((int((p["stock"] - need[p["name"]]) / (gone[p["name"]] / days)) if p["stock"] >= need[p["name"]] and gone[p["name"]] else 0, p["name"], p["stock"]) for p in read("products") if p["counted"] and (gone[p["name"]] or need[p["name"]] > p["stock"]))
+
+
+def runs_out(desk, read, money, said=""):
+    if not (found := lasting(read)):
+        return "I can’t say it yet. It takes the stock of your products, and orders of the last three months.", [], "Bring in both, and I count the days for each."
+    name = found[0][1]
+    return (f"{name} runs out first" + (": open orders need more than there is." if found[0][0] <= 0 else f", in about {count(found[0][0], 'day')}."), [(n, f"{'Gone with the open orders' if d <= 0 else count(d, 'day')}, {stock:,} in stock") for d, n, stock in found[:8]],
+            "At the pace of the last 90 days, after what open orders need. What is being made or on its way isn’t counted.")
+
+
 ASKED = (
+    ("product", r"(?:which|what).*\b(?:runs?|running|run) out\b(?: (?:first|next|soon))?|how (?:long|many days) (?:does|do|will|is) .*\b(?:stock|shelf|inventory)\b.*\blast|when (?:do|will) we run out", runs_out),
     ("order", r"(?:which|what|how many)\b.*\b(?:can|could|ready to|able to|may)\b.*\b(?:ship|go out|leave|be sent)|what (?:can|could) (?:we )?ship|(?:orders?|anything) ready to (?:ship|go)", ships),
     ("machine", r"why (?:does|do|did|is|has) .*\b(?:stop(?:s|ped|ping)?|break(?:s|ing)? down|fail(?:s|ing)?|down)$", why),
     ("machine", r"(?:which|what) machine.*\b(?:stop\w*|break\w*|fail\w*|stands? still|down)\b.*\b(?:most|often|longest)|worst machine|(?:most|longest) downtime", stops),

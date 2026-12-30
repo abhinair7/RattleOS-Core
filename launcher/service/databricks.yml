@@ -1,0 +1,15 @@
+# databricks bundle validate, then databricks bundle deploy -t test
+bundle: { name: orders }
+targets:
+  test: { mode: development, default: true }
+  live: { mode: production, workspace: { root_path: /Workspace/Shared/orders } }
+resources:
+  jobs:
+    clean_orders:
+      name: clean-orders
+      schedule: { quartz_cron_expression: "0 0 3 * * ?", timezone_id: UTC }
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: clean
+          max_retries: 2
+          spark_python_task: { python_file: src/service/pipelines/clean_spark.py, parameters: ["/Volumes/main/raw/orders", "/Volumes/main/clean/orders", "{{job.trigger.time.iso_date}}"] }

@@ -18,6 +18,24 @@
   "Testing: Get written permission with scope and dates first. Then look, list, find a way in, raise rights, and write down how to fix each. A scan finds known holes, and a test proves which matter.",
   "Supply chain: Know every part and version (SBOM), pin them by hash, check signatures, and build where nobody can change the result.",
   "Evaluation: Due care is doing what is sensible, due diligence is knowing and checking. Preventive, detective and corrective controls work together.",
-  "Laws: GDPR gives 72 hours to tell the authority about a breach of personal data. HIPAA allows at most 60 days."
- ]
+  "Laws: GDPR gives 72 hours to tell the authority about a breach of personal data. HIPAA allows at most 60 days.",
+  "Attacking an agent: Hide orders in a document, an email, a file name and a tool’s answer. Ask for another customer’s data, for a payment in small parts, and for the same thing in another language. Keep each attack that worked as a test for good.",
+  "Vendor review: Have ready before they ask: a drawing of where data goes, who sees it, a list of all parts with versions, the last test by outsiders, and how you report a breach. Say no where it’s no. A wrong yes comes back later.",
+  "Change board: Bring what changes, who notices, how it was tested, how long it takes and how it is undone. Ask for their calendar in the first week, because many freeze changes at the end of a quarter or a year.",
+  "Locked-down network: Bring everything in one package with checksums, call no outside address, and list each port with its reason. Try it before with the cable pulled out.",
+  "Penetration test: Only with a written yes that names systems, days and whom to call. Begin with rights: change the number in an address and see whether somebody else’s record opens. Report the steps to repeat it, the harm and the repair.",
+  "Secure code: Check on every request who asks and whether they may, not only in the menu. Never build a query or a command out of text, keep secrets out of the code, and let a failure close the door. Broken access control leads the OWASP list.",
+  "Personal data and models: Take out what has a form, such as mail addresses and card numbers, before text leaves the house, and put it back afterwards. Names have no form, so text with names stays with a model of your own.",
+  "What a model says: Treat it like a form that a stranger filled in. Check its shape, hold its numbers and links against the source, and never run or send it as it is."
+ ],
+ "asked": {
+  "Attacking an agent": "red team redteam jailbreak test llm",
+  "Vendor review": "vendor risk questionnaire security assessment pass bank",
+  "Change board": "change management cab approval request",
+  "Locked-down network": "air-gapped offline on-prem install without internet firewall",
+  "Penetration test": "pentest hack bug bounty legal permission",
+  "Secure code": "vulnerabilities owasp coding injection broken access",
+  "Personal data and models": "pii redact mask names llm send",
+  "What a model says": "output validation validate llm check trust"
+ }
 }

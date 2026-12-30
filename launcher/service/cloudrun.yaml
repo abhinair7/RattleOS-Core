@@ -1,0 +1,21 @@
+# gcloud run services replace cloudrun.yaml. Put your project's name where PROJECT stands, and both tokens into Secret Manager first.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: ai-service
+  annotations: { run.googleapis.com/ingress: internal }
+spec:
+  template:
+    metadata:
+      annotations: { autoscaling.knative.dev/maxScale: "3" }
+    spec:
+      serviceAccountName: ai-service@PROJECT.iam.gserviceaccount.com
+      containerConcurrency: 20
+      timeoutSeconds: 60
+      containers:
+        - image: us-docker.pkg.dev/PROJECT/ai/service:1
+          resources: { limits: { cpu: "1", memory: 1Gi } }
+          startupProbe: { httpGet: { path: /health } }
+          env:
+            - { name: TOKEN, valueFrom: { secretKeyRef: { name: service-token, key: latest } } }
+            - { name: PERSON_TOKEN, valueFrom: { secretKeyRef: { name: person-token, key: latest } } }

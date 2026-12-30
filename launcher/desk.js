@@ -95,7 +95,7 @@ function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', A
 function hello() {
   const error = h('p', { class: 'error', role: 'alert' }), into = then => async e => {
     const all = [...e.target.closest('form').querySelectorAll('button')]; all.forEach(b => { b.disabled = true; });
-    try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true }); } catch (x) { all.forEach(b => { b.disabled = false; }); return error.textContent = x.message; }
+    try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true, papers: true }); } catch (x) { all.forEach(b => { b.disabled = false; }); return error.textContent = x.message; }
     $('hello').hidden = true; ready(); then?.();
   };
   $('hello').replaceChildren(h('form', { onsubmit: e => e.preventDefault() }, h('h1', {}, 'Walk over, pull a drawer, ask.'), h('p', {}, 'Mellobell keeps what your company knows by department. One assistant answers from it, and an AI does only what you allowed.'), error,

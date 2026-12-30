@@ -1,5 +1,6 @@
 {
  "who": "Tychetherin",
+ "thing": "safe",
  "name": "Banking, insurance and markets",
  "trade": [
   "money"
@@ -22,11 +23,27 @@
   "Laundering: Placement, layering, integration. Watch structuring just below $10,000. In the United States a suspicious activity report is due within 30 days of detection, and nobody tells the customer.",
   "Credit decision: Under ECOA a refusal needs its specific main reasons, also when a model decided. A score alone isn’t a reason.",
   "Model risk: Every model gets an owner, an independent check, limits on use and a watch on drift (SR 11-7).",
-  "Backtests: The more strategies were tried, the better the best looks by luck. Correct for the number of trials, include costs, and test on untouched time."
+  "Backtests: The more strategies were tried, the better the best looks by luck. Correct for the number of trials, include costs, and test on untouched time.",
+  "Due diligence: Take each number back to the page that it comes from, and note where two papers disagree. Look for what is missing as well: a month without figures, a contract without its appendix, a customer who is most of the revenue.",
+  "Card payments: Authorization reserves the money, capture takes it, and settlement brings it some days later. Keep the card number out of your own systems with the provider’s fields and tokens, which leaves little of PCI DSS to do.",
+  "Never pay twice: Give each payment its own key and send the same key when you try again, so that a lost answer never charges twice. Book each amount with its opposite entry, and compare with the provider’s list every day.",
+  "Disputed payments: Keep proof of the order, the consent and the delivery, because the bank asks for it with a short deadline. Look at the reasons by product. Close to one dispute in a hundred payments, the card networks step in.",
+  "Fraud checks: Count the good customers who were refused beside the fraud that came through, since the first is lost quietly. Send the unsure ones to a second check instead of refusing them.",
+  "Insurance day by day: A policy goes through quote, issue, change, renewal and claim, and each step asks for the same facts again, so keep them once. With a claim, get the date, the place, what happened and pictures on the first call. Software may sort and draft. A licensed person decides on coverage and price.",
+  "AI where every cent counts: The model reads and explains, and a program computes. Each figure carries its source and its day. Totals are held against a second way of counting, and a difference stops the report instead of going into it. Keep the prompt, the model’s version and the data of that day, so that you can show later how a number came about."
  ],
  "first": "Which risk is it, and who carries it today?",
  "limits": [
   "Return above the riskless rate is pay for a risk that somebody gave you. If you can’t name it, you are carrying it.",
   "A promise is worth what the one who made it can pay on the worst day."
- ]
+ ],
+ "asked": {
+  "Due diligence": "investor data room acquisition check company",
+  "Card payments": "authorization capture settlement pci credit card stripe",
+  "Never pay twice": "idempotency idempotent double charge twice duplicate payment retry",
+  "Disputed payments": "chargeback dispute win refund evidence",
+  "Fraud checks": "fraud false decline block stop",
+  "Insurance day by day": "insurance policy quote renewal first notice of loss agency carrier",
+  "AI where every cent counts": "accuracy accurate finance figures numbers audit investment portfolio reporting ai"
+ }
 }

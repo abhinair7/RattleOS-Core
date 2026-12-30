@@ -18,6 +18,28 @@
   "Causes: A forecast says what will happen, not what an action changes. For that, randomize, or compare differences with a group that wasn’t treated and moved alike before.",
   "Peeking: Looking at a test again and again and stopping when it looks good raises false alarms far above 5%. Fix the size before, or use a sequential test.",
   "Simpson: A trend in every group can turn around in the total, when groups differ in size. Look at the groups that are part of the cause.",
-  "Definition: A number has one owner, one definition and one place where it is computed. Two dashboards that differ usually filter differently."
- ]
+  "Definition: A number has one owner, one definition and one place where it is computed. Two dashboards that differ usually filter differently.",
+  "Airflow: It starts work, it doesn’t do it. Keep each task small, repeatable and tied to its date, pass addresses between tasks and not data, and make sure that one failed day can run again alone.",
+  "Ray: Take it when Python needs many cores or cards at once, such as embedding a million passages. Send batches, load the model once per worker, and keep large objects in its store instead of passing copies.",
+  "Pandas or Spark: Up to a few gigabytes one computer with pandas is quicker than a cluster. Read only the columns you need and avoid loops over rows. Go to Spark when the data no longer fits, not when it feels large.",
+  "Health data in a warehouse: Keep names, dates of birth and record numbers out of the layer that most people read. Work with a key that only one guarded table can turn back, and log who reads that one.",
+  "SQL or NoSQL: Take SQL unless you can say why not. Orders, customers and money belong together and must add up. NoSQL pays when each read asks for one thing by its key, at a size that one computer can’t hold. For entries that each look different, a JSON column in PostgreSQL often does.",
+  "Slow queries: Ask the database for its plan before you change anything. Mostly an index is missing on the column that is filtered or joined. Each index makes writing slower, so drop those that nobody uses. Then look for a program that asks a hundred times for what one question would bring.",
+  "Databricks: It pays when the data no longer fits one computer, or many teams share the same tables. MLflow keeps each run with its settings and numbers, AI Functions ask a model from SQL, and Vector Search and Model Serving spare you servers. Clusters cost while they wait, so let them switch off.",
+  "Snowflake and BigQuery: Both answer large questions without a server of your own. Snowflake bills the time that a warehouse runs, so let it pause after a minute. BigQuery mostly bills what a question reads, so name the columns, split tables by day, and set a limit for each query.",
+  "Which algorithm: Begin with a fixed rule, then regression, since both can be explained. For tables, trees with boosting are mostly the best, and they need little cleaning. Neural networks pay for text, pictures and sound, and for very many rows. Take the simplest one that is as good on rows it never saw.",
+  "Palantir Foundry: The ontology in it names your things, how they hang together, and which actions change them, over data that comes through pipelines. Begin with five things and the one decision that they serve. Give rights to things and actions, not to tables. Actions check before they write. Keep the pipelines plain, so somebody else can follow them."
+ ],
+ "asked": {
+  "Airflow": "dag schedule scheduler nightly orchestrate",
+  "Ray": "distributed parallel gpus cores",
+  "Pandas or Spark": "big data size cluster dataframe",
+  "Health data in a warehouse": "phi snowflake deidentify hipaa analytics",
+  "SQL or NoSQL": "sql nosql mongodb postgres dynamodb which database choose",
+  "Slow queries": "slow query index explain plan database n+1",
+  "Databricks": "databricks mlflow model serving ai functions lakehouse",
+  "Snowflake and BigQuery": "snowflake bigquery warehouse bill cost query",
+  "Which algorithm": "algorithm regression tree-based trees xgboost boosting neural network which model tabular",
+  "Palantir Foundry": "palantir foundry"
+ }
 }

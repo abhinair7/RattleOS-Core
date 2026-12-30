@@ -79,12 +79,14 @@ def _blocks(text):
         line, row = following, next_row
 
 
-def _passages(text):
+def _passages(text, most=220):
+    """Where to cut: at headings and paragraphs, with at most `most` words each. The other two lengths keep their share of it."""
+    least, aim, back = most * 80 // 220, most * 180 // 220, most * 34 // 220
     heading = ""
     size = 0
     for left, right, title, row in _blocks(text):
         words = list(re.finditer(r"\S+", text[left:right]))
-        if size and (title or (row or size >= 80) and size + len(words) > 220):
+        if size and (title or (row or size >= least) and size + len(words) > most):
             yield start, end, heading
             size = 0
         if title:
@@ -92,11 +94,11 @@ def _passages(text):
         if not size:
             start = left
         offset = 0
-        while not row and size + len(words) - offset > 220:
+        while not row and size + len(words) - offset > most:
             remaining = size + len(words) - offset
-            cut = offset + min(180, remaining // 2) - size
-            for i in range(cut, max(offset, cut - 34), -1):
-                if words[i - 1][0].endswith((".", "?", "!")) and size + i - offset >= 80:
+            cut = offset + min(aim, remaining // 2) - size
+            for i in range(cut, max(offset, cut - back), -1):
+                if words[i - 1][0].endswith((".", "?", "!")) and size + i - offset >= least:
                     cut = i
                     break
             yield start, left + words[cut - 1].end(), heading
@@ -191,10 +193,10 @@ def _quality(words):
     return min(1.0, (2 + len(words) * .12) / peak, 1.4 * len(pairs) / (len(words) - 1))
 
 
-def index(db, document):
+def index(db, document, most=220):
     forget(db, document)
     for page, text in db.execute("SELECT page,text FROM pages WHERE document=? ORDER BY page", (document,)):
-        for start, end, heading in _passages(text):
+        for start, end, heading in _passages(text, most):
             words = list(_terms(text[start:end]))
             ident = db.execute("INSERT INTO passages(document,page,start,end,heading,quality) VALUES(?,?,?,?,?,?)",
                                (document, page, start, end, heading, _quality(words))).lastrowid

@@ -56,6 +56,52 @@ def notes(id_, text, most=4):
     return [rows[-i][0] for s, i in sorted(score, reverse=True)[:most] if s > 0]
 
 
+KNOWHOW = re.compile(r"(?i)^\W*(?:(?:and|so|ok|okay|hi|hello|please|tell me|explain(?: to me)?|i wonder|remind me)\W+)*(?:how\b|what(?:['\u2019]s| is| are| does| do| if| should| makes| counts| goes| \w+ (?:for|do|does|should))\b|when (?:is|are|do|does|should|to|would)\b|why\b|which\b|should\b|is\b|are\b|do (?:we|i|you)\b|does\b|can\b|explain\b|\S+(?: \S+){0,3} or (?:\S+ ?){1,4}\?|\S+(?: \S+){0,2} (?:vs\.?|versus)\b)")
+OURS = re.compile(r"(?i)\b(?:today|yesterday|this (?:week|month|year|morning|quarter)|last (?:week|month|year|night|quarter)|right now|currently|so far)\b|\bhow many (?:\S+ ){1,3}(?:do|did|have|are) (?:we|i|there)\b|\b(?:we|us|our|it)\b.*\b(?:say|promise)s?\b|^which (?:\w+ ){1,2}(?:is|are|has|have|was|were|did)\b|\b(?:order|invoice|purchase|mill|lathe|machine|job) #?\d|^what(?:'s| is| does| do| are) in (?:the|our|my)\b|^what if\b|^(?:is|are) (?:my|our|we|this|it|that|you)\b|^how (?:are|is) (?:we|it|this|safe|secure)\b|^how much money\b|^(?:can|may) i\b|\bcode for\b")
+
+QUIET = set(words("big large long good best better need needed make making use used using get take put thing things way work many much between happen mean means tell belong go goes give small short right new"))
+
+
+@lru_cache(1)
+def every():
+    """All notes of all trades, and what a word in them is worth: the rarer, the more."""
+    rows = []
+    for k, e in all_().items():
+        for n in e["notes"] if k != "judgment" else ():
+            title = n.split(":")[0]  # "asked" holds the words that people ask with, where the note has others.
+            head = set(words(f"{title} {e.get('asked', {}).get(title, '')}"))
+            rows.append((k, n, set(words(n)) | head, head))
+    often = {}
+    for _, _, has, _ in rows:
+        for w in has:
+            often[w] = often.get(w, 0) + 1
+    return rows, {w: log(1 + len(rows) / n) for w, n in often.items()}
+
+
+def knows(text, names=(), lean=()):
+    """What somebody of the trade says to a question about how a thing is done: (field, title, first sentence, the rest), or None. It takes a question
+    whose words mostly stand in one note, and one of them in its title. `names` are the records that it calls by name: those aren't for a book. `lean` are the fields
+    that the talk is about, which go first where two know it equally well."""
+    said = " ".join(str(text).split())
+    if names or len(said) > 300 or not KNOWHOW.match(said) or OURS.search(said):
+        return None
+    rows, weight = every()
+    asked, most = set(words(said)) - QUIET, log(1 + len(rows))
+    if not asked:
+        return None
+    whole = sum(weight.get(w, most) for w in asked)
+    best = max(rows, key=lambda r: sum(weight.get(w, 0) * (1.5 if w in r[3] else 1) for w in asked & r[2]) * (1.3 if r[0] in lean else 1))
+    held = asked & best[2]
+    worth = sum(weight[w] * (1.5 if w in best[3] else 1) for w in held)
+    rare = any(weight[w] > log(1 + len(rows) / 5) for w in held)  # Stands in four notes at most.
+    # One word alone can mean anything, unless it's a rare one and nearly the whole question.
+    if worth < .5 * whole or len(held & best[3]) < (1 if len(held) > 1 else 2) and not (rare and held & best[3] and len(asked) == 1):
+        return None
+    title, note = best[1].split(": ", 1)
+    first, *rest = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", note)
+    return best[0], title, first, " ".join(rest)
+
+
 def told(id_, text):
     """How to judge, which is the same for everybody and comes first, and then what fits the question."""
     fits = notes(id_, text)
@@ -85,7 +131,7 @@ def entered(text):
 
 def guest(k, ours=False):
     e = fields()[k]
-    return {"id": GUEST + k, "name": e["name"], "who": e["who"], "good": e["good"], "never": e["never"], "covers": e["covers"], "hello": e["first"], "limits": e.get("limits", []), "ours": ours, "drawers": [], "guest": True}
+    return {"id": GUEST + k, "name": e["name"], "who": e["who"], "thing": e.get("thing", ""), "good": e["good"], "never": e["never"], "covers": e["covers"], "hello": e["first"], "limits": e.get("limits", []), "ours": ours, "drawers": [], "guest": True}
 
 
 def welcome(k, new):

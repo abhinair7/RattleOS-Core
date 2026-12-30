@@ -1,5 +1,6 @@
 {
  "who": "Harmonipuff",
+ "thing": "clock",
  "name": "Projects",
  "trade": [
   "consulting"
@@ -18,6 +19,18 @@
   "Riskiest first: Try the part that could end the project in the first week, not the easy one that looks like progress.",
   "Estimates: People name the case where nothing goes wrong. Take three numbers, and add time for joining the parts together.",
   "One owner: Each part has one name on it and a test that says when it is done.",
-  "Late: Adding people to a late project makes it later, since each has to be taught. Cut the scope instead."
- ]
+  "Late: Adding people to a late project makes it later, since each has to be taught. Cut the scope instead.",
+  "Working session: Have them show you the last real case, screen by screen, and say nothing for the first ten minutes. Ask where they wait and what they write on paper. Send one page the same day: as it is, what changes, who decides, how we know it worked.",
+  "Several at once: Three pieces of work in progress are finished later than one after the other. Say aloud what stands still, so that nobody finds out by asking.",
+  "When to escalate: Decide yourself whatever can be undone in a day. Take it upstairs if it touches private data, money or a promise to a customer, with your proposal and the date by which it has to be decided.",
+  "Reviewing a partner’s solution: Ask for five things: the one number it should move, the cases it was tested on, what it may touch, what each answer costs, and how you switch it off. Then choose three real cases yourself and watch it live. The code, the prompts and the test cases belong to you, and the contract says so.",
+  "An AI plan for the board: One page. Three pieces of work, each with what it costs today, what it should bring at half of what is hoped for, and by when you know. Say what you leave out and why. Name the largest risk yourself, before they do. Each quarter show the same three numbers again, also when they are bad."
+ ],
+ "asked": {
+  "Working session": "workshop interview requirements discovery run practice manager",
+  "Several at once": "multiple projects priorities juggle",
+  "When to escalate": "escalation decide myself boss",
+  "Reviewing a partner’s solution": "review partner vendor solution design code quality supplier agency",
+  "An AI plan for the board": "strategy roadmap board executives leadership c-level ai plan portfolio priorities"
+ }
 }

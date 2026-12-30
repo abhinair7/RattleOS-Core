@@ -109,7 +109,7 @@ def starter(state):
     """Build a snapshot from Desk.state(). Amounts in the records are cents."""
     if not state.get("company"):
         raise ValueError("Set up a company first.")
-    stock, people, sales = state["products"], state["customers"], state["orders"]
+    stock, people, sales = [p for p in state["products"] if p.get("counted", 1)], state["customers"], state["orders"]  # Of the others nobody knows the right answer.
     bills, jobs, machines = state["invoices"], state["work_orders"], state["machines"]
     cases = []
 

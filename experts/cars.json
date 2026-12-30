@@ -1,5 +1,6 @@
 {
  "who": "Automedor",
+ "thing": "gripper",
  "name": "Car making",
  "trade": [
   "vehicles"

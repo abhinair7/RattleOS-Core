@@ -1,0 +1,80 @@
+{
+ "resourceType": "Bundle",
+ "type": "collection",
+ "entry": [
+  {
+   "resource": {
+    "resourceType": "Patient",
+    "id": "p1",
+    "name": [
+     {
+      "family": "Sample",
+      "given": [
+       "Rosa"
+      ]
+     }
+    ],
+    "birthDate": "1980-03-12"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Coverage",
+    "id": "c1",
+    "status": "active",
+    "subscriberId": "W30037",
+    "beneficiary": {
+     "reference": "Patient/p1"
+    },
+    "payor": [
+     {
+      "display": "Example Health Plan"
+     }
+    ],
+    "period": {
+     "start": "2027-01-01"
+    }
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "ClaimResponse",
+    "id": "r1",
+    "status": "active",
+    "patient": {
+     "reference": "Patient/p1"
+    },
+    "insurer": {
+     "display": "Example Health Plan"
+    },
+    "outcome": "complete",
+    "preAuthRef": "AUTH70211",
+    "created": "2027-01-04"
+   }
+  },
+  {
+   "resource": {
+    "resourceType": "Observation",
+    "id": "o1",
+    "status": "final",
+    "code": {
+     "coding": [
+      {
+       "system": "http://loinc.org",
+       "code": "2345-7",
+       "display": "Glucose"
+      }
+     ]
+    },
+    "subject": {
+     "reference": "Patient/p1"
+    },
+    "valueQuantity": {
+     "value": 128,
+     "unit": "mg/dL"
+    },
+    "effectiveDateTime": "2027-01-04"
+   }
+  }
+ ]
+}

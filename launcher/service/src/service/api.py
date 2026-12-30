@@ -1,0 +1,103 @@
+"""The service: uvicorn service.api:app. It answers questions, lets a person decide, and takes news from other systems.
+
+TOKEN is what callers send as a bearer token, PERSON_TOKEN what a person needs to say yes, and WEBHOOK_SECRET what a sender signs with. Without
+them it only starts, and lets nobody in. No agent may hold PERSON_TOKEN, or it could allow its own changes."""
+
+from __future__ import annotations
+
+from collections import OrderedDict
+import hashlib
+import hmac
+import logging
+import os
+from pathlib import Path
+import secrets
+import time
+from typing import Any, Awaitable, Callable, Dict, Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse
+
+from . import chunks, rag
+from .model import Silent, chosen
+from .paths import COMPANY
+from .shapes import Answer, Question
+from .tools import Desk
+
+log = logging.getLogger("service")
+app = FastAPI(title="Answers from our papers")
+papers = rag.Papers(chunks.ready(COMPANY))
+desk = Desk(trail=COMPANY.parent / "log" / "trail.jsonl")
+seen: "OrderedDict[str, None]" = OrderedDict()
+
+
+def holds(name: str, authorization: str) -> None:
+    token = os.environ.get(name, "")
+    if not token or not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
+        raise HTTPException(401, "This needs another token.")
+
+
+def caller(authorization: str = Header(default="")) -> None:
+    holds("TOKEN", authorization)
+
+
+def person(authorization: str = Header(default="")) -> None:
+    if os.environ.get("PERSON_TOKEN") == os.environ.get("TOKEN"):
+        raise HTTPException(503, "TOKEN and PERSON_TOKEN have to differ.")
+    holds("PERSON_TOKEN", authorization)
+
+
+@app.middleware("http")
+async def written(request: Request, go: Callable[[Request], Awaitable[Response]]) -> Response:
+    """One number for each request, in the log and in the answer. What was asked isn't written down."""
+    number, began = secrets.token_hex(6), time.perf_counter()
+    answer = await go(request)
+    answer.headers["X-Request-Id"] = number
+    log.info("%s %s %s %d %.0f ms", number, request.method, request.url.path, answer.status_code, 1000 * (time.perf_counter() - began))
+    return answer
+
+
+@app.get("/", include_in_schema=False)
+def page() -> FileResponse:
+    return FileResponse(Path(__file__).resolve().parents[2] / "web/index.html", headers={"Content-Security-Policy": "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'"})
+
+
+@app.get("/health")
+def health() -> Dict[str, int]:
+    return {"passages": len(papers.passages)}
+
+
+@app.post("/ask", dependencies=[Depends(caller)])
+def ask(question: Question) -> Answer:
+    try:
+        return rag.ask(papers, chosen(), question.text)
+    except Silent as error:  # The passages alone are still of use.
+        found = papers.find(question.text)
+        log.warning("The model is silent: %s", error)
+        return Answer(text="The model doesn't answer right now. These are the places in the papers.", sources=found, known=False)
+
+
+@app.post("/decide/{ticket}", dependencies=[Depends(person)])
+def decide(ticket: str, yes: bool, who: str) -> Dict[str, Any]:
+    try:
+        return {"done": yes, "result": desk.decide(ticket, yes, who)}
+    except KeyError as error:
+        raise HTTPException(404, str(error.args[0])) from error
+
+
+@app.post("/news", status_code=202)
+async def news(request: Request, x_signature: str = Header(default=""), x_event: Optional[str] = Header(default=None)) -> Dict[str, bool]:
+    """A webhook. The signature is checked over the raw bytes, and news that comes twice counts once."""
+    raw, secret = await request.body(), os.environ.get("WEBHOOK_SECRET", "")
+    right = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
+    if not secret or not hmac.compare_digest(right.encode(), x_signature.removeprefix("sha256=").encode()):
+        raise HTTPException(401, "The signature doesn't fit.")
+    key = x_event or hashlib.sha256(raw).hexdigest()
+    if key in seen:
+        return {"new": False}
+    seen[key] = None
+    if len(seen) > 10_000:
+        seen.popitem(last=False)
+    await run_in_threadpool(desk.note, "news", "webhook", {"event": key, "bytes": len(raw)}, "sender")
+    return {"new": True}

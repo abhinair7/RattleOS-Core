@@ -1,0 +1,91 @@
+[tool.poetry]
+name = "service"
+version = "0.1.0"
+description = "A small AI service, with its tests"
+authors = []
+packages = [{ include = "service", from = "src" }]
+
+[tool.poetry.dependencies]
+python = ">=3.10,<3.14"
+pydantic = "^2"
+numpy = "*"
+fastapi = "*"
+uvicorn = "*"
+
+# Take only the groups that you use: poetry install --with embed,faiss
+[tool.poetry.group.embed]
+optional = true
+[tool.poetry.group.embed.dependencies]
+torch = "*"
+transformers = "*"
+
+[tool.poetry.group.faiss]
+optional = true
+[tool.poetry.group.faiss.dependencies]
+faiss-cpu = "*"
+
+[tool.poetry.group.chroma]
+optional = true
+[tool.poetry.group.chroma.dependencies]
+chromadb = "*"
+
+[tool.poetry.group.weaviate]
+optional = true
+[tool.poetry.group.weaviate.dependencies]
+weaviate-client = "^4.16"
+
+[tool.poetry.group.agents]
+optional = true
+[tool.poetry.group.agents.dependencies]
+langgraph = "*"
+langchain-openai = "*"
+llama-index-core = "*"
+llama-index-llms-openai-like = "*"
+llama-index-embeddings-huggingface = "*"
+crewai = "*"
+mcp = "^1"
+anthropic = "*"
+
+[tool.poetry.group.data]
+optional = true
+[tool.poetry.group.data.dependencies]
+pandas = "*"
+scikit-learn = "*"
+msgspec = "*"
+pyspark = "*"
+ray = { version = "*", extras = ["data"] }
+apache-airflow = "^3"
+metaflow = "*"
+
+[tool.poetry.group.cloud]
+optional = true
+[tool.poetry.group.cloud.dependencies]
+google-cloud-bigquery = { version = "*", extras = ["pandas"] }
+google-cloud-pubsub = "*"
+snowflake-connector-python = { version = "*", extras = ["pandas"] }
+
+[tool.poetry.group.web]
+optional = true
+[tool.poetry.group.web.dependencies]
+flask = "*"
+django = "*"
+playwright = "*"
+
+[tool.poetry.group.dev.dependencies]
+pytest = "*"
+mypy = "*"
+httpx = "*"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.mypy]
+strict = true
+mypy_path = "src"
+files = ["src"]
+ignore_missing_imports = true
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

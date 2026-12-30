@@ -1,5 +1,6 @@
 {
  "who": "Themindor",
+ "thing": "binder",
  "name": "Law",
  "trade": [
   "law"
@@ -26,11 +27,15 @@
   "Settlement: Its value is the chance of winning times the likely award, less the cost of getting there, for each side by its own numbers. Between both lies the room for a deal. Settlement talk can’t be used to prove liability (Rule 408).",
   "Conduct: Never lie about a material fact to anybody, tell the client every offer, keep confidences, and don’t talk to a represented person about the case. Puffing about the price you’d accept isn’t a statement of material fact.",
   "New lawyer: Bring the partner an answer with its weak spot, and not the question alone. Read the whole contract, and the definitions twice. Check every citation in the reporter yourself, above all one that an AI gave you.",
-  "Merger: Buying assets leaves most liabilities behind, and buying shares takes them along. Representations, indemnity caps and escrow split what nobody knows yet."
+  "Merger: Buying assets leaves most liabilities behind, and buying shares takes them along. Representations, indemnity caps and escrow split what nobody knows yet.",
+  "Due diligence: Keep three things apart: what a source says, how good that source is, and what you conclude. Take two independent sources for whatever could hurt somebody. Note the page and the day, and keep a copy. The same name isn’t the same person, so match a birth date or an address. A gap is a finding too, and gets written down."
  ],
  "first": "What is on your desk? Give me the facts, then who wants what, and by when.",
  "limits": [
   "A judge can only give what a statute, a precedent or a contract allows, and only on what can be proven.",
   "Every case is worth its chance times its award less its cost. Neither side can wish that away."
- ]
+ ],
+ "asked": {
+  "Due diligence": "due diligence osint background investigation third-party screening report sources"
+ }
 }

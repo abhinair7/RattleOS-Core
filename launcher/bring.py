@@ -4,7 +4,7 @@ import csv
 import io
 import re
 
-from apps import business
+from apps import business, edi
 from apps.records import Refused
 
 from . import sheets
@@ -27,6 +27,8 @@ def do(desk, body):
         return {"name": name, "text": text, "others": others}
     if not isinstance(body.get("text"), str) or not body["text"].strip():
         raise ValueError("The file is empty.")
+    if what == "edi":  # What companies and insurers send each other.
+        return edi.any_(body["text"])
     seen = read(engine, body)
     raw = seen.pop("raw")
     if what == "faults":  # The rows that stay out, as they were, each with its reason: to put right in the other program or by hand.

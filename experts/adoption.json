@@ -1,5 +1,6 @@
 {
  "who": "Xenipuff",
+ "thing": "badge",
  "name": "Adoption",
  "trade": [
   "itservices"
@@ -19,6 +20,14 @@
   "Files: Read and write their formats without loss. A format that others open is how a tool becomes the usual one.",
   "Partners: Let others earn by building on it and setting it up. They reach companies that you never will.",
   "Default: Whatever is there first and good enough stays. Be there on the first day of a new hire.",
-  "Change: People don’t resist the new, they resist losing what they are good at. Let the best of them shape it, and let them teach the others."
- ]
+  "Change: People don’t resist the new, they resist losing what they are good at. Let the best of them shape it, and let them teach the others.",
+  "Worth it: Write down before the start how long it takes today, how often it goes wrong and what it costs. Measure the same thing the same way after thirty and ninety days, and let Finance do the sum.",
+  "What they don’t say: Watch where they copy into a spreadsheet, for that is what is missing. Three customers with the same workaround are a feature, and one is a setting.",
+  "Handing over: It is theirs when they fixed a fault without you. Before that they need one owner by name, one page on what to do when it fails, how to switch it off, and a week in which you only watch."
+ ],
+ "asked": {
+  "Worth it": "measure value roi success after launch results baseline",
+  "What they don’t say": "feedback voice customer feature request gaps",
+  "Handing over": "hand off handoff handover ownership team own"
+ }
 }

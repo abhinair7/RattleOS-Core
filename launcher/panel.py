@@ -1,16 +1,18 @@
 """The panel in the browser: what somebody sees on any page, looked up in the company's own records.
 
 A panel is paired once with a code that RattleOS shows, and gets a key of its own. It can look things up and ask, and it can change nothing,
-start no agent, and read nothing about people. The text of a page is only compared with the names and numbers in the records. It never
+start no agent, and read nothing about people. The text of a page, and what somebody types, is only compared with the names and numbers in the records. It never
 reaches a model, so a page can't tell one what to do.
 """
 
+from pathlib import Path
 import re
 import secrets
 import threading
 import time
 
-from . import office, ontology
+from apps import business
+from . import beside, office, ontology
 from .browsers import Browsers
 
 LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"  # Without those that look alike.
@@ -22,6 +24,7 @@ class Panel:
     def __init__(self, desk):
         self.desk, self.lock, self.code = desk, threading.Lock(), None  # The code, until when it counts, and how many wrong ones may still come.
         self.keys = Browsers(desk.profile / "panel")
+        self.held = None, {}  # Orders and invoices by number, until the records change.
 
     # What a person does in RattleOS
     def do(self, body, port):
@@ -54,6 +57,8 @@ class Panel:
         what, text = body.get("do"), body.get("text")
         if not self.desk.ready():
             raise ValueError("Set up the company in Mellobell first.")
+        if what == "write":
+            return {"things": beside.look(text, self.one, office.money(self.desk)) if isinstance(text, str) else []}
         read = office.reader(self.desk)
         if what == "around":
             return {"say": None, **self.things([(body.get("kind"), ontology.one(body.get("kind"), body.get("id"), read))], read)}
@@ -65,6 +70,15 @@ class Panel:
         if what != "ask":
             raise ValueError("Unknown request")
         return self.ask(text[:4000], read)
+
+    def one(self, kind, number):
+        """An order or an invoice by its number. Somebody who writes pauses often, so the records are read again only after they changed."""
+        files = [Path(f"{self.desk.file}{end}") for end in ("", "-wal")]
+        stamp = [(s.st_mtime_ns, s.st_size) for s in (f.stat() for f in files if f.exists())]
+        with self.lock:
+            if self.held[0] != stamp:
+                self.held = stamp, {(k, r["id"]): r for k in ("order", "invoice") for r in business.run(self.desk.file, f"{k}s", {})}
+            return self.held[1].get((kind, number))
 
     def ask(self, text, read):
         rooms = {r["id"]: r for r in office.view(self.desk)["rooms"]}

@@ -14,6 +14,24 @@
   "Loss review: Ask lost customers, not sales people, why. The two often name different reasons, and price is the comfortable one.",
   "Negotiate: Know your best alternative to a deal before you talk, and theirs. Whoever has the better alternative can wait.",
   "Contract: The order form, general terms and later emails can contradict each other. Say which one goes first. Under the UCC between merchants, added terms can become part of the contract unless they change it materially.",
-  "Churn: Losses follow signals: fewer orders, slower payment, a new buyer, open complaints. Call at the first one."
- ]
+  "Churn: Losses follow signals: fewer orders, slower payment, a new buyer, open complaints. Call at the first one.",
+  "Call: Open with what is wrong between you, such as a late order or an open complaint, before anything new. Know their last three orders and one question that only they can answer. Write down the next step before you hang up.",
+  "Clean pipeline: A deal without a next step and a date isn’t a deal. Close what has been silent for twice your usual sales cycle. The total gets smaller, and for the first time it’s true.",
+  "Deal at risk: The date moved twice, only one person talks to you, whoever signs was never in the room, or nothing happened for two weeks. Two of these together are a call today.",
+  "Velocity: Open deals times win rate times average size, divided by the days a deal takes. Look at which of the four moved. Most teams push the first one, and the last one is often the cheapest.",
+  "Forecast accuracy: Hold last quarter’s forecast against what came, by person and by stage. Whoever is always too high by the same share is useful, and whoever swings isn’t.",
+  "Ramp: Count the days until somebody new reaches the average of the team. Recorded calls of the best, sorted by situation, shorten it more than another training week.",
+  "CRM: Salesforce and others limit calls per day, so read what changed and not everything. Write back only fields that a person would trust, and mark what a machine wrote.",
+  "Advertising: Look at the cost of one more sale and not at the average, since the last money spent brings the least. Clicks aren’t sales. A region or a week without the campaign shows what it really adds."
+ ],
+ "asked": {
+  "Call": "prepare call meeting customer visit open say",
+  "Clean pipeline": "hygiene crm stale deals clean",
+  "Deal at risk": "slipping risk warning signs losing",
+  "Velocity": "speed pipeline sales cycle",
+  "Forecast accuracy": "accurate check quarter",
+  "Ramp": "new rep onboard train sales people hire",
+  "CRM": "salesforce hubspot api limits sync integrate",
+  "Advertising": "ads campaign media buying marketing roas spend"
+ }
 }

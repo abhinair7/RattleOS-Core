@@ -20,6 +20,7 @@ Worth reporting above all: a tool call that skips the gate, private data that le
 - A customer or supplier that you keep here is left out of everything a model on another computer reads.
 - A database that you move to a PostgreSQL server on another computer is reached over TLS with a certificate that is valid for its name, or not at all. The server has to prove that it knows the password (SCRAM), so an imitation gets nothing. The password goes to the engine through its input, and never into a file, an address or a log.
 - Cloud models stop at the spending limit you set.
+- The extension for the browser can read no website until you allow that one, in the browser's own question. There it looks at the large text field you are writing in, sends that text only to this computer, and never to a model. Its marks lie out of the page's reach, and only a real click of yours changes the text. Its key can only look things up, and never pay or leave.
 - Each decision in the log is tied to the one before it, so a changed or missing one shows.
 - A skill is read before it is used, and a changed one stops the setup.
 - Installed servers have fixed versions and hashes. `infra/locks/flaws.json` says which known holes they had, and on which day. `python3 ci/flaws.py --fetch` asks again.

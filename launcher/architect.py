@@ -143,3 +143,48 @@ def for_idea(desk, heard, name):
         industry = type("I", (), {"pick": staticmethod(desk.industry.pick), "work_out": staticmethod(lambda held: {**(p := kept(held)), "order": sorted(p["order"], key=lambda i: next(x["name"].casefold() for x in p["ideas"] if x["id"] == i) != name)})})
         agents = desk.agents
     return for_trade(Only, heard)
+
+
+# Whoever gives the job keeps talking to the one who does it. Each question about it is answered from there, on the plan that was made.
+ABOUT = (
+    ("test", r"\btest\w*|\bright\b|\bprove\b|\btrust\b|\beval\w*|how (?:do|will|would|can) (?:we|i|you) know|\baccura\w*|good enough|quality"),
+    ("wrong", r"\bwrong\b|\brisk\w*|\bfail\w*|\bdanger\w*|\bsafe\w*|\bsecur\w*|\bmistakes?\b|\bbreak\w*|guard ?rails?"),
+    ("cost", r"\bcosts?\b|\bprice\b|\bpay\b|\bcheap\w*|\bexpensive\b|\bbudget\b|worth it"),
+    ("access", r"\btools?\b|\baccess\b|\ballowed\b|\bpermissions?\b|\brights\b|may it\b|can it (?:see|read|change|send)"),
+    ("memory", r"\bmemory\b|\bremember\w*|\bforget\w*|\blearns?\b"),
+    ("frame", r"lang ?graph|lang ?chain|crew ?ai|llama ?index|\bframework\b|multi-agent|(?:more|several|two|many) agents"),
+    ("time", r"\bhow long\b|\bwhen\b.*\b(?:ready|done|finished|start)\b|\bfirst week\b|\bschedule\b"),
+    ("own", r"\bwho (?:runs|owns|looks after|is responsible)\b|\bhand(?:ing)? over\b|\bmaintain\w*"),
+    ("next", r"\brecommend\w*|\bsuggest\w*|\bimprove\w*|\bbetter\b|what would you|\bnext\b|\badvice\b|\bopinion\b|should (?:i|we)\b"),
+)
+
+
+def follow(desk, job, text):
+    """What the one who builds it says to a question about it, or None if the question is about something else. `job` is the sentence that gave the job."""
+    said = " ".join(str(text).split())
+    if len(said) > 200 or not (made := plan(desk, str(job)[:4000])) or "steps" not in made:
+        return None
+    kind = next((k for k, words in ABOUT if re.search(words, said, re.I)), None)
+    if not kind or re.search(r"(?i)\b(?:customers?|invoices?|orders?|suppliers?|stock|mill|machine|payroll)\b", said) and not re.search(r"(?i)\b(?:it|this|agent|that)\b", said):
+        return None
+    from . import aiwork
+    way, name = made["way"], made["name"]
+    asks_model = way in ("model", "agent")
+    cases = len(aiwork.from_records(desk))
+    person = next(s["say"] for s in made["steps"] if s["who"] == "person")
+    sure = f"I have {cases} questions with known right answers from your records already. " if cases and way in ("agent", "search") else ""
+    out = {
+        "test": ("I let it run beside your people for a week, without sending anything.", f"{sure}Take twenty real cases that are already settled, with the difficult ones among them. It goes live once it does as well as your people did, and never before.",
+                 [["Before it starts", "Twenty settled cases, each with its right result"], ["In the first week", "It proposes and a person compares"], ["Later", "Each correction becomes a case, so no mistake comes back"]]),
+        "wrong": (made["fails"], "What can’t be taken back waits for a person, so a mistake costs a click and not a customer.",
+                  [["It does the same thing twice", "Each case carries a number, and the second time does nothing"], *([["A mail or paper tells it what to do", "That is text for it, never an order"], ["It goes in circles", "It stops after ten steps and says where it stands"]] if asks_model else [["The rule doesn’t fit a case", "It says so and leaves that one to a person"]]), ["Somebody has to stop it", "One switch, and nothing else depends on it"]]),
+        "cost": ("Nothing for each case." if not asks_model else "Nothing for each case, as long as the model runs on this computer.", f"{made['model']['say']} What it does cost is your time for the first week, and somebody who looks at it each month.",
+                 [["To run", "Nothing for each case"], ["To look after", "About an hour a month, for one person by name"], ["What it’s worth", "Say: business case for 300 a month, 6 minutes each, $40 an hour"]]),
+        "access": ("As little as the job needs.", "It may read what stands below and nothing else. The kernel holds it to that, and not a sentence in a prompt.", [["It reads", listed([n["name"] for n in made["needs"]])], ["It changes", "Nothing without a yes"], ["A person decides", person]]),
+        "memory": ("It remembers what was decided, and nothing about how it got there.", "Your records are its memory. A second one of its own would be out of date by the next day, and nobody could check it.", [["Kept", "What it did, and what people corrected"], ["Looked up each time", "Everything that can change"]]),
+        "frame": ("One is enough, without a framework.", f"{made['why']} A second agent costs a second answer and is one more place for a mistake. I would add one only if it does better on the same twenty cases.", [["Now", WAYS[way][0]], ["LangGraph later", "If steps have to wait for a person over days"], ["Several agents later", "If one can’t hold all the tools apart"]]),
+        "time": ("It proposes from the first day, and works alone after about two weeks.", "The first week it runs beside your people. The second week a person says yes to each case. After that, only what is unusual comes to you.", [["This week", "Collect twenty settled cases"], ["Next week", "It runs beside your people"], ["After that", "Only the unusual ones need you"]]),
+        "own": ("One person by name, from the team whose work it is.", "Not from the computer department. They know when a result looks odd, and that is what it takes.", [["They get", "One page: what it does, what to do when it fails, how to stop it"], ["It’s theirs", "Once they repaired a mistake without me"]]),
+        "next": (f"Begin with {name[0].lower() + name[1:]} alone, and leave everything else for later.", "One job that is really done is worth more than three that are half done. Give me twenty settled cases, and I start with those.", [["First", "Twenty settled cases"], ["Then", "A week beside your people"], ["Not yet", "A second agent, a memory of its own, or a larger model"]]),
+    }[kind]
+    return {"id": "agent", "drawer": None, "say": out[0], "more": out[1], "rows": out[2], "how": f"This is about “{name}”.", "asks": []}

@@ -241,7 +241,11 @@ The desktop is set in five sizes and two weights, in the system's own typeface, 
 
 ### The panel in the browser
 
-`extension/` is a side panel for Chrome and Edge. Select a name or a number on any page, right-click it, and the panel shows what your records say about it. It is paired once with a code from RattleOS and gets a key of its own, with which it can look things up and nothing else. It has no right to read pages: it sees what you select and send to it. That text is compared with your records and never reaches a model. Pay and leave aren't shown there.
+`extension/` does two things in Chrome and Edge. It is paired once with a code from RattleOS and gets a key of its own, with which it can look things up and nothing else. Pay and leave are never shown there.
+
+**Beside a page.** Select a name or a number, right-click it, and the panel shows what your records say about it. It sees only what you select and send to it.
+
+**While you write.** Right-click into the field where you write and choose “Help me while I write here”. The panel asks whether it may help on that website, and after your yes the browser asks the same. Only then does it look at the text of the field you are writing in, and it sends that text to RattleOS on this computer, never anywhere else and never to a model. It looks for one order or invoice that you named, and corrects its day or amount, or fills in `??`. If a sentence names two of them, says "not", or could mean something else, it stays quiet. It reads only large fields for text, never a password, a card or a single line of a form. “Stop” in the panel ends it for that website.
 
 To add it, open the browser's page for extensions, switch on Developer mode, choose Load unpacked and pick the `extension` folder. Then, in RattleOS, open Security and choose Connect a browser panel.
 

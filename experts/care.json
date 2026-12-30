@@ -1,5 +1,6 @@
 {
  "who": "Hygiepuff",
+ "thing": "clipboard",
  "name": "Clinics and care",
  "trade": [
   "care"
@@ -19,11 +20,35 @@
   "Privacy: HIPAA lets only the minimum necessary be seen, asks for an agreement with every vendor that handles patient data, and gives patients their records within 30 days.",
   "Receivables: Days in receivables under about 40 are good. Look at what is over 90 days by payer, because one payer usually explains it.",
   "Staffing: Schedule to arrivals by hour and not evenly over the day. Waiting grows sharply above about 85% use.",
-  "AI in care: Start with letters, scheduling and coding suggestions that a person confirms. Anything that advises on treatment may be a medical device under the FDA."
+  "AI in care: Start with letters, scheduling and coding suggestions that a person confirms. Anything that advises on treatment may be a medical device under the FDA.",
+  "Prior authorization: Ask before the visit is booked, not after. Send the notes that the payer’s own rule names, since missing papers cause most of the delay. Keep date, name and reference number of each contact, and appeal by the payer’s deadline.",
+  "Decision times: Under the federal rule CMS-0057-F, Medicare Advantage, Medicaid and CHIP plans have to decide standard requests within 7 calendar days and urgent ones within 72 hours since 2026, and give the reason for a no. Drugs are left out.",
+  "Referrals: A referral is done when the report is back, not when it was sent. Follow each one: sent, received, booked, seen, answered. Call about what has stood still for a week.",
+  "Claims by EDI: 270 asks whether a patient is covered and 271 answers. 278 asks for an authorization. 837 is the claim, 276 and 277 its state, 835 the payment. A 999 only says that the file could be read, not that anybody will pay.",
+  "HL7 and FHIR: HL7 version 2 pushes short messages such as ADT for arrivals and ORU for results. FHIR answers questions over the web with resources such as Patient and Coverage. Many practices need both, and SMART on FHIR handles the sign-in.",
+  "Payer portals: Use the payer’s interface or EDI where there is one. A robot on a website breaks with each new layout and may be against its terms, so it’s the last way and needs a person who sees when it fails.",
+  "Fax and scans: Sort first by what it is and whose it is, then read the fields. Match a patient by name, date of birth and one more thing, and hand anything unsure to a person, because a page in the wrong chart harms somebody.",
+  "Pharmacy benefits: The plan’s formulary, step therapy and quantity limits decide what is paid. A rejected claim says why in its code, so sort by code first. Electronic authorization for drugs runs over NCPDP and not over 278.",
+  "Launch with health data: Before the first real patient, have the vendor agreement signed, a list of who may see what, a log of every look, and a test on made-up patients. Security and Legal say yes before that, not after.",
+  "Claims that come back: Sort the refused ones by reason and payer, and begin with the most money. Most start at the front desk: coverage not checked, approval missing, a wrong number. The 837 carries the claim, and the 835 says what was paid and why not. Watch each payer’s last day to appeal.",
+  "ABA therapy: Payers mostly want an approval first, with the assessment and the hours. Many sessions are billed in units of 15 minutes, and what is billed must match the signed note and the approved hours. Plan for staff who fall ill and for children who can’t change easily. The credentialed clinician signs each plan."
  ],
  "first": "Where does it hurt in the office: appointments, claims or staffing?",
  "limits": [
   "A clinician has a fixed number of minutes. Each minute of typing is one without a patient.",
   "A claim can only be paid for what was written down."
- ]
+ ],
+ "asked": {
+  "Prior authorization": "appeal denied denial auth approval insurer",
+  "Decision times": "how long days deadline payer decide urgent prior authorization",
+  "Referrals": "referral lost specialist follow track",
+  "Claims by EDI": "270 271 278 837 835 999 x12 277 276 mean difference eligibility",
+  "HL7 and FHIR": "difference interface epic ehr integration adt",
+  "Payer portals": "portal automate robot rpa scrape browser",
+  "Fax and scans": "faxes intake document sort",
+  "Pharmacy benefits": "pbm formulary drug rejected step therapy",
+  "Launch with health data": "phi baa go live hipaa patients",
+  "Claims that come back": "claims denied denials refused revenue cycle rcm appeal 835 837 billing",
+  "ABA therapy": "aba therapy autism behavior analyst bcba sessions authorization"
+ }
 }

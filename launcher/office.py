@@ -10,7 +10,7 @@ import re
 import secrets
 
 from apps import business
-from . import architect, colleagues, craft, crew, experts, finds, instinct, known, ontology, reckon
+from . import aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, instinct, jobs, known, ontology, reckon, sales, stack, trouble
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -219,6 +219,10 @@ def greeting(desk, room, drawers, read, hr):
         return " ".join(f"{r['name']} stands still: {r['stopped'].rstrip('.')}." for r in down[:2])
     if "order" in who and (ship := next((n for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] == "ship"), None)):
         return f"{colleagues.count(len(ship['orders']), 'order')} can go out today, worth {money(desk)(ship['money'])}: {', '.join(map(str, ship['orders'][:5]))}."
+    if "product" in who and (last := known.lasting(read)) and last[0][0] < 60:
+        (days, name, _), *others = last
+        after = next((x for x in others if 0 < x[0] < 60), None)
+        return f"{name} {'is spoken for: open orders need more than there is' if days <= 0 else 'lasts about ' + colleagues.count(days, 'day')}." + (f" After that comes {after[1]}, with {colleagues.count(after[0], 'day')}." if after else "")
     if set(STAFF) & set(who):
         words = [f"{colleagues.count(hr['asked'], 'request')} for leave {'waits' if hr['asked'] == 1 else 'wait'} for you."] if hr["asked"] else []
         return " ".join([*words, f"Payday is {ontology.near(str(hr['pay']))}.", *([f"{' and '.join(hr['off'])} {'is' if len(hr['off']) == 1 else 'are'} away today."] if hr["off"] else []), *([f"We are closed {ontology.near(str(hr['next'][0]))}, for {hr['next'][1]}."] if hr["next"] else [])])
@@ -239,7 +243,7 @@ def view(desk):
     new = [t for t in mine if t not in placed]
     for r in all_:
         c, drawers = colleagues.of(r), [drawer(d, read, mine, hr) for d in r["drawers"] if d in mine or not d.startswith("table:")]
-        out.append({"id": r["id"], "name": r["name"], "who": c.name, "good": c.good, "way": c.way, "never": c.never, "brief": r.get("brief", ""), "drawers": drawers, "hello": greeting(desk, r, drawers, read, hr),
+        out.append({"id": r["id"], "name": r["name"], "who": c.name, "good": c.good, "way": c.way, "never": c.never, "thing": c.thing, "habit": c.habit, "brief": r.get("brief", ""), "drawers": drawers, "hello": greeting(desk, r, drawers, read, hr),
                     "reads": sorted({op for d in r["drawers"] if d in THINGS for op in THINGS[d].reads})})
     ours = trade(desk)
     return {"one": colleagues.NAME, "rooms": out, "guests": [experts.guest(k, k in ours) for k in sorted(experts.fields(), key=lambda k: (k not in ours, k))], "new": [{"id": t, "name": mine[t]["name"], "room": fits(mine[t]["name"], all_)} for t in new]}
@@ -290,12 +294,27 @@ def do(desk, body):
         return {"files": staff(desk).files(body["drawer"], money(desk))}
     if what == "staff":
         return staff(desk).do(body.get("staff") if isinstance(body.get("staff"), dict) else {})
+    if what == "project":  # The code for whoever builds with it, with the papers and questions of this company.
+        return stack.write(desk, desk.scale.exports, str(body.get("text") or "")[:30_000])
     if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
-        text, at = str(body.get("text") or "")[:4000], body.get("room")
+        whole, at = str(body.get("text") or "")[:30_000], body.get("room")
+        if a := trouble.answer(whole) or factcheck.answer(desk, whole):
+            return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None) if a["id"] == "trouble" else None}
+        if jobs.wanted(whole):  # What a company looks for in a person is what it can't do yet.
+            return {**jobs.answer(desk, whole), "room": None}
+        text = whole[:4000]
+        if (job := body.get("job")) and (a := architect.follow(desk, job, text)):  # Whoever got the job answers what is asked about it.
+            return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
         if to := experts.entered(text):
             return {"say": experts.welcome(*to), "room": experts.GUEST + to[0], "rows": [], "how": "", "enter": True}
         if craft.wanted(text) and (a := craft.answer(text)):
             return a
+        if a := sales.answer(desk, text, reader(desk), money(desk)):
+            return {**a, "room": next((r["id"] for r in rooms(desk) if a["drawer"] in r["drawers"]), None)}
+        if a := stack.answer(desk, text):
+            return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
+        if a := aiwork.answer(desk, text):  # Whoever builds the agents does it, on what the company has.
+            return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
         if crew.wanted(text) and not (at and any(r["id"] == at and "pages:agents" in r["drawers"] for r in rooms(desk)) and architect.JOINT.search(text)):
             return {"say": None, "crew": crew.talk(text), "room": experts.GUEST + "manager"}
         if a := reckon.answer(text):

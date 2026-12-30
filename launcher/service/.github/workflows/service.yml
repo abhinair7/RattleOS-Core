@@ -1,0 +1,17 @@
+name: Service
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "pydantic>=2" numpy fastapi uvicorn httpx pytest mypy pip-audit
+      - run: mypy
+      - run: pytest
+      - run: python -m service.evaluate company/cases.jsonl company/papers.jsonl
+        env: { PYTHONPATH: src }
+      - run: pip-audit # Known holes in what was installed.
+      - run: docker build -t service:${{ github.sha }} .

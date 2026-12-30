@@ -20,6 +20,10 @@ Behind the one you talk to lie these tools. Say what you want, or open them from
 | **Production** | What each machine does next, where its time goes in money, and what a piece costs to make |
 | **Supply chain** | What is late and which orders hang on it, what to order today and from whom, whether that plan would have held on past weeks, and which orders have something from a bad delivery |
 | **Agents** | Describe a problem, pick the model, documents, tables and sites, and watch it work. Changes wait for your yes |
+| **Help while you write** | In your mail or any form in the browser: a wrong day or amount of an order gets a thin line and one click puts it right. Only on websites that you allowed. Uses no AI model |
+| **Failed builds** | Paste the log. It names the first fault, what to do first, and the smallest repair. Uses no AI model |
+| **Check a report** | Each sentence against your own papers, with paper and page, or the note that none says so. Uses no AI model |
+| **A project to take over** | A service for your own papers and records, from FastAPI to Kubernetes, with only the files that you asked for and its own tests. Which parts have never run with the real library stands beside them |
 | **Ask AI** | A panel beside any window that knows what the window shows |
 | **Databases** | Your own tables with undo and backups. Questions go across linked tables, with the SQL and a map of the way it took. A column can be kept from every AI. Each gets an API, a small web app, and exports to SQL, Parquet or Iceberg. One that several computers write to can move to PostgreSQL and back, with every value compared |
 | **Predict** | Trains decision trees and a neural network on a table, with intervals, significance tests and calibrated chances |

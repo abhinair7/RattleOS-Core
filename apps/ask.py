@@ -31,7 +31,12 @@ def gather(db):
 
 def ask(db, question):
     """The answer, how it was found, and the records behind it. No answer says which words the records don't know."""
-    given = dict(gather(db), question=text(question, "Question", 1000))
+    return read(gather(db), question)
+
+
+def read(records, question):
+    """The same for records that were gathered already, so that many questions need them read only once."""
+    given = dict(records, question=text(question, "Question", 1000))
     done = subprocess.run([str(ENGINE), "ask"], input=json.dumps(given), capture_output=True, text=True, timeout=20)
     said = json.loads(done.stdout or "{}")
     if "answers" not in said:

@@ -29,6 +29,18 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 
 ![Somebody asks for a market terminal. Before anybody builds, the answer names the foundation and asks who would miss it tomorrow](docs/screens/build.jpg)
 
+## What it takes off your hands
+
+| Give it | You get |
+|---|---|
+| **The log of a build that failed** | The first fault in it, what to do first, the smallest repair, and what keeps it from coming back. Keys in the log are hidden |
+| **A report**, with "check this against our papers" | Each sentence with the paper and page behind it, or a plain note that the papers say something else or nothing |
+| **A job description** | What of it is here already, each point with a sentence to try, and what isn't here |
+| **"Give me the code for a RAG service in FastAPI"** | A small project with its tests and your own test questions, and only the files that this takes |
+| **"Make a business case"** | What it frees in money, from your own records, with half of what one would hope for |
+
+These need no AI model. Parts of that project use libraries and clouds that I couldn't run here, such as Kubernetes, Databricks and vLLM. Each of those says so.
+
 ## How it goes at a problem
 
 Knowing a trade is the entry ticket. What counts is how somebody goes at it, so [`instinct.py`](launcher/instinct.py) works in two moves:
@@ -60,7 +72,7 @@ The instinct assumes that one case doesn't lead to the next. Where faults come i
 
 ## Who stands behind it
 
-You talk to Mellobell, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 27 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
+You talk to Mellobell, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 28 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. Whoever takes on a job stays with it and answers what you ask about it next. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
 
 Their notes follow what the top exams of each trade ask for. They are AI and took no exam, and each says what a licensed person has to check and sign. Everything they know is in [`experts/`](experts), in plain text, to read and to correct. No model is needed for the records and the math. With one on your computer, they also answer in their own words.
 
@@ -94,9 +106,11 @@ The proofs cover the kernel's rules. The facts it is given come from Python and 
 
 **You can use the gate alone**, in front of any tool that you connect to Claude Code, Cursor or another AI over MCP. You write the rules as sentences, such as "It may set the price by up to 10 percent", and it tries to break them for you. [How to, in four steps](docs/GATE.md), or see it in a second: `python3 examples/gate/try.py`
 
-## In your browser
+## Where you write
 
-[`extension/`](extension) puts it beside any page. Select a name or a number on a website, in your mail or in a spreadsheet online, and see what your own records say about it. It talks to this computer only. In Chrome, open `chrome://extensions`, turn on Developer mode and load that folder.
+[`extension/`](extension) helps in the mail or form that you are writing in. If you write that order 12 ships on January 12 and the records say January 14, a thin line appears under the date, and one click puts it right. Write `??` where you don't know the amount or the day, and it fills it in. It says nothing when it isn't sure.
+
+It reads only on websites that you allowed, one by one, and you can stop each of them. It talks to this computer only, and no AI model sees the text. You can also select a name or a number on any page and see what your records say about it. In Chrome, open `chrome://extensions`, turn on Developer mode and load that folder.
 
 [Everything else it does](docs/FEATURES.md), from planning machines to databases, reports and an attack on your own computer that you can watch being stopped.
 
