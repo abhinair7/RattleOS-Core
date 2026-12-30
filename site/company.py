@@ -1,0 +1,143 @@
+"""Mellobel with the made-up company, for a page in a browser. It is the same code that answers in RattleOS.
+
+A browser has no other programs, no models and no files of its own. What the office asks a desk for stands here, and the answer is that there is none.
+Nothing leaves the page: the company is made when the page opens, and it is gone when the page is closed.
+"""
+
+import json
+from pathlib import Path
+import re
+import subprocess
+import threading
+from types import SimpleNamespace
+
+from apps import ask, business
+from apps.staff import Staff
+from launcher import experts, office, ontology, voice
+
+NAME = "Example company"
+BUILDS = re.compile(r"\b(agents?|assistant|(chat)?bot|copilot|automat\w+|worker)\b", re.I)
+SHOWS = {  # What a person sees of each record, to check an answer.
+    "order": ("Order", "Customer", "Day", "Status", "Worth"), "customer": ("Customer", "Contact", "Orders", "Owes"), "invoice": ("Invoice", "Customer", "Due", "Status", "Worth"),
+    "product": ("Product", "In stock", "Reorder at", "Price"), "material": ("Material", "In stock", "Reorder at", "On its way"), "machine": ("Machine", "Does", "Now"),
+    "job": ("Work order", "Product", "Machine", "Good", "Of", "Due", "Status"), "purchase": ("Purchase order", "Supplier", "Ordered", "Status", "Worth"), "supplier": ("Supplier", "Contact", "Open orders"),
+    "runs": ("Machine", "Product", "Began", "Cut off by a stop", "Good", "Scrap"), "stops": ("Machine", "Reason", "Began", "Ended"),
+}
+
+
+class Desk:
+    def __init__(self, home):
+        self.home, self.file, self.lock = Path(home), Path(home) / "company.sqlite", threading.RLock()
+        self.home.mkdir(parents=True, exist_ok=True)
+        business.start(self.file, NAME, "USD", 0, True)
+        (self.home / "staff").mkdir(exist_ok=True)
+        self.staff = Staff(self.home / "staff" / "staff.sqlite")
+        self.agents = SimpleNamespace(models=lambda: [], awake=lambda models: None)
+        self.bases = SimpleNamespace(view=lambda: {"bases": []})
+        self.documents = SimpleNamespace(view=lambda: {"documents": []}, file=self.home / "none")
+        self.industry = SimpleNamespace(held=lambda: {}, lines=lambda held: [], hear=lambda *a: [], pick=lambda *a: None, work_out=lambda *a: None)
+        self.tower = SimpleNamespace(waiting=lambda reconcile=False: [])
+
+    def halted(self):
+        return False
+
+    def ready(self):
+        with business.closing(business.connect(self.file)) as db:
+            return business.company(db)
+
+    def talk(self, body):
+        """The way of a question through RattleOS: small talk, the office, the records, a plan, and then an open no."""
+        text, room = str(body.get("text") or "").strip()[:1000], body.get("room")
+        if body.get("given") is not None:
+            return {"crew": office.do(self, {"do": "crew", "text": text, "given": body["given"], "rest": body.get("rest")})}
+        if said := voice.chat(text):
+            return {"say": "Goodbye." if "saved" in said else said}
+        plain = text.casefold().strip(" .?!")
+        if field := next((k for k, e in experts.fields().items() if plain in (k, e["name"].casefold())), None):
+            return {"say": experts.welcome(field, False), "room": experts.GUEST + field, "enter": True, "by": self.by([experts.GUEST + field])}
+        said = office.do(self, {"do": "ask", "text": text, "room": room})
+        if said.get("crew"):
+            return {"crew": said["crew"]}
+        if said.get("say"):
+            return self.whole(text, {**said, "table": [[str(x) for x in r] for r in said.get("rows") or []]}, [said.get("room")])
+        found = ask.everywhere(self.file, lambda text: [], text)["records"]
+        if found:
+            to = office.where(self, text) or {}
+            first = found[0]
+            say = first["text"].split(": ")[0].rstrip(".") + "." if (first.get("of") or 0) > 1 and first.get("rows") else first["text"]  # The names stand in the table.
+            return self.whole(text, {"say": say, "head": first.get("columns"), "table": (first.get("rows") or [])[:8], "of": first.get("of")}, [to["room"]] if to.get("room") else to.get("also") or [])
+        if BUILDS.search(text) and (plan := office.do(self, {"do": "plan", "text": text})["plan"]) and plan.get("steps"):
+            return {"plan": plan, "by": self.by(["software"])}
+        if self.changes(text):
+            return {"say": "On this page I only answer.", "more": "In RattleOS I show you exactly what would change, and nothing happens before you say yes."}
+        to = office.where(self, text, room) or {}
+        if str(to.get("room") or "").startswith(experts.GUEST):
+            field, by = to["room"][len(experts.GUEST):], self.by([to["room"]])
+            if not (notes := [n.split(": ", 1) for n in experts.notes(field, text, 3) if ": " in n and len(set(experts.words(n)) & set(experts.words(text))) > 1]):
+                return {"say": "That takes an AI model, and this page has none.", "more": "RattleOS uses one on your own computer. Here I only say what the records, the notes or a calculation show.", "by": by, "room": to["room"]}
+            first, _, rest = notes[0][1].partition(". ")
+            return {"say": first.rstrip(".") + ".", "more": rest, "table": notes[1:], "how": f"This is what {by[0]['who']} goes by, word for word. An AI model on your own computer applies it to your case. {experts.fields()[field]['never']}", "by": by, "room": to["room"]}
+        return {"say": None}
+
+    def changes(self, text):
+        read = office.reader(self)
+        state = {name: read(name) for name in ("machines", "orders", "invoices", "work_orders", "purchases", "customers", "suppliers", "products", "materials")}
+        try:
+            return voice.understand(text, state, {})["kind"] == "do"
+        except (KeyError, ValueError, business.Refused):
+            return False
+
+    def whole(self, text, said, rooms):
+        rooms = [r for r in rooms if r]
+        near = office.do(self, {"do": "beside", "text": text, "said": said["say"], "room": rooms[0] if len(rooms) == 1 else None})["finds"] if said.get("id") not in ("craft", "instinct") and not said.get("enter") else []
+        return {**said, "by": self.by(rooms), "room": rooms[0] if len(rooms) == 1 else None, "beside": [{"say": f["say"], "so": f["so"]} for f in near]}
+
+    def by(self, rooms):
+        seen = office.view(self)
+        all_ = {r["id"]: r for r in seen["rooms"] + seen["guests"]}
+        return [{"who": all_[i]["who"], "for": all_[i]["name"], "guest": bool(all_[i].get("guest"))} for i in rooms if i in all_]
+
+    def drawers(self, body=None):
+        return {"drawers": [{"id": d, "name": ontology.THINGS[d].many if d in ontology.THINGS else d.capitalize(), "count": len(self.records(d))} for d in SHOWS]}
+
+    def records(self, kind):
+        if kind in office.KINDS:
+            return office.reader(self)(office.KINDS[kind][0])
+        rows = sorted(business.run(self.file, kind, {}), key=lambda r: r["began"], reverse=True)
+        return sorted(rows, key=lambda r: r["machine"])  # One machine after the other, so that a claim about one can be counted.
+
+    def drawer(self, body):
+        kind, money = body.get("drawer"), office.money(self)
+        if kind not in SHOWS:
+            raise ValueError("That drawer isn’t there.")
+        day = lambda d: ontology.near(d) if d else ""  # noqa: E731
+        stops, clock = business.run(self.file, "stops", {}) if kind == "runs" else [], lambda t: (t or "").replace("T", " ")
+        cells = {
+            "runs": lambda r: (r["machine"], r["product"], clock(r["began"]), next((s["reason"] for s in stops if s["machine"] == r["machine"] and r["began"] <= s["began"] < (r["ended"] or "")), "Still running" if not r["ended"] else ""), r["good"], r["scrap"]),
+            "stops": lambda r: (r["machine"], r["reason"], clock(r["began"]), clock(r["ended"]) or "Not yet"),
+            "order": lambda r: (r["id"], r["customer"], day(r["day"]), r["status"], money(r["total"])), "customer": lambda r: (r["name"], r["contact"], r["orders"], money(r["owes"])),
+            "invoice": lambda r: (r["id"], r["customer"], day(r["due"]), r["status"], money(r["total"])), "product": lambda r: (r["name"], r["stock"], r["reorder"], money(r["price"])),
+            "material": lambda r: (r["name"], f"{r['stock']:g} {r['unit']}", f"{r['reorder']:g}", f"{r['on_order']:g}"), "machine": lambda r: (r["name"], r["kind"], r["stopped"] or r["status"]),
+            "job": lambda r: (r["id"], r["product"], r["machine"], r["good"], r["quantity"], day(r["due"]), r["status"]),
+            "purchase": lambda r: (r["id"], r["supplier"], day(r["day"]), "late" if r["late"] else r["status"], money(r["total"])), "supplier": lambda r: (r["name"], r["contact"], r["open_purchases"]),
+        }[kind]
+        return {"head": SHOWS[kind], "table": [[str(x) for x in cells(r)] for r in self.records(kind)]}
+
+
+def begin(home, engine=None):
+    """Make the company. What comes back takes a request as JSON and gives the answer as JSON. `engine` reads questions in a browser, where no other program can be started."""
+    if engine:
+        def run(command, input=None, **_):
+            if command[1:] != ["ask"]:
+                raise OSError("A browser starts no other programs.")
+            return SimpleNamespace(stdout=engine(input))
+        subprocess.run = run
+    desk = Desk(home)
+
+    def answer(body):
+        body = json.loads(body)
+        try:
+            return json.dumps({"talk": desk.talk, "drawers": desk.drawers, "drawer": desk.drawer}[body["do"]](body))
+        except (ValueError, business.Refused) as error:
+            return json.dumps({"wrong": str(error)})
+    return answer

@@ -23,6 +23,7 @@ mod called;
 mod calls;
 mod cut;
 mod dated;
+mod day;
 mod db;
 mod door;
 mod pcb;

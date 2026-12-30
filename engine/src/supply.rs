@@ -27,16 +27,7 @@ impl Dice {
     fn pick(&mut self, n: usize) -> usize { ((self.roll() * n as f64) as usize).min(n - 1) }
 }
 
-/// A date from the number of days since 1970, after Hinnant.
-pub(crate) fn date(day: i64) -> String {
-    let z = day + 719_468;
-    let (era, doe) = (z.div_euclid(146_097), z.rem_euclid(146_097));
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    format!("{:04}-{m:02}-{:02}", yoe + era * 400 + i64::from(m <= 2), doy - (153 * mp + 2) / 5 + 1)
-}
+pub(crate) use crate::day::date;
 
 /// A sum that starts from nought. An empty one of the standard library is "-0".
 fn sum(v: impl Iterator<Item = f64>) -> f64 { v.fold(0.0, |a, b| a + b) }

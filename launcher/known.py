@@ -10,7 +10,7 @@ from .colleagues import count
 from .ontology import near
 
 
-def ships(desk, read, money):
+def ships(desk, read, money, said=""):
     ready = next((n for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] == "ship"), None)
     if not ready:
         return "No open order can go out yet. Something is missing for each.", [], "An order can go out once every product on it is in stock."
@@ -18,7 +18,7 @@ def ships(desk, read, money):
     return (f"{count(len(ready['orders']), 'order')} can go out now, worth {money(ready['money'])}.", [(f"Order {i}, {orders[i]['customer']}", money(orders[i]["total"])) for i in ready["orders"]], "Everything on them is in stock.")
 
 
-def stops(desk, read, money, days=90):
+def stops(desk, read, money, said="", days=90):
     now = datetime.now()
     since = [s for s in business.run(desk.file, "stops", {}) if s["began"] >= f"{now - timedelta(days):%Y-%m-%d}"]
     if not since:
@@ -35,7 +35,7 @@ def stops(desk, read, money, days=90):
             "Counted from the stops that were written down.")
 
 
-def late(desk, read, money):
+def late(desk, read, money, said=""):
     due = sorted(((min(line["due"] for line in p["lines"] if line["due"]), p) for p in read("purchases") if p["status"] == "open" and p["late"] and any(line["due"] for line in p["lines"])), key=lambda x: x[0])
     if not due:
         return "Every open delivery is still on time.", [], ""
@@ -43,7 +43,7 @@ def late(desk, read, money):
     return f"{p['supplier']} is late: purchase order {p['id']} was due {near(first)}." if len(due) == 1 else f"{len(due)} deliveries are late. {p['supplier']} has kept us waiting longest.", [(f"Purchase order {p['id']}, {p['supplier']}", ", ".join(line["material"] for line in p["lines"])) for _, p in due], ""
 
 
-def buy(desk, read, money):
+def buy(desk, read, money, said=""):
     low = [m for m in read("materials") if m["low"]]
     need, coming = [m for m in low if not m["on_order"]], [m for m in low if m["on_order"]]
     if not need:
@@ -52,11 +52,70 @@ def buy(desk, read, money):
             f"{count(len(coming), 'more material')} {'runs' if len(coming) == 1 else 'run'} low, but {'is' if len(coming) == 1 else 'are'} already ordered." if coming else "")
 
 
+NEEDS = {  # What needs somebody, as something to do.
+    "ship": lambda n: f"Send out {'order' if len(n['orders']) == 1 else 'orders'} {listed(n['orders'])}", "owed": lambda n: f"Ask {n['customer']} for {'invoice' if len(n['invoices']) == 1 else 'invoices'} {listed(sorted(n['invoices']))}",
+    "delivery": lambda n: f"Call {n['supplier']} about purchase order {n['purchase']}", "missing": lambda n: f"Find what is missing for order {listed(n['orders'])} of {n['customer']}", "part": lambda n: f"Order {n['material']}",
+    "stopped": lambda n: f"Get {n['machine']} running: {n['reason'][:1].lower()}{n['reason'][1:]}", "decide": lambda n: f"Decide: {n['title']}",
+}
+
+
+def listed(names):
+    names = [str(n) for n in names]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
+
+
+def today(desk, read, money, said=""):
+    needs = [(NEEDS[n["kind"]](n), n) for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] in NEEDS]
+    if not needs:
+        return "Nothing needs you right now.", [], ""
+    first, n = needs[0]
+    worth = f", worth {money(n['money'])}" if n.get("money") else ""
+    return f"{first}{worth}." + (f" {count(len(needs) - 1, 'more thing')} after that." if len(needs) > 1 else ""), [(what, money(n["money"]) if n.get("money") else "") for what, n in needs[1:]], "The first is what helps most and can be done at once."
+
+
+def why(desk, read, money, said=""):
+    names = sorted((m["name"] for m in read("machines")), key=len, reverse=True)
+    name = next((n for n in names if re.search(rf"(?<!\w){re.escape(n.casefold())}(?!\w)", said)), None)
+    if not name:  # Why sales are down is another question.
+        return stops(desk, read, money) if re.search(r"\bmachines?\b", said) else None
+    now = datetime.now()
+    since = [s for s in business.run(desk.file, "stops", {}) if s["machine"] == name and s["began"] >= f"{now - timedelta(90):%Y-%m-%d}"]
+    if not since:
+        return f"{name} didn’t stop in the last 90 days.", [], ""
+    often = Counter(s["reason"] for s in since)
+    first, n = often.most_common(1)[0]
+    return (f"“{first}” stopped {name} most: {n} of {count(len(since), 'time')} in 90 days. Start there." if len(often) > 1 else f"“{first}” stopped {name} each time: {count(n, 'time')} in 90 days.", [(r, count(k, "stop")) for r, k in often.most_common(6)],
+            "These are the reasons that were written down at each stop. What lies behind them, somebody at the machine has to look at.")
+
+
+def earned(desk, read, money, said=""):
+    """Money by the month. The records hold what was invoiced and paid, and not everything that a company spends."""
+    now, bills = datetime.now(), read("invoices")
+    months = [(now.year - (now.month - 1 - i < 0), (now.month - 1 - i) % 12 + 1) for i in range(6)]
+    sums = [tuple(sum(b["total"] for b in bills if str(b[k] or "").startswith(f"{y}-{m:02d}")) for k in ("day", "paid")) for y, m in months]
+    name = lambda i: f"{datetime(*months[i], 1):%B}"  # noqa: E731
+    if not any(any(s) for s in sums):
+        return "Nothing was invoiced in the last six months.", [], ""
+    at = 1 if "last month" in said else 0
+    return (f"We invoiced {money(sums[at][0])} in {name(at)}{' so far' if not at else ''}, and customers paid {money(sums[at][1])}." + (f" In {name(1)} it was {money(sums[1][0])}, and they paid {money(sums[1][1])}." if not at else ""),
+            [("Month", "Invoiced", "Paid"), *((name(i), money(a), money(b)) for i, (a, b) in enumerate(sums))], "If that is a profit, these records can’t say. Wages, rent and power aren’t all in them.")
+
+
+def behind(desk, read, money, said=""):
+    rows = [(f"Work order {j['id']}", "late") for j in read("work_orders") if j["status"] == "late"] + [(f"Purchase order {p['id']}, {p['supplier']}", "not delivered") for p in read("purchases") if p["status"] == "open" and p["late"]]
+    rows += [(f"Invoice {b['id']}, {b['customer']}", money(b["total"])) for b in read("invoices") if b["status"] in ("late", "overdue")]
+    return (f"{count(len(rows), 'thing')} {'is' if len(rows) == 1 else 'are'} late.", rows[:8], "") if rows else ("Nothing is late.", [], "")
+
+
 # Which drawer the question belongs to, and the words that ask it.
 ASKED = (
     ("order", r"(?:which|what|how many)\b.*\b(?:can|could|ready to|able to|may)\b.*\b(?:ship|go out|leave|be sent)|what (?:can|could) (?:we )?ship|(?:orders?|anything) ready to (?:ship|go)", ships),
+    ("machine", r"why (?:does|do|did|is|has) .*\b(?:stop(?:s|ped|ping)?|break(?:s|ing)? down|fail(?:s|ing)?|down)$", why),
     ("machine", r"(?:which|what) machine.*\b(?:stop\w*|break\w*|fail\w*|stands? still|down)\b.*\b(?:most|often|longest)|worst machine|(?:most|longest) downtime", stops),
     ("supplier", r"(?:which|what|whose|any) (?:suppliers?|vendors?|deliver\w+|purchase orders?).*\b(?:late|overdue|delayed)|who (?:delivers|is delivering|supplies) late|late (?:deliveries|suppliers?)", late),
+    (None, r"what (?:should|do|must) (?:i|we) (?:have to |need to )?do(?: first| now| next| today| this morning)*$|what(?:'s| is) (?:most )?(?:urgent|important)(?: now| today)?$|what needs (?:me|us|attention|doing)(?: now| today)?$|where (?:should|do) i (?:start|begin)(?: today)?$", today),
+    (None, r"what(?:'s| is) (?:late|overdue|behind)$|(?:is )?anything late$", behind),
+    ("invoice", r"(?:how much|what) (?:money )?(?:did|do|have|are) we (?:make|made|earn|earned|making|earning)(?: money)?(?: last month| this month| so far)*$|are we (?:profitable|making (?:money|a profit))$|how(?:'s| is) (?:the |our )?business(?: going| doing)?$|(?:what(?:'s| is) )?our (?:profit|cash ?flow|income)$", earned),
     ("purchase", r"what (?:should|do|must) (?:we|i) (?:need to |have to )?(?:order|buy|reorder|purchase)(?: next| now| today| soon)?$|(?:anything|what) to (?:order|reorder|buy)(?: next| now| today)?$", buy),
 )
 
@@ -66,6 +125,6 @@ def answer(desk, text, read, money):
     said = " ".join(str(text).casefold().replace("’", "'").split()).rstrip("?!. ")
     for drawer, words, how in ASKED:
         if len(said) < 200 and re.search(rf"(?<!\w)(?:{words})(?!\w)" if not words.endswith("$") else rf"(?<!\w)(?:{words})", said):
-            say, rows, note = how(desk, read, money)
-            return {"drawer": drawer, "say": say, "rows": rows, "how": note}
+            if found := how(desk, read, money, said):
+                return {"drawer": drawer, "say": found[0], "rows": found[1], "how": found[2]}
     return None

@@ -63,7 +63,7 @@ def model(desk, way):
     here = [m for m in desk.agents.models() if not m["remote"]]
     if here:
         return {"say": f"{here[0]['label']} is already on this computer.", "get": None}
-    from .__main__ import LOCAL
+    from .local import LOCAL
     m = LOCAL[0]
     return {"say": f"{m['label']}, {m['gb']:g} GB in memory, from the Ollama library. The exact size of the download is shown before it starts.", "get": m["id"]}
 

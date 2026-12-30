@@ -178,23 +178,7 @@ pub fn truth(text: &str) -> Option<bool> {
 /// The day that "today" means.
 pub fn day(given: &Value) -> Option<i64> { given["day"].as_str().or(given["at"].as_str()?.get(..10)).and_then(days) }
 
-/// Days since 1970 for a real date written as YYYY-MM-DD.
-pub fn days(text: &str) -> Option<i64> {
-    let b = text.as_bytes();
-    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' || !b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit()) {
-        return None;
-    }
-    let (y, m, d): (i64, i64, i64) = (text[..4].parse().ok()?, text[5..7].parse().ok()?, text[8..].parse().ok()?);
-    let leap = y % 4 == 0 && (y % 100 != 0 || y % 400 == 0);
-    let long = [31, if leap { 29 } else { 28 }, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-    if y == 0 || !(1..=12).contains(&m) || d < 1 || d > long[m as usize - 1] {
-        return None;
-    }
-    let (y, m) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
-    let era = y.div_euclid(400);
-    let of = y - era * 400;
-    Some(era * 146_097 + of * 365 + of / 4 - of / 100 + (153 * m + 2) / 5 + d - 1 - 719_468)
-}
+pub use crate::day::days;
 
 impl Table {
     pub fn read(value: &Value) -> Result<Table, String> {

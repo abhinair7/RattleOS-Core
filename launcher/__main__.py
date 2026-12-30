@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Local setup UI. Run python3 -m launcher from the project root."""
+from .local import LOCAL
 from .panel import ORIGIN
 from .policy import NAME, Policy, overview
 from .activity import activity
@@ -57,38 +58,6 @@ ROOT = Path.home() / "RattleOS"
 POLICY = Policy(False)
 REPO = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/(?!\.{1,2}$)[A-Za-z0-9._-]{1,100}")
 # Catalog sizes are planning estimates, not device measurements.
-LOCAL = [
-    {
-        "id": "qwen3.5:4b",
-        "label": "Qwen 3.5 4B",
-        "gb": 4.0,
-        "note": "Light tasks and quick answers",
-    },
-    {
-        "id": "qwen3.5:latest",
-        "label": "Qwen 3.5 9B",
-        "gb": 7.6,
-        "note": "Everyday work",
-    },
-    {
-        "id": "gpt-oss:20b",
-        "label": "gpt-oss 20B",
-        "gb": 14.0,
-        "note": "Reasoning and tools",
-    },
-    {
-        "id": "qwen3.6:27b",
-        "label": "Qwen 3.6 27B",
-        "gb": 19.0,
-        "note": "Coding on a large GPU",
-    },
-    {
-        "id": "qwen3.6:35b",
-        "label": "Qwen 3.6 35B",
-        "gb": 23.0,
-        "note": "The most capable one here",
-    },
-]
 # Dollars per million tokens: read, written, and read again from a cache.
 PRICE = {m["id"]: m["price"] for m in json.loads((HERE.parent / "infra/prices.json").read_text())["claude"]}
 CLOUD = [

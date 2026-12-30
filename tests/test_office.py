@@ -1,6 +1,6 @@
 """The office: who works where, whom a question is for, what HR works out, and that nobody else gets to read it. No model runs here."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import json
 import re
 from pathlib import Path
@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from apps import business, store
 from apps.staff import Staff, federal
-from launcher import architect, colleagues, desk, front, office, ontology
+from launcher import architect, colleagues, desk, front, known, office, ontology, voice
 from launcher.meter import here
 from launcher.policy import Policy
 
@@ -138,6 +138,25 @@ class Office(unittest.TestCase):
         self.assertEqual({r[0] for r in self.do("ask", text="What should we order next?")["rows"]}, {m["name"] for m in need[:8]})
         for other in ("What should we order for the party?", "Ship order 47", "Which machine is newest?"):
             self.assertIsNone(self.do("ask", text=other)["say"], other)
+
+    def test_what_a_boss_asks_first_needs_no_model(self):
+        read = lambda name: business.run(self.desk.file, name, {})  # noqa: E731
+        today = self.do("ask", text="What should I do today?")
+        self.assertEqual(len(today["rows"]), len(read("summary")["needs"]) - 1 - sum(n["kind"] not in known.NEEDS for n in read("summary")["needs"]))
+        why = self.do("ask", text="Why does Mill 2 keep stopping?")
+        since = f"{datetime.now() - timedelta(90):%Y-%m-%d}"
+        mine = [s["reason"] for s in read("stops") if s["machine"] == "Mill 2" and s["began"] >= since]
+        first = max(set(mine), key=mine.count)
+        self.assertIn(f"“{first}” stopped Mill 2 most: {mine.count(first)} of {len(mine)} times", why["say"])
+        self.assertEqual(why["room"], "production")
+        month = f"{datetime.now():%Y-%m}"
+        made = self.do("ask", text="Are we profitable?")
+        self.assertEqual(made["rows"][1][1], office.money(self.desk)(sum(b["total"] for b in read("invoices") if b["day"].startswith(month))))
+        self.assertIn("these records can’t say", made["how"])
+        late = [b for b in read("invoices") if b["status"] in ("late", "overdue")] + [j for j in read("work_orders") if j["status"] == "late"] + [p for p in read("purchases") if p["status"] == "open" and p["late"]]
+        self.assertTrue(self.do("ask", text="What is late?")["say"].startswith(f"{len(late)} "))
+        self.assertIsNone(self.do("ask", text="Why are sales down?")["say"])  # That isn't about a machine.
+        self.assertIn("Mellobel", voice.chat("Who are you?"))
 
     def test_the_file_of_hr_gets_copies_of_its_own(self):
         office.staff(self.desk)

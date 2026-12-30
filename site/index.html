@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Mellobel: ask a company anything</title>
+<meta name="description" content="Ask a made-up company what its boss would ask. Mellobel answers from the records and tells you what you are missing. Nothing you type leaves the page.">
+<meta property="og:title" content="Ask a company anything">
+<meta property="og:description" content="Mellobel answers from the records and tells you what you are missing. Try it with a made-up company, without installing anything.">
+<meta property="og:image" content="https://abhinair7.github.io/RattleOS-Core/missing.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<main>
+  <header>
+    <i id="dot" aria-hidden="true"></i>
+    <h1>Ask a company anything.</h1>
+    <p>Mellobel looks after a made-up company that builds parts for satellites. Ask what its boss would ask.</p>
+  </header>
+  <div id="turns" aria-live="polite"></div>
+  <form id="form">
+    <input id="need" placeholder="What do you want to know?" aria-label="What do you want to know?" autocomplete="off" maxlength="1000">
+    <button>Ask</button>
+  </form>
+  <nav id="tries" aria-label="Try one of these"></nav>
+  <p id="state" role="status">Opening the company. This takes a few seconds the first time.</p>
+  <section id="records" hidden>
+    <h2>Check it yourself</h2>
+    <p>These are the records behind the answers.</p>
+    <nav id="drawers" aria-label="Records"></nav>
+    <div id="drawer"></div>
+  </section>
+  <footer>
+    <p>The company and everybody in it are made up. It runs inside this page, and nothing you type is sent anywhere. No AI model is at work here: the answers are looked up and calculated.</p>
+    <p><a href="https://github.com/abhinair7/RattleOS-Core">Use it with your own records</a> <a href="https://github.com/abhinair7/RattleOS-Core/tree/main/site">How this page works</a></p>
+  </footer>
+</main>
+<noscript>This page needs JavaScript, because the company runs inside it.</noscript>
+<script type="module" src="page.js"></script>
+</html>
