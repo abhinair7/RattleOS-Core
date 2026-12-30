@@ -111,14 +111,14 @@ def prepared(db, text_, until, replaces=None):
         if old["ended"]:
             raise Refused("That one was already replaced.")
     if any(f["text"].casefold() == said.casefold() and f["until"] == last for f in holding(db)):
-        raise Refused("RattleOS remembers that already.")
+        raise Refused("Mellobell remembers that already.")
     return said, last, old
 
 
 def remember(db, text, until=None, replaces=None):
     said, last, old = prepared(db, text, until, replaces)
     if db.execute("SELECT count(*) FROM facts").fetchone()[0] >= MOST:
-        raise Refused(f"RattleOS keeps up to {MOST:,} facts. Forget some that no longer matter.")
+        raise Refused(f"Mellobell keeps up to {MOST:,} facts. Forget some that no longer matter.")
     today = date.today().isoformat()
     if old:
         db.execute("UPDATE facts SET ended=? WHERE id=?", (today, old["id"]))
@@ -173,7 +173,7 @@ def logged(name, arguments, result):
 
 FACT = field("integer", "The fact's number")
 OPERATIONS = {
-    "facts": (facts, False, "Read what is remembered", "What people here asked RattleOS to remember: how customers want things, who does what, agreements, places and house rules.",
+    "facts": (facts, False, "Read what is remembered", "What people here asked Mellobell to remember: how customers want things, who does what, agreements, places and house rules.",
               {"search": field("string", "A word in it"), "past": field("boolean", "Also what was replaced or has run out")}, []),
     "remember": (remember, True, "Remember this", "Keep one fact in a short sentence, as the person said it. For something that will still matter in weeks, not for a task.",
                  {"text": field("string", "One sentence that makes sense by itself"), "until": field("string", "The last day on which it holds, such as 2027-01-31. Leave out if it has no end"), "replaces": field("integer", "The number of the older fact that is no longer true")}, ["text"]),

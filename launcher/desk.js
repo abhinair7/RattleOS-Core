@@ -88,7 +88,7 @@ const TOOLS = Object.fromEntries([
   ['changes', 'Change history', 'Every change to the records, in a log that shows if it was altered', 'audit log hash chain', 'data', 'changes'],
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
-function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; document.title = n ? `${n} waiting, RattleOS` : 'RattleOS'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
+function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; document.title = n ? `${n} waiting, Mellobell` : 'Mellobell'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 // The money of the place where this browser is.
 function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean); return /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '') ? 'EUR' : away[here] || 'USD'; }
 // What anybody sees first is what RattleOS is, and no form. The form for their own company is one click away.
@@ -98,7 +98,7 @@ function hello() {
     try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true }); } catch (x) { all.forEach(b => { b.disabled = false; }); return error.textContent = x.message; }
     $('hello').hidden = true; ready(); then?.();
   };
-  $('hello').replaceChildren(h('form', { onsubmit: e => e.preventDefault() }, h('h1', {}, 'Walk over, pull a drawer, ask.'), h('p', {}, 'RattleOS keeps what your company knows by department. One assistant answers from it, and an AI does only what you allowed.'), error,
+  $('hello').replaceChildren(h('form', { onsubmit: e => e.preventDefault() }, h('h1', {}, 'Walk over, pull a drawer, ask.'), h('p', {}, 'Mellobell keeps what your company knows by department. One assistant answers from it, and an AI does only what you allowed.'), error,
     h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: ownCompany }, 'Set up your own company'), h('button', { class: 'do main', type: 'button', onclick: into() }, 'Look around an example')),
     h('p', { class: 'dim' }, 'It all runs on this computer, without an account. ', h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
 }
@@ -115,10 +115,10 @@ function ownCompany() {
 }
 // A browser that was never signed in takes one click. The signed-in page then opens the way it does at every start, and this one follows it.
 function locked() {
-  if ($('lock')) return; const said = h('p', { role: 'status' }, 'This browser hasn’t opened RattleOS before. One click signs it in, and it stays signed in.'), form = h('form', { id: 'lock' }, h('h1', {}, 'Welcome back'), said);
+  if ($('lock')) return; const said = h('p', { role: 'status' }, 'This browser hasn’t opened Mellobell before. One click signs it in, and it stays signed in.'), form = h('form', { id: 'lock' }, h('h1', {}, 'Welcome back'), said);
   // Only a computer that can't open a browser by itself needs the link.
-  const byHand = () => { const link = h('input', { required: true, autocomplete: 'off', spellcheck: false }); said.textContent = 'RattleOS can’t open a browser on this computer. Its window shows an address. Paste that here once.'; form.append(h('label', {}, 'Address', link), h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Open'))); form.onsubmit = e => { e.preventDefault(); const key = link.value.trim().split('#')[1]; if (!key) return said.textContent = 'Paste the whole address, with the part after #.'; location.hash = key; location.reload(); }; link.focus(); };
-  const go = h('button', { class: 'do main', type: 'button', onclick: async () => { go.disabled = true; const r = await fetch('/api/page', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r?.opened) said.textContent = 'RattleOS is open in your usual browser. You can close this page.'; else { row.remove(); byHand(); } } }, 'Open RattleOS'), row = h('div', { class: 'ends' }, go);
+  const byHand = () => { const link = h('input', { required: true, autocomplete: 'off', spellcheck: false }); said.textContent = 'Mellobell can’t open a browser on this computer. Its window shows an address. Paste that here once.'; form.append(h('label', {}, 'Address', link), h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Open'))); form.onsubmit = e => { e.preventDefault(); const key = link.value.trim().split('#')[1]; if (!key) return said.textContent = 'Paste the whole address, with the part after #.'; location.hash = key; location.reload(); }; link.focus(); };
+  const go = h('button', { class: 'do main', type: 'button', onclick: async () => { go.disabled = true; const r = await fetch('/api/page', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r?.opened) said.textContent = 'Mellobell is open in your usual browser. You can close this page.'; else { row.remove(); byHand(); } } }, 'Open Mellobell'), row = h('div', { class: 'ends' }, go);
   form.append(row); $('hello').replaceChildren(form); $('hello').hidden = false; go.focus();
 }
 addEventListener('storage', e => { if (e.key === 'signed' && e.newValue && $('lock')) location.reload(); });

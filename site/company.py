@@ -1,4 +1,4 @@
-"""Mellobel with the made-up company, for a page in a browser. It is the same code that answers in RattleOS.
+"""Mellobell with the made-up company, for a page in a browser. It is the same code that answers in RattleOS.
 
 A browser has no other programs, no models and no files of its own. What the office asks a desk for stands here, and the answer is that there is none.
 Nothing leaves the page: the company is made when the page opens, and it is gone when the page is closed.

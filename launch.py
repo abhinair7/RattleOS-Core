@@ -102,7 +102,7 @@ def main():
             targets = [t for t in targets if t not in ("host", "engine", "metal")]
         if targets and not has_rust():
             sys.exit(
-                f"There is no prebuilt RattleOS for this computer ({PLATFORM}) and these sources, "
+                f"There is no prebuilt Mellobell for this computer ({PLATFORM}) and these sources, "
                 "and building it needs Rust. Install Rust from https://rustup.rs, then run this again."
             )
         if targets:

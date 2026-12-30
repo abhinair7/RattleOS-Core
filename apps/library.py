@@ -47,7 +47,7 @@ def run(db, visible, name, arguments):
 
 def answer(file, visible, method, params):
     if method == "initialize":
-        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "RattleOS documents", "version": "1"}}
+        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "Mellobell documents", "version": "1"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     try:

@@ -42,7 +42,7 @@ def open_file(path, migrations):
             db.execute(f"PRAGMA {setting}")
         version = db.execute("PRAGMA user_version").fetchone()[0]
         if version > len(migrations):
-            raise Damaged("A newer RattleOS made these records. Update RattleOS to open them.")
+            raise Damaged("A newer Mellobell made these records. Update Mellobell to open them.")
         if version < len(migrations):
             if db.execute("SELECT count(*) FROM sqlite_master").fetchone()[0]:
                 backup(path)

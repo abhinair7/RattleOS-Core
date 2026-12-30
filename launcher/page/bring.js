@@ -7,7 +7,7 @@ async function sheetOf(f) {
   if (f.size > 2.8e6) throw Error('This file is too large. Take the rows that are still open, or split it.'); const raw = new Uint8Array(await f.arrayBuffer());
   if (/\.xls\w?$/i.test(f.name) || raw[0] === 80 && raw[1] === 75) { let out = ''; for (let i = 0; i < raw.length; i += 32768) out += String.fromCharCode(...raw.subarray(i, i + 32768)); return api('/api/desk/bring', { do: 'open', file: btoa(out) }); }
   for (const code of raw[0] === 255 && raw[1] === 254 ? ['utf-16le'] : ['utf-8', 'windows-1252']) try { return { text: new TextDecoder(code, { fatal: true }).decode(raw) }; } catch { /* The next one. */ }
-  throw Error('This isn’t a table. RattleOS reads Excel and CSV files.');
+  throw Error('This isn’t a table. Mellobell reads Excel and CSV files.');
 }
 // "open_orders_export.csv" is a file, and "Open orders export" is what a person would call the table.
 const titleOf = file => { const t = file.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim(); return capital(t) || 'Table'; };

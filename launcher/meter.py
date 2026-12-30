@@ -298,7 +298,7 @@ class Meter:
         if path == "v1/logs":  # A session of Claude Code in a terminal tells about its calls. Its key is good for nothing else.
             told = next((s for s in self.settings()["sessions"] if s["hash"] == asks["key"]), None)
             if not told:
-                return {"no": [401, "RattleOS doesn't know this session."]}
+                return {"no": [401, "Mellobell doesn't know this session."]}
             for one in asks["calls"]:
                 self.heard(told, one)
             return {"says": {}}
@@ -308,9 +308,9 @@ class Meter:
                 who["used"] = time.time()
         who = who or self.program(asks["key"])
         if not who:
-            return {"no": [401, "RattleOS doesn't know this key. A person makes one in the window AI cost and speed."]}
+            return {"no": [401, "Mellobell doesn't know this key. A person makes one in the window AI cost and speed."]}
         if self.desk.halted():
-            return {"no": [503, "All AI is stopped. Start it again in RattleOS first."]}
+            return {"no": [503, "All AI is stopped. Start it again in Mellobell first."]}
         held = self.desk.bounds.read()
         may = [who["model"]] if who["model"] else [m for m in self.desk.every() if m["id"] in who["models"] and m["place"] != "cloud"]
         names = [m["id"] for m in may if not self.desk.bounds.against(m, held)]

@@ -250,13 +250,13 @@ class BoundsTest(Company):
         self.desk.bounds.file.unlink()
         with patch("getpass.getuser", return_value="someone"):
             self.desk = self.open()
-        self.assertEqual(self.said()[1:], ["Changed outside RattleOS: AI may send something out of this computer again, once a person agrees to it."])
+        self.assertEqual(self.said()[1:], ["Changed outside Mellobell: AI may send something out of this computer again, once a person agrees to it."])
         # And while it is open, right before a person does something else.
         held = json.loads((self.desk.profile / "routes.json").read_text()) if (self.desk.profile / "routes.json").is_file() else None
         self.desk.write_routes(self.desk.profile / "routes.json", [{"name": n, "arguments": "*"} for n in sorted(self.desk.allowed() | {"set_stock"})])
         self.post("bounds", {"model": "small", "on": False})
         outside, person = self.log()[-2:]
-        self.assertEqual((outside[1]["by"], outside[0].split(":")[0], person[1]["by"], person[0]), ("outside", "Changed outside RattleOS", "person", "small may not work here."), held)
+        self.assertEqual((outside[1]["by"], outside[0].split(":")[0], person[1]["by"], person[0]), ("outside", "Changed outside Mellobell", "person", "small may not work here."), held)
         self.assertEqual([r["by"] for r in self.desk.rulings()[:2]], ["person", "outside"])
 
     def test_rules_from_before_the_log_are_told_as_such(self):

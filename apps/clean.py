@@ -62,7 +62,7 @@ def grown(db, first, last):
     from . import business, store  # They use this file.
 
     if not first < last <= len(business.MIGRATIONS):
-        raise ValueError("RattleOS has no such version.")
+        raise ValueError("Mellobell has no such version.")
     out = sqlite3.connect(":memory:", isolation_level=None)
     for (sql,) in db.execute(f"SELECT sql FROM old.sqlite_master WHERE sql IS NOT NULL AND {OWN} ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid"):
         out.execute(sql)
@@ -171,13 +171,13 @@ def said(found, usual):
     few = lambda names: f"{', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}"
     for names, words in ((found["shape"]["lost"], "Gone from the file"), (found["shape"]["new"], "New in the file"), (found["shape"]["other"], "Changed in the file itself")):
         if names:
-            out.append(f"{words}: {few(names)}. RattleOS didn't do that.")
+            out.append(f"{words}: {few(names)}. Mellobell didn't do that.")
     if found["log"] == "other":
         pass
     elif found["log"] == "same" and found["tables"]:
         rows = sum(t["gone"] + t["changed"] + t["added"] for t in found["tables"])
         names = [name(t) for t in sorted(found["tables"], key=lambda t: -(t["gone"] + t["changed"] + t["added"]))]
-        out.append(f"{count(rows, 'row')} changed in {', '.join(names[:3])}{' and more' if len(names) > 3 else ''}, and the change log has no entry for it. Something other than RattleOS wrote to the file.")
+        out.append(f"{count(rows, 'row')} changed in {', '.join(names[:3])}{' and more' if len(names) > 3 else ''}, and the change log has no entry for it. Something other than Mellobell wrote to the file.")
     by = " and ".join(f"{count(n, 'entry').replace('entrys', 'entries')} by {'the assistant' if who == 'assistant' else 'people'}" for who, n in sorted(found["by"].items()))
     for t in found["tables"]:
         if t["gone"] >= FEW and t["gone"] >= SHARE * t["rows"]:

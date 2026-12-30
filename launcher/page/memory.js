@@ -10,11 +10,11 @@ function rememberForm(w, given = {}) {
   const look = async () => { const mine = ++turn, said = box.value.trim(); if (given.id || said.split(/\s+/).length < 3) { old = null; return beside.replaceChildren(); } await rest(350); if (mine !== turn) return; try { const r = await api('/api/desk/memory', { text: said }); if (mine !== turn) return; old = r.old; if (!typed) until.value = r.until || ''; beside.replaceChildren(...old ? [h('label', { class: 'swap' }, swap, h('span', {}, 'It takes the place of'), h('q', {}, old.text))] : []); } catch { beside.replaceChildren(); } };
   box.oninput = look; look();
   const go = () => { const text = box.value.trim(); if (given.id) return call('correct_fact', { fact: given.id, text, until: until.value }); return call('remember', { text, ...(until.value && { until: until.value }), ...(old && swap.checked && { replaces: old.id }) }); };
-  sheet(w, given.id ? 'Correct it' : 'What should RattleOS remember?', [], go, given.id ? 'Save' : 'Remember it', { show: h('div', { class: 'form2' }, h('label', {}, 'One sentence that makes sense by itself', box), beside, h('label', {}, 'Holds until, if it has an end', until)) }); box.focus();
+  sheet(w, given.id ? 'Correct it' : 'What should Mellobell remember?', [], go, given.id ? 'Save' : 'Remember it', { show: h('div', { class: 'form2' }, h('label', {}, 'One sentence that makes sense by itself', box), beside, h('label', {}, 'Holds until, if it has an end', until)) }); box.focus();
 }
 
 function memories(w) {
-  const at = standing(w, { label: 'What RattleOS remembers' }); let d = null, find = '';
+  const at = standing(w, { label: 'What Mellobell remembers' }); let d = null, find = '';
   // A fact and all that it took the place of are one matter: one row, the oldest first.
   const matters = all => { const by = new Map(all.map(f => [f.id, f])), taken = new Set(all.map(f => f.took).filter(Boolean)); return all.filter(f => !taken.has(f.id)).map(f => { const row = [f]; while (row[0].took && by.has(row[0].took)) row.unshift(by.get(row[0].took)); return row; }); };
   const whole = f => `“${f.text}”`, since = f => `${f.by === 'assistant' ? 'The assistant suggested it on' : 'Said on'} ${day(f.day)}${f.until ? `, holds until ${day(f.until)}` : ''}`;
@@ -30,7 +30,7 @@ function memories(w) {
   // One matter: what holds, what held before, who may read it, and the two things that can be done with it.
   function one(row) {
     const f = row.at(-1), may = h('input', { type: 'checkbox', class: 'switch', checked: !f.stays, onchange: async () => { may.disabled = true; if (!await act('share_fact', { fact: f.id, stays: !may.checked })) may.checked = !may.checked; else await load(); may.disabled = false; } }), shutIt = () => w.el.querySelector('.sheet')?.remove();
-    sheet(w, 'What RattleOS remembers', [], () => { rememberForm(w, f); }, 'Correct it', { keep: 'Close', show: h('div', { class: 'form2' }, h('p', { class: 'word' }, whole(f)), h('p', { class: 'dim' }, `${since(f)}.`), row.length > 1 && h('dl', {}, row.slice(0, -1).reverse().flatMap(o => [h('dt', {}, `Until ${day(o.ended)}`), h('dd', {}, o.text)])),
+    sheet(w, 'What Mellobell remembers', [], () => { rememberForm(w, f); }, 'Correct it', { keep: 'Close', show: h('div', { class: 'form2' }, h('p', { class: 'word' }, whole(f)), h('p', { class: 'dim' }, `${since(f)}.`), row.length > 1 && h('dl', {}, row.slice(0, -1).reverse().flatMap(o => [h('dt', {}, `Until ${day(o.ended)}`), h('dd', {}, o.text)])),
       h('label', { class: 'swap' }, may, h('span', {}, 'Models on other computers may read it')), h('p', {}, h('button', { class: 'plain', type: 'button', onclick: async () => { if (await act('forget', { fact: f.id })) { shutIt(); await load(); } } }, 'Forget it'))) });
   }
 

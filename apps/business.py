@@ -151,7 +151,7 @@ def ruled(path, now, by, account=""):
                 was, says = held.get(rule), now.get(rule)
                 if was != says:
                     said = says or over(rule, was)
-                    line = said if by != "outside" else f"Changed outside RattleOS: {said}" if any_ else f"Already so when this log began: {said}"
+                    line = said if by != "outside" else f"Changed outside Mellobell: {said}" if any_ else f"Already so when this log began: {said}"
                     store.note(db, "person", "rule", {"rule": rule, "says": says, "before": was, "by": by if any_ or by != "outside" else "before", "account": account}, line)
                     out.append(line)
         except BaseException:

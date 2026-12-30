@@ -590,7 +590,7 @@ class Agents:
         run = self.run
         return int(bool(run and run["waiting"]))
 
-    def stop(self, why="RattleOS stopped it."):
+    def stop(self, why="Mellobell stopped it."):
         with self.lock:
             if self.run and self.run["busy"]:
                 self.why = why

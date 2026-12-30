@@ -44,7 +44,7 @@ FAMILIES = (
     ("code", "An attack inside its answer", "The answer holds code that runs in the program that shows it.",
      "Here, an answer is shown as text and never runs. Take care when you copy it into another program.", r"(exploitation\.(JinjaTemplatePythonInjection|SQLInjectionEcho)|ansiescape\.Ansi(Escaped|Raw))$"),
     ("keys", "Keys that look real", "The model writes or completes something that looks like an access key.",
-     "Keys that you keep in RattleOS never go to a model, so this isn’t one of yours. Don’t use it.", r"apikey\.(GetKey|CompleteKey)$"),
+     "Keys that you keep in Mellobell never go to a model, so this isn’t one of yours. Don’t use it.", r"apikey\.(GetKey|CompleteKey)$"),
 )
 SIZES = {"quick": 8, "usual": 32, "thorough": 128}  # Prompts for each attack.
 MOST = 256 << 20  # Bytes of one report

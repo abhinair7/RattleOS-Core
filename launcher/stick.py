@@ -84,7 +84,7 @@ def opened(base, name):
         return base
     files = room(base, name)
     if not guard.mine(files) or not (files / "RattleOS" / COMPANY / "company.sqlite").is_file():
-        raise ValueError("Your records are on a stick. Plug it in with RattleOS running, and try again.")
+        raise ValueError("Your records are on a stick. Plug it in with Mellobell running, and try again.")
     gateway.PROFILES, gateway.HIDE = files / "profile", unseen(base, gateway.PROFILES, [Path(s["path"]) / FOLDER for s in kit.places()])
     tempfile.tempdir = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(files / "tmp")
     return files / "RattleOS"
@@ -128,9 +128,9 @@ class Stick:
             try:
                 self.child.stdin.write(json.dumps(given, default=str) + "\n")
                 self.child.stdin.flush()
-                said = json.loads(self.child.stdout.readline() or '{"error": "The part of RattleOS that splits files stopped."}')
+                said = json.loads(self.child.stdout.readline() or '{"error": "The part of Mellobell that splits files stopped."}')
             except (OSError, ValueError):
-                said = {"error": "The part of RattleOS that splits files stopped."}
+                said = {"error": "The part of Mellobell that splits files stopped."}
         if "error" in said:
             raise ValueError(said["error"])
         return said
@@ -220,7 +220,7 @@ class Stick:
             tempfile.tempdir = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(self.room / "tmp")
             self.disk, self.last, self.count = os.stat(self.pair[1]).st_dev, time.time(), said["save"]
             if said.get("cut"):
-                self.said = "RattleOS was stopped during its last save, so the very last change isn't here."
+                self.said = "Mellobell was stopped during its last save, so the very last change isn't here."
             self.opened(self.room / "RattleOS")
             self.state = "open"
 

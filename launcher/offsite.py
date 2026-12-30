@@ -60,7 +60,7 @@ class Offsite:
                 raise ValueError(f"There is no folder {said}.")
             home = self.records.parent.resolve()
             if home in [path.resolve(), *path.resolve().parents]:
-                raise ValueError("Pick a folder outside of RattleOS's own.")
+                raise ValueError("Pick a folder outside of Mellobell's own.")
             return kind, str(path.resolve())
         if kind == "sftp":
             if not re.fullmatch(r"(?!-)[\w.@-]+:[^\s]+", said):
@@ -84,7 +84,7 @@ class Offsite:
             if done.returncode == 12 or "wrong password" in said:
                 raise ValueError("The recovery key doesn't open the copies in this place.")
             if done.returncode == 10 or "does not exist" in said and "config" in said:
-                raise LookupError("There are no RattleOS copies in this place.")
+                raise LookupError("There are no Mellobell copies in this place.")
             lines = [line for line in said.strip().splitlines() if line.strip()] or ["No reason given."]
             raise ValueError(f"The other place didn't take part. {lines[0][-300:]}")
         return b"" if output else done.stdout
@@ -107,7 +107,7 @@ class Offsite:
                 fresh = False
             except LookupError:
                 if given:
-                    raise ValueError("There are no RattleOS copies in this place.") from None
+                    raise ValueError("There are no Mellobell copies in this place.") from None
                 self.run(place, ["init"], seconds=120)
                 fresh = True
             except ValueError as error:

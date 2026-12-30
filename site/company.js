@@ -8,7 +8,7 @@ export async function open(python, code, reader) {
       const long = e.answer(); return new TextDecoder().decode(new Uint8Array(e.memory.buffer, e.said(), long));
     } catch { fresh(); return '{}'; }  // One question it stumbles over doesn't take the next ones with it.
   };
-  python.unpackArchive(code, 'zip', { extractDir: '/home/pyodide/mellobel' });
-  const ask = python.runPython('import sys; sys.path[:0] = ["/home/pyodide/mellobel/site", "/home/pyodide/mellobel"]; import company; company.begin')('/home/pyodide/company', engine);
+  python.unpackArchive(code, 'zip', { extractDir: '/home/pyodide/mellobell' });
+  const ask = python.runPython('import sys; sys.path[:0] = ["/home/pyodide/mellobell/site", "/home/pyodide/mellobell"]; import company; company.begin')('/home/pyodide/company', engine);
   return body => JSON.parse(ask(JSON.stringify(body)));
 }

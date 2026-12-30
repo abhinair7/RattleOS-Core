@@ -85,7 +85,7 @@ def call(api, name, arguments, key):
 
 def answer(api, method, params, key):
     if method == "initialize":
-        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "RattleOS web API", "version": "1"}}
+        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "Mellobell web API", "version": "1"}}
     if method == "tools/list":
         return {"tools": list(tools(api))}
     try:

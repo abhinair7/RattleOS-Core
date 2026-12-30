@@ -72,7 +72,7 @@ class Site(unittest.TestCase):
     def test_the_pack_holds_what_is_needed_and_nothing_that_reaches_out(self):
         with tempfile.TemporaryDirectory() as folder:
             build.build(Path(folder))
-            with zipfile.ZipFile(Path(folder) / "mellobel.zip") as z:
+            with zipfile.ZipFile(Path(folder) / "mellobell.zip") as z:
                 z.extractall(Path(folder) / "x")
                 code = {n: z.read(n).decode() for n in z.namelist() if n.endswith(".py")}
             for name, text in code.items():

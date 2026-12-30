@@ -6,7 +6,7 @@ permissions:
 concurrency:
   group: page
   cancel-in-progress: false
-# Puts together the page that tries Mellobel in a browser, asks it every question that it offers, and only then publishes it.
+# Puts together the page that tries Mellobell in a browser, asks it every question that it offers, and only then publishes it.
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -25,7 +25,7 @@ jobs:
       - name: Put the page together
         run: |
           python3 site/build.py "$RUNNER_TEMP/page" --python
-          cp "$RUNNER_TEMP/engine/wasm32-unknown-unknown/release/mellobel_questions.wasm" "$RUNNER_TEMP/page/engine.wasm"
+          cp "$RUNNER_TEMP/engine/wasm32-unknown-unknown/release/mellobell_questions.wasm" "$RUNNER_TEMP/page/engine.wasm"
       - name: Ask it everything that it offers
         run: node site/try.mjs "$RUNNER_TEMP/page"
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1

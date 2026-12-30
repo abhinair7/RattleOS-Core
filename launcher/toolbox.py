@@ -117,7 +117,7 @@ def terminal(words, folder=None, stay=False):
     place = Path(tempfile.mkdtemp(prefix="rattleos-")) / "run.command"
     lines = ["#!/bin/sh", 'rm -rf -- "$(dirname "$0")"', f"export PATH={shlex.quote(PATH)}", f"cd {shlex.quote(str(folder or Path.home()))} || exit 1",
              f"printf '%s\\n\\n' {shlex.quote('$ ' + shlex.join(words))}", shlex.join(words)]
-    place.write_text("\n".join([*lines, "printf '\\n'", SHELL if stay else "printf 'Done. Go back to RattleOS.\\n'"]) + "\n")
+    place.write_text("\n".join([*lines, "printf '\\n'", SHELL if stay else "printf 'Done. Go back to Mellobell.\\n'"]) + "\n")
     place.chmod(0o700)
     if sys.platform == "darwin":
         subprocess.run(["open", "-a", "Terminal", str(place)], check=True, timeout=15)

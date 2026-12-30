@@ -67,7 +67,7 @@ function documents(w) {
     return new Promise((done, fail) => {
       const r = new XMLHttpRequest(), mine = { name: f.name, what: 'Copying', share: 0 }; sent.set(r, mine); r.open('POST', '/api/desk/documents');
       for (const [k, v] of Object.entries({ 'X-Token': token, 'X-Name': encodeURIComponent(f.name), 'X-Language': navigator.language || '', 'X-Made': String(f.lastModified || ''), 'Content-Type': 'application/octet-stream', ...(replaces ? { 'X-Replaces': String(replaces) } : {}) })) if (v) r.setRequestHeader(k, v);
-      r.upload.onprogress = e => { mine.share = e.total ? e.loaded / e.total : 0; if (mine.share >= 1) sent.delete(r); news(); }; r.onloadend = () => { sent.delete(r); let d; try { d = JSON.parse(r.responseText); } catch { d = null; } r.status === 200 && d ? done(d) : fail(Error(d?.error || 'RattleOS doesn’t answer. Start it again.')); }; r.send(f); setTimeout(pulse, 300);
+      r.upload.onprogress = e => { mine.share = e.total ? e.loaded / e.total : 0; if (mine.share >= 1) sent.delete(r); news(); }; r.onloadend = () => { sent.delete(r); let d; try { d = JSON.parse(r.responseText); } catch { d = null; } r.status === 200 && d ? done(d) : fail(Error(d?.error || 'Mellobell doesn’t answer. Start it again.')); }; r.send(f); setTimeout(pulse, 300);
     });
   }
   async function add(files, replaces) {

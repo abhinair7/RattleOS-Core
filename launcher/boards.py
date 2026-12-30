@@ -188,7 +188,7 @@ class Boards:
                 raise ValueError(f"{words[0]} isn't installed.")
             words = [find(words[0]), *words[1:]]
         else:
-            raise ValueError("RattleOS doesn't know how to build this folder. Build it yourself, then pick the .elf file.")
+            raise ValueError("Mellobell doesn't know how to build this folder. Build it yourself, then pick the .elf file.")
         code, text = self.run(words, p["folder"], 600)
         return {"ok": code == 0, "command": " ".join([Path(words[0]).name, *words[1:]]), "problems": problems(text), "text": text[-20_000:], "programs": programs(p["folder"])}
 

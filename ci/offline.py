@@ -214,7 +214,7 @@ class Desk:
             status = self.on.poll()
             if status is not None:
                 sys.exit(f"Offline launcher exited before readiness (status {status}).")
-            match = re.search(rf"(?m)^RattleOS is at http://127[.]0[.]0[.]1:{self.port}/#([A-Za-z0-9_-]+)$", self.out.read_text())
+            match = re.search(rf"(?m)^Mellobell is at http://127[.]0[.]0[.]1:{self.port}/#([A-Za-z0-9_-]+)$", self.out.read_text())
             if match:
                 self.token = match[1]
                 break

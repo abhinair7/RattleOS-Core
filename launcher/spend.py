@@ -127,7 +127,7 @@ def room(home, policy):
     if not spend.fits(max(0, round((row["limit"] - row["used"]) * UNIT)), LEAST):
         sys.exit(f"The limit of ${row['limit']:,.2f} a month for cloud models is used up, so nothing was started. Raise it in Tools, or make a setup with a model on this computer.")
     counted = os.environ.get("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT") == REPORTS
-    print(f"Your spending limit still has room. {'RattleOS counts what this session costs while it is open. The limit is looked at when a session starts, so it does not stop one that runs.' if counted else 'RattleOS cannot see what this session costs, so the limit does not count it.'}", file=sys.stderr)
+    print(f"Your spending limit still has room. {'Mellobell counts what this session costs while it is open. The limit is looked at when a session starts, so it does not stop one that runs.' if counted else 'Mellobell cannot see what this session costs, so the limit does not count it.'}", file=sys.stderr)
 
 
 def estimate(row, price):

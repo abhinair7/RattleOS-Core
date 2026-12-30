@@ -77,7 +77,7 @@ def sign_in(body):
     if not words or not shutil.which(words[0]):
         raise ValueError("Install its program first.")
     script = Path(tempfile.mkdtemp(prefix="rattleos-")) / "sign-in.command"
-    script.write_text(f"#!/bin/sh\n{' '.join(words)}\nprintf '\\nYou can close this window and go back to RattleOS.\\n'\n")
+    script.write_text(f"#!/bin/sh\n{' '.join(words)}\nprintf '\\nYou can close this window and go back to Mellobell.\\n'\n")
     script.chmod(0o700)
     if MAC:
         run("open", "-a", "Terminal", str(script))

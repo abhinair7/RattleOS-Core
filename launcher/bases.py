@@ -250,7 +250,7 @@ class Bases:
         """Keep a column from every AI and workflow, or let them see it again."""
         file = self.file(body.get("id"))
         if self.about(file).get("kept"):
-            raise ValueError("RattleOS writes this list itself, and what it holds about AI is there for AI too.")
+            raise ValueError("Mellobell writes this list itself, and what it holds about AI is there for AI too.")
         return self.ask(file, {"do": "apart", "table": body.get("table"), "column": body.get("column"), "yes": body.get("yes") is True})
 
     def kept_apart(self, file):
@@ -377,7 +377,7 @@ class Bases:
             return self.attach(body)
         file = self.file(body.get("id"))
         if self.about(file).get("kept") and (what in ("delete", "make app") or what == "backups" and body.get("restore")):
-            raise ValueError(f"RattleOS writes {self.about(file).get('name')} itself, so nothing in it can be changed by hand.")
+            raise ValueError(f"Mellobell writes {self.about(file).get('name')} itself, so nothing in it can be changed by hand.")
         if what in HOMES:
             return self.house(file, what, body)
         if what in ASKS:

@@ -15,6 +15,6 @@ function health(w) {
       ['watch', 'Use your own monitoring', './rattleos health', '', () => [h('p', { class: 'intro' }, 'Any monitoring that can run a command can use this. It prints this report and ends with 1 when something is broken.'), h('pre', { class: 'code' }, './rattleos health')]],
     ]);
   }
-  async function look() { clearTimeout(timer); try { const [d, care] = await Promise.all([api('/api/desk/status'), api('/api/desk/care')]), now = JSON.stringify([d.findings, d.checks.map(c => c.name === 'Decision time' ? c.state : c), care]); if (now !== last) { last = now; paint({ ...d, care }); } } catch (e) { last = null; at.picture('/art/objects/turbine.webp'); at.say('RattleOS isn’t answering.', e.message, button('Try again', look, 'main')); at.chapters([]); } if (open.get('health') === w) timer = setTimeout(look, 15000); }
+  async function look() { clearTimeout(timer); try { const [d, care] = await Promise.all([api('/api/desk/status'), api('/api/desk/care')]), now = JSON.stringify([d.findings, d.checks.map(c => c.name === 'Decision time' ? c.state : c), care]); if (now !== last) { last = now; paint({ ...d, care }); } } catch (e) { last = null; at.picture('/art/objects/turbine.webp'); at.say('Mellobell isn’t answering.', e.message, button('Try again', look, 'main')); at.chapters([]); } if (open.get('health') === w) timer = setTimeout(look, 15000); }
   w.closed = () => clearTimeout(timer); return { show: at.root, update: look };
 }

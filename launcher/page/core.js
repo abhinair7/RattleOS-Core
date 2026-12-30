@@ -11,7 +11,7 @@ async function comeBack() {
   const own = await shelf(s => s.get('own')).catch(() => null); if (!own || !crypto.subtle) return false;
   const send = body => fetch('/api/enter', { method: 'POST', body: JSON.stringify({ id: own.id, ...body }) }).then(r => r.ok ? r.json() : null), mine = hex(crypto.getRandomValues(new Uint8Array(16)));
   const first = await send({ mine }); if (!first) return false; const words = side => new TextEncoder().encode(`${side} ${location.port} ${mine} ${first.nonce}`);
-  if (!await crypto.subtle.verify('HMAC', own.key, unhex(String(first.proof)), words('rattleos'))) throw Object.assign(Error('Another program answers at RattleOS’s address. Open RattleOS again, and it takes a new one.'), { stranger: true });
+  if (!await crypto.subtle.verify('HMAC', own.key, unhex(String(first.proof)), words('rattleos'))) throw Object.assign(Error('Another program answers at Mellobell’s address. Open Mellobell again, and it takes a new one.'), { stranger: true });
   const said = await send({ nonce: first.nonce, proof: hex(await crypto.subtle.sign('HMAC', own.key, words('browser'))) }); return !!said && pass(said.key);
 }
 const again = () => entering ||= comeBack().finally(() => entering = null);
@@ -57,8 +57,8 @@ const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe
   ['materials', 'fiber', /fib(er|re)|prepreg|cloth|fabric/i], ['materials', 'film', /film|foil|tape/i], ['materials', 'amplifier', /amplifier|module/i], ['materials', 'spring', /spring/i], ['materials', 'bearing', /bearing/i], ['materials', 'plate', /plate|sheet|slab/i], ['materials', 'bar', /\bbars?\b|\brods?\b|billet|tube|titanium|steel|alumin/i], ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
 const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.${folder === 'machines' ? 'jpg' : 'webp'}` : null; };
 async function api(path, body, twice) {
-  await signed; const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Object.assign(Error('RattleOS is closed. Open it again and this page goes on by itself.'), { closed: true }); });
-  if (r.status === 401) { if (!twice && !window.rattleApp && await again()) return api(path, body, true); locked(); throw Error('This browser isn’t signed in to RattleOS yet.'); }
+  await signed; const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Object.assign(Error('Mellobell is closed. Open it again and this page goes on by itself.'), { closed: true }); });
+  if (r.status === 401) { if (!twice && !window.rattleApp && await again()) return api(path, body, true); locked(); throw Error('This browser isn’t signed in to Mellobell yet.'); }
   const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
 }
 let toastTimer;

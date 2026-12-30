@@ -1,4 +1,4 @@
-# RattleOS
+# Mellobell
 
 **You talk to one. Behind it stands somebody for every department and field, who works from your own records, tries to break each guess with exact math, and tells you what to do.**
 
@@ -60,7 +60,7 @@ The instinct assumes that one case doesn't lead to the next. Where faults come i
 
 ## Who stands behind it
 
-You talk to Mellobel, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 27 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
+You talk to Mellobell, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 27 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
 
 Their notes follow what the top exams of each trade ask for. They are AI and took no exam, and each says what a licensed person has to check and sign. Everything they know is in [`experts/`](experts), in plain text, to read and to correct. No model is needed for the records and the math. With one on your computer, they also answer in their own words.
 

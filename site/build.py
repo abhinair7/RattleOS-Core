@@ -1,4 +1,4 @@
-"""Put the page together that tries Mellobel in a browser.
+"""Put the page together that tries Mellobell in a browser.
 
     python3 site/build.py FOLDER            the page, the code it runs, and nothing else
     python3 site/build.py FOLDER --python   also fetches Python for the browser, and refuses a file that isn't exactly the one named in python.json
@@ -69,7 +69,7 @@ def build(out, fetch=False):
     for name in ("index.html", "style.css", "page.js", "worker.js", "company.js"):
         shutil.copyfile(HERE / name, out / name)
     shutil.copyfile(ROOT / "docs/screens/missing.jpg", out / "missing.jpg")
-    pack(out / "mellobel.zip")
+    pack(out / "mellobell.zip")
     if fetch:
         python(out / "python")
 

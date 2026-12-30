@@ -67,7 +67,7 @@ class Load:
         if key and not re.fullmatch(r"[A-Z][A-Z0-9_]{1,60}", key):
             raise ValueError("Give the name of the environment variable that holds the key, not the key itself.")
         if key and not os.environ.get(key):
-            raise ValueError(f"{key} isn't set where RattleOS was started.")
+            raise ValueError(f"{key} isn't set where Mellobell was started.")
         self.key = os.environ.get(key) if key else None
         self.requests, self.prompt, self.output = (int(number(body, *a)) for a in (("requests", 1, 10000, 32), ("prompt", 1, 200000, 256), ("output", 2, 8192, 64)))
         self.mode = body.get("mode", "closed")

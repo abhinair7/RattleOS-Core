@@ -90,7 +90,7 @@ class Profile:
     def tools(self, server):
         """What a server offers, asked through the gate in the way that Claude Code will ask."""
         spec = json.loads(self.mcp.read_text())["mcpServers"][server]
-        hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "RattleOS setup", "version": "1"}}
+        hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "Mellobell setup", "version": "1"}}
         lines = [
             {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": hello},
             {"jsonrpc": "2.0", "method": "notifications/initialized"},

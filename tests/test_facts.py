@@ -75,7 +75,7 @@ class Facts(Case):
 
     def test_a_statement_without_the_word_is_offered(self):
         meant = self.say("Hartwell's new bookkeeper wants every bill on paper")
-        self.assertEqual((meant["kind"], meant["question"]), ("choose", "Should RattleOS remember this?"))
+        self.assertEqual((meant["kind"], meant["question"]), ("choose", "Should Mellobell remember this?"))
         self.yes(self.pick(meant, "Remember it"))
         self.assertEqual(self.kept(), ["Hartwell's new bookkeeper wants every bill on paper"])
 

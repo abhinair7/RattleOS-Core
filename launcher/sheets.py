@@ -119,7 +119,7 @@ def grid(box, target, words, days, early):
                 if len(text) > CELL or size > MOST:  # Many cells can point to one long text, so a small file can become a huge one.
                     raise ValueError("This Excel file is too large. Save the sheet as CSV.")
                 if at >= COLUMNS or cells > CELLS or len(out) >= ROWS:
-                    raise ValueError(f"The sheet is too large. RattleOS takes {ROWS:,} rows and {COLUMNS} columns at a time.")
+                    raise ValueError(f"The sheet is too large. Mellobell takes {ROWS:,} rows and {COLUMNS} columns at a time.")
                 line += [""] * (at - len(line)) + [text.strip()]
         out.append(line)
     return out

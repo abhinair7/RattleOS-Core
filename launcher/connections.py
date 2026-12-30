@@ -299,19 +299,19 @@ def vouched(words, checked):
     for name, version, source in fetched(words):
         if name is None:
             if not checked:
-                raise ValueError("RattleOS can't follow everything that this command starts. Look at what it does, then tick the box. If it fetches a package, write that program first, with one full version.")
+                raise ValueError("Mellobell can't follow everything that this command starts. Look at what it does, then tick the box. If it fetches a package, write that program first, with one full version.")
             continue
         known = KNOWN.get(name)
         near = [k for k in difflib.get_close_matches(name.lower(), KNOWN, 3, .8) if k != name]
         if not known and near and not checked:
-            raise ValueError(f"RattleOS knows {near[0]}, not {name}. A name that is almost right is a common trap. Correct it, or look up who publishes it and tick the box.")
+            raise ValueError(f"Mellobell knows {near[0]}, not {name}. A name that is almost right is a common trap. Correct it, or look up who publishes it and tick the box.")
         if not version:
             full = {"docker": "@sha256:… with its whole fingerprint", "npm": "@1.2.3"}.get(source, "==1.2.3")
             raise ValueError(f"This would run whatever is newest under the name {name}, today and at every start. Name one full version, such as {name}{full}.")
         if known and known != source and not checked:
-            raise ValueError(f"RattleOS knows {name} from {known}. This would take it from {source or 'somewhere else'}, where another package can have that name. Look up who publishes it there, then tick the box.")
+            raise ValueError(f"Mellobell knows {name} from {known}. This would take it from {source or 'somewhere else'}, where another package can have that name. Look up who publishes it there, then tick the box.")
         if not known and not checked:
-            raise ValueError(f"RattleOS doesn't know {name}. Models invent such names, and attackers register them. Look up who publishes it, then tick the box.")
+            raise ValueError(f"Mellobell doesn't know {name}. Models invent such names, and attackers register them. Look up who publishes it, then tick the box.")
 
 
 class Session:
@@ -333,7 +333,7 @@ class Session:
 
     def __enter__(self):
         try:
-            hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "RattleOS desktop", "version": "1"}}
+            hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "Mellobell desktop", "version": "1"}}
             self.server = self.ask("initialize", hello).get("serverInfo") or {}
             self.write({"method": "notifications/initialized"})
             return self
@@ -772,7 +772,7 @@ class Connections:
                     if not folder.is_dir():
                         raise ValueError(f"There is no folder {folder}.")
                     if self.home.resolve() in [folder.resolve(), *folder.resolve().parents] or folder.resolve() in self.home.resolve().parents:
-                        raise ValueError("Pick a folder that doesn't hold RattleOS's own records.")
+                        raise ValueError("Pick a folder that doesn't hold Mellobell's own records.")
                     c["folder"] = str(folder.resolve())
                 if needs.get("address") and (body.get("target") or not old):
                     target = text(body.get("target"), needs["address"], 500)

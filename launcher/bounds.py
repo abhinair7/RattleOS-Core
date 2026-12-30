@@ -70,7 +70,7 @@ class Bounds:
             else:
                 raise ValueError("That isn't a rule.")
             if len(held["models"]) > MOST:
-                raise ValueError(f"RattleOS keeps rules for at most {MOST} models.")
+                raise ValueError(f"Mellobell keeps rules for at most {MOST} models.")
             self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             replace(self.file, held)
             may = lambda rules, m: rules["models"].get(m["id"], rules["fresh"])

@@ -1,4 +1,4 @@
-# The page to try Mellobel in a browser
+# The page to try Mellobell in a browser
 
 [Open it](https://abhinair7.github.io/RattleOS-Core/). It has a made-up company, and there is nothing to install.
 

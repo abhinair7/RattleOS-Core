@@ -5,7 +5,7 @@ import { open } from './company.js';
 
 process.on('uncaughtException', e => { console.log('WRONG', String(e?.message || e).slice(-1500)); process.exitCode = 1; });  // Node would print a whole file of Pyodide around it.
 const at = resolve(process.argv[2]), { loadPyodide } = await import(`${at}/python/pyodide.mjs`);
-const ask = await open(await loadPyodide({ indexURL: `${at}/python/` }), new Uint8Array(readFileSync(`${at}/mellobel.zip`)).buffer, await WebAssembly.compile(readFileSync(`${at}/engine.wasm`)));
+const ask = await open(await loadPyodide({ indexURL: `${at}/python/` }), new Uint8Array(readFileSync(`${at}/mellobell.zip`)).buffer, await WebAssembly.compile(readFileSync(`${at}/engine.wasm`)));
 const offered = [...readFileSync(`${at}/page.js`, 'utf8').matchAll(/'([A-Z][^']+\?|Build a [^']+)'/g)].map(m => m[1]);
 let wrong = offered.length < 12;
 for (const text of [...offered, 'What is our revenue?', 'Is Mill 2 running?', 'hi']) {
