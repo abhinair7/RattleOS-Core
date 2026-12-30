@@ -51,3 +51,12 @@ def test_the_trail_names_who_and_what(tmp_path):
     d.decide(d.call("refund", {"order": 7, "amount": 20}, who="helper").ticket, True, "Ana")
     lines = [json.loads(line) for line in d.trail.read_text().splitlines()]
     assert [(x["what"], x["who"]) for x in lines] == [("read", "agent"), ("asked", "helper"), ("allowed", "Ana")]
+
+
+def test_a_dear_call_waits_although_it_only_reads(tmp_path):
+    ran = []
+    d = Desk(trail=tmp_path / "trail.jsonl")
+    d.add(Tool("sum", "Adds up orders.", Refund, lambda r: ran.append(r.order) or r.order, dear=lambda r: "This takes about 40 hours of computing." if r.order > 100 else ""))
+    assert d.call("sum", {"order": 7, "amount": 1}) == 7
+    ticket = d.call("sum", {"order": 5000, "amount": 1})
+    assert ran == [7] and d.decide(ticket.ticket, True, "Ana") == 5000 and ran == [7, 5000]

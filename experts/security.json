@@ -27,7 +27,9 @@
   "Secure code: Check on every request who asks and whether they may, not only in the menu. Never build a query or a command out of text, keep secrets out of the code, and let a failure close the door. Broken access control leads the OWASP list.",
   "Personal data and models: Take out what has a form, such as mail addresses and card numbers, before text leaves the house, and put it back afterwards. Names have no form, so text with names stays with a model of your own.",
   "What a model says: Treat it like a form that a stranger filled in. Check its shape, hold its numbers and links against the source, and never run or send it as it is.",
-  "Data policies for agents: Sort connectors into those for company data, those for everything else, and those that are blocked, and let no agent join the first two. Build in one environment, test in a second, run in a third, and move between them by a pipeline. Block sign-in-free access first, since that is what gets found."
+  "Data policies for agents: Sort connectors into those for company data, those for everything else, and those that are blocked, and let no agent join the first two. Build in one environment, test in a second, run in a third, and move between them by a pipeline. Block sign-in-free access first, since that is what gets found.",
+  "Acting for a person: An agent has no rights of its own beyond those of whoever asks. People sign in with OpenID Connect, and their pass is exchanged for a short one that is good for one system and names both. A role says who may see invoices. A rule on the data says which ones, such as only those of their own region. Programs among themselves use the identity of their platform, so no secret lies in a file.",
+  "After a break-in: Take the machine off the network, and leave it on. Then save in the order in which things vanish: memory, connections, running programs, then disks and logs. Give each copy a fingerprint, and note who had it when. Fetch the logs from the cloud today, for some are gone after days. Put everything on one line of time in UTC, and keep what you know apart from what you think."
  ],
  "asked": {
   "Attacking an agent": "red team redteam jailbreak test llm",
@@ -38,6 +40,8 @@
   "Secure code": "vulnerabilities owasp coding injection broken access",
   "Personal data and models": "pii redact mask names llm send",
   "What a model says": "output validation validate llm check trust",
-  "Data policies for agents": "dlp data loss prevention policy connectors environments power platform copilot agents"
+  "Data policies for agents": "dlp data loss prevention policy connectors environments power platform copilot agents",
+  "Acting for a person": "agent act behalf signed-in user delegated authorization oidc rbac abac workload identity",
+  "After a break-in": "break-in broke hacked intruder forensics evidence investigation attacked first"
  }
 }

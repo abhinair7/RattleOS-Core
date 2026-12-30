@@ -48,7 +48,8 @@
   "A judge in the pipeline: Compare with known answers wherever that is possible, and let a model judge only free text. Check the judge first: fifty answers marked by people, and it has to agree far beyond chance. Ask it twice with the places swapped. A build stops when it got worse than luck explains, never for a single point.",
   "A model that changes under you: Name its exact version and never “latest”. Keep the day on which the provider retires it in your calendar. Run the old and the new one on the same cases, let the new one answer beside the old for a week without showing it, and move over a tenth of the people first. The prompt belongs to its version, so change both together.",
   "Standards for AI applications: Seven, and each checked by a machine. Fixed versions of model and prompt. Fifty real cases in the build. A source under each answer. Time, cost and outcome of each call in the log, and no private words. A limit and a switch. A person before what can’t be undone. One name to call. What isn’t checked is no standard.",
-  "Ten applications without a platform: Build the first two separately. What you then copy a third time becomes shared, and nothing before that. It’s mostly five things: the sign-in, one door to the models, the cases with their gate, the log, and the yes of a person. Prompts, screens and data stay with each application, since that is where they differ."
+  "Ten applications without a platform: Build the first two separately. What you then copy a third time becomes shared, and nothing before that. It’s mostly five things: the sign-in, one door to the models, the cases with their gate, the log, and the yes of a person. Prompts, screens and data stay with each application, since that is where they differ.",
+  "Knowing the limits: Among the test cases, let one in four ask for something that your papers don’t hold. Count three things apart: right answers, those rightly left open, and those answered where it should have said that it doesn’t know. The third is the one that costs trust. It answers only from what was found, shows the place, and names who would know."
  ],
  "asked": {
   "Chunks": "split documents size length overlap passage tokens",
@@ -76,6 +77,7 @@
   "A judge in the pipeline": "llm as judge ci gate evaluation harness regression",
   "A model that changes under you": "provider updates update changes model versions versioning new release deprecated retired",
   "Standards for AI applications": "standards standard every ai application meet best practices engineering",
-  "Ten applications without a platform": "ten applications platform share reuse several many teams efficiently build"
+  "Ten applications without a platform": "ten applications platform share reuse several many teams efficiently build",
+  "Knowing the limits": "agent know doesn't unknown decline admit limit refuse left open"
  }
 }

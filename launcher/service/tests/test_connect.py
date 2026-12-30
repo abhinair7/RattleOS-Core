@@ -69,3 +69,14 @@ def test_soap_reads_an_answer_and_a_fault_and_sends_a_change_once():
             with pytest.raises(connect.Refused, match="SOAP answer"):
                 there.soap("cars.asmx", "urn:cars", "GetCar", Id=1)
     assert len(asked) == 4
+
+
+def test_a_system_that_is_down_gets_a_rest():
+    with system(lambda n: (503, {}, {}) if n <= 5 else (200, {}, {"ok": True})) as (address, asked):
+        there = connect.System(address, tries=1)
+        for _ in range(8):
+            with pytest.raises(connect.Refused):
+                there.call("GET", "x")
+        assert len(asked) == 5  # And not 8.
+        there.rests = 0
+        assert there.call("GET", "x") == {"ok": True} and there.failed == 0

@@ -28,7 +28,8 @@
   "Databricks: It pays when the data no longer fits one computer, or many teams share the same tables. MLflow keeps each run with its settings and numbers, AI Functions ask a model from SQL, and Vector Search and Model Serving spare you servers. Clusters cost while they wait, so let them switch off.",
   "Snowflake and BigQuery: Both answer large questions without a server of your own. Snowflake bills the time that a warehouse runs, so let it pause after a minute. BigQuery mostly bills what a question reads, so name the columns, split tables by day, and set a limit for each query.",
   "Which algorithm: Begin with a fixed rule, then regression, since both can be explained. For tables, trees with boosting are mostly the best, and they need little cleaning. Neural networks pay for text, pictures and sound, and for very many rows. Take the simplest one that is as good on rows it never saw.",
-  "Palantir Foundry: The ontology in it names your things, how they hang together, and which actions change them, over data that comes through pipelines. Begin with five things and the one decision that they serve. Give rights to things and actions, not to tables. Actions check before they write. Keep the pipelines plain, so somebody else can follow them."
+  "Palantir Foundry: The ontology in it names your things, how they hang together, and which actions change them, over data that comes through pipelines. Begin with five things and the one decision that they serve. Give rights to things and actions, not to tables. Actions check before they write. Keep the pipelines plain, so somebody else can follow them.",
+  "Two reports, two numbers: They count different things: orders or invoices, with tax or without, by the day of sending or of payment. Give each number one name, one sentence that says what it means, one way to work it out, and one person who answers for it. Reports and agents ask for it by name and never write the sum themselves. Whoever needs another number gives it another name."
  ],
  "asked": {
   "Airflow": "dag schedule scheduler nightly orchestrate",
@@ -40,6 +41,7 @@
   "Databricks": "databricks mlflow model serving ai functions lakehouse",
   "Snowflake and BigQuery": "snowflake bigquery warehouse bill cost query",
   "Which algorithm": "algorithm regression tree-based trees xgboost boosting neural network which model tabular",
-  "Palantir Foundry": "palantir foundry"
+  "Palantir Foundry": "palantir foundry",
+  "Two reports, two numbers": "reports show different revenue metric kpi dashboards same definition"
  }
 }

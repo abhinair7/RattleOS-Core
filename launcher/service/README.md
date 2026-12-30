@@ -54,6 +54,10 @@ PYTHONPATH=src poetry run python -m service.load http://127.0.0.1:11434/v1 MODEL
 | `fields.py` | Scores for extracted fields and for SQL that a model wrote |
 | `web/review.html` | What waits for a person, with a yes and a no |
 | `clients/ask.ts` | A question to the service, from TypeScript |
+| `metrics.py` | One agreed meaning for each number, also as SKOS |
+| `analysis.py` | Compares two groups, and refuses where the numbers can’t carry it |
+| `a2a.py` | Jobs from and to agents that somebody else runs, over A2A 1.0 |
+| `skills/ask-our-papers/SKILL.md` | A skill, so that an assistant such as Claude asks your papers by itself |
 | `fair.py` | Whether each group is treated alike, and what a decision hung on |
 | `gate.py` | Stops a version that got worse, dearer or slower |
 | `router.py` | The cheapest model that does as well, and what each agent may cost a day |

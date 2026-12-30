@@ -2,10 +2,9 @@
 One line for each step of each case, with when it began and ended."""
 
 from collections import defaultdict
-import csv
-from datetime import datetime
 import re
 
+from . import pasted
 from .colleagues import count
 from .reckon import fisher
 
@@ -14,36 +13,14 @@ COLUMNS = {"case": r"(?:device|case|ticket|order|claim|job|request|asset|unit)(?
 FAILED = re.compile(r"(?i)fail|error|time[ds]?[ -]?out|reject|refus|denied|abort|unreachable")
 
 
-def when(text):
-    said = str(text).strip().replace("Z", "+00:00")
-    for read in (datetime.fromisoformat, lambda s: datetime.strptime(s, "%m/%d/%Y %H:%M"), lambda s: datetime.strptime(s, "%m/%d/%Y %H:%M:%S")):
-        try:
-            return read(said).replace(tzinfo=None)
-        except ValueError:
-            pass
-    return None
-
-
 def table(text):
     """[{case, step, seconds or None while it is open, failed, about}] of a pasted log, or None if it isn't one."""
-    lines = [line for line in str(text).splitlines() if line.strip()]
-    for at, line in enumerate(lines[:8]):
-        mark = next((m for m in "\t;,|" if line.count(m) >= 3), None)
-        head = [c.strip().casefold() for c in next(csv.reader([line], delimiter=mark))] if mark else []
-        where = {k: next((i for i, c in enumerate(head) if re.fullmatch(words, c)), None) for k, words in COLUMNS.items()}
-        if any(where[k] is None for k in ("case", "step", "began", "ended")):
-            continue
-        out = []
-        for row in csv.reader(lines[at + 1:], delimiter=mark):
-            if len(row) < len(head) or not (began := when(row[where["began"]])):
-                continue
-            ended = when(row[where["ended"]])
-            if ended and ended < began:
-                continue
-            out.append({"case": row[where["case"]].strip(), "step": row[where["step"]].strip(), "seconds": (ended - began).total_seconds() if ended else None,
-                        "failed": bool(where["how"] is not None and FAILED.search(row[where["how"]])), "about": {h: row[i].strip() for i, h in enumerate(head) if i not in where.values() and row[i].strip()}})
-        return out if len(out) >= 10 else None
-    return None
+    out = []
+    for r in pasted.rows(text, COLUMNS, may=("how",), least=10) or ():
+        began, ended = pasted.when(r["began"]), pasted.when(r["ended"])
+        if began and not (ended and ended < began):
+            out.append({"case": r["case"], "step": r["step"], "seconds": (ended - began).total_seconds() if ended else None, "failed": bool(FAILED.search(r["how"])), "about": r["about"]})
+    return out if len(out) >= 10 else None
 
 
 def spoken(seconds):

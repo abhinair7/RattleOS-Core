@@ -1,6 +1,7 @@
 """What companies look for in people, done here: a job description is held against what Mellobell does, no point counts as solved unless its sentence is
 answered, the experts answer questions of their trade without a model, and the project that is handed over runs."""
 
+from datetime import date, timedelta
 import json
 from pathlib import Path
 import tempfile
@@ -8,7 +9,7 @@ import unittest
 from unittest import mock
 
 from apps import business
-from launcher import ads, aiwork, architect, colleagues, experts, factcheck, jobs, known, office, reckon, release, sales, stack, steps, trouble
+from launcher import ads, aiwork, architect, colleagues, experts, factcheck, jobs, known, lab, office, reckon, release, sales, stack, steps, trouble, usage
 from launcher.desk import Desk
 from launcher.policy import Policy
 
@@ -22,6 +23,18 @@ Display,$700,3000,0,$0
 Video,$60,300,0,$0
 Total,$10160,8500,321,$38520"""
 ADS = {
+    "responders": """You will build the interfaces where analysts direct AI agents and review their findings, and turn how responders investigate into agent tools. Required: 5 years of experience at a cybersecurity company, a modern web frontend with Golang or
+        Python, and coding agents. Digital forensics or incident response experience is a plus.""",
+    "limits": """You will build agents that know their limits and measure how often they answer correctly or decline correctly. You maintain MCP servers and skills, shape semantic models and metric definitions, and say what to adopt, pilot or wait on. Required:
+        4 years of experience, Python and SQL, Snowflake, evaluation, and an interest in life sciences.""",
+    "houses": """You will build MCP servers and agent-to-agent integrations with task delegation, skills, plugins and multi-agent patterns, with OIDC, RBAC, circuit breakers and OpenTelemetry. Required: 10 years of experience in software, LLM evaluation, and
+        Python or Java.""",
+    "firm": """You will find where AI helps in an engineering and environmental consulting firm, in focused 60- to 90-day engagements, and recommend whether to build, buy, or partner. Required: 8 years of experience in software or solutions engineering, LLM
+        applications, APIs, and Microsoft Power Platform.""",
+    "whole": """You will reimagine how entire functions operate as AI-native systems, prepare statements of work, and iterate until solutions are trusted and actively used. Required: 5 years of experience, Python or TypeScript, RAG, tool use, model evaluation and
+        CI/CD.""",
+    "research": """You will build an agent that answers researchers' questions from gene expression data through MCP, with safeguards against hallucinated results and invalid comparisons, and FHIR or OMOP for patients' data. Required: experience in computational
+        biology or genomics, Python with pandas, LLM tool calling and testing.""",
     "utility": """You will embed with utilities to build retrieval over graph-backed data sources, evaluations for structured extraction and text-to-SQL, and review interfaces for operators. You manage scope against statements of work. Required: 5 years of
         experience, Python and TypeScript, and experience with outages or other asset-heavy work.""",
     "house": """You will turn business requirements into estimates, development tasks and test plans, and build REST APIs, webhooks and retrieval-augmented generation with vector search. Required: 3 years of experience, Azure OpenAI and Copilot Studio,
@@ -200,6 +213,45 @@ class Skills(unittest.TestCase):
         chance = self.ask(self.rollout(0))  # Only a few failures, spread over all.
         self.assertNotIn("more than chance", chance["more"])
         self.assertIsNone(steps.answer("order,product,quantity,price\n1,Bolt,5,3"))
+
+    # Whether somebody got in
+    def test_a_sign_in_log_says_who_got_in_and_what_they_did(self):
+        head = "Time (UTC),User,IP address,Event,Result,Country"
+        usual = [f"2026-12-01T0{h}:00:00Z,{who}@orion.example,198.51.100.{n},Sign-in,Success,US" for n, who in enumerate(("ana", "ben", "eva")) for h in (7, 8)]
+        tries = [f"2026-12-02T03:{m:02}:00Z,{who}@orion.example,203.0.113.9,Sign-in,Failure,RO" for m, who in enumerate(("ana", "ben", "eva", "ida", "leo", "mia", "ben"))]
+        after = ["2026-12-02T03:09:00Z,ben@orion.example,203.0.113.9,Sign-in,Success,RO", "2026-12-02T03:11:00Z,ben@orion.example,203.0.113.9,New-InboxRule,Success,RO", "2026-12-02T09:00:00Z,ana@orion.example,198.51.100.0,Sign-in,Success,US"]
+        said = self.ask("\n".join([head, *usual, *tries, *after]))
+        self.assertEqual((said["id"], said["room"], said["say"]), ("signins", "security", "Somebody very likely got into ben@orion.example."))
+        self.assertIn("New-InboxRule", str(said["rows"]))
+        self.assertIn("nobody got in", self.ask("\n".join([head, *usual, *tries]))["say"])
+        clumsy = [f"2026-12-02T07:{m:02}:00Z,ana@orion.example,198.51.100.0,Sign-in,Failure,US" for m in range(8)]  # From where they always sign in.
+        self.assertIn("I see nobody", self.ask("\n".join([head, *usual, *clumsy, after[2]]))["say"])
+        moved = self.ask("\n".join([head, *usual, "2026-12-01T08:30:00Z,eva@orion.example,192.0.2.4,Sign-in,Success,BR"]))
+        self.assertEqual(moved["say"], "Ask eva@orion.example where they were.")
+
+    def test_lab_results_are_held_against_their_limits_in_one_unit(self):
+        said = self.ask("""Sample ID,Analyte,Result,Units,Qualifier,Reporting limit,Screening level,Screening level units
+B-1,Lead,900,mg/kg,,5,400,mg/kg
+B-1,Benzene,3,ug/kg,,1,0.06,mg/kg
+B-2,Benzene,0.5,mg/kg,J,0.1,60,ug/kg
+B-2,Arsenic,ND,mg/kg,U,20,16,mg/kg
+B-3,Arsenic,ND,mg/kg,U,2,16,mg/kg
+B-3,Lead,12,mg/l,,5,400,mg/kg""")
+        self.assertEqual((said["id"], said["room"]), ("lab", "expert:construction"))
+        self.assertEqual([r[0] for r in said["rows"]], ["Over: Benzene in B-2", "Over: Lead in B-1", "Can’t say: Arsenic in B-2", "Look at: Lead in B-3"])
+        self.assertIn("8.3 times", said["say"])  # 500 µg/kg beside 60, and not half beside 60.
+        self.assertIn("estimated", said["rows"][0][1])
+        self.assertEqual(lab.judge({"unit": "", "limit_unit": "", "limit": "6.5-8.5", "result": "5.9", "low": "", "flag": ""})[0], "over")
+        self.assertIsNone(lab.answer("product,quantity,price\nBolt,5,3"))
+
+    def test_whoever_came_once_was_only_curious(self):
+        day = lambda n: (date(2026, 11, 1) + timedelta(days=n)).isoformat()  # noqa: E731
+        lines = [f"p{p},{day(d)}" for p in range(20) for d in ((0, 2, 9, 25, 33) if p < 6 else (1,) if p < 15 else (30, 33))]
+        said = self.ask("Do people still use it?\nuser,date\n" + "\n".join(lines))
+        self.assertEqual((said["id"], said["room"], said["say"]), ("usage", "expert:adoption", "6 of 15 people still use it after three weeks."))  # The five who began last week aren't counted.
+        self.assertIn("9 came on one day only", said["more"])
+        self.assertIn("too early", self.ask("Usage\nuser,date\n" + "\n".join(f"p{p},{day(p % 9)}" for p in range(20)))["say"])
+        self.assertIsNone(usage.answer("user,date\n" + "\n".join(lines)))  # Nobody asked about use.
 
     # An estimate
     def test_three_numbers_for_each_task_become_a_date(self):

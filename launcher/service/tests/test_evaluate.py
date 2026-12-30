@@ -50,3 +50,9 @@ def test_no_paper_stands_on_both_sides():
     train, test = synthetic.split(cases)
     name = lambda c: c.source.split(", page")[0]  # noqa: E731
     assert test and len(train) + len(test) == 40 and not {name(c) for c in train} & {name(c) for c in test}
+
+
+def test_it_is_right_to_say_nothing_where_nothing_stands():
+    case = Case(question="How long do we keep holiday photos?")
+    assert evaluate.mark(PAPERS, lambda s, t: rag.UNKNOWN, case).right
+    assert evaluate.mark(PAPERS, lambda s, t: "Keep inspection records for 15 years [1].", case).fault == "made up"

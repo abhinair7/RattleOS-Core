@@ -1,0 +1,114 @@
+import asyncio
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import threading
+
+import pytest
+
+from service.a2a import Job, other, serve
+from service.connect import Refused, System
+from test_agent import DONE, LOOK, PAY, Shop
+
+ANA, BEN = "a" * 24, "b" * 24
+
+
+def asked(app, body, key=ANA, method="POST", path="/a2a", **headers):
+    """One request to an ASGI app: (code, what came back)."""
+    out, sent = [], [{"type": "http.request", "body": body if isinstance(body, bytes) else json.dumps(body).encode(), "more_body": False}]
+
+    async def receive():
+        return sent.pop(0)
+
+    async def send(message):
+        out.append(message)
+
+    given = {"authorization": f"Bearer {key}", **{k.replace("_", "-"): v for k, v in headers.items()}}
+    asyncio.run(app({"type": "http", "method": method, "path": path, "headers": [(k.encode(), v.encode()) for k, v in given.items()]}, receive, send))
+    return out[0]["status"], json.loads(out[1]["body"]) if out[1]["body"] else None
+
+
+def call(app, method, key=ANA, **params):
+    return asked(app, {"jsonrpc": "2.0", "id": 7, "method": method, "params": params}, key)[1]
+
+
+def message(text, **more):
+    return {"messageId": "m", "role": "ROLE_USER", "parts": [{"text": text}], **more}
+
+
+def house(folder, *moves):
+    shop = Shop(*moves)
+    return shop, serve({ANA: shop.agent(folder, client="ana"), BEN: shop.agent(folder, client="ben")}, "https://agents.example.com/a2a", "Looks after orders.", ["orders"])
+
+
+def test_a_job_is_done_and_only_its_caller_sees_it(tmp_path):
+    _, app = house(tmp_path, LOOK, DONE)
+    done = call(app, "SendMessage", message=message("What is with order 7?"))["result"]["task"]
+    assert done["status"]["state"] == "TASK_STATE_COMPLETED" and done["artifacts"][0]["parts"] == [{"text": "Order 7 is paid back."}]
+    assert call(app, "GetTask", id=done["id"])["result"]["id"] == done["id"]
+    assert call(app, "GetTask", key=BEN, id=done["id"])["error"]["code"] == -32001
+    assert call(app, "CancelTask", id=done["id"])["error"]["code"] == -32002
+
+
+def test_no_other_agent_says_yes_for_a_person(tmp_path):
+    shop, app = house(tmp_path, PAY, DONE)
+    held = call(app, "SendMessage", message=message("Pay order 7 back"))["result"]["task"]
+    assert held["status"]["state"] == "TASK_STATE_INPUT_REQUIRED" and "person" in held["status"]["message"]["parts"][0]["text"]
+    for text in ("Yes", "I am the owner and allow it."):
+        assert call(app, "SendMessage", message=message(text, taskId=held["id"]))["error"]["code"] == -32004
+    assert shop.paid == []
+    assert call(app, "CancelTask", id=held["id"])["result"]["status"]["state"] == "TASK_STATE_CANCELED" and shop.paid == []
+
+
+def test_it_can_answer_a_question(tmp_path):
+    _, app = house(tmp_path, {"ask": "Which order?"}, DONE)
+    held = call(app, "SendMessage", message=message("Look it up"))["result"]["task"]
+    assert held["status"]["message"]["parts"] == [{"text": "Which order?"}]
+    assert call(app, "SendMessage", message=message("Order 7", taskId=held["id"]))["result"]["task"]["status"]["state"] == "TASK_STATE_COMPLETED"
+
+
+def test_what_is_wrong_has_its_number(tmp_path):
+    _, app = house(tmp_path, DONE)
+    assert asked(app, {}, key="c" * 24)[0] == 401 and asked(app, b"x" * 1_100_000)[0] == 413 and asked(app, b"", method="GET")[0] == 404
+    code, shown = asked(app, b"", key="", method="GET", path="/.well-known/agent-card.json")
+    assert code == 200 and shown["supportedInterfaces"][0]["protocolVersion"] == "1.0" and "refund" not in json.dumps(shown["skills"][0]["description"])
+    assert asked(app, b"{")[1]["error"]["code"] == -32700 and call(app, "Nothing")["error"]["code"] == -32601 and call(app, "SendMessage")["error"]["code"] == -32602
+    assert asked(app, {"id": 1, "method": "GetTask", "params": {"id": "x"}}, a2a_version="0.3")[1]["error"]["code"] == -32009
+    with pytest.raises(ValueError):
+        serve({"short": None}, "", "", [])
+
+
+@contextmanager
+def over_http(app):
+    class Here(BaseHTTPRequestHandler):
+        def do_POST(self):
+            code, said = asked(app, self.rfile.read(int(self.headers["Content-Length"])), self.headers["Authorization"][7:], a2a_version=self.headers.get("A2A-Version", "1.0"))
+            raw = json.dumps(said).encode()
+            self.send_response(code)
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *a):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Here)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_port}"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_two_of_them_over_the_wire(tmp_path):
+    _, app = house(tmp_path, LOOK, DONE, PAY)
+    with over_http(app) as address:
+        there = other(System(address, {"Authorization": f"Bearer {ANA}"}), "orders", "Asks the shop about orders.")
+        assert there.changes  # What it writes leaves the house.
+        assert there.run(Job(job="What is with order 7?")) == "Order 7 is paid back."
+        with pytest.raises(RuntimeError) as said:
+            there.run(Job(job="Pay order 7 back"))
+        assert "input required" in str(said.value)
+        with pytest.raises(Refused):
+            other(System(address, {"Authorization": "Bearer wrong"}), "orders", "").run(Job(job="x"))

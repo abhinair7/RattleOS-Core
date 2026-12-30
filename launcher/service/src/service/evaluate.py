@@ -41,6 +41,8 @@ def mark(papers: rag.Papers, model: Optional[Model], case: Case, most: int = 4) 
     if model is None:
         return Mark(case=case, said=found[0].passage.paper if found else "", right=there, fault=None if there else "not found")
     answer = rag.ask(papers, model, case.question, most)
+    if not case.answer:
+        return Mark(case=case, said=answer.text, right=not answer.known, fault="made up" if answer.known else None)
     said = answer.text + " " + " ".join(f.passage.paper for f in answer.sources if answer.known)
     if answer.known and same(said, case.answer):
         return Mark(case=case, said=said, right=True)
@@ -84,11 +86,13 @@ def main(cases: Path, pages: Path, model: Optional[Model]) -> int:
     papers = rag.Papers(chunks.cut(chunks.load(pages)))
     asked = [c for c in (Case.model_validate_json(line) for line in cases.read_text(encoding="utf-8").splitlines() if line.strip()) if c.kind == "papers"]
     try:
-        marks = [mark(papers, model, c) for c in asked]
+        marks = [mark(papers, model, c) for c in asked if model or c.answer]  # Whether it knows its limits, only a model can show.
     except Silent as error:
         print(error)
         return 2
-    print(f"{sum(m.right for m in marks)} of {len(marks)} right")
+    for word, part in (("right", [m for m in marks if m.case.answer]), ("rightly left open, for the papers don't hold them", [m for m in marks if not m.case.answer])):
+        if part:
+            print(f"{sum(m.right for m in part)} of {len(part)} {word}")
     for fault, n in heaps(marks):
         print(f"{n} {fault}, such as: {next(m.case.question for m in marks if m.fault == fault)}")
     return 0

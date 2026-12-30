@@ -34,7 +34,9 @@
   "Ready for the launch: Ask the tickets and not the people: what is late, what waits for something open, what has no owner, and what nobody touched for a week. Show only those, worst first, with the days that are left. Whoever owns it gets asked first, and the leadership reads it afterwards.",
   "A paid engagement: Sell a result with an end, and not hours. One page: what will be different, its number today and afterwards, what you need from them, what isn’t in it, the weeks and one price. Half of it on signing. Put the next step in as an option with its price, so that going on takes one word.",
   "A delivery playbook: Write it after the second customer and not before. Put in what was the same both times, the five questions of the first day, what they must have ready, and the three things that went wrong with how you’d see them sooner. Then let somebody deliver from it who wasn’t there. Where they have to ask, it isn’t finished.",
-  "Scope that grows: Write down what isn’t in it, and read that part aloud on the first day. A new wish gets a yes with a price and a new date, and never a no. Say it in the week in which you see it. Each Friday three lines: what is done, what is late, and what you need from them. Whoever is surprised at the end stopped reading, or you stopped writing."
+  "Scope that grows: Write down what isn’t in it, and read that part aloud on the first day. A new wish gets a yes with a price and a new date, and never a no. Say it in the week in which you see it. Each Friday three lines: what is done, what is late, and what you need from them. Whoever is surprised at the end stopped reading, or you stopped writing.",
+  "Build, buy or partner: Buy what every company needs in the same way, such as mail or payroll. Build what only you do and what changes each month. Take a partner where the knowledge is rare and you need it once, and let them leave it in your hands. Compare three years, with the person who looks after it and what it costs to leave again. Before you sign, try it on your own worst case.",
+  "After 90 days: Two weeks to sit beside people and agree on one number. By day 21 something small runs for three of them. By day 45 it works beside the old way, and you compare each day. By day 75 the old way is off for one team. The last two weeks belong to whoever keeps it: they repair a fault while you watch. If the number hasn’t moved by day 45, stop or change it, and say so."
  ],
  "asked": {
   "First ask why": "eliminate automate process agent need simplify",
@@ -59,6 +61,8 @@
   "Ready for the launch": "launch readiness jira confluence sharepoint status dependencies risk pmo go-to-market",
   "A paid engagement": "scope paid engagement statement work sow pricing expansion",
   "A delivery playbook": "playbook delivery write reusable practice repeat",
-  "Scope that grows": "keep scope growing creep statement work change request"
+  "Scope that grows": "keep scope growing creep statement work change request",
+  "Build, buy or partner": "buy partner vendor make purchase",
+  "After 90 days": "90 days 60 engagement done plan"
  }
 }

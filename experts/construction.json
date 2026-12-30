@@ -7,7 +7,7 @@
   "construction"
  ],
  "good": "Schedules, change orders, cash and safety on site",
- "words": "construction|contractors?|building site|change orders?|subcontract\\w*|concrete|bridges?|scaffold\\w*",
+ "words": "construction|contractors?|building site|change orders?|subcontract\\w*|concrete|bridges?|scaffold\\w*|geotechnic\\w*|soil (?:report|borings?|samples?)|boring logs?|site assessments?",
  "never": "A licensed engineer signs the design, and the competent person on site decides on safety.",
  "covers": [
   "PMP (PMI)",
@@ -22,11 +22,17 @@
   "Overbilling: Billings above earned revenue are a liability. They feel like profit and are borrowed from the end of the job.",
   "Safety: Falls, struck-by, caught-between and electrocution kill most. OSHA asks for fall protection at 6 feet in construction, and a protective system in trenches of 5 feet or more unless it is stable rock.",
   "Lien: A mechanic’s lien has short deadlines that differ by state, and often needs an early notice. Send it as routine.",
-  "Bidding: The lowest of many bids is usually the one with the largest mistake. Check your own number again when you win by over 10%."
+  "Bidding: The lowest of many bids is usually the one with the largest mistake. Check your own number again when you win by over 10%.",
+  "A soil report: First look where the borings are and how deep, for between them nobody knows anything. Then fill, soft layers, and the groundwater with its date, since it rises and falls over the year. Blow counts of 4 or less mean very loose sand or soft clay. Compare load and basement with those for which the report was written. If the design has changed, the engineer who signed it has to look again.",
+  "Lab results: Read the units first, for 1 mg/kg is 1,000 µg/kg. “Not detected” only helps if the laboratory’s reporting limit lies below the legal one. See whether the samples were cold and in time, and what the blank and the double sample say. Then compare with the limits for this state and this use of the land. Paste the table with its limits, and I compare it."
  ],
  "first": "Which job is it, what does the contract say, and where does the schedule stand?",
  "limits": [
   "The project can’t be shorter than its longest chain of work that waits for each other.",
   "Concrete hardens at its own pace, and a crane lifts one thing at a time."
- ]
+ ],
+ "asked": {
+  "A soil report": "check soil report geotechnical borings foundation",
+  "Lab results": "check read lab laboratory results samples water contamination"
+ }
 }

@@ -118,16 +118,17 @@ class Agent:
                 why = self.check(seen.job, str(move["done"])) if self.check else None
                 return self.add(seen, "check", {"result": str(move["done"])}, "failed", why) if why else self.set(seen.id, "done", str(move["done"]))
             tool = self.tools[move["use"]]
-            given = tool.takes.model_validate(move.get("with") or {}).model_dump(mode="json")
+            checked = tool.takes.model_validate(move.get("with") or {})
+            given, why = checked.model_dump(mode="json"), tool.waits(checked)
         except ValidationError as error:
             return self.add(seen, tool.name, move.get("with"), "failed", "; ".join(f"{'.'.join(map(str, e['loc']))}: {e['msg']}" for e in error.errors()))
         except KeyError:
             return self.add(seen, str(move.get("use")), {}, "failed", f"There is no such tool. There are: {', '.join(self.tools)}")
         except (ValueError, TypeError, AttributeError):
             return self.add(seen, "answer", {}, "failed", "That wasn't one JSON object.")
-        self.add(seen, tool.name, given, "waits" if tool.changes else "begun", plan=str(move.get("plan", ""))[:300])
-        if tool.changes:
-            self.set(seen.id, "waits", str(move.get("plan", "")))
+        self.add(seen, tool.name, given, "waits" if why else "begun", plan=str(move.get("plan", ""))[:300])
+        if why:
+            self.set(seen.id, "waits", str(move.get("plan", "")) if tool.changes else why)
 
     def do(self, run: str, step: Dict[str, Any]) -> None:
         tool, began = self.tools[step["tool"]], time.time()

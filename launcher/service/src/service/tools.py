@@ -21,7 +21,12 @@ class Tool:
     takes: Type[BaseModel]
     run: Callable[[Any], Any]
     changes: bool = False
+    dear: Optional[Callable[[Any], str]] = None  # Why this one call needs a yes although it changes nothing, such as "This takes about 40 hours of computing." Or "".
     undo: Optional[Callable[[Any, Any], Any]] = None  # Takes it back, from what was given and what came of it. The agent never sees it.
+
+    def waits(self, given: Any) -> str:
+        """Why a person has to say yes first, or nothing."""
+        return "It changes something." if self.changes else self.dear(given) if self.dear else ""
 
     def schema(self) -> Dict[str, Any]:
         return {"name": self.name, "description": self.about, "input_schema": self.takes.model_json_schema()}
@@ -58,7 +63,7 @@ class Desk:
         """What the tool says, or the ticket that a person has to say yes to. Wrong input is refused before anything runs."""
         tool = self.tools[name]
         checked = tool.takes.model_validate(given)
-        if tool.changes:
+        if tool.waits(checked):
             ticket = Waiting(secrets.token_urlsafe(9), name, checked.model_dump(mode="json"))
             self.waiting[ticket.ticket] = ticket
             self.note("asked", name, ticket.given, who)

@@ -20,5 +20,6 @@ def test_sql_is_judged_by_its_rows(tmp_path):
     assert sql(file, "SELECT o.shop, total(o.total) AS t FROM orders o GROUP BY 1 ORDER BY 2 DESC", right) == ""
     assert "1 rows instead of 2" in sql(file, "SELECT shop, sum(total) FROM orders", right) and "other values" in sql(file, "SELECT shop, max(total) FROM orders GROUP BY shop", right)
     assert "no such column" in sql(file, "SELECT town FROM orders", right) and sql(file, right + " ORDER BY 2", right + " ORDER BY 2 DESC", ordered=True) != ""
+    assert all("not authorized" in sql(file, query, right) for query in (f"ATTACH DATABASE '{file}' AS other", "PRAGMA query_only = 0", "CREATE TEMP TABLE x(a)"))
     assert sql(file, "DELETE FROM orders", right).startswith("It fails") and "interrupted" in sql(file, "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n) SELECT max(x) FROM n", right)
     assert sqlite3.connect(file).execute("SELECT count(*) FROM orders").fetchone() == (3,)

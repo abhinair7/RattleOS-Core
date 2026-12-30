@@ -1,9 +1,9 @@
 """A pasted report of advertising campaigns: what to stop, what to raise, and where there are too few orders to say. The platform's own numbers count
 people who would have bought anyway, so nothing here is called profit, and a campaign for the company's own name is never raised by them."""
 
-import csv
 import re
 
+from . import pasted
 from .colleagues import count
 
 COLUMNS = {"name": r"campaign(?: name)?|ad ?group|ad ?set(?: name)?|channel|keyword", "spend": r"spend|cost|amount spent|ad spend", "orders": r"conversions?|conv\.?|orders|purchases|results", "sales": r"revenue|sales|(?:total )?conv(?:ersion|\.)? value|purchases? (?:conversion )?value"}
@@ -24,23 +24,12 @@ def number(text):
 
 def table(text):
     """[(name, spend, orders, sales)] of a pasted report, or None if it isn't one."""
-    lines = [line for line in str(text).splitlines() if line.strip()]
-    for at, line in enumerate(lines[:8]):
-        mark = next((m for m in "\t;,|" if line.count(m) >= 3), None)
-        if not mark:
-            continue
-        head = [re.sub(r"\s*\([^)]*\)", "", c).strip(" *").casefold() for c in next(csv.reader([line], delimiter=mark))]
-        where = {k: next((i for i, c in enumerate(head) if re.fullmatch(words, c)), None) for k, words in COLUMNS.items()}
-        if None in where.values():
-            continue
-        out = []
-        for row in csv.reader(lines[at + 1:], delimiter=mark):
-            if len(row) > max(where.values()) and not re.match(r"(?i)\s*(?:grand )?total\b", row[where["name"]]):
-                spend, orders, sales = (number(row[where[k]]) for k in ("spend", "orders", "sales"))
-                if None not in (spend, orders, sales) and min(spend, orders, sales) >= 0 and row[where["name"]].strip(" *"):
-                    out.append((row[where["name"]].strip(" *")[:60], spend, orders, sales))
-        return out if len(out) >= 2 else None
-    return None
+    out = []
+    for r in pasted.rows(text, COLUMNS) or ():
+        spend, orders, sales = (number(r[k]) for k in ("spend", "orders", "sales"))
+        if None not in (spend, orders, sales) and min(spend, orders, sales) >= 0 and r["name"] and not re.match(r"(?i)(?:grand )?total\b", r["name"]):
+            out.append((r["name"][:60], spend, orders, sales))
+    return out if len(out) >= 2 else None
 
 
 def between(n):

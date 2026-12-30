@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -328,7 +328,9 @@ impl Vault {
 
     fn write(&mut self, all: bool) -> Result<Value, String> {
         let names = self.names()?;
-        let gone: Vec<String> = self.held.files.keys().filter(|k| names.binary_search_by(|(n, _)| n.cmp(k)).is_err()).cloned().collect();
+        #[cfg(test)]
+        meanwhile("", 0);
+        let mut gone: Vec<String> = self.held.files.keys().filter(|k| names.binary_search_by(|(n, _)| n.cmp(k)).is_err()).cloned().collect();
         let mut fresh = Fresh::default();
         let mut bytes = 0;
         for (name, path) in &names {
@@ -336,7 +338,7 @@ impl Vault {
                 continue; // Goes with its database.
             }
             let log = names.iter().find(|(n, _)| n.strip_suffix("-wal") == Some(name));
-            let group: Vec<&(String, PathBuf)> = log.into_iter().chain([names.iter().find(|(n, _)| n == name).unwrap()]).collect();
+            let mut group: Vec<&(String, PathBuf)> = log.into_iter().chain([names.iter().find(|(n, _)| n == name).unwrap()]).collect();
             if group.iter().all(|(n, p)| self.held.files.get(n).is_some_and(|k| k.seen.1 >= 0 && fs::metadata(p).is_ok_and(|m| seen(&m) == k.seen))) {
                 continue;
             }
@@ -349,14 +351,31 @@ impl Vault {
                     return Err("The records are being written to by another program.".into());
                 } // A damaged database is kept as it is, like any other file.
             }
+            let late = (format!("{name}-wal"), PathBuf::from(format!("{}-wal", path.display())));
+            if base && log.is_none() && late.1.is_file() {
+                group.insert(0, &late); // It came after the files were listed.
+            }
             let mut handles = Vec::new(); // Closing a file ends every lock that this program has on it, so all stay open until the end.
             for (name, path) in group {
                 let Ok(mut file) = File::open(path) else { continue };
-                bytes += self.look(name, &mut file, &mut fresh)?;
+                let old = self.held.files.get(name).cloned();
+                let top = |file: &File| { let mut top = [0; 32]; file.read_at(&mut top, 0).map(|_| top).ok() };
+                for _ in 0..3 {
+                    let before = top(&file);
+                    bytes += self.look(name, &mut file, &mut fresh)?;
+                    if !name.ends_with("-wal") || top(&file) == before {
+                        break;
+                    }
+                    // The log began anew while it was read, so the beginning is old and the rest isn't. That can happen once while a reader has the database open.
+                    fresh.files.remove(name);
+                    match &old { Some(old) => self.held.files.insert(name.clone(), old.clone()), None => self.held.files.remove(name) };
+                    file.rewind().map_err(trouble(path))?;
+                }
                 handles.push(file);
             }
             drop(db);
         }
+        gone.retain(|g| !fresh.files.contains_key(g));
         if fresh.files.is_empty() && gone.is_empty() && !all {
             return Ok(json!({"same": true, "save": self.save}));
         }
@@ -378,6 +397,7 @@ impl Vault {
         let old = self.held.files.get(name).cloned();
         let mut now = Known { seen: seen(&facts), size: 0, mode: facts.mode() & 0o777, blocks: Vec::new() };
         let (mut put, mut bytes, mut block) = (Vec::new(), 0, vec![0; BLOCK]);
+        let mut file = file.take(facts.len()); // As long as it is now. One that somebody goes on writing to would never end.
         loop {
             let mut n = 0;
             while n < BLOCK {
@@ -409,6 +429,8 @@ impl Vault {
                 put.push(json!([now.blocks.len(), id]));
             }
             now.blocks.push(id);
+            #[cfg(test)]
+            meanwhile(name, now.blocks.len());
             now.size += n as u64;
             if n < BLOCK {
                 break;
@@ -825,6 +847,16 @@ fn answer(vault: &mut Option<Vault>, given: &Value) -> Result<Value, String> {
 }
 
 #[cfg(test)]
+thread_local!(static MEANWHILE: std::cell::Cell<Option<Box<dyn FnMut(&str, usize)>>> = const { std::cell::Cell::new(None) }); // What another program does during a save.
+#[cfg(test)]
+fn meanwhile(file: &str, blocks: usize) {
+    if let Some(mut does) = MEANWHILE.take() {
+        does(file, blocks);
+        MEANWHILE.set(Some(does));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::sqlite::Cell;
@@ -1095,6 +1127,14 @@ mod tests {
         assert_eq!(all(&room.at("out")).into_keys().collect::<Vec<_>>(), ["company/a.txt"]);
     }
 
+    /// Stops the writers, also when a check fails. Otherwise they go on, and nobody learns what failed.
+    struct Stops<'a>(&'a std::sync::atomic::AtomicBool);
+    impl Drop for Stops<'_> {
+        fn drop(&mut self) {
+            self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     #[test]
     fn a_database_is_whole_while_it_is_written_to() {
         let room = Room::new("base");
@@ -1106,6 +1146,7 @@ mod tests {
         let mut vault = room.begin();
         let stop = std::sync::atomic::AtomicBool::new(false);
         std::thread::scope(|s| {
+            let _stops = Stops(&stop);
             for file in ["undo.sqlite", "log.sqlite"] {
                 let (path, stop) = (room.at("work").join(file), &stop);
                 s.spawn(move || {
@@ -1129,13 +1170,79 @@ mod tests {
                 drop(opened(room.open("c", "s", "out", None)));
                 for file in ["undo.sqlite", "log.sqlite"] {
                     let db = Db::open(&room.at("out").join(file), false).unwrap();
-                    assert_eq!(db.all("PRAGMA integrity_check", &[]).unwrap(), [[Cell::Text("ok".into())]], "{file} {round}");
+                    assert_eq!(db.all("PRAGMA integrity_check", &[]), Ok(vec![vec![Cell::Text("ok".into())]]), "{file} {round}");
                     let row = &db.all("SELECT coalesce(sum(a), 0), count(*) % 2 FROM t", &[]).unwrap()[0];
                     assert_eq!(row, &[Cell::Int(0), Cell::Int(0)], "{file} {round}");
                 }
             }
-            stop.store(true, std::sync::atomic::Ordering::Relaxed);
         });
+    }
+
+    /// What the copy of `file` holds, after a save during which `meanwhile` is called with each file and the number of blocks read so far.
+    fn saved(room: &Room, vault: &mut Vault, file: &str, meanwhile: impl FnMut(&str, usize) + 'static) -> PathBuf {
+        MEANWHILE.set(Some(Box::new(meanwhile)));
+        let done = vault.save(false);
+        MEANWHILE.set(None);
+        done.unwrap();
+        room.copy("computer", "c");
+        room.copy("stick", "s");
+        drop(opened(room.open("c", "s", "out", None)));
+        room.at("out").join(file)
+    }
+
+    fn logged(room: &Room) -> PathBuf {
+        let path = room.at("work").join("log.sqlite");
+        let db = Db::open(&path, true).unwrap();
+        db.run("PRAGMA journal_mode=WAL", &[]).unwrap();
+        db.run("CREATE TABLE t(a INTEGER PRIMARY KEY, b TEXT)", &[]).unwrap();
+        drop(db);
+        ["wal", "shm"].iter().for_each(|end| drop(fs::remove_file(format!("{}-{end}", path.display())))); // Some systems leave them there.
+        path
+    }
+
+    fn fill(db: &Db, word: &str) {
+        db.run("PRAGMA synchronous=OFF", &[]).unwrap();
+        for n in 0..90 { // One at a time, for a log counts up to the last write that was finished.
+            db.run("INSERT OR REPLACE INTO t VALUES(?, ? || hex(zeroblob(1500)))", &[Cell::Int(n), Cell::Text(word.into())]).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_log_that_begins_anew_while_it_is_read() {
+        let room = Room::new("anew");
+        let mut vault = room.begin(); // It saves once by itself, so what matters comes after that.
+        let path = logged(&room);
+        let db = Db::open(&path, false).unwrap();
+        for word in ["one", "two", "three"] {
+            fill(&db, word); // The log holds three versions of each page,
+        }
+        db.all("PRAGMA wal_checkpoint(PASSIVE)", &[]).unwrap(); // and the database the last one. So the next writer begins the log anew.
+        let mut once = true;
+        let copy = saved(&room, &mut vault, "log.sqlite", move |file, blocks| if file.ends_with("-wal") && blocks == 1 && std::mem::take(&mut once) { fill(&db, "four"); });
+        let copy = Db::open(&copy, false).unwrap();
+        assert_eq!(copy.all("PRAGMA integrity_check", &[]), Ok(vec![vec![Cell::Text("ok".into())]]));
+        let words = copy.all("SELECT DISTINCT substr(b, 1, 3) FROM t", &[]).unwrap();
+        assert!(words == [[Cell::Text("thr".into())]] || words == [[Cell::Text("fou".into())]], "{words:?}"); // One moment, and never a mix of two.
+    }
+
+    #[test]
+    fn a_log_that_comes_after_the_files_were_listed() {
+        let room = Room::new("late");
+        let mut vault = room.begin(); // It saves once by itself, so what matters comes after that.
+        let path = logged(&room);
+        let copy = saved(&room, &mut vault, "log.sqlite", { let mut held = Vec::new(); move |file, _| if file.is_empty() { held.push(Db::open(&path, false).unwrap()); fill(&held[0], "one"); } });
+        assert_eq!(Db::open(&copy, false).unwrap().all("SELECT count(*) FROM t", &[]), Ok(vec![vec![Cell::Int(90)]]));
+    }
+
+    #[test]
+    fn a_file_that_never_stops_growing_ends() {
+        let room = Room::new("grows");
+        let mut vault = room.begin(); // It saves once by itself, so what matters comes after that.
+        room.write("grows.txt", &[b'x'; BLOCK + 5]);
+        let path = room.at("work").join("grows.txt");
+        let mut file = OpenOptions::new().append(true).open(path).unwrap();
+        let copy = saved(&room, &mut vault, "grows.txt", move |_, blocks| if blocks < 500 { file.write_all(&[b'y'; BLOCK]).unwrap(); });
+        assert!(fs::metadata(copy).unwrap().len() <= 3 * BLOCK as u64);
     }
 
     #[test]

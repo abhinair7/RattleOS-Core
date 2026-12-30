@@ -44,7 +44,7 @@ class Case(Shape):
     """A question with its right answer."""
 
     question: str
-    answer: str
+    answer: str = ""  # Empty if the papers don't hold it. Then the right thing is to say so.
     source: str = ""
     kind: Literal["records", "papers"] = "papers"
 
@@ -53,4 +53,4 @@ class Mark(Shape):
     case: Case
     said: str
     right: bool
-    fault: Optional[Literal["not found", "found and ignored", "refused", "held back"]] = None
+    fault: Optional[Literal["not found", "found and ignored", "refused", "held back", "made up"]] = None

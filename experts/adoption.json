@@ -25,12 +25,18 @@
   "Worth it: Write down before the start how long it takes today, how often it goes wrong and what it costs. Measure the same thing the same way after thirty and ninety days, and let Finance do the sum.",
   "What they don’t say: Watch where they copy into a spreadsheet, for that is what is missing. Three customers with the same workaround are a feature, and one is a setting.",
   "Handing over: It is theirs when they fixed a fault without you. Before that they need one owner by name, one page on what to do when it fails, how to switch it off, and a week in which you only watch.",
-  "Coaching colleagues: Bring no slides. Each person brings one task that annoyed them this week, and leaves with it done by their own hands. Do it for forty minutes at the same hour each week, and write down each question that comes twice. Count who still uses it after four weeks, and not who came."
+  "Coaching colleagues: Bring no slides. Each person brings one task that annoyed them this week, and leaves with it done by their own hands. Do it for forty minutes at the same hour each week, and write down each question that comes twice. Count who still uses it after four weeks, and not who came.",
+  "Adopt now or later: Adopt what passed your own cases twice, a month apart, and has a way back. Try what could save hours, with five people and a day on which it ends. Wait with what changes each month or can’t say where your data goes. Put all three on one page with a name and a reason, and change it once a quarter, so that people get their work done in between.",
+  "Really used: Count who still comes after three weeks, and not who signed in once. Ask three who stopped what they do instead, and watch one who stayed. Then look whether the old spreadsheet is still open beside it. Paste who used it and when, and I count it for you.",
+  "A department with agents: Don’t put an agent on each step. Write down what the department owes others, and by when. Strike the steps that exist only because work is passed on, such as copying, chasing and reporting. Then make three piles: what a rule does, what an agent prepares and a person signs, and what stays with people. One person answers for the result. Move one kind of case first, from end to end."
  ],
  "asked": {
   "Worth it": "measure value roi success after launch results baseline",
   "What they don’t say": "feedback voice customer feature request gaps",
   "Handing over": "hand off handoff handover ownership team own",
-  "Coaching colleagues": "coach coaching colleagues office hours training teach ai copilot enablement use"
+  "Coaching colleagues": "coach coaching colleagues office hours training teach ai copilot enablement use",
+  "Adopt now or later": "ai tools adopt wait which new",
+  "Really used": "anybody really use used built people usage",
+  "A department with agents": "whole department work agents redesign team function"
  }
 }

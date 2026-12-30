@@ -35,9 +35,15 @@ def fields(got: Sequence[Mapping[str, Any]], right: Sequence[Mapping[str, Any]])
     return out
 
 
+def only_reads(action: int, *_: Any) -> int:
+    """For SQL that a model wrote: it reads this one database, and opens no other file and changes no setting."""
+    return sqlite3.SQLITE_OK if action in (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE) else sqlite3.SQLITE_DENY
+
+
 def sql(file: Path, said: str, right: str, ordered: bool = False, most: int = 5_000_000) -> str:
     """Why this SQL isn't as good as yours, or nothing if it is. Both only read, and one that runs too long is stopped."""
     with closing(sqlite3.connect(f"{file.resolve().as_uri()}?mode=ro", uri=True)) as db:
+        db.set_authorizer(only_reads)
         def rows(query: str) -> Any:
             left = [most // 1000]
 

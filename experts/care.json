@@ -7,7 +7,7 @@
   "care"
  ],
  "good": "Appointments, claims, staffing and privacy in care",
- "words": "clinics?|dentists?|dental|hospitals?|patients?|nursing homes?|home care|HIPAA|vets?|veterinary",
+ "words": "clinics?|dentists?|dental|hospitals?|patients?|nursing homes?|home care|HIPAA|vets?|veterinary|biotech|life sciences?|antibod(?:y|ies)|gene expression|genomics|immunolog\\w+",
  "never": "Diagnosis and treatment are for clinicians.",
  "covers": [
   "CMPE (MGMA)",
@@ -33,7 +33,10 @@
   "Launch with health data: Before the first real patient, have the vendor agreement signed, a list of who may see what, a log of every look, and a test on made-up patients. Security and Legal say yes before that, not after.",
   "Claims that come back: Sort the refused ones by reason and payer, and begin with the most money. Most start at the front desk: coverage not checked, approval missing, a wrong number. The 837 carries the claim, and the 835 says what was paid and why not. Watch each payer’s last day to appeal.",
   "ABA therapy: Payers mostly want an approval first, with the assessment and the hours. Many sessions are billed in units of 15 minutes, and what is billed must match the signed note and the approved hours. Plan for staff who fall ill and for children who can’t change easily. The credentialed clinician signs each plan.",
-  "A health plan’s own AI: Let it gather, sort and explain, and never refuse. A yes that follows the written rule can go through by itself. Each no is decided by a clinician who read the case, with the reason in words that the member understands. Compare refusals between groups each month, and count how many are overturned on appeal."
+  "A health plan’s own AI: Let it gather, sort and explain, and never refuse. A yes that follows the written rule can go through by itself. Each no is decided by a clinician who read the case, with the reason in words that the member understands. Compare refusals between groups each month, and count how many are overturned on appeal.",
+  "FHIR and OMOP: FHIR passes on the data of one patient, and OMOP puts the data of many hospitals into the same tables with the same codes, so that one study runs everywhere. Keep the code of the source beside the standard one, and count what found no match, for there results go wrong. Say from when to when each person was observed: no entry doesn’t mean healthy.",
+  "What an antibody was tested for: It’s proven for one use and one species. One that works in a Western blot can fail in fixed tissue, where the protein is folded differently. Look for your use, your species and the dilution in its data sheet, and for a test in cells without the target. If your use isn’t there, nobody knows. Then say so, and run a control.",
+  "Cells and mice: A thousand cells of one mouse are one mouse. Average them first, and compare mice, or nearly everything looks real. With three against three an honest test can’t get below 0.10, so take at least four, and better six. Put both groups into each run, for otherwise nobody can tell the treatment from the day. With 20,000 genes at once, correct for that."
  ],
  "first": "Where does it hurt in the office: appointments, claims or staffing?",
  "limits": [
@@ -52,6 +55,9 @@
   "Launch with health data": "phi baa go live hipaa patients",
   "Claims that come back": "claims denied denials refused revenue cycle rcm appeal 835 837 billing",
   "ABA therapy": "aba therapy autism behavior analyst bcba sessions authorization",
-  "A health plan’s own AI": "health plan insurer payer member members ai deny denial refuse automate decisions"
+  "A health plan’s own AI": "health plan insurer payer member members ai deny denial refuse automate decisions",
+  "FHIR and OMOP": "difference omop research cohort study",
+  "What an antibody was tested for": "antibody assay work reagent validated",
+  "Cells and mice": "compare mice cells single-cell genes replicates donors animals"
  }
 }

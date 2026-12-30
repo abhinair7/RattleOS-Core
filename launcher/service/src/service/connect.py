@@ -44,12 +44,15 @@ class SignIn:
 class System:
     def __init__(self, address: str, headers: Union[None, Mapping[str, str], SignIn] = None, seconds: float = 30, tries: int = 4) -> None:
         self.address, self.headers, self.seconds, self.tries = address.rstrip("/") + "/", headers or {}, seconds, tries
+        self.failed, self.rests = 0, 0.0  # After five calls in a row without an answer nobody asks for half a minute. So one system that is down doesn't hold up all others.
 
     def call(self, method: str, path: str, body: Any = None, key: str = "", **query: Any) -> Any:
         """`key` makes a change safe to send again, for systems that know Idempotency-Key. Without it, a change is sent once."""
         url = urljoin(self.address, path.lstrip("/") if "://" not in path else path) + (f"?{urlencode(query)}" if query else "")
         if urlsplit(url).netloc != urlsplit(self.address).netloc:  # A next page elsewhere would get the key to this one.
             raise Refused(0, "That address belongs to another system.")
+        if self.failed >= 5 and time.monotonic() < self.rests:
+            raise Refused(0, "It hasn't answered five times in a row, so it gets half a minute of rest.")
         headers = {"Accept": "application/json", **(self.headers() if isinstance(self.headers, SignIn) else self.headers), **({"Content-Type": "application/json"} if body is not None else {}), **({"Idempotency-Key": key} if key else {})}
         request = Request(url, json.dumps(body).encode() if body is not None else None, headers, method=method)
         again = method in ("GET", "HEAD", "PUT", "DELETE") or bool(key)
@@ -58,21 +61,31 @@ class System:
             try:
                 with urlopen(request, timeout=self.seconds) as answer:
                     raw = answer.read()
+                    self.failed = 0
                     return json.loads(raw) if raw.strip() else None
             except HTTPError as error:
                 if error.code == 429 or (error.code >= 500 and again):
                     told = error.headers.get("Retry-After", "")
                     wait = min(float(told), 60) if told.isdigit() else wait
                     last = Refused(error.code, error.reason)
+                elif error.code >= 500:
+                    self.fails()
+                    raise Refused(error.code, error.read(300).decode("utf-8", "replace")) from error
                 else:
+                    self.failed = 0  # A no is an answer too.
                     raise Refused(error.code, error.read(300).decode("utf-8", "replace")) from error
             except (URLError, TimeoutError, OSError) as error:
                 last = Refused(0, f"No answer: {error}")
                 if not again:
+                    self.fails()
                     raise last from error
             if n + 1 < self.tries:
                 time.sleep(wait)
+        self.fails()
         raise last
+
+    def fails(self) -> None:
+        self.failed, self.rests = self.failed + 1, time.monotonic() + 30
 
     def pages(self, path: str, rows: Place, following: Place, token: str = "", **query: Any) -> Iterator[Dict[str, Any]]:
         """Each row of all pages. `rows` and `following` name the places of the rows and of the next page's address, such as "tickets" and "links.next".

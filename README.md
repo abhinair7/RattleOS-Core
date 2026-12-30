@@ -37,6 +37,9 @@ It opens in your browser with a made-up company to try. An Apple silicon Mac nee
 | **A report**, with "check this against our papers" | Each sentence with the paper and page behind it, or a plain note that the papers say something else or nothing |
 | **The log of a process**, one line for each step | Which step holds everything up, and what those that failed have in common, if it's more than chance |
 | **"Estimate: login 2-3-8 days, export 1-2-5 days"** | A date that you can promise, how often you would be late with the likely numbers, and what to do first |
+| **A sign-in log** | Whether somebody got in by trying, from where, and what they did there |
+| **Lab results with their limits** | What is over, in the same unit, and where “not detected” says nothing |
+| **Who used a tool, and when** | How many still use it after three weeks |
 | **A campaign report** | What to stop, what to raise by a fifth, and where there are too few orders to say |
 | **A job description** | What of it is here already, each point with a sentence to try, and what isn't here |
 | **"Is our agent ready to go live?"** | What is missing first, read from your own settings, and a page for a person to sign |
