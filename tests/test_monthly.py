@@ -45,3 +45,40 @@ class Monthly(unittest.TestCase):
         for invalid in ["a@example.com, b@example.com", "a@example.com\nBcc: b@example.com"]:
             with self.assertRaises(ValueError):
                 monthly.address(invalid)
+
+    def test_missing_sender_blocks_scheduled_output(self):
+        (self.root / "cur/b").write_bytes(self.raw.replace(b"a@", b"b@").replace(b"Dec", b"Nov"))
+        result = monthly.collect(self.root, ["a@example.com", "b@example.com"], "2026-12")
+        self.assertEqual(result["matched"], 1)
+        self.assertEqual(result["missing_senders"], ["b@example.com"])
+        with self.assertRaisesRegex(ValueError, "missing senders"):
+            monthly.publish(result, self.root / "out")
+        self.assertFalse((self.root / "out" / "2026-12.json").exists())
+
+    def test_saved_messages_are_bounded_and_ignore_attachments(self):
+        from base64 import b64encode
+        from email.message import EmailMessage
+        from apps.mailreport import report
+
+        message = EmailMessage()
+        message["From"] = "Analyst <b@example.com>"
+        message["Date"] = "Tue, 1 Dec 2026 23:00:00 -0800"
+        message["Subject"] = "Quality, December"
+        message.set_content('Café check, sample "A"\nTwo units delayed.')
+        message.add_alternative("<b>Hidden HTML</b>", subtype="html")
+        message.add_attachment("Hidden attachment", filename="private.txt")
+        files = [b64encode(raw).decode() for raw in (self.raw, message.as_bytes(), self.raw)]
+        data = monthly.import_messages({"messages": files})
+        self.assertNotIn("Hidden", data["csv"])
+        result = report(dict(data, month="2026-12", senders=["b@example.com", "a@example.com"]))
+        self.assertEqual((result["matched"], result["duplicates"], result["missing_senders"]), (2, 1, []))
+        finding = result["groups"][1]["messages"][0]
+        self.assertIn("Café check", finding["findings"])
+        self.assertEqual(finding["subject"], "Quality, December")
+        self.assertEqual(finding["row"], 3)
+        for bad in ([], [None], ["abc*"], files * 34, files + [b64encode(b"no headers").decode()],
+                    [b64encode(b"From: other@example.com\n" + self.raw).decode()], ["a" * 1333337]):
+            with self.subTest(length=len(bad)), self.assertRaises(ValueError):
+                monthly.import_messages({"messages": bad})
+        with self.assertRaises(ValueError):
+            monthly.import_messages({"messages": files, "path": str(self.root)})

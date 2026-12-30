@@ -97,5 +97,19 @@ function tune(w) {
   }
   w.closed = () => clearTimeout(timer);
   (async () => { try { take(await api('/api/desk/tune')); } catch (e) { return put(h('p', { class: 'none bad' }, e.message)); } if (!run && checked() < d.fewest && rows.length) at = 'questions'; draw(); })();
-  return { show: [tabs, body], update: async () => { if (!d || run?.busy || dirty || body.contains(document.activeElement)) return; try { take(await api('/api/desk/tune')); draw(); } catch { /* The next change asks again. */ } }, go: g => { const k = typeof g === 'string' ? g : g.at; if (TABS[k] && d) go(k); else if (TABS[k]) at = k; } };
+  // A background refresh may return after the user opens a result or starts typing.
+  // Keep the existing controls when nothing changed, including focus and disclosure state.
+  const occupied = () => !d || run?.busy || dirty || body.contains(document.activeElement) ||
+    tabs.contains(document.activeElement) || body.querySelector('details[open]');
+  const update = async () => {
+    if (occupied()) return;
+    const current = d, tab = at, trial = run;
+    try {
+      const next = await api('/api/desk/tune');
+      if (occupied() || d !== current || tab !== at || trial !== run || !w.el.isConnected) return;
+      if (JSON.stringify(next) === JSON.stringify(current)) return;
+      take(next); draw();
+    } catch { /* The next change asks again. */ }
+  };
+  return { show: [tabs, body], update, go: g => { const k = typeof g === 'string' ? g : g.at; if (TABS[k] && d) go(k); else if (TABS[k]) at = k; } };
 }
