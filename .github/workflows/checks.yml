@@ -105,6 +105,8 @@ jobs:
           python3 -m playwright install --with-deps chromium
           python3 -m unittest tests.test_decision_engine tests.test_decision_records
           python3 ci/decision.py --clicks
+          node ci/companion_test.cjs
+          python3 ci/companion.py --clicks
       - name: Retain desktop and mobile screenshots
         if: always()
         uses: actions/upload-artifact@v4

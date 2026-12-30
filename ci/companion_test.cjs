@@ -1,0 +1,13 @@
+const assert = require('node:assert/strict');
+const balances = require('../companion/balances.js');
+const check = s => balances(s, '2026-04-01');
+const one = 'A\tCompany\t2026-03-01\t0.10\topen';
+assert.equal(check(one).total,10);
+assert.equal(check(one.replace('03-01','04-01')).total,0);
+assert.equal(check(one.replace('open','disputed')).open,0);
+assert.equal(check(one.replace('0.10','0.00')).queue.length,0);
+for(const value of ['-1','1e3','1,000','1.233','NaN','0x12','']) assert.throws(()=>check(one.replace('0.10',value)));
+assert.throws(()=>check(one.replace('open','paid')));
+assert.throws(()=>check(one.replace('03-01','02-29')));
+assert.throws(()=>check(one+'\n'+one.toLowerCase()),/Duplicate/);
+assert.equal(check(one+'\n'+one.replace('A','B').replace('0.10','0.20')).total,30);

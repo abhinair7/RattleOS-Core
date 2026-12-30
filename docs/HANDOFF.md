@@ -2,6 +2,10 @@
 
 For whoever goes on from here, a person or an AI with an empty memory. Read this first, then [AGENTS.md](../AGENTS.md) for who has which files, and [PLAN.md](PLAN.md) for the design. Rewrite it whenever a piece of work ends. Last updated on 29 December 2026.
 
+## Browser companion
+
+See [the panel](../companion/README.md) for the offline and extension tests. Keep mailbox content and host permissions outside the panel.
+
 ## Company model preview
 
 Read [the session limits](COMPANY_MODEL.md). Keep examples out of logs, disable background capture and test the installed engine before shipping.
