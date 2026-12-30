@@ -376,6 +376,9 @@ fn minutes(text: &str) -> Option<i64> {
 fn some(pairs: Vec<(&'static str, Option<i64>)>) -> Vec<(&'static str, i64)> { pairs.into_iter().filter_map(|(k, v)| v.map(|v| (k, v))).collect() }
 fn flags(pairs: &[(&'static str, bool)]) -> Vec<&'static str> { pairs.iter().filter(|p| p.1).map(|p| p.0).collect() }
 
+/// Of something whose stock nobody has entered. That isn't a stock of zero.
+const UNTOLD: &str = "nobody has entered how many there are";
+
 fn load(v: &Value, today: i64, now: i64) -> Known {
     let name_of = |table: &str| list(v, table).iter().map(|r| (int(r, "id"), words(r, "name"))).collect::<HashMap<i64, String>>();
     let (customers, products, machines, suppliers, materials) = (name_of("customers"), name_of("products"), name_of("machines"), name_of("suppliers"), name_of("materials"));
@@ -424,8 +427,8 @@ fn load(v: &Value, today: i64, now: i64) -> Known {
             text: vec![("contact", words(c, "contact")), ("email", words(c, "email")), ("phone", words(c, "phone")), ("name", words(c, "name"))], ..Row::default() }
     }).collect());
     all.insert("products", list(v, "products").iter().map(|p| {
-        let (stock, reorder) = (real(p, "stock"), real(p, "reorder"));
-        Row { id: int(p, "id"), name: words(p, "name"), flags: flags(&[("low", stock <= reorder), ("out", stock <= 0.0), ("there", stock > 0.0)]), nums: vec![("stock", stock), ("reorder", reorder), ("price", real(p, "price")), ("value", stock * real(p, "price"))], text: vec![("sku", words(p, "sku")), ("level", format!("{} in stock, reorder at {}", commas(stock), commas(reorder)))], ..Row::default() }
+        let (stock, reorder, told) = (real(p, "stock"), real(p, "reorder"), p["counted"].as_i64() != Some(0));
+        Row { id: int(p, "id"), name: words(p, "name"), flags: flags(&[("low", told && stock <= reorder), ("out", told && stock <= 0.0), ("untold", !told), ("there", stock > 0.0)]), nums: vec![("stock", stock), ("reorder", reorder), ("price", real(p, "price")), ("value", stock * real(p, "price"))], text: vec![("sku", words(p, "sku")), ("level", if told { format!("{} in stock, reorder at {}", commas(stock), commas(reorder)) } else { UNTOLD.into() })], ..Row::default() }
     }).collect());
 
     all.insert("works", list(v, "jobs").iter().map(|j| {
@@ -497,8 +500,8 @@ fn load(v: &Value, today: i64, now: i64) -> Known {
     all.insert("suppliers", list(v, "suppliers").iter().map(|s| Row { id: int(s, "id"), name: words(s, "name"), nums: vec![("open", waiting.get(&int(s, "id")).copied().unwrap_or(0.0))],
         text: vec![("contact", words(s, "contact")), ("email", words(s, "email")), ("phone", words(s, "phone")), ("name", words(s, "name"))], ..Row::default() }).collect());
     all.insert("materials", list(v, "materials").iter().map(|m| {
-        let (stock, reorder) = (real(m, "stock"), real(m, "reorder"));
-        Row { id: int(m, "id"), name: words(m, "name"), flags: flags(&[("low", stock <= reorder), ("out", stock <= 0.0), ("coming", coming.get(&int(m, "id")).is_some_and(|c| *c > 0.0)), ("there", stock > 0.0)]), text: vec![("code", words(m, "code")), ("level", format!("{} {} in stock, reorder at {}", commas(stock), words(m, "unit"), commas(reorder)))],
+        let (stock, reorder, told) = (real(m, "stock"), real(m, "reorder"), m["counted"].as_i64() != Some(0));
+        Row { id: int(m, "id"), name: words(m, "name"), flags: flags(&[("low", told && stock <= reorder), ("out", told && stock <= 0.0), ("untold", !told), ("coming", coming.get(&int(m, "id")).is_some_and(|c| *c > 0.0)), ("there", stock > 0.0)]), text: vec![("code", words(m, "code")), ("level", if told { format!("{} {} in stock, reorder at {}", commas(stock), words(m, "unit"), commas(reorder)) } else { UNTOLD.into() })],
             nums: vec![("stock", stock), ("reorder", reorder), ("cost", real(m, "cost")), ("coming", coming.get(&int(m, "id")).copied().unwrap_or(0.0)), ("value", stock * real(m, "cost"))], ..Row::default() }
     }).collect());
     all.insert("offers", list(v, "offers").iter().enumerate().map(|(i, o)| Row { id: i as i64, name: format!("{} from {}", called(&materials, int(o, "material")), called(&suppliers, int(o, "supplier"))), links: vec![("suppliers", int(o, "supplier")), ("materials", int(o, "material"))],
@@ -1021,7 +1024,28 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
     let mut rows: Vec<&Row> = known.get(s.id)?.iter().filter(|r| holds(r, false)).collect();
     let column = q.date.unwrap_or(s.day);
     if let Some(b) = q.best.as_ref().filter(|b| b.next) { let _ = b; if rows.iter().any(|r| r.day(column).is_some_and(|d| d >= today)) { rows.retain(|r| r.day(column).is_some_and(|d| d >= today)) } }
+    // What nobody has entered isn't none, and it isn't zero either.
+    let mut note = String::new();
+    let shelf = matches!(s.id, "products" | "materials") && (q.pieces || matches!(q.measure, Some("stock" | "value")) || q.flags.iter().any(|f| matches!(f.0, "low" | "out" | "there")) || q.best.as_ref().is_some_and(|b| b.hint.iter().any(|h| *h == "stock")));
+    let late = s.id == "orders" && q.flags.iter().any(|f| *f == ("late", true));
+    if shelf || late {
+        let gap = |r: &&Row| if late { r.is("open") && r.day("due").is_none() } else { r.is("untold") };
+        let all: Vec<&Row> = known[s.id].iter().filter(|r| holds(r, true) && (!late || r.is("open"))).collect();
+        let none = all.iter().filter(|r| gap(r)).count();
+        rows.retain(|r| !gap(r));
+        if none > 0 && none == all.len() {
+            return Some(Answer { text: match (late, none) {
+                (true, 1) => "The open order doesn’t say when it was promised, so I can’t tell whether it is late.".into(), (true, n) => format!("None of the {} open orders says when it was promised, so I can’t tell which are late.", commas(n as f64)),
+                (_, 1) => format!("Nobody has entered how many {} there are.", all[0].name), (_, n) if q.names.is_empty() => format!("Nobody has entered any stock yet, for none of the {} {}.", commas(n as f64), s.many), _ => "Nobody has entered how many of these there are.".into() }, value: None, list: vec![], columns: vec![], of: 0, find: String::new() });
+        }
+        if none > 0 { note = if late { format!(" {} more {} when {} promised.", commas(none as f64), if none == 1 { "open order doesn’t say" } else { "open orders don’t say" }, if none == 1 { "it was" } else { "they were" }) } else { format!(" Nobody has entered the stock of {} {}.", commas(none as f64), if none == 1 { s.one.to_string() } else { format!("other {}", s.many) }) } }
+    }
+    if known[s.id].is_empty() || s.id == "customers" && q.flags.iter().any(|f| f.0 == "owes") && known["invoices"].is_empty() {
+        let (many, more) = match s.id { "sold" => ("orders", ""), "customers" if !known["customers"].is_empty() => ("invoices", ", so I can’t say who owes you money"), "orders" | "invoices" | "products" | "materials" | "customers" | "suppliers" => (s.many, ""), "purchases" | "deliveries" | "offers" | "recipes" | "steps" if q.own => (s.many, ""), "deliveries" | "offers" | "recipes" | "steps" => return None, _ => ("", "") };
+        if !many.is_empty() { return Some(Answer { text: format!("No {many} are in the records yet{more}."), value: None, list: vec![], columns: vec![], of: 0, find: String::new() }) }
+    }
     let done = |text: String, value: Option<f64>, rows: &[&Row]| {
+        let text = text + &note;
         let text = ["pieces", "minutes", "days", "order lines", "stops", "deliveries"].iter().fold(format!(" {text}"), |t, many| t.replace(&format!(" 1 {many}"), &format!(" 1 {}", many.strip_suffix("ies").map_or(many[..many.len() - 1].to_string(), |m| m.to_string() + "y")))).trim_start().to_string();
         let find = q.names.iter().filter(|n| n.1.len() == 1 && known.contains_key(n.0)).find_map(|n| known[n.0].iter().find(|r| r.id == n.1[0]).filter(|_| PEOPLE.contains(&n.0) || matches!(n.0, "products" | "materials" | "machines")).map(|r| r.name.clone())).unwrap_or_default();
         let named = !matches!(s.id, "sold" | "made" | "offers" | "recipes" | "deliveries" | "stops" | "works" | "faults" | "steps");

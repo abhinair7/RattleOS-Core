@@ -37,7 +37,7 @@ def do(desk, body):
         write.writerow([safe(c) for c in raw[0]] + ["What is wrong"])
         write.writerows([safe(c) for c in raw[w["row"] - 1]] + [w["why"]] for w in said["wrong"])
         return {"csv": out.getvalue()}
-    shown = {k: seen[k] for k in ("kind", "lacks", "can", "columns", "total")} | {"window": KINDS.get(seen["kind"])}
+    shown = {k: seen[k] for k in ("kind", "lacks", "can", "columns", "total", "untold")} | {"window": KINDS.get(seen["kind"])}
     if not seen["kind"] or seen["lacks"]:
         return shown
     try:

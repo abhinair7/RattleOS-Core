@@ -13,12 +13,21 @@ from .ontology import near
 def ships(desk, read, money, said=""):
     ready = next((n for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] == "ship"), None)
     if not ready:
+        waits = [o for o in read("orders") if o["status"] == "open"]
+        if not waits:
+            return "No order is open.", [], ""
+        counted = {p["name"] for p in read("products") if p["counted"]}
+        if blind := [o for o in waits if any(line["product"] not in counted for line in o["lines"])]:
+            return (f"Nobody has entered {'any stock yet' if not counted else 'the stock of everything on them'}, so I can’t say which of the {count(len(waits), 'open order')} can go out." if len(blind) == len(waits) else
+                    f"None that I can be sure of. For {len(blind):,} of the {count(len(waits), 'open order')}, nobody has entered the stock."), [], "Count what is on the shelf, or bring in a list of your stock, and I can say it."
         return "No open order can go out yet. Something is missing for each.", [], "An order can go out once every product on it is in stock."
     orders = {o["id"]: o for o in read("orders")}
-    return (f"{count(len(ready['orders']), 'order')} can go out now, worth {money(ready['money'])}.", [(f"Order {i}, {orders[i]['customer']}", money(orders[i]["total"])) for i in ready["orders"]], "Everything on them is in stock.")
+    return (f"{count(len(ready['orders']), 'order')} can go out now, worth {money(ready['money'])}.", [(f"Order {i}, {orders[i]['customer']}", money(orders[i]["total"])) for i in ready["orders"][:20]], "Everything on them is in stock.")
 
 
 def stops(desk, read, money, said="", days=90):
+    if not read("machines"):
+        return "No machines are in the records yet, so I can’t say which one stops.", [], ""
     now = datetime.now()
     since = [s for s in business.run(desk.file, "stops", {}) if s["began"] >= f"{now - timedelta(days):%Y-%m-%d}"]
     if not since:
@@ -38,13 +47,16 @@ def stops(desk, read, money, said="", days=90):
 def late(desk, read, money, said=""):
     due = sorted(((min(line["due"] for line in p["lines"] if line["due"]), p) for p in read("purchases") if p["status"] == "open" and p["late"] and any(line["due"] for line in p["lines"])), key=lambda x: x[0])
     if not due:
-        return "Every open delivery is still on time.", [], ""
+        return "Every open delivery is still on time." if any(p["status"] == "open" for p in read("purchases")) else "No purchase order is open.", [], ""
     first, p = due[0]
     return f"{p['supplier']} is late: purchase order {p['id']} was due {near(first)}." if len(due) == 1 else f"{len(due)} deliveries are late. {p['supplier']} has kept us waiting longest.", [(f"Purchase order {p['id']}, {p['supplier']}", ", ".join(line["material"] for line in p["lines"])) for _, p in due], ""
 
 
 def buy(desk, read, money, said=""):
-    low = [m for m in read("materials") if m["low"]]
+    all_ = read("materials")
+    low, blind = [m for m in all_ if m["low"]], sum(not m["counted"] for m in all_)
+    if not all_ or blind == len(all_):
+        return f"{'Nobody has entered any stock of materials yet' if all_ else 'No materials are in the records yet'}, so I can’t say what has to be ordered.", [], "A list of your materials with what is in stock puts that right." if all_ else ""
     need, coming = [m for m in low if not m["on_order"]], [m for m in low if m["on_order"]]
     if not need:
         return "Nothing has to be ordered now." + (f" {count(len(coming), 'material')} {'runs' if len(coming) == 1 else 'run'} low, and more is on its way." if coming else ""), [], ""
@@ -56,6 +68,7 @@ NEEDS = {  # What needs somebody, as something to do.
     "ship": lambda n: f"Send out {'order' if len(n['orders']) == 1 else 'orders'} {listed(n['orders'])}", "owed": lambda n: f"Ask {n['customer']} for {'invoice' if len(n['invoices']) == 1 else 'invoices'} {listed(sorted(n['invoices']))}",
     "delivery": lambda n: f"Call {n['supplier']} about purchase order {n['purchase']}", "missing": lambda n: f"Find what is missing for order {listed(n['orders'])} of {n['customer']}", "part": lambda n: f"Order {n['material']}",
     "stopped": lambda n: f"Get {n['machine']} running: {n['reason'][:1].lower()}{n['reason'][1:]}", "decide": lambda n: f"Decide: {n['title']}",
+    "promised": lambda n: f"Send out order {n['orders'][0]}, which was promised for {near(n['since']).removeprefix('on ')}" if len(n["orders"]) == 1 else f"Look at the {len(n['orders']):,} open orders that are past the day they were promised",
 }
 
 
@@ -94,6 +107,11 @@ def earned(desk, read, money, said=""):
     months = [(now.year - (now.month - 1 - i < 0), (now.month - 1 - i) % 12 + 1) for i in range(6)]
     sums = [tuple(sum(b["total"] for b in bills if str(b[k] or "").startswith(f"{y}-{m:02d}")) for k in ("day", "paid")) for y, m in months]
     name = lambda i: f"{datetime(*months[i], 1):%B}"  # noqa: E731
+    if not bills:
+        ordered = [sum(o["total"] for o in read("orders") if o["status"] != "cancelled" and o["day"].startswith(f"{y}-{m:02d}")) for y, m in months]
+        at = 1 if "last month" in said else 0
+        return ("No invoices are in the records yet, so I can’t say what came in." + (f" The orders of {name(at)} come to {money(ordered[at])}{' so far' if not at else ''}." if any(ordered) else ""),
+                [("Month", "Ordered"), *((name(i), money(n)) for i, n in enumerate(ordered))] if any(ordered) else [], "Cancelled orders are left out." if any(ordered) else "")
     if not any(any(s) for s in sums):
         return "Nothing was invoiced in the last six months.", [], ""
     at = 1 if "last month" in said else 0
@@ -104,6 +122,8 @@ def earned(desk, read, money, said=""):
 def behind(desk, read, money, said=""):
     rows = [(f"Work order {j['id']}", "late") for j in read("work_orders") if j["status"] == "late"] + [(f"Purchase order {p['id']}, {p['supplier']}", "not delivered") for p in read("purchases") if p["status"] == "open" and p["late"]]
     rows += [(f"Invoice {b['id']}, {b['customer']}", money(b["total"])) for b in read("invoices") if b["status"] in ("late", "overdue")]
+    today_ = f"{datetime.now():%Y-%m-%d}"
+    rows += [(f"Order {o['id']}, {o['customer']}", f"promised for {near(o['due']).removeprefix('on ')}") for o in read("orders") if o["status"] == "open" and o["due"] and o["due"] < today_]
     return (f"{count(len(rows), 'thing')} {'is' if len(rows) == 1 else 'are'} late.", rows[:8], "") if rows else ("Nothing is late.", [], "")
 
 

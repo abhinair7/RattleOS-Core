@@ -8,6 +8,8 @@ use std::collections::HashMap;
 
 struct Word { at: usize, end: usize, form: String, big: bool }
 
+/// A word that begins more names than this is what the things are, as in "Customer 0015", and calls none of them.
+const MANY: usize = 20;
 const DIGITS: [&str; 13] = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
 
 fn split(text: &str) -> Vec<Word> {
@@ -45,6 +47,7 @@ pub fn find(text: &str, names: &[(String, String)]) -> Vec<Value> {
         }).collect();
         let Some(&(most, whole, _)) = found.iter().max() else { at += 1; continue };
         found.retain(|f| (f.0, f.1) == (most, whole));
+        if !whole && found.len() > MANY { at += 1; continue }
         let words = &text[said[at].at..said[at + most - 1].end];
         let mut kinds: Vec<&str> = Vec::new();
         for f in &found { if !kinds.contains(&names[f.2].0.as_str()) { kinds.push(&names[f.2].0) } }
@@ -78,5 +81,8 @@ mod tests {
         // An everyday word isn't a firm, and half of a name isn't the thing.
         assert_eq!(of("ship the first order to them, the star is broken, titanium is dear"), Vec::<String>::new());
         assert_eq!(of("Größe 12 für Mill 1"), ["Mill 1: machine Mill 1"]);
+        let many: Vec<(String, String)> = (0..500).map(|n| ("customer".to_string(), format!("Customer {n:04}x"))).collect();
+        assert!(find("Which customers are in there twice?", &many).is_empty(), "a word that all share is no name");
+        assert_eq!(find("Call Customer 0007x", &many).len(), 1);
     }
 }

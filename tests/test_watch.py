@@ -63,8 +63,11 @@ class Watching(unittest.TestCase):
         for question in ("Which contracts in Tulsa end in the next 60 days?", "Which contracts are profitable?", "Which contracts did Ray sign?"):
             self.assertEqual(self.ask(question), [], question)
 
-    def test_the_records_go_first(self):
-        self.assertEqual(self.ask("How many customers do we have?")[0]["window"], "customers")
+    def test_the_records_go_first_once_they_hold_any(self):
+        self.assertEqual(self.ask("How many customers do we have?")[0]["window"], "bases", "an empty list says nothing, and the contracts name customers")
+        business.run(self.desk.file, "add_customer", {"name": "Rudy's Diner"})
+        said = self.ask("How many customers do we have?")[0]
+        self.assertEqual((said["window"], said["value"]), ("customers", 1))
 
     def test_a_table_on_a_server_is_not_asked(self):
         with patch.object(self.desk.bases, "away", return_value={"server": 1}):

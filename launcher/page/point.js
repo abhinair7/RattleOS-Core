@@ -17,8 +17,8 @@ const FACE = {
   purchase: r => [`Purchase order ${r.id}`, `${r.supplier}, ${money(r.total)}, ${{ open: 'on its way', received: 'arrived', cancelled: 'cancelled' }[r.status]}`, stuff(r.lines[0]?.material || '')],
   customer: r => [r.name, [r.contact, r.owes ? `owes ${money(r.owes)}` : 'owes nothing'].filter(Boolean).join(', '), '/art/objects/badge.webp'],
   supplier: r => [r.name, r.contact || 'Supplier', '/art/objects/badge.webp'],
-  product: r => [r.name, `${r.stock.toLocaleString()} in stock, ${money(r.price)} each`, good(r.name)],
-  material: r => [r.name, `${r.stock.toLocaleString()} ${r.unit} in stock`, stuff(r.name)],
+  product: r => [r.name, `${r.counted ? `${r.stock.toLocaleString()} in stock` : 'Not counted yet'}, ${money(r.price)} each`, good(r.name)],
+  material: r => [r.name, r.counted ? `${r.stock.toLocaleString()} ${r.unit} in stock` : 'Not counted yet', stuff(r.name)],
   machine: r => [r.name, r.stopped ? `Stopped: ${r.stopped}` : r.job ? `${r.job.product}, ${r.job.good} of ${r.job.quantity} made` : 'Free', photo('machines', `${r.name} ${r.kind}`) || '/art/objects/gear.webp'],
 };
 

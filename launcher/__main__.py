@@ -754,6 +754,13 @@ def known(page):
     return "".join(f" 'sha256-{base64.b64encode(hashlib.sha256(x).digest()).decode()}'" for x in re.findall(rb"<script>(.*?)</script>", page, re.S))
 
 
+def words(error):
+    """What went wrong, as a person can read it."""
+    if isinstance(error, sqlite3.OperationalError) and "locked" in str(error):
+        return "Mellobell is still busy with something else. Try again in a moment."
+    return str(error)
+
+
 class Server(ThreadingHTTPServer):
     def handle_error(self, request, client_address):
         """A browser that closes a page in the middle of an answer is no fault, so it leaves nothing in the terminal. Anything else does."""
@@ -899,7 +906,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(401, {"error": "Not allowed."})
             return self.reply(200, panel.answer(body))
         except ValueError as error:
-            return self.reply(400, {"error": str(error)})
+            return self.reply(400, {"error": words(error)})
         except (OSError, sqlite3.Error):
             return self.reply(500, {"error": "The records can’t be read right now."})
 
@@ -995,7 +1002,7 @@ class Handler(BaseHTTPRequestHandler):
             except LookupError:
                 return self.reply(404, {"error": "Not found."})
             except (OSError, ValueError, RuntimeError, EOFError, sqlite3.Error) as error:
-                return self.reply(503, {"error": f"The desktop couldn't read its records. {error}"})
+                return self.reply(503, {"error": f"The desktop couldn't read its records. {words(error)}"})
         if path == "/api/scan":
             try:
                 return self.reply(200, scan())
@@ -1076,7 +1083,7 @@ class Handler(BaseHTTPRequestHandler):
             EOFError,
             sqlite3.Error,
         ) as error:
-            return self.reply(400, {"error": str(error)})
+            return self.reply(400, {"error": words(error)})
         self.reply(404, {"error": "Not found."})
 
 

@@ -18,7 +18,7 @@ FIRM = re.compile(r"\b(inc|incorporated|ltd|limited|llc|gmbh|corp|corporation|co
 
 # What can be wrong in records that are intact: [name, what to do, app, where in it, SQL that lists the records].
 RULES = (
-    ("Shipped without an invoice", "Nobody was billed for these.", "orders", "Shipped", "SELECT 'Order ' || id FROM orders WHERE status='shipped' AND id NOT IN (SELECT sale FROM invoices)"),
+    ("Shipped without an invoice", "Nobody was billed for these.", "orders", "Shipped", "SELECT 'Order ' || id FROM orders WHERE status='shipped' AND EXISTS(SELECT 1 FROM invoices) AND id NOT IN (SELECT sale FROM invoices)"),
     ("Orders open for over 30 days", "Ship or cancel them.", "orders", "To ship", "SELECT 'Order ' || id FROM orders WHERE status='open' AND day<:month"),
     ("Invoices over 30 days late", "Call the customer.", "invoices", "Overdue", "SELECT 'Invoice ' || id FROM invoices WHERE paid IS NULL AND due<:month"),
     ("Stops that began over a day ago", "Is the machine really still down?", "production", None, "SELECT m.name FROM stops s JOIN machines m ON m.id=s.machine WHERE s.ended IS NULL AND s.began<:yesterday"),

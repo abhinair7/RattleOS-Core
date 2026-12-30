@@ -18,9 +18,9 @@ def gather(db):
     from . import business  # Machines and their state are defined there.
     table = lambda name, columns: rows(db, f"SELECT {columns} FROM {name}")  # noqa: E731
     return {
-        "customers": table("customers", "id,name,contact,email,phone"), "products": table("products", "id,sku,name,price,stock,reorder"), "orders": table("orders", "id,customer,day,status,shipped,due,reference"),
+        "customers": table("customers", "id,name,contact,email,phone"), "products": table("products", "id,sku,name,price,stock,reorder,counted"), "orders": table("orders", "id,customer,day,status,shipped,due,reference"),
         "lines": table("lines", "id,sale,product,quantity,price"), "invoices": table("invoices", "id,sale,day,due,tax,total,paid"), "machines": business.OPERATIONS["machines"][0](db), "jobs": table("jobs", "id,product,machine,quantity,good,scrap,due,finished"),
-        "stops": table("stops", "id,machine,reason,began,ended"), "made": table("made", "id,product,day,good,scrap"), "suppliers": table("suppliers", "id,name,contact,email,phone"), "materials": table("materials", "id,code,name,unit,cost,stock,reorder"),
+        "stops": table("stops", "id,machine,reason,began,ended"), "made": table("made", "id,product,day,good,scrap"), "suppliers": table("suppliers", "id,name,contact,email,phone"), "materials": table("materials", "id,code,name,unit,cost,stock,reorder,counted"),
         "offers": table("offers", "supplier,material,price,days,least,pack"), "recipes": table("recipes", "product,material,quantity"), "purchases": table("purchases", "id,supplier,day,status"), "purchase_lines": table("purchase_lines", "id,purchase,material,quantity,price,due"),
         "receipts": rows(db, "SELECT line, sum(good) good, sum(bad) bad, max(day) last FROM receipts GROUP BY line"),
         "decisions": business.OPERATIONS["decisions"][0](db), "steps": rows(db, "SELECT id, product, place, name, machine, each FROM steps WHERE gone=''"),
@@ -53,7 +53,8 @@ def everywhere(file, near, question, tables=lambda text: []):
     with closing(business.connect(file)) as db:
         said = ask(db, question)
     places = near(question) if " " in question else []
-    said["answers"] = said["answers"] or tables(question)
+    if not any(a["of"] or a["value"] is not None for a in said["answers"]):  # Nothing of the kind was entered here. A table of their own may hold it.
+        said["answers"] = tables(question) or said["answers"]
     if said["answers"]:  # Then the documents only add what has all of the question, and two words are too few to tell.
         places = [p for p in places if not p["missing"] and p["of"] > 2]
     return {"text": question, "records": said["answers"], "read": said.get("read", []), "unknown": said["missed"], "documents": places, "question": bool(QUESTION.match(question))}

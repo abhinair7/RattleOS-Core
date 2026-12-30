@@ -56,7 +56,12 @@ CREATE INDEX lines_of ON lines(sale);
 CREATE INDEX jobs_for ON jobs(sale);
 CREATE INDEX steps_of ON steps(product);
 """
-MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE, WANTED, facts.SCHEMA)  # Only ever add to the end. A step that shipped never changes.
+# Whether somebody ever said how many there are. A product that came in with an order has a stock that nobody knows, and not one of zero.
+COUNTED = "".join(f"""
+ALTER TABLE {name} ADD COLUMN counted INTEGER NOT NULL DEFAULT 1;
+CREATE TRIGGER {name}_counted AFTER UPDATE OF stock ON {name} WHEN NEW.counted=0 AND OLD.counted=0 BEGIN UPDATE {name} SET counted=1 WHERE id=NEW.id; END;
+""" for name in ("products", "materials"))
+MIGRATIONS = (SCHEMA, store.LOG, supply.SCHEMA, supply.TERMS, KEPT, before.SCHEMA, recall.SCHEMA, decisions.SCHEMA, making.SCHEMA, SURE, WANTED, facts.SCHEMA, COUNTED)  # Only ever add to the end. A step that shipped never changes.
 
 
 def connect(path):
@@ -86,7 +91,7 @@ CREATE TEMP VIEW purchases AS SELECT id, supplier, day, status, CASE WHEN names_
 CREATE TEMP VIEW purchase_lines AS SELECT * FROM main.purchase_lines WHERE purchase IN (SELECT id FROM temp.purchases);
 CREATE TEMP VIEW receipts AS SELECT * FROM main.receipts WHERE line IN (SELECT id FROM temp.purchase_lines);
 CREATE TEMP VIEW materials AS SELECT id, code, name, unit, CASE WHEN id IN (SELECT material FROM main.offers WHERE supplier NOT IN (SELECT id FROM temp.suppliers)
-    UNION SELECT material FROM main.purchase_lines WHERE purchase NOT IN (SELECT id FROM temp.purchases)) THEN 0 ELSE cost END AS cost, stock, reorder FROM main.materials;
+    UNION SELECT material FROM main.purchase_lines WHERE purchase NOT IN (SELECT id FROM temp.purchases)) THEN 0 ELSE cost END AS cost, stock, reorder, counted FROM main.materials;
 """ + decisions.VEIL + making.VEIL + facts.VEIL
 
 
@@ -243,8 +248,8 @@ def products(db, search="", low_only=False):
     search = text(search, "Search", needed=False)
     look = lambda parts: rows(
         db,
-        f"""SELECT *, stock<=reorder low FROM products
-        WHERE {' AND '.join(["instr(lower(name||' '||sku), lower(?))"] * len(parts))} AND (stock<=reorder OR NOT ?) ORDER BY name""",
+        f"""SELECT *, counted AND stock<=reorder low FROM products
+        WHERE {' AND '.join(["instr(lower(name||' '||sku), lower(?))"] * len(parts))} AND (counted AND stock<=reorder OR NOT ?) ORDER BY name""",
         *parts,
         bool(low_only),
     )
@@ -328,7 +333,8 @@ def stops(db, machine=""):
 def pegged(db):
     """What each open order still waits for. The one that is wanted first takes from stock first, then the oldest, and then from what is
     being made, soonest first."""
-    stock = {product["name"]: product["stock"] for product in products(db)}
+    held = products(db)
+    stock, unknown = {product["name"]: product["stock"] for product in held}, {product["name"] for product in held if not product["counted"]}
     coming = {}
     for job in work_orders(db, open_only=True):
         coming.setdefault(job["product"], []).append(dict(job, left=job["quantity"] - job["good"]))
@@ -338,6 +344,8 @@ def pegged(db):
         for line in order["lines"]:
             need[line["product"]] = need.get(line["product"], 0) + line["quantity"]
         for name, count in need.items():
+            if name in unknown:  # Nobody knows whether it lacks this, so it is neither ready nor short.
+                continue
             here = min(count, stock.get(name, 0))
             stock[name] = stock.get(name, 0) - here
             short, made = count - here, []
@@ -351,7 +359,7 @@ def pegged(db):
                     missing -= part
                     made.append({"work_order": job["id"], "machine": job["machine"], "quantity": part, "due": job["due"], "late": job["status"] == "late"})
             waits.append({"product": name, "short": short, "coming": made, "missing": missing})
-        out.append({"order": order["id"], "customer": order["customer"], "day": order["day"], "total": order["total"], "waits": waits})
+        out.append({"order": order["id"], "customer": order["customer"], "day": order["day"], "total": order["total"], "due": order["due"], "waits": waits, "unknown": sorted(unknown & need.keys())})
     return out
 
 
@@ -377,9 +385,14 @@ def needs(db, plan=None):
     for order in plan:
         if any(w["missing"] for w in order["waits"]):
             add("missing", [order], customer=order["customer"], since=order["day"])
-    ready = [o for o in plan if not o["waits"]]
+    ready = [o for o in plan if not o["waits"] and not o["unknown"]]
     if ready:
         add("ship", ready, since=ready[0]["day"])
+    # Promised for a day that is over, and nothing above says so already.
+    said, today = {o for n in out for o in n["orders"]}, date.today().isoformat()
+    promised = sorted((o for o in plan if o["due"] and o["due"] < today and o["order"] not in said), key=lambda o: (o["due"], o["order"]))
+    if promised:
+        add("promised", promised, since=promised[0]["due"])
     # Work that lacks a material that nobody ordered, or that waits for a delivery that is overdue.
     for one in supply.starved(db):
         add(one["kind"], waiting(lambda c, held=one["jobs"]: c["work_order"] in held), **{k: v for k, v in one.items() if k != "kind"})
@@ -389,7 +402,7 @@ def needs(db, plan=None):
     for product in products(db, low_only=True):
         if product["name"] not in made:
             add("low", [], product=product["name"], since="")
-    return sorted(out, key=lambda n: (-n["money"], ["stopped", "delivery", "part", "late", "missing", "owed", "ship", "decide", "low"].index(n["kind"]), n["since"]))
+    return sorted(out, key=lambda n: (-n["money"], ["stopped", "delivery", "part", "late", "missing", "promised", "owed", "ship", "decide", "low"].index(n["kind"]), n["since"]))
 
 
 def summary(db):
@@ -497,17 +510,18 @@ def ship_order(db, order):
         raise Refused(f"Order {sale['id']} is already {sale['status']}.")
     needed = rows(
         db,
-        """SELECT p.id, p.name, p.stock, sum(l.quantity) quantity FROM lines l JOIN products p ON p.id=l.product
+        """SELECT p.id, p.name, p.stock, p.counted, sum(l.quantity) quantity FROM lines l JOIN products p ON p.id=l.product
         WHERE l.sale=? GROUP BY p.id""",
         sale["id"],
     )
-    short = [f"{row['name']} (needs {row['quantity']}, has {row['stock']})" for row in needed if row["stock"] < row["quantity"]]
+    short = [f"{row['name']} (needs {row['quantity']}, has {row['stock']})" for row in needed if row["counted"] and row["stock"] < row["quantity"]]
     if short:
         raise Refused(f"There isn't enough stock: {', '.join(short)}.")
-    for row in needed:
+    counted = [row for row in needed if row["counted"]]
+    for row in counted:
         db.execute("UPDATE products SET stock=stock-? WHERE id=?", (row["quantity"], row["id"]))
     db.execute("UPDATE orders SET status='shipped', shipped=? WHERE id=?", (date.today().isoformat(), sale["id"]))
-    return {"done": f"Order {sale['id']} is shipped, and its products are out of stock counts."}
+    return {"done": f"Order {sale['id']} is shipped{', and its products are out of stock counts' if counted else ''}."}
 
 
 def cancel_order(db, order):

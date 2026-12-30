@@ -90,7 +90,7 @@ def facts(desk, reads, about, veil=False):
             continue
         rows = read(desk.file, name, {})
         if about:
-            near = [r for r in rows if any(thing in json.dumps(r, ensure_ascii=False) for thing in about)]
+            near = [r for r in rows if (said := json.dumps(r, ensure_ascii=False)) and any(thing in said for thing in about)]
             if not near:
                 continue
             rows = near

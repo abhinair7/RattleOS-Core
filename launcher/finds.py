@@ -54,7 +54,7 @@ def finds(desk, read, money, today=None):
             want[line["product"]] += line["quantity"]
     price = {p["name"]: p for p in products}
     for name, n in want.items():
-        if (p := price.get(name)) and n > p["stock"]:
+        if (p := price.get(name)) and p["counted"] and n > p["stock"]:
             out.append(find(f"short:{name}", "stock", (n - p["stock"]) * p["price"], {"product", "order", "job"}, {name}, f"{n} of {name} are ordered and {p['stock']} are there.", f"{n - p['stock']} have to be made or bought before all of it can go out."))
     # What one of a product takes in material, against what it sells for.
     takes = defaultdict(float)

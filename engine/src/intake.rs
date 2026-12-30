@@ -195,8 +195,10 @@ pub fn look(text: &str, hint: &str) -> Result<Value, String> {
 /* A file from another program, whose headings say what each column means for the company's records. */
 
 /// What a heading can mean, with the wordings that programs use. The first that fits wins, and an exact wording goes before a loose one.
-const MEANS: [(&str, &str); 28] = [
-    ("came", "received|received date|date received|received on|receipt date|arrived|arrived on|delivered|delivered on|actual date"),
+const MEANS: [(&str, &str); 30] = [
+    ("state", "status|order status|fulfillment status|fulfilment status|shipping status|delivery status|order state|state"),
+    ("left", "shipped on|shipped date|date shipped|shipped at|dispatched|dispatched on|dispatched at|dispatch date|sent on|left on|fulfilled on|fulfilled at"),
+    ("came", "received|received date|date received|received on|receipt date|arrived|arrived on|delivered|delivered on|delivered at|delivered date|date delivered|actual delivery|actual delivery date|actual date"),
     ("good", "received qty|qty received|quantity received|received quantity|arrived qty|good|good qty"),
     ("bad", "rejected|rejected qty|qty rejected|rejected quantity|bad|returned qty"),
     ("batch", "batch|batch no|batch number|lot|lot no|lot number|heat|heat no|charge"),
@@ -206,7 +208,7 @@ const MEANS: [(&str, &str); 28] = [
     ("code", "part no|part number|part|sku|item no|item number|item code|product code|product number|code|article|article no|material number|material no|pn|p n"),
     ("product", "product|product name|description|part description|item description|part name|item name|item|model"),
     ("quantity", "qty|quantity|order qty|order quantity|ordered|qty ordered|open qty|pieces|pcs|units"),
-    ("due", "due|due date|need by|needed by|required|required date|required by|ship date|promised|promise date|delivery date|deadline|wanted by|requested date"),
+    ("due", "due|due date|need by|needed by|required|required date|required by|ship date|promised|promise date|delivery date|deadline|wanted by|requested date|estimated delivery|estimated delivery date|expected delivery|expected delivery date|expected|expected date|expected on|promised by|promised on|deliver by|eta"),
     ("day", "order date|ordered on|ordered|date ordered|po date|entered|created|date"),
     ("price", "price|unit price|sale price|sales price|sell price|list price|price each"),
     ("cost", "cost|unit cost|std cost|standard cost|average cost"),
@@ -227,7 +229,7 @@ const MEANS: [(&str, &str); 28] = [
 ];
 /// What tells each kind of file, what it needs beside that, and what it may have. The first that is told is taken.
 const FILES: [(&str, &[&str], &[&str], &[&str]); 7] = [
-    ("orders", &["customer", "quantity", "product|code"], &[], &["order", "due", "day", "price", "machine", "place", "step", "setup", "each"]),
+    ("orders", &["customer", "quantity", "product|code"], &[], &["order", "state", "left", "due", "day", "price", "machine", "place", "step", "setup", "each"]),
     ("steps", &["product|code", "machine", "each"], &[], &["place", "step", "setup", "kind"]),
     ("purchases", &["supplier", "quantity", "product|code"], &["day", "due"], &["order", "price", "cost", "came", "good", "bad", "batch"]),
     ("products", &["product|code", "price|stock|reorder"], &[], &[]),
@@ -235,16 +237,29 @@ const FILES: [(&str, &[&str], &[&str], &[&str]); 7] = [
     ("suppliers", &["supplier", "email|phone|contact"], &[], &["contact", "email", "phone"]),
     ("machines", &["machine"], &[], &["kind", "rate"]),
 ];
-const WHENS: [&str; 3] = ["due", "day", "came"];
+const WHENS: [&str; 4] = ["due", "day", "came", "left"];
 const NUMBERS: [&str; 10] = ["quantity", "price", "cost", "stock", "reorder", "rate", "setup", "each", "good", "bad"];
 /// How the values of a column with this meaning are read.
 fn holds(key: &str) -> &'static str { if WHENS.contains(&key) { "date" } else if NUMBERS.contains(&key) { "number" } else { "text" } }
+
+/// What another program calls the state of an order, as one of the three that an order has here. None for a word that settles nothing:
+/// "invoiced" is before the parcel leaves in one program and after it in the next.
+fn state(said: &str) -> Option<&'static str> {
+    const STATES: [(&str, &str); 3] = [
+        ("open", "open|new|pending|processing|in process|in progress|created|placed|received|approved|confirmed|accepted|released|planned|paid|unshipped|not shipped|unfulfilled|partial|partially shipped|partially fulfilled|on hold|hold|waiting|backorder|backordered|back order|to ship|ready to ship|ready|in production|picking|picked|packing|packed"),
+        ("shipped", "shipped|delivered|complete|completed|closed|done|fulfilled|dispatched|sent|in transit|on its way|out for delivery|returned"),
+        ("cancelled", "cancelled|canceled|void|voided|called off|rejected|declined"),
+    ];
+    let said = plain(said);
+    STATES.iter().find(|s| s.1.split('|').any(|w| w == said)).map(|s| s.0)
+}
 
 /// The meaning of every heading: exact wordings first, then those that begin with one. "Ordered" can be a date or a number of pieces,
 /// so the values have a say too.
 fn meanings(heads: &[String], columns: &[Vec<&str>], given: &Map<String, Value>) -> Vec<Option<&'static str>> {
     let suits = |i: usize, key: &str| {
         let some: Vec<&str> = columns[i].iter().filter(|v| !v.is_empty()).take(100).copied().collect();
+        if key == "state" { return some.iter().filter(|v| state(v).is_some()).count() * 2 > some.len() } // Of a customer, it is where they live.
         as_kind(holds(key), &some, "month").is_none_or(|r| r.odd.len() * 2 <= some.len())
     };
     let mut out: Vec<Option<&'static str>> = vec![None; heads.len()];
@@ -295,6 +310,8 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let mostly = |f: &(&str, &[&str], &[&str], &[&str])| ["orders", "steps", "purchases"].contains(&f.0) || full.iter().filter(|&&i| means[i].is_some_and(|k| f.1.iter().chain(f.3).any(|n| n.split('|').any(|x| x == k)))).count() * 2 >= full.len();
     let kind = wanted.or_else(|| FILES.iter().find(|f| fits(f)).filter(|f| mostly(f)).map(|f| f.0));
     let file = FILES.iter().find(|f| Some(f.0) == kind);
+    // An order that was delivered has left. "Received" may be the day when the order came in, so only the word "delivered" says it.
+    if kind == Some("orders") && !named(&means, "left") { if let Some(i) = means.iter().position(|m| *m == Some("came")).filter(|&i| plain(&heads[i]).contains("deliver")) { means[i] = Some("left") } }
     let uses = |key: &str| file.is_some_and(|f| f.1.iter().any(|n| n.split('|').any(|k| k == key)) || f.2.contains(&key) || f.3.contains(&key));
     let mut held: Vec<Map<String, Value>> = vec![Map::new(); rows.len()];
     let (mut shown, mut odd) = (vec![], vec![]);
@@ -307,11 +324,13 @@ pub fn run(given: &Value) -> Result<Value, String> {
                 for (r, why) in &read.odd { odd.push(json!({"row": r + 2, "column": head.trim(), "value": values[*r].chars().take(60).collect::<String>(), "why": why})) }
                 if read.open { column["open"] = json!(read.first) }
             }
+            let known: Vec<Option<&str>> = if key == "state" { values.iter().map(|v| state(v)).collect() } else { vec![] };
+            if key == "state" && !named(&means, "left") { for (r, v) in values.iter().enumerate().filter(|(r, v)| !v.is_empty() && known[*r].is_none()) { odd.push(json!({"row": r + 2, "column": head.trim(), "value": v.chars().take(60).collect::<String>(), "why": "that doesn’t say whether the order has left. Write open, shipped or cancelled."})) } }
             let (times, unit) = time(head, key);
             let timed = key == "setup" || key == "each";
             if timed { column["unit"] = json!(unit) }
             for (r, row) in held.iter_mut().enumerate() {
-                let cell = match &read { Some(read) => read.cells[r].clone(), None => (!values[r].is_empty()).then(|| values[r].to_string()) };
+                let cell = match &read { _ if key == "state" => known[r].map(String::from), Some(read) => read.cells[r].clone(), None => (!values[r].is_empty()).then(|| values[r].to_string()) };
                 if let Some(cell) = cell { row.insert(key.into(), if timed { json!((cell.parse::<f64>().unwrap_or(0.0) * times * 100.0).round() / 100.0) } else { json!(cell) }); }
             }
         }
@@ -320,7 +339,8 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let lacks: Vec<&str> = file.map_or(vec![], |f| f.1.iter().chain(f.2).filter(|n| !named(&means, n)).copied().collect());
     let raw = if given["raw"] == json!(true) { json!(lines) } else { Value::Null };
     let can: Vec<&str> = file.map_or(vec![], |f| f.1.iter().chain(f.2).chain(f.3).flat_map(|n| n.split('|')).collect());
-    Ok(json!({"raw": raw, "can": can, "kind": kind, "lacks": lacks, "columns": shown, "odd": odd, "rows": held.into_iter().enumerate().filter(|(_, r)| !r.is_empty()).map(|(i, r)| json!([i + 2, r])).collect::<Vec<_>>(), "total": rows.len()}))
+    let untold = kind == Some("orders") && !named(&means, "state|left"); // Then every order counts as open, and that has to be said.
+    Ok(json!({"raw": raw, "can": can, "untold": untold, "kind": kind, "lacks": lacks, "columns": shown, "odd": odd, "rows": held.into_iter().enumerate().filter(|(_, r)| !r.is_empty()).map(|(i, r)| json!([i + 2, r])).collect::<Vec<_>>(), "total": rows.len()}))
 }
 
 #[cfg(test)]
@@ -329,6 +349,21 @@ mod tests {
 
     fn read(kind: &str, values: &[&str]) -> (Vec<Option<String>>, usize) { let r = as_kind(kind, values, "month").unwrap(); (r.cells, r.odd.len()) }
     fn some(all: &[&str]) -> Vec<Option<String>> { all.iter().map(|s| Some(s.to_string())).collect() }
+
+    #[test]
+    fn an_order_that_has_left_is_not_open() {
+        let said = run(&json!({"csv": "Order,Customer,SKU,Qty,Status,Estimated delivery,Delivered on\n1,Ana,P,1,delivered,2026-12-01,2026-11-30\n2,Ben,P,1,canceled,2026-12-01,\n3,Cy,P,1,invoiced,2026-12-04,\n4,Di,P,1,In Transit,2026-12-04,\n"})).unwrap();
+        assert_eq!((&said["kind"], &said["untold"], &said["odd"]), (&json!("orders"), &json!(false), &json!([])));
+        let of = |k: &str| said["rows"].as_array().unwrap().iter().map(|r| r[1][k].clone()).collect::<Vec<_>>();
+        assert_eq!(of("state"), [json!("shipped"), json!("cancelled"), Value::Null, json!("shipped")]);
+        assert_eq!((of("left")[0].clone(), of("due")[2].clone()), (json!("2026-11-30"), json!("2026-12-04")));
+        // Without a day that settles it, a word that nobody knows is asked about.
+        let odd = run(&json!({"csv": "Order,Customer,SKU,Qty,Status\n1,Ana,P,1,shipped\n2,Ben,P,1,open\n3,Cy,P,1,invoiced\n"})).unwrap();
+        assert_eq!((odd["odd"].as_array().unwrap().len(), &odd["odd"][0]["row"]), (1, &json!(4)));
+        // Where a customer lives isn't the state of an order, and the day an order came in isn't the day it left.
+        let plain_ = run(&json!({"csv": "Order,Customer,SKU,Qty,State,Received on\n1,Ana,P,1,SP,2026-12-01\n2,Ben,P,1,RJ,2026-12-02\n"})).unwrap();
+        assert_eq!((&plain_["untold"], &plain_["rows"][0][1]["left"]), (&json!(true), &Value::Null));
+    }
 
     #[test]
     fn dates_as_people_write_them() {

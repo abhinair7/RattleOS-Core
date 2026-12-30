@@ -236,6 +236,14 @@ class Staff:
         return {"drawer": said[0]["drawer"], "say": " ".join([*(a["say"] for a in said), *left]), "rows": [r for a in said for r in a["rows"]], "how": " ".join(dict.fromkeys(a["how"] for a in said if a["how"]))}
 
     def part(self, text, money):
+        found = self.looked(text, money)
+        if found and found["drawer"] != "holiday":
+            with self.open() as db:
+                if not self.people(db):  # Nobody on leave and nobody written down are two things.
+                    return {"drawer": "person", "say": "Nobody is entered in HR yet, so I can’t say that.", "rows": [], "how": "Add your people in HR first."}
+        return found
+
+    def looked(self, text, money):
         q, t = " ".join(str(text).casefold().replace("’", "'").split()), self.today()
         with self.open() as db:
             team = self.people(db)

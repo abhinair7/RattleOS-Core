@@ -67,6 +67,8 @@ function toast(text, bad, back = []) { $('toast').replaceChildren(text, back.len
 // What goes wrong is told to the person, in the words that came with it.
 const oops = go => async (...a) => { try { return await go(...a); } catch (e) { toast(e.message, true); } };
 const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currency: S.company.currency }).format(v / 100);
+// Nobody may have said how many there are. That isn't none.
+const counted = (p, words = 'Not counted yet') => p.counted ? p.stock.toLocaleString() : words;
 const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.slice(0, 4) == new Date().getFullYear() ? undefined : 'numeric' });
 const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
 async function refresh() { S = await api('/api/desk'); if (S.company) { known(); if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); laidOut(); } return S; }

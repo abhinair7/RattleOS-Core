@@ -39,6 +39,7 @@ class Work:
     def __init__(self, db, today):
         self.db, self.today = db, today
         self.became, self.nths, self.soonest, self.unpriced, self.trail = {}, {}, {}, {}, []
+        self.closed = set()  # Orders that left or were called off by the file that is read now.
 
     def one(self, sql, *values):
         found = rows(self.db, sql, *values)
@@ -103,12 +104,12 @@ class Work:
         if found:
             if price and not found["price"]:  # Orders that came before the price were worth nothing until now.
                 self.db.execute("UPDATE lines SET price=? WHERE product=? AND price=0 AND sale IN (SELECT id FROM orders WHERE status='open')", (price, found["id"]))
-            return self.change("products", found, name=name or None, sku=code or None, price=price, stock=pieces(v, "stock"), reorder=pieces(v, "reorder"))
+            return self.change("products", found, name=name or None, sku=code or None, price=price, stock=pieces(v, "stock"), reorder=pieces(v, "reorder"), counted=1 if v.get("stock") is not None else None)
         name = name or code
         if self.one("SELECT 1 FROM products WHERE name=?", name):
             name = f"{name} ({code})"
         number = self.one("SELECT coalesce(max(id),0)+1 n FROM products")["n"]
-        made = self.add("products", sku=code or f"P-{number:04}", name=name, price=price or 0, stock=pieces(v, "stock") or 0 if details else 0, reorder=pieces(v, "reorder") or 0 if details else 0)
+        made = self.add("products", sku=code or f"P-{number:04}", name=name, price=price or 0, stock=pieces(v, "stock") or 0 if details else 0, reorder=pieces(v, "reorder") or 0 if details else 0, counted=int(details and v.get("stock") is not None))
         if price is None:
             self.put(self.unpriced, made["id"], True)
         return made
@@ -137,16 +138,22 @@ class Work:
         if not quantity:
             raise Refused("It has no quantity.")
         number, due, price = text(v.get("order") or "", "The order number", 60, False), v.get("due"), amount(v, "price")
+        gone = v["left"] if v.get("left") and v["left"] <= self.today else None  # A day that is still to come is a plan.
+        state = "cancelled" if v.get("state") == "cancelled" else "shipped" if v.get("state") == "shipped" or gone else "open"
         made = "machine" in v and "each" in v  # Then each row is one step of the same line, and not another line.
         if number:
             sale = self.one("SELECT * FROM orders WHERE customer=? AND reference=? COLLATE NOCASE", who["id"], number)
         else:  # Without a number, an order is known by who wants what and when.
             nth = 0 if made else self.nth("order", who["id"], product["id"], quantity, due)
             sale = self.one("SELECT o.* FROM orders o JOIN lines l ON l.sale=o.id WHERE o.customer=? AND o.reference='' AND l.product=? AND l.quantity=? AND o.due IS ? ORDER BY o.id LIMIT 1 OFFSET ?", who["id"], product["id"], quantity, due, nth)
-        if sale and sale["status"] != "open":  # It left or was called off here. The other program may not know yet.
+        if sale and sale["status"] != "open" and sale["id"] not in self.closed:  # It left or was called off here. The other program may not know yet.
             return self.met("orders", sale["id"], "same")
         first = min(filter(None, (due, sale and self.soonest.get(sale["id"]))), default=None)  # An order is wanted when its first line is.
-        sale = self.change("orders", sale, due=first) if sale else self.add("orders", customer=who["id"], day=v.get("day") or self.today, status="open", due=due, reference=number)
+        sale = self.change("orders", sale, due=first) if sale else self.add("orders", customer=who["id"], day=v.get("day") or self.today, status=state, due=due, reference=number, shipped=gone if state == "shipped" else None)
+        if state != sale["status"]:  # The stock here stays as it was last told: the program that sent the order counts its own.
+            sale = self.change("orders", sale, status=state, shipped=gone if state == "shipped" else None)
+        if state != "open":
+            self.closed.add(sale["id"])  # By this file, so its other lines still belong to it.
         self.put(self.soonest, sale["id"], first)
         line = self.one("SELECT * FROM lines WHERE sale=? AND product=? ORDER BY id LIMIT 1 OFFSET ?", sale["id"], product["id"], 0 if made else self.nth("line", sale["id"], product["id"]))
         if line:
@@ -157,7 +164,7 @@ class Work:
             self.met("orders", sale["id"], "changed")
         if made:
             self.step(v, product)
-        if v.get("machine") and due:
+        if v.get("machine") and due and state == "open":
             job = self.one("SELECT * FROM jobs WHERE sale=? AND product=?", sale["id"], product["id"])
             if not job:  # The first machine that the file names is where the work starts.
                 self.add("jobs", product=product["id"], machine=self.machine(v)["id"], quantity=quantity, due=due, sale=sale["id"])
@@ -178,6 +185,15 @@ class Work:
 
     def machines(self, v):
         self.machine(v)
+
+
+def together(held):
+    """The state of an order whose lines say different things: it is open while one line is. A line that was called off is left out of what goes on."""
+    states = {v.get("state") or ("shipped" if v.get("left") else "open") for _, v in held}
+    if len(states) == 1:
+        return held
+    stay = [(n, v) for n, v in held if v.get("state") != "cancelled"]
+    return [(n, {**{k: x for k, x in v.items() if k != "left"}, "state": "open"}) for n, v in stay] if "open" in states else [(n, {**v, "state": "shipped"}) for n, v in stay]
 
 
 KINDS = ("orders", "steps", "products", "customers", "suppliers", "machines")
@@ -242,7 +258,7 @@ def bring(connect, path, read, keep):
                 faults = {n: " ".join(blamed[n]) for n, _ in held if n in blamed}
                 db.execute("SAVEPOINT one")
                 work.trail = []
-                for n, values in held if not faults else ():
+                for n, values in () if faults else together(held) if kind == "orders" else held:
                     try:
                         getattr(work, kind)(values)
                     except (Refused, before.HELD) as error:
@@ -261,6 +277,11 @@ def bring(connect, path, read, keep):
                 # The same list came before. What is open here and no longer in it has left or was called off there: a person knows which.
                 named = {v["order"].lower() for _, v in read["rows"] if v.get("order")}
                 gone = [o["reference"] for o in rows(db, "SELECT reference FROM orders WHERE status='open' AND reference<>'' ORDER BY due, id") if named and o["reference"].lower() not in named]
+            if kind == "orders" and new:
+                fresh = [ident for (table, ident), became in work.became.items() if table == "orders" and became == "new"]
+                open_ = sum(o["status"] == "open" for ident in fresh for o in rows(db, "SELECT status FROM orders WHERE id=?", ident))
+                if open_ < len(fresh):
+                    done += f" {open_:,} of the orders {'is' if open_ == 1 else 'are'} open, and the others have left or were called off." if open_ else " None of the orders is open any more."
             seen, change = before.touched(db), None
             if keep and seen:
                 change = store.note(db, "person", f"import_{kind}", {"rows": len(read["rows"]) - len(wrong), "left out": len(wrong)}, done)

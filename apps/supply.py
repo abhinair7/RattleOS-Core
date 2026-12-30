@@ -57,7 +57,7 @@ def materials(db, search="", low_only=False):
     offers = {}
     for row in rows(db, "SELECT o.material, s.name supplier, o.price, o.days, o.least, o.pack FROM offers o JOIN suppliers s ON s.id=o.supplier ORDER BY o.price"):
         offers.setdefault(row.pop("material"), []).append(row)
-    out = [dict(row, low=row["stock"] <= row["reorder"], on_order=max(0, coming.get(row["id"], 0)), goes_into=into.get(row["id"], []), offers=offers.get(row["id"], [])) for row in found]
+    out = [dict(row, low=bool(row["counted"]) and row["stock"] <= row["reorder"], on_order=max(0, coming.get(row["id"], 0)), goes_into=into.get(row["id"], []), offers=offers.get(row["id"], [])) for row in found]
     return [row for row in out if row["low"]] if low_only else out
 
 
@@ -86,7 +86,7 @@ def planning(db):
 
 def starved(db):
     """Open work that lacks a material. The soonest work takes from the shelf first, then from the deliveries that are due first."""
-    shelf = dict(db.execute("SELECT id, stock FROM materials").fetchall())
+    shelf = dict(db.execute("SELECT id, stock FROM materials WHERE counted").fetchall())  # Of the others nobody knows whether they are short.
     names = dict(db.execute("SELECT id, name FROM materials").fetchall())
     coming, out, today = {}, {}, date.today().isoformat()
     for line in rows(db, """SELECT l.purchase, l.material, l.due, s.name supplier, l.quantity - coalesce((SELECT sum(good) FROM receipts WHERE line=l.id), 0) rest FROM purchase_lines l
@@ -94,6 +94,8 @@ def starved(db):
         if line["rest"] > 0:
             coming.setdefault(line["material"], []).append(line)
     for job in rows(db, "SELECT j.id, r.material, r.quantity * (j.quantity - j.good) need FROM jobs j JOIN recipes r ON r.product=j.product WHERE j.finished IS NULL ORDER BY j.due, j.id"):
+        if job["material"] not in shelf:
+            continue
         short = job["need"] - min(job["need"], shelf[job["material"]])
         shelf[job["material"]] -= job["need"] - short
         for line in coming.get(job["material"], []):
@@ -629,9 +631,16 @@ def exactly(db, table, name, make=None):
     return found[0]["id"] if found else make(db, name)["id"]
 
 
+def heard_of(db, name):
+    """A material that a file of purchases names. Nobody said how much of it there is."""
+    made = add_material(db, name)
+    db.execute("UPDATE materials SET counted=0 WHERE id=?", (made["id"],))
+    return made
+
+
 def understood(db, v):
     """One row of past purchases: a line of an order, and what came of it."""
-    supplier, material = exactly(db, "suppliers", v["supplier"], add_supplier), exactly(db, "materials", v["material"], add_material)
+    supplier, material = exactly(db, "suppliers", v["supplier"], add_supplier), exactly(db, "materials", v["material"], heard_of)
     many, price = whole(v["quantity"], "Quantity", 1), cents(v["price"], "Price") if "price" in v else None
     if v["due"] < v["ordered"]:
         raise Refused("It was promised for a day before it was ordered.")

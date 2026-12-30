@@ -18,7 +18,7 @@ from launcher.policy import HOST, Policy
 
 
 # Whole numbers that a model gets as they are. Everything else in the records is an amount, a share or a time, and is written as one.
-COUNTED = set("""id took order orders invoice invoices purchase purchases open_purchases open_orders work_order decision material_id jobs job about place stock reorder on_order quantity good bad rework scrap pieces
+COUNTED = set("""id took order orders invoice invoices purchase purchases open_purchases open_orders work_order decision material_id jobs job about place stock counted reorder on_order quantity good bad rework scrap pieces
     least most pack days weeks passed sure service holding slip setup each minutes_lost low high found need have tried held now clear hidden missing short value low_only""".split())
 
 
