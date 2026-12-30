@@ -23,6 +23,7 @@ RattleOS is one product. Codex and Claude Code both work in this folder, for the
 | Proof, Compute and Data apps, and the `rattleos` command | Claude | `launcher/workbench.py`, `launcher/proofs.py`, `launcher/capacity.py`, `launcher/bench.py`, `launcher/nodes.py`, `rattleos`, `tests/test_workbench.py` |
 | Industries and where AI pays, the one field, records on a stick | Claude | `trades/`, `engine/src/reach.rs`, `launcher/industry.py`, `engine/src/front.rs`, `launcher/front.py`, `engine/src/split.rs`, `launcher/stick.py`, `launcher/guard.py`, their pages and tests |
 | Calls without an answer | Claude, please review | `kernel/specs/Once.antt`, `kernel/proofs/Once.antt`, `infra/once.py` |
+| Session language model and app suggestions | Codex | `engine/src/company.rs`, `launcher/page/company_model.js`, [model notes](docs/COMPANY_MODEL.md) |
 | Download | Claude | `launch.py`, `ci/package.py`, `ci/prebuilt.py`, `prebuilt/` |
 | Gate process | Shared. Say so below before changing it | `infra/stdio_gate.py` |
 

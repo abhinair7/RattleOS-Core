@@ -2,6 +2,7 @@
 'use strict';
 /* The apps */
 const APPS = {
+  companymodel: { name: 'Company model', size: [820, 720], icon: 'M4 4h16v16H4z', make: companyModel.make },
   overview: { name: 'Overview', size: [1100, 700], full: true, icon: 'M4 19V11M10 19V5M16 19v-6M21 19H3', make: overview },
   predictions: { name: 'Predictions', size: [960, 760], icon: 'M4 4v16h16M7 15l4-5 4 2 5-7', make: predictionWindow },
   mailreport: { name: "Monthly email findings", size: [1000, 740], icon: "M4 5h16v14H4zM4 6l8 6 8-6", make: mailReportWindow },
@@ -101,19 +102,19 @@ const GROUPS = [
   ['Company', ['industry', 'overview', 'supply', 'planning', 'production', 'quality', 'maintenance', 'customers', 'orders', 'stock', 'invoices', 'bring']],
   ['Look and ask', ['assistant', 'memory', 'work', 'predictions', 'reports', 'documents', TOOLS.query]],
   ['Build', ['builder', 'flows', 'bases', TOOLS.train, 'tools', 'pcb', 'boards', 'machine', TOOLS.api, TOOLS.agent, 'connections']],
-  ['Models', ['prompts', 'tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
+  ['Models', ['companymodel', 'prompts', 'tune', TOOLS.choose, TOOLS.models, TOOLS.compare, TOOLS.servers]],
   ['Run', ['health', 'scale', 'traces', TOOLS.load, TOOLS.plan, TOOLS.gpus]],
   ['Protect', ['stick', 'shield', 'permissions', TOOLS.access, 'proof', TOOLS.changes, TOOLS.backups]],
   ['System', ['data', 'compute', 'accounts', 'setup']],
 ];
-const entry = id => h('button', { 'data-app': id, onclick: () => launch(id) }, tile(APPS[id]), h('span', {}, APPS[id].name));
+const entry = id => h('button', { 'data-app': id, onclick: () => { companyModel.visit(id); launch(id); } }, tile(APPS[id]), h('span', {}, APPS[id].name));
 function dock() { $('dock').replaceChildren(...[...open.values()].filter(w => w.room === room).map(w => { const front = w.el.classList.contains('front') && !w.el.classList.contains('away'); return h('button', { 'data-app': w.id, title: APPS[w.id].name, 'aria-pressed': String(front), class: front ? 'front' : '', onclick: () => front ? away(w.id) : launch(w.id) }, tile(APPS[w.id]), h('span', {}, APPS[w.id].name)); })); rooms(); if (S.company) localStorage.setItem('windows', JSON.stringify([...open.keys()])); const bare = !!S.company && $('hello').hidden && !last(), was = document.body.classList.contains('bare'); document.body.classList.toggle('bare', bare); if (bare && !was && !document.querySelector('.sheet')) setTimeout(() => { if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); }); }
 function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company; document.title = n ? `${n} waiting, RattleOS` : 'RattleOS'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 function menu() {
   const box = $('menu'), on = box.hidden; box.hidden = !on; $('start').setAttribute('aria-expanded', on); if (!on) return;
   const grid = h('div', { class: 'groups' }), fits = (x, words) => words.toLowerCase().split(/\s+/).every(w => (typeof x === 'string' ? `${APPS[x].name} ${APPS[x].words || ''}` : `${x.name} ${x.about} ${x.words}`).toLowerCase().includes(w));
   const fill = words => grid.replaceChildren(...(S.company ? GROUPS : [['', ['setup']]]).map(([name, all]) => [name, name.toLowerCase().includes(words.trim().toLowerCase()) ? all : all.filter(x => fits(x, words.trim()))]).filter(([, all]) => all.length).map(group)), find = h('input', { type: 'search', placeholder: 'Find an app or tool', 'aria-label': 'Find an app or tool', style: 'width:100%', oninput: () => fill(find.value), onkeydown: e => e.key === 'Enter' && grid.querySelector('button')?.click() });
-  fill(''); box.replaceChildren(find, grid, h('footer', {}, h('span', { class: 'dim' }, S.company?.name || 'RattleOS'), h('button', { class: 'plain', onclick: () => { menu(); film(); } }, 'Play the film'))); find.focus();
+  fill(''); box.replaceChildren(find, ...[companyModel.suggestion()].filter(Boolean), grid, h('footer', {}, h('span', { class: 'dim' }, S.company?.name || 'RattleOS'), h('button', { class: 'plain', onclick: () => { menu(); film(); } }, 'Play the film'))); find.focus();
 }
 // The money of the place where this browser is.
 function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean); return /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '') ? 'EUR' : away[here] || 'USD'; }

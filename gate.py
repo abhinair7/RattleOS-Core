@@ -2,9 +2,9 @@
 """Stands between any AI and any MCP server, and holds the AI to rules that are written as sentences.
 
     python3 gate.py --look                                   what your AI could do today, with every tool it is connected to
-    python3 gate.py --show rules.txt -- npx -y some-server   how each sentence is understood. Without a file it writes one first
-    python3 gate.py --try rules.txt -- npx -y some-server    what would still get through, tried on your own tools
-    python3 gate.py rules.txt -- npx -y some-mcp-server      what a client starts in place of the server
+    python3 gate.py --show rules.txt -- python3 examples/gate/shop.py demo-shop.log   how each sentence is understood. Without a file it writes one first
+    python3 gate.py --try rules.txt -- python3 examples/gate/shop.py demo-shop.log    what would still get through, tried on your own tools
+    python3 gate.py rules.txt -- python3 examples/gate/shop.py demo-shop.log      what a client starts in place of the server
 
 A key that the server needs is passed on by name: --key GITHUB_TOKEN. What was asked, and what became of it, stays in ~/.rattle-gate.
 """
@@ -103,6 +103,8 @@ def made_of(command):
 
 def tools(command, given, wait=WAIT):
     """What the server can do, in its own words."""
+    if command and Path(command[0]).name == "npx" and any(x in ("some-server", "some-mcp-server") for x in command):
+        raise ValueError("This was a documentation placeholder. No package was started. Use the bundled shop in examples/gate instead.")
     asks = [{"id": 0, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "RattleOS", "version": "1"}}}, {"method": "notifications/initialized"}]
     found, cursor = [], None
     env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(Path.home()), **given}
@@ -188,7 +190,7 @@ def main():
             sys.exit(f"There is no {missing[0]} in the environment.")
         servers = [("", " ".join(one), one, {k: os.environ[k] for k in keys})] if one else connected(Path.home())
         if not servers:
-            sys.exit("I found no tool server in Claude Code, Claude Desktop, Cursor or Windsurf. To look at one, write its command: python3 gate.py --look -- npx -y some-server")
+            sys.exit("I found no tool server in Claude Code, Claude Desktop, Cursor or Windsurf. To look at one, write its command: python3 gate.py --look -- python3 examples/gate/shop.py demo-shop.log")
         return look(servers)
     if "--" not in words:
         sys.exit(__doc__.strip())
