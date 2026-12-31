@@ -9,10 +9,11 @@ import os
 from pathlib import Path
 import re
 import sys
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.once import UNKNOWN  # noqa: E402
+from infra import fence  # noqa: E402
 from infra.web import Call, Failed, place  # noqa: E402
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE")
@@ -98,6 +99,7 @@ def answer(api, method, params, key):
 def main():
     api, key = json.loads(Path(sys.argv[1]).read_text()), os.environ.pop("RATTLEOS_KEY", None)
     place(api["base"])
+    fence.put_up(lambda: [urlsplit(api["base"]).hostname])
     for line in sys.stdin:
         packet = json.loads(line)
         if "id" in packet:

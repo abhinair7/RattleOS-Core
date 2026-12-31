@@ -14,6 +14,8 @@ import operator
 import re
 from statistics import NormalDist, mean
 
+from . import books, chance, circuits
+
 NORMAL = NormalDist()
 Sum = namedtuple("Sum", "id room asks fields work")
 Field = namedtuple("Field", "key name words kind")  # `kind`: number, share, or a "?" behind it if it can be left out.
@@ -569,6 +571,8 @@ def answer(text):
     """What a question with numbers comes to: which colleague, what is said, the steps, and the formula with what it takes for granted. None if
     it isn't one of these, or has no number in it."""
     text = " ".join(str(text)[:4000].split())
+    if done := chance.answer(text) or books.answer(text) or circuits.answer(text):
+        return done
     if not numbers(text):
         return None
     try:

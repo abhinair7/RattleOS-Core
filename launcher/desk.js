@@ -91,27 +91,16 @@ const TOOLS = Object.fromEntries([
 function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company || !n && !atOnce; document.title = n ? `${n} waiting, Mellobell` : 'Mellobell'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 // The money of the place where this browser is.
 function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean); return /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '') ? 'EUR' : away[here] || 'USD'; }
-// What anybody sees first is what RattleOS is, and no form. The form for their own company is one click away.
-function hello() {
-  const error = h('p', { class: 'error', role: 'alert' }), into = then => async e => {
-    const all = [...e.target.closest('form').querySelectorAll('button')]; all.forEach(b => { b.disabled = true; });
-    try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true, papers: true }); } catch (x) { all.forEach(b => { b.disabled = false; }); return error.textContent = x.message; }
-    $('hello').hidden = true; ready(); then?.();
-  };
-  $('hello').replaceChildren(h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('i', { class: 'dot', 'aria-hidden': 'true' }), h('h1', {}, LIST[0]), h('p', {}, LIST[1]), error,
-    h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: chooseList }, 'Choose a file'), h('button', { class: 'do', type: 'button', onclick: into() }, 'Look at an example')),
-    h('p', { class: 'dim' }, 'Your file stays on this computer. No account, no internet, no AI model needed.'), h('p', { class: 'dim' }, h('button', { class: 'plain', type: 'button', onclick: () => theirs() }, 'Ask your own database'), h('button', { class: 'plain', type: 'button', onclick: ownCompany }, 'Start without a list'), h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
+// A made-up company, to see what it does before anything of one's own is in it.
+async function sample() {
+  const all = [...$('hello').querySelectorAll('button')]; all.forEach(b => { b.disabled = true; });
+  try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true, papers: true }); $('hello').hidden = true; ready(); } catch (e) { all.forEach(b => { b.disabled = false; }); toast(e.message, true); }
 }
-// What the company does, in its own words. The plan that fits its work is one click away after that.
-function ownCompany() {
-  const does = h('input', { maxLength: 400, placeholder: 'We service rooftop units, 40 technicians', autocomplete: 'off' }), name = h('input', { maxLength: 80, autocomplete: 'organization' }), currency = h('select', {}, S.currencies.map(c => h('option', { selected: c === money5() }, c))), tax = h('input', { inputMode: 'decimal', value: '0' }), error = h('p', { class: 'error', role: 'alert' });
-  const setUp = async () => {
-    error.textContent = ''; if (!name.value.trim()) { error.textContent = 'Give your company a name first.'; return name.focus(); }
-    try { S = await api('/api/desk/start', { name: name.value.trim(), currency: currency.value, tax: tax.value || '0', sample: false }); } catch (x) { return error.textContent = x.message; }
-    if (does.value.trim()) await api('/api/desk/industry', { do: 'say', text: does.value }).catch(() => null); $('hello').hidden = true; ready();
-  };
-  $('hello').replaceChildren(h('form', { onsubmit: e => { e.preventDefault(); setUp(); } }, h('h1', {}, 'What does your company do?'), h('label', {}, 'In your own words', does), h('label', {}, 'Company name', name), h('details', {}, h('summary', {}, 'Currency and sales tax'), h('div', { class: 'pair' }, h('label', {}, 'Currency', currency), h('label', {}, 'Sales tax, in percent', tax))), error,
-    h('div', { class: 'ends' }, h('button', { class: 'do', type: 'button', onclick: hello }, 'Back'), h('button', { class: 'do main' }, 'Start')), h('p', { class: 'dim' }, 'Your records stay on this computer.'))); $('hello').hidden = false; if ($('film').hidden) does.focus(); onSticks($('hello'));
+// What anybody sees first is who Mellobell is, and no form. It asks for the rest itself.
+function hello() {
+  $('hello').replaceChildren(lit(), h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('h1', {}, 'Hello. I’m Mellobell, your new colleague.'), h('p', {}, 'I work with every department. Tap once, and we talk.'),
+    h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: () => meet() }, 'Talk to me'), h('button', { class: 'do', type: 'button', onclick: sample }, 'Look at an example')),
+    h('p', { class: 'dim' }, 'What you say stays on this computer. No account, no internet, no AI model needed.'), h('p', { class: 'dim' }, h('button', { class: 'plain', type: 'button', onclick: chooseList }, 'Hand over a file'), h('button', { class: 'plain', type: 'button', onclick: () => theirs() }, 'Show me your database'), h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
 }
 // A browser that was never signed in takes one click. The signed-in page then opens the way it does at every start, and this one follows it.
 function locked() {

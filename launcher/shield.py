@@ -18,7 +18,7 @@ import tempfile
 import threading
 import time
 
-from infra import cell, install
+from infra import cell, fence, install
 from infra.stdio_gate import CHECKER, LIMIT, check_antt
 from .bases import ENGINE
 from .connections import APPS
@@ -359,3 +359,19 @@ class Shield:
 
 def said_through(said, name):
     return isinstance(said, dict) and said.get(name) == "through"
+
+
+OUTSIDE = re.compile(r"(?i)\b(?:what|who|where|does|do|is|are|which)\b(?!.*\b(?:orders?|parcels?|shipments?|deliver\w*)\b).{0,60}\b(?:(?:leaves?|leaving|go(?:es|ing)? out|sent out|sent outside|go(?:es|ing)? outside)\b.{0,30}\b(?:computer|company|building|house|office|here)|(?:to|in|into|over|with) the (?:cloud|internet))\b")
+
+
+def leaves(desk, text):
+    """What goes out of this computer, as far as this program is concerned, and what it stopped."""
+    if len(str(text)) > 300 or not OUTSIDE.search(str(text)):
+        return None
+    places, held, day = desk.signed_in(), desk.links.load(), time.time() - 86400
+    tried, own = [name for at, name in fence.stopped if at > day], [c["name"] for c in held["connections"] if c["kind"] == "program" and desk.links.remote(c)]
+    listed = lambda names: names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"  # noqa: E731
+    return {"id": "outside", "drawer": None, "say": "I can’t vouch for that here, since the fence isn’t up in this copy." if not fence.up else f"Only what goes to {listed(sorted(set(places.values())))}, because somebody signed in there." if places else "Nothing. Nobody has signed in anywhere outside.",
+            "more": f"I stopped {len(tried)} {'try' if len(tried) == 1 else 'tries'} to go somewhere else in the last day." if tried else "Nothing tried to go anywhere else in the last day." if fence.up else None,
+            "rows": [*((name, f"{host}, last used {time.strftime('%H:%M', time.localtime(fence.went[host]))}" if host in fence.went else host) for host, name in sorted(places.items(), key=lambda p: p[1])), *((n, "stopped") for n in sorted(set(tried))[:8])],
+            "how": "I check every connection of my own before it is made. Helpers run in cells of their own." + (f" You added {listed(own)} yourself, and I can’t see where {'that goes' if len(own) == 1 else 'those go'}." if own else ""), "asks": []}

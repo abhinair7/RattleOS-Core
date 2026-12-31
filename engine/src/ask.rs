@@ -10,6 +10,7 @@ use crate::{base, words::stem};
 use serde_json::{Value, json};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::io::Write;
 use std::rc::Rc;
 use std::sync::OnceLock;
 
@@ -538,12 +539,14 @@ fn called(w: &[Word], names: &[Name], common: &HashSet<String>) -> Option<(usize
     for n in (1..=w.len().min(8)).rev() {
         let run: Vec<&str> = w[..n].iter().map(|w| w.stem.as_str()).collect();
         let mut found: Vec<(&'static str, Vec<i64>)> = vec![];
+        let mut exact: Vec<&'static str> = vec![]; // Where a firm is called just that. "Acme" is then Acme, and not Acme Europe too.
         for name in names {
             let whole = name.stems.len() == n && name.stems.iter().zip(&run).all(|(a, b)| a == b);
             let firm = PEOPLE.contains(&name.table);
             let at = if whole { Some(0) } else if name.whole { None } else { name.stems.windows(n).position(|s| s.iter().zip(&run).all(|(a, b)| a == b)).or_else(|| if !firm && n > 1 && n <= name.stems.len() && run.iter().enumerate().all(|(i, r)| name.stems.iter().any(|s| s == r) && !run[..i].contains(r)) { Some(1) } else { None }) };
             let strong = run.iter().any(|r| r.chars().count() >= 4 && r.chars().any(char::is_alphabetic) && (n > 1 || !common.contains(*r)));
-            if at.is_some_and(|at| whole || strong && (!firm || at == 0)) {
+            if firm && whole && !exact.contains(&name.table) { exact.push(name.table); found.retain(|f| f.0 != name.table) }
+            if at.is_some_and(|at| whole || strong && (!firm || at == 0) && !exact.contains(&name.table)) {
                 match found.iter_mut().find(|f| f.0 == name.table) { Some(f) => if !f.1.contains(&name.id) { f.1.push(name.id) }, None => found.push((name.table, vec![name.id])) }
             }
         }
@@ -1299,12 +1302,42 @@ pub(crate) fn apart(a: &str, b: &str) -> usize {
     d[a.len()][b.len()]
 }
 
+/// The records as they are read once, for as many questions as come.
+struct Held { now: i64, known: Known, names: Vec<Name>, reasons: HashMap<&'static str, HashSet<String>> }
+
+fn hold(given: &Value, now: i64) -> Held {
+    let known = load(given, now.div_euclid(1440), now);
+    let reasons: HashMap<&'static str, HashSet<String>> = [("stops", "reason"), ("faults", "reason"), ("decisions", "title")].into_iter().map(|(t, k)| (t, known[t].iter().flat_map(|r| stems(r.text(k))).filter(|w| w.len() > 2).collect())).collect();
+    Held { now, names: names(&known), known, reasons }
+}
+
 pub fn run(given: &Value) -> Result<Value, String> {
-    let question = given["question"].as_str().filter(|q| q.chars().count() <= 1000).ok_or("Ask a question of at most 1,000 characters.")?;
-    let now = given["now"].as_str().and_then(minutes).ok_or("The time is missing.")?;
+    one(given, given, &hold(given, given["now"].as_str().and_then(minutes).ok_or("The time is missing.")?))
+}
+
+/// The first line holds the records, and each line after it a question and the time. So a question costs what it takes to answer it, and
+/// not what it takes to read a company again. It ends when whoever started it goes.
+pub fn stay() -> Result<Value, String> {
+    let mut lines = std::io::stdin().lines();
+    let mut next = || lines.next().map(|l| l.map_err(|e| e.to_string()).and_then(|l| serde_json::from_str::<Value>(&l).map_err(|e| format!("The request can't be read: {e}"))));
+    let given = next().ok_or("The records are missing.")??;
+    let mut held = hold(&given, given["now"].as_str().and_then(minutes).ok_or("The time is missing.")?);
+    while let Some(asked) = next() {
+        let said = asked.and_then(|asked| {
+            let now = asked["now"].as_str().and_then(minutes).ok_or("The time is missing.")?;
+            if now != held.now { held = hold(&given, now) } // How long a machine has been still depends on the minute.
+            one(&given, &asked, &held)
+        });
+        let mut out = std::io::stdout().lock();
+        writeln!(out, "{}", said.unwrap_or_else(|why| json!({"error": why}))).and_then(|_| out.flush()).map_err(|e| e.to_string())?;
+    }
+    Ok(json!({"answers": [], "missed": []}))
+}
+
+fn one(given: &Value, asked: &Value, held: &Held) -> Result<Value, String> {
+    let question = asked["question"].as_str().filter(|q| q.chars().count() <= 1000).ok_or("Ask a question of at most 1,000 characters.")?;
+    let Held { now, known, names, reasons } = held;
     let today = now.div_euclid(1440);
-    let known = load(given, today, now);
-    let names = names(&known);
     let say_ = Say { currency: given["currency"].as_str().unwrap_or("USD"), today, units: list(given, "materials").iter().map(|m| (int(m, "id"), words(m, "unit"))).collect() };
     // "In the last week" are seven days, "last week" is the week before this one.
     let mut asked = question.to_lowercase();
@@ -1364,14 +1397,13 @@ pub fn run(given: &Value) -> Result<Value, String> {
     });
 
     let given_now = ["now", "currently", "at the moment", "right now"].iter().any(|n| question.to_lowercase().contains(n));
-    let reasons: HashMap<&'static str, HashSet<String>> = [("stops", "reason"), ("faults", "reason"), ("decisions", "title")].into_iter().map(|(t, k)| (t, known[t].iter().flat_map(|r| stems(r.text(k))).filter(|w| w.len() > 2).collect())).collect();
     let mut found: Vec<(usize, Answer, &'static Spec)> = vec![];
     let mut missed: Option<Vec<usize>> = None;
     let mut read_as = vec![];
     for turn in 0..2 {
         for (s, lex) in SPECS.iter().zip(lexicons) {
-            match read(s, &w, lex, &names, common, &reasons, today, given_now) {
-                Ok(mut q) => if let Some(a) = { q.currency = say_.currency.into(); answer(s, &q, &known, &say_) } { found.push((q.cost, a, s)) },
+            match read(s, &w, lex, names, common, reasons, today, given_now) {
+                Ok(mut q) => if let Some(a) = { q.currency = say_.currency.into(); answer(s, &q, known, &say_) } { found.push((q.cost, a, s)) },
                 Err(m) => if missed.as_ref().is_none_or(|x| x.is_empty() || !m.is_empty() && m.len() < x.len()) { missed = Some(m) },
             }
         }

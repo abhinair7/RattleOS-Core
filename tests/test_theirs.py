@@ -14,6 +14,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
+from apps import business
 from launcher import bases, causes, finds, given, instinct, known, theirs
 from launcher.desk import Desk
 from launcher.policy import Policy
@@ -249,7 +250,8 @@ class LongTests(unittest.TestCase):
         self.assertEqual((len(page["orders"]), page["older"]), (200, 0))
 
     def test_sixty_late_payers_are_told_in_a_few_lines(self):
-        say, rows, _ = known.today(self.company(3000, 49), None, money)
+        desk = self.company(3000, 49)
+        say, rows, _ = known.today(desk, lambda name: business.run(desk.file, name, {}), money)
         self.assertRegex(say, r"^(?:Ask )?Firm \d+ .*\$10.* 61 more things after that\.$")
         self.assertLessEqual(len(rows), 9)
         self.assertTrue(any("more late payers" in r[0] for r in rows), rows)

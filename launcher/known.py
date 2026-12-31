@@ -5,13 +5,12 @@ from collections import Counter
 from datetime import datetime, timedelta
 import re
 
-from apps import business
 from .colleagues import count
 from .ontology import near
 
 
 def ships(desk, read, money, said=""):
-    ready = next((n for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] == "ship"), None)
+    ready = next((n for n in read("summary").get("needs", []) if n["kind"] == "ship"), None)
     if not ready:
         waits = [o for o in read("orders") if o["status"] == "open"]
         if not waits:
@@ -29,7 +28,7 @@ def stops(desk, read, money, said="", days=90):
     if not read("machines"):
         return "No machines are in the records yet, so I can’t say which one stops.", [], ""
     now = datetime.now()
-    since = [s for s in business.run(desk.file, "stops", {}) if s["began"] >= f"{now - timedelta(days):%Y-%m-%d}"]
+    since = [s for s in read("stops") if s["began"] >= f"{now - timedelta(days):%Y-%m-%d}"]
     if not since:
         return f"No machine stopped in the last {days} days.", [], ""
     hours, why = Counter(), {}
@@ -83,7 +82,7 @@ def listed(names):
 
 
 def today(desk, read, money, said=""):
-    needs = [(NEEDS[n["kind"]](n), n) for n in business.run(desk.file, "summary", {}).get("needs", []) if n["kind"] in NEEDS]
+    needs = [(NEEDS[n["kind"]](n), n) for n in read("summary").get("needs", []) if n["kind"] in NEEDS]
     if not needs:
         return "Nothing needs you right now.", [], ""
     first, n = needs[0]
@@ -102,7 +101,7 @@ def why(desk, read, money, said=""):
     if not name:  # Why sales are down is another question.
         return stops(desk, read, money) if re.search(r"\bmachines?\b", said) else None
     now = datetime.now()
-    since = [s for s in business.run(desk.file, "stops", {}) if s["machine"] == name and s["began"] >= f"{now - timedelta(90):%Y-%m-%d}"]
+    since = [s for s in read("stops") if s["machine"] == name and s["began"] >= f"{now - timedelta(90):%Y-%m-%d}"]
     if not since:
         return f"{name} didn’t stop in the last 90 days.", [], ""
     often = Counter(s["reason"] for s in since)

@@ -249,6 +249,38 @@ class OnTheDesk(unittest.TestCase):
         self.assertIn("unpaid invoices", said["say"])
         self.assertEqual(self.desk.say({"text": "ship order 47"})["kind"], "do")  # A command stays a command, and is only prepared.
 
+    def test_what_is_kept_ready_is_never_out_of_date(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        desk = Desk(Path(folder.name).resolve() / "company", Policy(True), list, None)
+        self.addCleanup(desk.close)
+        desk.start({"name": "Sample", "sample": True})
+        ready = ask.Ready(most=2)
+        self.addCleanup(ready.close)
+        count = lambda only=None: ready.ask(desk.file, "how many customers do we have", only)["answers"][0]["value"]  # noqa: E731
+        before = count()
+        engine = next(iter(ready.engines.values()))[1].pid
+        self.assertEqual((count(), next(iter(ready.engines.values()))[1].pid), (before, engine))  # Nothing was read again.
+        business.run(desk.file, "add_customer", {"name": "Quillon Works"})
+        self.assertEqual(count(), before + 1)
+        with closing(sqlite3.connect(desk.file)) as db:  # Another program writes.
+            db.execute("INSERT INTO customers(name, contact, email, phone) VALUES('Tarn Glass', '', '', '')")
+            db.commit()
+        self.assertEqual(count(), before + 2)
+        self.assertEqual(len(ready.ask(desk.file, "email of Tarn Glass", frozenset({"orders"}))["answers"]), 0)
+        for only in ("orders", "machines", "products"):
+            ready.ask(desk.file, "how many machines do we have", frozenset({only}))
+        self.assertEqual(len(ready.engines), 2)
+        engines = [e for _, e in ready.engines.values()]
+        ready.close()
+        self.assertTrue(all(e.poll() is not None for e in engines))
+
+    def test_a_firm_that_is_called_just_that_comes_before_its_namesakes(self):
+        held = {"now": "2026-12-30T10:00", "currency": "USD", "customers": [{"id": 1, "name": "Acme", "email": "a@acme.example"}, {"id": 2, "name": "Acme Europe", "email": "e@acme.example"}]}
+        self.assertIn("a@acme.example", ask.read(held, "email of Acme")["answers"][0]["text"])
+        self.assertNotIn("e@acme.example", ask.read(held, "email of Acme")["answers"][0]["text"])
+        self.assertIn("e@acme.example", ask.read(held, "email of Acme Europe")["answers"][0]["text"])
+
 
 if __name__ == "__main__":
     unittest.main()

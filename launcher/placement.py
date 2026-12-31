@@ -16,6 +16,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from .capacity import GB, HARDWARE
+from infra import fence
 
 def _address():
     """Where Ollama answers. It has a setting of its own for this, OLLAMA_HOST. One on another computer is a model server, for Connections."""
@@ -86,7 +87,8 @@ def _request(url, body=None, method=None, limit=LIMIT):
     req = urllib.request.Request(url, data, headers, method=method)
     try:
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Redirect())
-        with opener.open(req, timeout=8) as answer:
+        # The registry keeps its files at Cloudflare and leads there.
+        with fence.way(urlsplit(url).hostname, *(["cloudflarestorage.com"] if url.startswith(REGISTRY) else [])), opener.open(req, timeout=8) as answer:
             if method != "DELETE":
                 return _read(answer, limit)
     except (OSError, http.client.HTTPException, ValueError, RecursionError) as error:

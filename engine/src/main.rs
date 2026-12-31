@@ -7,6 +7,7 @@
 //! `rattleos-engine cut` moves a tool through a block as a milling program says, and finds where it would crash. See cut.rs.
 //! `rattleos-engine flow KERNEL` runs one workflow, and `flow check` says what is wrong with one. See flow.rs.
 //! `rattleos-engine ask` answers a question from the company's records, or says which word it doesn't know. See ask.rs.
+//! `rattleos-engine ask stay` keeps the records and answers one question after the other.
 //! `rattleos-engine attack` reads what a scanner's attacks on a model did. See attack.rs.
 //! `rattleos-engine agent KERNEL` runs one agent. See agent.rs.
 //! `rattleos-engine split` keeps a company's files over three places, any two of which open them. See split.rs.
@@ -179,6 +180,7 @@ fn main() -> ExitCode {
         [one] if one == "meter" => input().and_then(|given| meter::run(&given)),
         [one] if one == "memo" => input().and_then(|given| memo::run(&given)),
         [one] if one == "ask" => input().and_then(|given| ask::run(&given)),
+        [one, two] if one == "ask" && two == "stay" => ask::stay(),
         [one] if one == "scale" || one == "firmware" || one == "cut" || one == "pcb" || one == "plan" || one == "attack" || one == "supply" || one == "skill" || one == "fair" || one == "mark" => {
             input().and_then(|given| if one == "scale" { queue::plan(&given) } else if one == "attack" { attack::read(&given) } else if one == "skill" { skill::read(&given) } else if one == "mark" { mark::run(&given) } else if one == "fair" { fair::judge(&given) } else if one == "supply" { supply::run(&given) } else if one == "cut" { cut::run(&given) } else if one == "pcb" { pcb::run(&given) } else if one == "plan" { plan::run(&given) } else { firmware::look(&given) })
         }

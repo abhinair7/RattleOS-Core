@@ -11,7 +11,7 @@ import re
 import secrets
 
 from apps import business
-from . import ads, aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, instinct, jobs, known, lab, ontology, reckon, release, sales, signins, stack, steps, trouble, usage
+from . import ads, aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, formula, instinct, jobs, known, lab, limits, ontology, reckon, release, sales, signins, stack, steps, trouble, usage
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -334,11 +334,14 @@ def do(desk, body):
         whole, at = str(body.get("text") or "")[:30_000], body.get("room")
         if a := judged(desk, whole):
             return a
-        if a := trouble.answer(whole) or factcheck.answer(desk, whole):
+        if a := trouble.answer(whole) or factcheck.answer(desk, whole) or formula.answer(whole) or limits.answer(desk, whole, body.get("before")):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None) if a["id"] == "trouble" else None}
         if jobs.wanted(whole):  # What a company looks for in a person is what it can't do yet.
             return {**jobs.answer(desk, whole), "room": None}
         text = whole[:4000]
+        from . import people  # It needs the office itself.
+        if a := people.invited(desk, text) or people.People(desk).work.did(text) or desk.goes_out(text):
+            return {**a, "room": None}
         if (job := body.get("job")) and (a := architect.follow(desk, job, text)):  # Whoever got the job answers what is asked about it.
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
         if to := experts.entered(text):

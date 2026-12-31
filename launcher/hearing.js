@@ -4,63 +4,67 @@
 const hear = { on: false, held: false, chain: Promise.resolve() }, spoken = { get on() { return localStorage.getItem('speak') !== 'off'; } };
 const MIC = 'M12 15a3.500 3.500 0 0 0 3.500-3.500v-5a3.500 3.500 0 0 0-7 0v5A3.500 3.500 0 0 0 12 15zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3.500M8.500 21.500h7';
 const EXAMPLES = ['Stop mill 2, spindle too hot', 'Seven star trackers left', 'Show overdue invoices', 'Search manuals for pump pressure', 'Open the orders'];
-const stage = h('section', { id: 'hear', hidden: true, role: 'dialog', 'aria-label': 'Voice' }), face = h('canvas', { class: 'dial', 'aria-hidden': 'true' }), asking = h('p', { class: 'asked-for' }), words = h('p', { class: 'words', 'aria-live': 'polite' }), more = h('div', { class: 'after' }), hint = h('small', { class: 'hint' });
+const stage = h('section', { id: 'hear', hidden: true, role: 'dialog', 'aria-label': 'Voice' }), face = lit(), asking = h('p', { class: 'asked-for' }), words = h('p', { class: 'words', 'aria-live': 'polite' }), more = h('div', { class: 'after' }), hint = h('small', { class: 'hint' });
+sight.scope = () => hear.on?.scope;
 const mute = h('button', { class: 'plain', onclick: () => { localStorage.setItem('speak', spoken.on ? 'off' : 'on'); speechSynthesis?.cancel(); label(); } }), label = () => { mute.textContent = spoken.on ? 'Turn spoken answers off' : 'Turn spoken answers on'; };
 const mic = h('button', { id: 'mic', title: 'Speak (hold Space, or Ctrl+Shift+Space)', 'aria-label': 'Speak', 'aria-pressed': 'false', onpointerdown: e => e.preventDefault(), onclick: () => hear.on ? finish() : listen() }, icon(MIC));
 stage.append(face, h('div', { class: 'talk' }, asking, words, more), h('footer', {}, hint, h('span', { class: 'gap' }), mute, h('button', { class: 'plain', onclick: () => leave() }, 'Close'))); $('world').append(stage); $('tray').before(mic); label(); mic.hidden = true;
 
-/* The face. Nothing in it moves by itself for show: a tick is a piece of the voice, a second that is left, or the work that is going on. */
-const TICKS = 120, still = matchMedia('(prefers-reduced-motion: reduce)'), sight = { mood: 'rest', since: 0, until: 0, word: 0, running: false, tall: new Float32Array(TICKS), sound: new Uint8Array(256) };
-function mood(name, until = 0) {
-  Object.assign(sight, { mood: name, until, since: performance.now() });
-  if (!sight.running && !stage.hidden) { sight.running = true; requestAnimationFrame(draw); }
-}
-// Where the machine stands in the photograph, which covers the screen at any size.
-function around(wide, high) {
-  if (wide <= 820) return { x: wide / 2, y: high * .27, r: Math.min(wide * .32, high * .19) };
-  const scale = Math.max(wide / 2560, high / 1440);
-  const x = Math.min(wide * .8, wide / 2 + (.787 - .5) * 2560 * scale);
-  return { x, y: high * .47, r: Math.min(high * .33, (wide - x) / 1.45) };  // The longest tick still has room beside the edge.
-}
-function draw(now) {
-  if (stage.hidden) { sight.running = false; return; }
-  const wide = face.clientWidth, high = face.clientHeight, sharp = devicePixelRatio || 1, pen = face.getContext('2d'), { x, y, r } = around(wide, high);
-  if (face.width !== Math.round(wide * sharp) || face.height !== Math.round(high * sharp)) Object.assign(face, { width: Math.round(wide * sharp), height: Math.round(high * sharp) });
-  pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, wide, high); pen.lineWidth = Math.max(1.5, r / 110); pen.lineCap = 'round';
-  const scope = hear.on?.scope; if (scope) scope.getByteFrequencyData(sight.sound);
-  const left = sight.mood === 'wait' ? Math.max(0, (sight.until - now) / 1000) : 0, head = still.matches ? 0 : (now - sight.since) / 1700 * TICKS % TICKS; sight.word *= .9;
-  for (let i = 0; i < TICKS; i++) {
-    const from = Math.abs((i + TICKS / 2) % TICKS - TICKS / 2), behind = (head - i + TICKS) % TICKS;  // The low tones are at the top, on both sides.
-    const voice = scope ? sight.sound[2 + from] / 255 : sight.mood === 'speak' ? sight.word * (1 - from / TICKS) : 0;
-    sight.tall[i] += (voice - sight.tall[i]) * .35;
-    const lit = sight.mood === 'think' ? Math.max(.16, 1 - behind / 46) : sight.mood === 'wait' ? i < left ? 1 : .16 : .34 + sight.tall[i] * .66;
-    const turn = i / TICKS * Math.PI * 2 - Math.PI / 2, far = r + r * (i % 10 ? .045 : .085) + sight.tall[i] * r * .3;
-    pen.strokeStyle = `rgba(${lit > .5 ? '246,214,160' : '242,240,231'},${lit})`; pen.beginPath(); pen.moveTo(x + Math.cos(turn) * r, y + Math.sin(turn) * r); pen.lineTo(x + Math.cos(turn) * far, y + Math.sin(turn) * far); pen.stroke();
-  }
-  requestAnimationFrame(draw);
-}
-
-function show(text, extra = [], dim, over = '') { asking.textContent = over; words.textContent = text; words.classList.toggle('dim', !!dim); more.replaceChildren(...[extra].flat(3).filter(x => x != null && x !== false)); stage.hidden = false; if (!sight.running) mood(sight.mood); }
+function show(text, extra = [], dim, over = '') { asking.textContent = over; words.textContent = text; words.classList.toggle('dim', !!dim); more.replaceChildren(...[extra].flat(3).filter(x => x != null && x !== false)); stage.hidden = false; move(); }
 // What is worth knowing now, and what can be said, for as long as nobody has spoken.
 function opening() {
   const first = S.summary?.needs?.[0], news = first && problem(null, first);
   return h('div', { class: 'brief' }, news && h('p', {}, h('b', {}, news.head), ` ${news.text}`), h('p', {}, `You could say “${tries()[0]}” or “${tries()[1]}”`));
 }
-function leave() { drop(); clearTimeout(hear.bye); speechSynthesis?.cancel(); if (hear.pending) { const { id } = hear.pending; hear.pending = null; api('/api/desk/confirm', { id, yes: false }).catch(() => {}); } hear.options = hear.before = null; stage.hidden = true; mood('rest'); }
+// The first time on a day that somebody talks to it, it says good morning and what needs them, as a colleague would.
+const today_ = () => { const now = new Date(), day = now.toDateString(), first = S.summary?.needs?.[0]; if (!S.company || localStorage.getItem('spoke') === day) return ''; localStorage.setItem('spoke', day); const news = first && problem(null, first); return `Good ${now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening'}. ${news ? `${news.head} ${news.text}` : 'Nothing needs you right now.'} What can I do for you?`; };
+function leave() { drop(); clearTimeout(hear.bye); speechSynthesis?.cancel(); if (hear.pending) { const { id } = hear.pending; hear.pending = null; api('/api/desk/confirm', { id, yes: false }).catch(() => {}); } hear.options = hear.before = null; stage.hidden = true; mood('rest'); hear.asks?.(null); }
 const fade = ms => { clearTimeout(hear.bye); hear.bye = setTimeout(() => { if (!hear.on && !hear.pending) leave(); }, ms); };
 // Only a voice that this computer has itself, so that no answer is sent away to be read out.
-function speak(text) {
-  return new Promise(done => { const s = window.speechSynthesis, voice = spoken.on && s?.getVoices().filter(v => v.localService).sort((a, b) => (b.lang === navigator.language) - (a.lang === navigator.language) || b.default - a.default)[0]; if (!voice || !text) return done(); s.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 400)); u.voice = voice; u.lang = voice.lang; u.rate = 1.050; const end = () => { if (sight.mood === 'speak') mood('rest'); done(); }; u.onboundary = () => { sight.word = 1; }; u.onstart = () => { if (sight.mood !== 'wait') mood('speak'); }; u.onend = u.onerror = end; setTimeout(end, 25000); s.speak(u); });
+const voices = () => new Promise(done => { const s = window.speechSynthesis; if (!s || s.getVoices().length) return done(); s.addEventListener('voiceschanged', done, { once: true }); setTimeout(done, 700); });
+async function speak(text, goesOn) {
+  await voices(); if (text && spoken.on && !goesOn) nod(); return new Promise(done => { const s = window.speechSynthesis, voice = spoken.on && s?.getVoices().filter(v => v.localService).sort((a, b) => (b.lang === navigator.language) - (a.lang === navigator.language) || b.default - a.default)[0]; if (!voice || !text) return done(); if (!goesOn) s.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 400)); u.voice = voice; u.lang = voice.lang; u.rate = 1.050; const end = () => { if (sight.mood === 'speak') mood('rest'); done(); }; u.onboundary = () => { sight.word = 1; }; u.onstart = () => { if (sight.mood !== 'wait') mood('speak'); }; u.onend = u.onerror = end; setTimeout(end, 25000); s.speak(u); });
+}
+
+/* A question of Mellobell's own. It asks aloud and takes what is said or typed. Gives {text, voice}, one of `offers`, or null if the person leaves. */
+function wonder(question, about, placeholder, offers = {}) {
+  return new Promise(done => {
+    hear.asks?.(null); const end = given => { if (hear.asks !== end) return; hear.asks = null; drop(); speechSynthesis?.cancel(); done(given); }; hear.asks = end;
+    const again = () => { if (hear.why) return toast(hear.why, true); field.blur(); listen({ answer: true, then: text => { if (hear.asks !== end) return; if (text) end({ text, voice: true }); else hint.textContent = 'I heard nothing. Say it again, or type it.'; } }); };
+    const field = h('input', { maxLength: 400, placeholder, 'aria-label': question, autocomplete: 'off', oninput: () => { drop(); speechSynthesis?.cancel(); } });
+    show(question, [about && h('p', { class: 'brief' }, about), h('form', { class: 'reply', onsubmit: e => { e.preventDefault(); if (field.value.trim()) end({ text: field.value.trim() }); } }, field, h('button', { class: 'do main' }, 'Go on'), !hear.why && h('button', { type: 'button', class: 'do', onclick: again }, 'Say it')),
+      Object.keys(offers).length > 0 && h('div', { class: 'tries' }, Object.entries(offers).map(([name, given]) => h('button', { class: 'plain', type: 'button', onclick: () => end(given) }, name)))]);
+    hint.textContent = ''; speak(question).then(() => { if (hear.asks !== end) return; if (hear.why || field.value) field.focus(); else again(); });
+  });
+}
+// "Our company is called Fjord Bikes." is an answer, and only the last two words are the name.
+const nameIn = text => text.trim().replace(/[.!?,\s]+$/, '').replace(/^(?:(?:well|hi|hello|hey|yes|okay|um|uh)\b[,. ]*)*(?:(?:it|that|this)(?:['’]s| is)(?: called| named)? |(?:my|our|the) (?:company|business|firm|shop|name)(?:['’]s name)?(?:['’]s| is)(?: called| named)? |(?:we|i)(?:['’]re| are|['’]m| am)(?: called| named| from| at| with)? |(?:i|we) work (?:at|for) |call (?:it|us) )/i, '').slice(0, 80);
+// The first day. Like any new colleague it says who it is, asks where it is and what is done there, and then what to do first.
+async function meet() {
+  const example = { example: true }, spell = { spell: true };
+  let given = await wonder('Hello. I’m Mellobell, your new colleague. What is your company called?', 'I work with every department. What you tell me stays on this computer.', 'The name of your company', { 'Show me an example first': example });
+  if (!given) return; if (given === example || /\b(?:an|the) example\b/i.test(given.text)) { leave(); return sample(); }
+  try { S = await api('/api/desk/start', { name: nameIn(given.text) || given.text, currency: money5(), tax: '0', sample: false }); } catch (e) { return show(e.message); }
+  $('hello').hidden = true; localStorage.setItem('spoke', new Date().toDateString()); await ready();
+  do {
+    given = await wonder(`Good to meet you. What do you do at ${S.company.name}?`, 'In your own words, as you would tell a new colleague.', 'We service rooftop units, with 40 technicians', { [`The name isn’t ${S.company.name}`]: spell });
+    if (given === spell) { const name = await wonder('How is it spelled?', null, S.company.name); if (name) S = await api('/api/desk/start', { rename: true, name: nameIn(name.text) || name.text }).catch(e => { toast(e.message, true); return S; }); if (!name) given = null; }
+  } while (given === spell);
+  if (!given) return; await api('/api/desk/industry', { do: 'say', text: given.text }).catch(() => null);
+  given = await wonder('Thank you. What should I do first?', 'Say it as you would to a colleague. If you hand me a file, I start with what needs somebody.', 'What do you need?', { 'Hand over a file': 'file', 'Show me your database': 'base' });
+  if (!given) return; if (given === 'file' || given.text && wantsIn(given.text)) { leave(); return given === 'file' ? chooseList() : tell(given.text, given.voice); } if (given === 'base') { leave(); return theirs(); }
+  if (!given.voice) leave(); return given.voice ? understand(given.text, true) : tell(given.text);
 }
 
 /* Listening */
 // While a change waits for yes or no, trouble with the microphone may not cover it.
-function trouble(text, ms = 8000) { if (hear.pending) hint.textContent = `${text} Click Yes or No.`; else { show(text); fade(ms); } }
+function trouble(text, ms = 8000) { if (hear.pending) hint.textContent = `${text} Click Yes or No.`; else if (hear.asks) hint.textContent = `${text} You can type it as well.`; else { show(text); fade(ms); } }
 const typing = e => e && (e.matches('textarea') || e.matches('input') && /^(text|search|email|tel|url|)$/.test(e.type)) && !e.closest('#ask,#menu');
 async function listen(options = {}) {
-  if (hear.on || hear.starting) return; speechSynthesis?.cancel(); clearTimeout(hear.bye); hear.starting = true; hear.release = false;
-  const into = !options.answer && typing(document.activeElement) ? document.activeElement : null, turn = { into, sent: [], heard: false, quiet: 0, floor: .01, began: performance.now(), answer: options.answer, more: options.more };
+  if (hear.on || hear.starting) return void (hear.starting && speechSynthesis?.cancel()); hear.telling = null; speechSynthesis?.cancel(); clearTimeout(hear.bye); hear.starting = true; hear.release = false;
+  const into = !options.answer && typing(document.activeElement) ? document.activeElement : null, turn = { into, sent: [], heard: false, quiet: 0, floor: .01, began: performance.now(), answer: options.answer, more: options.more, then: options.then };
   if (!options.answer) { hear.options = null; hear.about = into ? null : meantHere(); if (hear.pending) await no(true); }
+  const day_ = !options.answer && !options.more && !into && !hear.held && !hear.pending && today_(); if (day_) { show(day_); await speak(day_); if (stage.hidden) { hear.starting = false; return; } }
   if (!options.answer && !options.more) show('I’m listening.', opening()); if (!options.answer) mood('listen'); hint.textContent = options.more ? 'Ask the next thing. It closes by itself when you say nothing' : into && into.id !== 'need' ? 'Your words are typed where the cursor is' : hear.held ? 'Let go of the key when you’re done. Esc cancels' : 'Stops by itself after a pause. Esc cancels';
   try {
     turn.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -75,20 +79,21 @@ function piece(turn, { sound, level }) {
   if (hear.on !== turn) return; turn.sent.push(new Uint8Array(sound));
   // The quietest recent sound is the room. Speech is clearly louder than that, also beside a machine.
   turn.floor = Math.min(level, turn.floor * 1.020 + .00005); const talking = level > Math.max(.012, turn.floor * 3); if (talking) { turn.heard = true; turn.quiet = 0; } else turn.quiet += 100;
-  if (turn.id) send(turn); if (hear.held) return; if (turn.heard ? turn.quiet > 1300 : performance.now() - turn.began > 8000) finish();
+  if (turn.quiet === 200 && turn.text && !hear.held) nod();  // It shows at once that it noticed.
+  if (turn.id) send(turn); if (hear.held) return; if (turn.heard ? turn.quiet > patience(turn.text, turn.answer) : performance.now() - turn.began > 8000) finish();
 }
 function send(turn, last) {
   return hear.chain = hear.chain.catch(() => {}).then(async () => {
     if (!turn.id || (!turn.sent.length && !last) || turn.gone) return; const all = turn.sent.splice(0), sound = new Uint8Array(all.reduce((n, a) => n + a.length, 0)); let at = 0; for (const a of all) { sound.set(a, at); at += a.length; }
     let text = ''; for (let i = 0; i < sound.length; i += 8192) text += String.fromCharCode(...sound.subarray(i, i + 8192));
-    const r = await api('/api/desk/voice', { id: turn.id, sound: btoa(text) || undefined, ...(last ? { end: true, dictate: !!turn.into } : {}) }); if (r.text && !last && !turn.gone) { if (turn.answer) hint.textContent = `I hear: ${r.text}`; else show(r.text, [], true); } return r;
+    const r = await api('/api/desk/voice', { id: turn.id, sound: btoa(text) || undefined, ...(last ? { end: true, dictate: !!turn.into } : {}) }); if (r.text) turn.text = r.text; if (r.text && !last && !turn.gone) { if (turn.answer) hint.textContent = `I hear: ${r.text}`; else show(r.text, [], true); } return r;
   });
 }
 function close(turn) { turn.node?.port.close(); turn.node?.disconnect(); turn.stream?.getTracks().forEach(t => t.stop()); turn.audio?.close().catch(() => {}); mic.setAttribute('aria-pressed', 'false'); stage.classList.remove('live'); }
 function drop() { const turn = hear.on; hear.held = false; if (!turn) return; hear.on = false; turn.gone = true; close(turn); if (turn.id) api('/api/desk/voice', { id: turn.id, cancel: true }).catch(() => {}); }
 async function finish() {
   const turn = hear.on; hear.held = false; if (!turn) { hear.release = hear.starting; return; } hear.on = false; close(turn); hint.textContent = ''; if (!hear.pending) mood('think');
-  try { await turn.ready; const r = await send(turn, true); if (turn.gone) return; const text = r?.text; if (!text) { if (turn.answer && hear.pending) { hint.textContent = 'I heard nothing. Click Yes or No, or speak again.'; return; } if (turn.more) return leave(); mood('rest'); show('I didn’t hear anything. Try again a little closer.'); return fade(4000); }
+  try { await turn.ready; const r = await send(turn, true); if (turn.gone) return; const text = r?.text; if (turn.then) { mood('rest'); return turn.then(text || ''); } if (!text) { if (turn.answer && hear.pending) { hint.textContent = 'I heard nothing. Click Yes or No, or speak again.'; return; } if (turn.more) return leave(); mood('rest'); show('I didn’t hear anything. Try again a little closer.'); return fade(4000); }
     if (turn.into?.id === 'need') { const typed = need.value.trim(); need.value = ''; under(); return await understand(`${typed} ${text}`.trim(), true); } if (turn.into) { if (!turn.into.isConnected) return leave(); const i = turn.into, a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a, gap = a && !/\s$/.test(i.value.slice(0, a)) ? ' ' : ''; if (i.selectionStart == null) i.value += gap + text; else i.setRangeText(gap + text, a, b, 'end'); i.dispatchEvent(new Event('input', { bubbles: true })); return leave(); }
     await understand(text, true);
   } catch (e) { trouble(e.message); }
@@ -145,13 +150,25 @@ const perform2 = (then, voice) => { hear.options = null; return then.kind === 'd
 async function understand2(then, voice) { try { await propose(await api('/api/desk/say', { text: '1', context: { options: [{ label: '1', then }] } }), voice); } catch (e) { show(e.message); fade(8000); } }
 async function propose(a, voice) {
   if (!a.id) return said(a.say, voice, 7000); hear.pending = a; clearTimeout(hear.bye); const until = performance.now() + 120000;
-  show(`${a.label}?`, [...asked(a.touched, a.details).filter(Boolean), h('div', { class: 'ends' }, button('No', () => no(), ''), button('Yes, do it', () => yes(), 'main'))]); hint.textContent = 'Nothing changes until you say yes. The dial shows the seconds left'; mood('wait', until);
+  show(`${a.label}?`, [...asked(a.touched, a.details).filter(Boolean), h('div', { class: 'ends' }, button('No', () => no(), ''), button('Yes, do it', () => yes(), 'main'))]); hint.textContent = 'Nothing changes until you say yes. The ring shows the time that is left'; mood('wait', until);
   if (voice) { await speak(`${a.label}. ${a.details.map(([k, v]) => `${k}, ${v}`).join('. ')}. Yes or no?`); if (hear.pending === a && !stage.hidden) listen({ answer: true }); } else more.querySelector('.main').focus();
 }
-async function yes(voice) { const a = hear.pending; if (!a) return; hear.pending = null; drop(); speechSynthesis?.cancel(); try { const r = await api('/api/desk/confirm', { id: a.id, yes: true }); undoable = ways(r.all); await refresh(); if (undoable.length) toast(r.done, false, undoable); await said(r.done, voice); } catch (e) { show(e.message); fade(8000); } }
+async function yes(voice) { const a = hear.pending; if (!a) return; hear.pending = null; drop(); speechSynthesis?.cancel(); try { const r = await api('/api/desk/confirm', { id: a.id, yes: true }); undoable = ways(r.all); done(); await refresh(); if (undoable.length) toast(r.done, false, undoable); await said(r.done, voice); } catch (e) { show(e.message); fade(8000); } }
 async function no(quiet) { const a = hear.pending; hear.pending = null; drop(); speechSynthesis?.cancel(); if (a) await api('/api/desk/confirm', { id: a.id, yes: false }).catch(() => {}); if (!quiet) said('Nothing was changed.'); }
-// Read the assistant's answer out once it is there.
-function aloud() { const count = S.assistant.chat.length; let tries = 0; const look = () => { const c = S.assistant.chat, t = c[c.length - 1]; if (c.length > count - 1 && t?.who === 'assistant' && t.text && !S.assistant.busy) return void speak(t.text); if (++tries < 600) setTimeout(look, 700); }; setTimeout(look, 700); }
+// Read the assistant's answer out while it is still being written, sentence by sentence. A new question ends it.
+function aloud() {
+  const count = S.assistant.chat.length, mine = hear.telling = {}; let at = 0, tries = 0, line = Promise.resolve();
+  const look = () => {
+    if (hear.telling !== mine) return; const c = S.assistant.chat, t = c[c.length - 1], busy = S.assistant.busy;
+    if (c.length > count - 1 && t?.who === 'assistant' && t.text) {
+      const rest = t.text.slice(at), end = busy ? sayable(rest) : rest.length, part = rest.slice(0, end), first = !at; at += end;
+      if (part.trim()) line = line.then(() => hear.telling === mine && speak(part.trim(), !first)); if (!busy) return;
+    }
+    // Nobody in an office stands there in silence. If it takes a moment, it says so, and what it says next has been checked.
+    else if (tries === 4 && busy) line = line.then(() => hear.telling === mine && speak(['Let me look.', 'One moment, I’m checking.', 'Let me see what the records say.'][count % 3], false));
+    if (++tries < 3000) setTimeout(look, 140);
+  }; setTimeout(look, 140);
+}
 const localCommand = text => understand(text, false);
 
 /* Keys. Space works while nothing is being typed or pressed with it. */

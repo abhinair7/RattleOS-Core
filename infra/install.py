@@ -13,7 +13,11 @@ import shutil
 import subprocess
 import sys
 import tarfile
+from urllib.parse import urlsplit
 import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra import fence  # noqa: E402
 
 LOCKS = Path(__file__).resolve().parent / "locks"
 KIT = Path(__file__).resolve().parents[1] / ".build/kit"  # Packages that came on a stick. See infra/kit.py.
@@ -83,7 +87,7 @@ def missing(name):
 
 
 def fetched(name, address, digest):
-    with urllib.request.urlopen(address, timeout=60) as answer:
+    with fence.way(urlsplit(address).hostname, "githubusercontent.com"), urllib.request.urlopen(address, timeout=60) as answer:  # GitHub keeps its files there.
         raw = answer.read(200_000_000)
     if hashlib.sha256(raw).hexdigest() != digest:
         raise RuntimeError(f"The download of {name} isn't the file that was tested, so it was thrown away.")

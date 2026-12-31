@@ -8,8 +8,10 @@ import json
 import os
 from pathlib import Path
 import sys
+from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from infra import fence  # noqa: E402
 from infra.once import UNKNOWN  # noqa: E402
 from infra.web import Call, Failed  # noqa: E402
 
@@ -77,6 +79,7 @@ class Remote:
 
 def main():
     url, header = sys.argv[1], (sys.argv[2:3] or ["Authorization"])[0]
+    fence.put_up(lambda: [urlsplit(url).hostname])
     remote = Remote(url, header, os.environ.pop("RATTLEOS_KEY", None))
     try:
         for line in sys.stdin:

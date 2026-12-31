@@ -17,7 +17,7 @@ import struct
 import tempfile
 import threading
 
-from infra import vault
+from infra import fence, vault
 from .workbench import replace
 
 LOCAL = {"localhost", "127.0.0.1", "::1"}
@@ -32,7 +32,8 @@ def name(place):
 def reach(host, port, authority=None):
     """An encrypted connection to a PostgreSQL server that has shown who it is."""
     try:
-        raw = socket.create_connection((host, port), timeout=10)
+        with fence.way(host):  # A person named this server and signs in to it.
+            raw = socket.create_connection((host, port), timeout=10)
     except OSError as error:
         raise ValueError(f"No server answers on {host}, port {port}. {error}") from None
     try:

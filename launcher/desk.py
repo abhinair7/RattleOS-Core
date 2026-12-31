@@ -23,6 +23,7 @@ import sys
 import tempfile
 import threading
 import time
+from urllib.parse import urlsplit
 
 from apps import ask, business, decisions, facts, search, store
 from apps.ask import QUESTION
@@ -30,6 +31,7 @@ from apps.staff import Staff
 from apps.figures import FIGURES
 from apps.records import named_in
 from infra.decoys import Decoys, STOP
+from infra import fence
 from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
@@ -49,7 +51,7 @@ from . import pcb
 from .boards import Boards
 from .kernel import Kernel
 from .scale import Scale
-from .shield import Shield
+from .shield import Shield, leaves
 from .policy import HOST
 from .health import Health
 from .listening import Listening
@@ -57,6 +59,7 @@ from .spend import Spend, estimate
 from .industry import Industry
 from .making import Making
 from .upkeep import Upkeep
+from .door import Door
 from .meter import Meter
 from .supply import Supply
 from .toolbox import Toolbox
@@ -147,7 +150,7 @@ class Desk:
         self.bounds, self.noting, self.unlogged = bounds.Bounds(self.home), threading.Lock(), None
         self.links = Connections(self.home, self.name, policy, self.relinked, self.bounds.sealed)
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools", (base or home) / NAME / "company.sqlite")
-        self.panel = Panel(self)
+        self.panel, self.door = Panel(self), Door(self)
         self.staff = Staff(self.home / "staff" / "staff.sqlite")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
         self.summaries = Summaries(self)
@@ -326,6 +329,15 @@ class Desk:
                 self.spoken = ident
             meant.update(id=ident, label=business.OPERATIONS[name][2], details=shown, touched=touched, final=business.final(name, exact), back=name not in business.STAYS_DONE)
         return meant
+
+    def goes_out(self, text):
+        return leaves(self, text)
+
+    def signed_in(self):
+        """Where this program may go: the places that somebody signed in to, and what they are."""
+        held = self.links.load()
+        found = {urlsplit(c["target"]).hostname: c["name"] for c in held["connections"] if c["kind"] in ("remote", "api")}
+        return {k: v for k, v in {**found, **{urlsplit(s["url"]).hostname: s["name"] for s in held["servers"]}}.items() if k and not fence.here(k)}
 
     def asked(self, body):
         said = ask.everywhere(self.file, lambda text: self.documents.answer({"text": text})["near"], body.get("text"), lambda text: watch.answers(self.bases, text))
@@ -1119,6 +1131,8 @@ class Desk:
         self.prompts.stop()
         self.attack.stop()
         self.ears.close()
+        ask.READY.close()
+        self.door.close()
         if self.child:
             end(self.child)
         self.meter.close()
@@ -1411,7 +1425,7 @@ class Desk:
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
-            "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/signin": signin.sign_in,
+            "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or office.do(self, body), "/api/desk/pins": self.pins.do,

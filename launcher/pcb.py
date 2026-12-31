@@ -10,7 +10,7 @@ import re
 import subprocess
 import zipfile
 
-from .bases import ENGINE
+from apps.figures import ENGINE
 
 BLOCKS = {
     "temperature": ("Temperature sensors", "tells how hot or cold it is around the board, such as in a room or a cabinet", 4),
@@ -74,7 +74,7 @@ def doubts(text, wish):
 COUNTS = {"a": 1, "an": 1, "one": 1, "single": 1, "two": 2, "both": 2, "pair": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12}
 # What people ask for that has no tested block here yet, by the words they use for it.
 OTHERS = {"Wi-Fi": r"wi-?fi|wlan|wireless", "Bluetooth": r"bluetooth|\bble\b", "Ethernet": r"ethernet|\blan\b|network port", "a relay": r"relay", "a motor driver": r"motor|stepper|servo", "a display": r"display|screen|\blcd\b|\boled\b", "a battery": r"batter(y|ies)", "a mobile network": r"\blte\b|\b[45]g\b|\bgsm\b|\bsim\b", "GPS": r"\bgps\b|\bgnss\b", "a camera": r"camera", "a memory card": r"\bsd\b|memory card", "a buzzer": r"buzzer|alarm sound|siren", "a CAN bus": r"\bcan ?bus\b|canopen", "a button": r"push ?button|\bbuttons?\b"}
-NUMBER = re.compile(r"(?<![\w.,-])(\d{1,2}|" + "|".join(COUNTS) + r")(?![\w.,]*\d)(?! ?(?:(?:v|volts?|ma|a|amps?|°|degrees?|c|mm|cm|k?hz|bars?|%|percent|to|–)\b|°|%|-))", re.I)
+NUMBER = re.compile(r"(?<![\w.,-])(?!an? (?:\w+ ){0,2}(?:board|pcb)\b)(\d{1,2}|(?:" + "|".join(COUNTS) + r")(?![a-z]))(?![\w.,]*\d)(?! ?(?:(?:v|volts?|ma|a|amps?|°|degrees?|c|mm|cm|k?hz|bars?|%|percent|to|–)\b|°|%|-))", re.I)
 
 
 # "No lamps or Modbus" rules out both. "No more than two lamps" rules out nothing.

@@ -13,7 +13,7 @@ from .stick import Stick
 from .connections import vouched
 from .desk import NAME as COMPANY, Desk, named
 from .spend import REPORTS
-from infra import skills
+from infra import fence, skills
 import sqlite3
 from infra.core import decode
 
@@ -1207,6 +1207,8 @@ if __name__ == "__main__":
         """Start the desktop on these files."""
         Handler.desk = Desk(home, POLICY, assistant_models, admit_assistant, ROOT)
         Handler.desk.offers = local_models
+        if not fence.up and Handler.preview is None:
+            fence.put_up(lambda: Handler.desk.signed_in())
         if home != ROOT:
             Handler.desk.health.spare = Handler.stick.noted
         if Handler.preview is None:

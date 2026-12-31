@@ -49,6 +49,10 @@ class Desk:
         read = office.reader(self)
         return [r["name"] for kind in ("machines", "customers", "suppliers", "materials", "products") for r in read(kind)]
 
+    def goes_out(self, text):
+        """The page in the browser has no fence of its own. The browser keeps it, and the page says so."""
+        return None
+
     def ready(self):
         with business.closing(business.connect(self.file)) as db:
             return business.company(db)
@@ -143,6 +147,11 @@ def begin(home, engine=None):
                 raise OSError("A browser starts no other programs.")
             return SimpleNamespace(stdout=engine(input))
         subprocess.run = run
+
+        def read(file, question, only=None):  # Nothing can stay ready in another program there, so each question brings its records along.
+            with business.closing(business.connect(file)) as db:
+                return ask.read({k: v if only is None or k in only or not isinstance(v, list) else [] for k, v in ask.gather(db).items()}, question)
+        ask.READY = SimpleNamespace(ask=read)
     desk = Desk(home)
 
     def answer(body):

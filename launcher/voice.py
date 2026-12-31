@@ -271,6 +271,18 @@ def machine(state, verb, body):
     return named(state, "machine", body, stopped, names)
 
 
+RUNS = re.compile(r"(?:the )?(.+?) (?:is (?:up and )?(?:running|working|fixed|repaired|back up|back|up)|runs|works)(?: again| now)*")
+STANDS = re.compile(r"(?:the )?(.+?) (?:(?:has |has just |just )?(?:stopped|broke down|gone down|went down|failed)|stands still|is (?:down|broken|stopped|standing still))(?: again)?(?: (.+))?")
+
+
+def told(state, s):
+    """How somebody on the floor says it: "Mill 2 is running again", "Mill 3 stopped because the belt broke". Only with the full name of a machine."""
+    for words, verb in ((RUNS, "start"), (STANDS, "stop")):
+        if (m := words.fullmatch(s)) and (name := next((r["name"] for r in state.get("machines", ()) if compact(r["name"]) == machine_key(m[1])), None)):
+            return change("restart_machine", machine=name) if verb == "start" else machine(state, "stop", f"{m[1]} {m[2] or ''}".strip())
+    return None
+
+
 def order(state, body):
     words = body.split()
     start = next((i for i in range(1, len(words)) if count(words[i:])[1]), len(words))
@@ -858,6 +870,8 @@ def interpret(text, state, context):
         return reply("stop", "Stopped.")
     if s in ("help", "what can i say", "voice help", "help me"):
         return reply("help", "Try opening an app or naming a machine.")
+    if not context.get("options") and not raw.endswith("?") and (found := told(state, s)):
+        return found
     if not context.get("options") and not context.get("waiting") and (known := guarding(plain := spelt(s)) or places(plain)):  # Also "what if", which would be taken for a change of mind below.
         altered = floor(s, state, text) or business(s, state, text)  # A customer may be called Security First.
         return altered if altered and altered["kind"] == "do" else known

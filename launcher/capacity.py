@@ -14,6 +14,8 @@ import re
 from pathlib import Path
 import shlex
 
+from infra import fence
+
 GB = 10**9
 MAX_PER_NODE = 8
 COUNTS = (1, 2, 4, 8, 16, 32, 64)
@@ -43,6 +45,8 @@ def fetch(path):
     for _ in range(3):
         connection = http.client.HTTPSConnection("huggingface.co", timeout=15)
         try:
+            with fence.way("huggingface.co"):
+                connection.connect()
             connection.request("GET", path, headers={"User-Agent": "RattleOS", "Accept": "application/json"})
             answer = connection.getresponse()
             data = answer.read(8_000_001)

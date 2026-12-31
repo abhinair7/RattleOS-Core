@@ -17,11 +17,13 @@ import subprocess
 import sys
 import threading
 import time
+from urllib.parse import urlsplit
 
 from infra import vault
 from infra.cell import ours
 from infra.install import TOOLS, missing
 from infra.stdio_gate import LIMIT, VERSION, pin
+from infra import fence
 from infra.web import Call, Failed, place
 from . import gateway
 from .policy import PROJECT
@@ -985,6 +987,10 @@ class Connections:
         return self.view()
 
     def offered(self, s):
+        with fence.way(urlsplit(s["url"]).hostname):  # Somebody is just signing in there.
+            return self.list_(s)
+
+    def list_(self, s):
         headers = {"Content-Type": "application/json"}
         if s.get("secrets"):
             headers["Authorization"] = f"Bearer {vault.get(s['secrets']['SERVER_KEY'])}"
