@@ -44,6 +44,26 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 - Recording that a machine stopped or restarted only writes it down. Nothing here controls a machine.
 - Creating an invoice doesn't send it, and marking one as paid moves no money.
 
+### Better hearing
+
+Mello listens with the speech recognition that comes with the Mac. Say "hear me better" and it offers [Cohere Transcribe 2 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), an open model under Apache 2.0. Nothing is downloaded before a yes, and "Remove it" takes everything away again.
+
+- **Who does what.** The Mac's words show while you speak. The model writes the final text when you stop, and `launcher/named.py` puts your company's own names right. If the model is slow or stops, the Mac's words stand.
+- **A yes.** A change is only confirmed if the Mac heard the yes. A "no" or "stop" counts from either.
+- **What comes.** About 1.1 GB. Each file of the model and each Python package has to match its SHA-256 in `launcher/better.py` and `infra/locks/ears.txt`.
+- **Where it runs.** In a cell without a network, which may write only to an empty folder that goes away with it. It wakes when you begin to speak, which takes about four seconds, so the first sentence can still be the Mac's. After ten quiet minutes it gives its 2 GB of memory back.
+- **How it was tested.** 18 new sentences in the voices of four computer speakers, at speaking speed, each in a quiet room and with the noise of an office. No person's voice was tried yet.
+
+| | Mac alone | With the model |
+|---|---|---|
+| Wrong words, quiet | 8.5% | 1.5% |
+| Wrong words, loud | 17.8% | 4.1% |
+| Company names right, quiet | 26 of 44 | 44 of 44 |
+| Company names right, loud | 20 of 44 | 41 of 44 |
+| Short answers such as "yes" and "stop", loud | 18 of 24 | 21 of 24 |
+
+It needs a Mac with Apple silicon and 16 GB of memory, and knows 14 languages. The names of your company were given to both.
+
 ### Without internet
 
 Rattle OS needs no internet. `python3 ci/offline.py` runs a day's work in every department with each way out blocked, and fails if anything tried to leave. It is part of `ci/check.py`, so every change passes it. `--model NAME` adds the nine windows that use a model, with a second Ollama that macOS itself keeps off the network.
@@ -112,7 +132,7 @@ An Iceberg export writes each table with its metadata, one snapshot and one Parq
 Decisions, in Reports, keeps what was decided, why, and what you expect of it. When you write one down, Rattle OS shows where the figure stands and where it would likely go by itself, from how much it moved between past stretches of the same length. Both are kept with the decision and can't be edited later. On the day you set, the figure is counted again from your records and put beside them, together with how far other suppliers or machines moved in the same weeks. That doesn't show that the decision was the cause, and the window says so. After a few checks it also says whether you are too sure of yourself. The ten figures are defined once, in `apps/figures.py`, and the sums are in `engine/src/memo.rs`. The range "by itself" needs 24 weeks of records, and 12 times as many weeks as you wait. On made-up histories it held between 84 and 94 of 100 times.
 
 - **When it comes.** A promised date is moved by how late this supplier was before. A supplier with few deliveries is judged partly by all the others, and the mix is the one that would have guessed past deliveries best.
-- **What to order.** Five ways to forecast compete on weeks they haven't seen, and the plain mean stays unless another is better beyond chance. The order level comes from drawing thousands of possible weeks and delays, not from a bell curve. The textbook level is shown beside it. An order is due on the first day on which it would help and one placed a week later would come too late, with each delivery on the way counted from the day it comes.
+- **What to order.** Eight ways to forecast, among them the trend and the time of year, are tried on past weeks they haven't seen. All of them count, and the closer one was, the more it counts. On 840 made-up histories that were kept apart until the end, the usual miss was 22.4% instead of 24.5%, and a level that should hold in 95 of 100 cases held in 95 instead of 91. No company's real history was tried. The order level comes from drawing thousands of possible weeks and delays, not from a bell curve. The textbook level is shown beside it. An order is due on the first day on which it would help and one placed a week later would come too late, with each delivery on the way counted from the day it comes.
 - **Whether it holds.** The levels that people use now and the planned ones are both replayed on the last part of the past, day by day. Every four weeks the plan is made anew from what was known on that day: the use, deliveries, prices and orders until then. How late an order comes is drawn from the deliveries of the 30 weeks until four weeks after it was promised, or from all until then if those are fewer than ten. The window says how much less often a material would have run out, with its range, or that there is no clear difference.
 - **Suppliers.** One counts as better or worse only when chance can't explain it, with all suppliers compared at once (Fisher's exact test, Holm's correction). What one order promised for one day counts as one delivery, however many lines it has.
 
@@ -207,7 +227,7 @@ The first three need no internet and no model. [The threat model](THREAT_MODEL.m
 
 ### One fair test
 
-Everything that says "better" rests on `engine/src/fair.rs`: models, search settings, trained models, forecasts, reorder plans and suppliers. Both sides answer the same questions. The difference has to be beyond chance, and the more contenders there are, the more it takes. Otherwise the answer is "not enough cases to tell", with the number of questions that would show it. A wrong answer can cost more than "I don't know", and a person says how much. `rattleos-engine fair` takes any results as JSON.
+Everything that says "better" rests on `engine/src/fair.rs`: models, search settings, trained models, reorder plans and suppliers. Both sides answer the same questions. The difference has to be beyond chance, and the more contenders there are, the more it takes. Otherwise the answer is "not enough cases to tell", with the number of questions that would show it. A wrong answer can cost more than "I don't know", and a person says how much. `rattleos-engine fair` takes any results as JSON.
 
 ### Attack a model
 

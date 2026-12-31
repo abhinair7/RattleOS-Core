@@ -191,7 +191,7 @@ def make(folder, models=(), app=True, tools=(), say=lambda text, done=0, total=0
     folder = Path(folder).expanduser()
     if not folder.is_dir():
         raise ValueError("That folder isn't there. Plug the stick in, or make the folder first.")
-    unknown = set(tools) - set(install.TOOLS)
+    unknown = set(tools) - set(install.CARRIED)
     if unknown:
         raise ValueError(f"There is no tool called {sorted(unknown)[0]}.")
     folder = folder / "RattleOS kit"
@@ -403,7 +403,7 @@ class Carrier:
             self.start(what, body)
         elif what not in ("view", "state"):
             raise ValueError("Unknown request")
-        return self.state if what != "view" else {**self.state, "places": places(), "models": models(), "tools": sorted(install.TOOLS), "app": APP.is_dir()}
+        return self.state if what != "view" else {**self.state, "places": places(), "models": models(), "tools": install.CARRIED, "app": APP.is_dir()}
 
     @staticmethod
     def folder(body):

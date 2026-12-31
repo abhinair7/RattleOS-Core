@@ -6,6 +6,7 @@ Nothing is downloaded until a person turns on what needs it, and no package may 
 
 import bz2
 import hashlib
+import io
 import os
 from pathlib import Path
 import platform
@@ -36,6 +37,15 @@ NODES = {
     "linux_arm64": ("linux-arm64", "445cbe20f8dd106dabd470c81bcb0f7758684dac81dc2b68dffcb8af6de927b5"),
     "linux_amd64": ("linux-x64", "1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd"),
 }
+# uv brings the tools that are written in Python. Few people have it, so it comes along.
+UV = "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-{}.tar.gz"
+UVS = {
+    "darwin_arm64": ("aarch64-apple-darwin", "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"),
+    "darwin_amd64": ("x86_64-apple-darwin", "07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45"),
+    "linux_arm64": ("aarch64-unknown-linux-gnu", "8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef"),
+    "linux_amd64": ("x86_64-unknown-linux-gnu", "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"),
+}
+OWN = KIT.parent / "uv"
 # How each tool is installed, and what is started. A person can look each project up on GitHub.
 TOOLS = {
     "filesystem": ("npm", "node_modules/@modelcontextprotocol/server-filesystem/dist/index.js", "modelcontextprotocol/servers"),
@@ -48,9 +58,11 @@ TOOLS = {
     "dbos": ("uv", "bin/python", "dbos-inc/dbos-transact-py"),
     "signin": ("uv", "bin/python", "modelcontextprotocol/python-sdk"),
     "tuf": ("uv", "bin/python", "theupdateframework/python-tuf"),
+    "ears": ("uv", "bin/python", "huggingface/transformers"),
     "restic": ("file", "restic", "restic/restic"),
 }
 NEEDS = {"npm": "npm", "uv": "uv"}
+CARRIED = sorted(set(TOOLS) - {"ears"})  # What a kit takes along. The better hearing would need its model too.
 
 
 def system():
@@ -77,13 +89,13 @@ def installed(folder, name):
 def found(name):
     """A program that others need: node, npm or uv, from this computer or from a kit."""
     kept = KIT / ("bin" if name == "uv" else "node/bin") / name
-    return shutil.which(name) or (str(kept) if kept.is_file() else None)
+    return shutil.which(name) or next((str(p) for p in (kept, OWN / name) if p.is_file()), None)
 
 
 def missing(name):
     """The program that has to be there first, if it isn't."""
     needs = NEEDS.get(TOOLS[name][0])
-    return needs if needs and not found(needs) else None
+    return needs if needs and not found(needs) and (needs != "uv" or system() not in UVS) else None
 
 
 def fetched(name, address, digest):
@@ -108,11 +120,21 @@ def bring_node(store):
     next(store.glob("node-v*")).rename(store / "node")
 
 
+def bring_uv():
+    name, digest = UVS[system()]
+    with tarfile.open(fileobj=io.BytesIO(fetched("uv", UV.format(name), digest))) as box:
+        raw = box.extractfile(f"uv-{name}/uv").read()
+    OWN.mkdir(parents=True, exist_ok=True)
+    (OWN / "uv.part").write_bytes(raw)
+    (OWN / "uv.part").chmod(0o700)
+    (OWN / "uv.part").rename(OWN / "uv")
+
+
 def install(folder, name, store=None):
     """`store` keeps the packages that are downloaded, for a kit. Without it, a kit that was taken in is used, and then nothing is downloaded."""
     if installed(folder, name):
         return
-    away = not store and KIT.is_dir()
+    away = not store and KIT.is_dir() and name in CARRIED
     store = store or (KIT if away else None)
     if missing(name):
         raise RuntimeError(f"This needs {missing(name)}, which isn't installed on this computer.")
@@ -126,10 +148,12 @@ def install(folder, name, store=None):
         env = {**os.environ, "PATH": f"{Path(npm).parent}{os.pathsep}{os.environ.get('PATH', '')}"}  # npm starts the node beside it.
         run([npm, "ci", "--ignore-scripts", "--no-audit", "--no-fund", "--prefix", str(place), *(["--cache", str(store / "npm")] if store else []), *(["--offline"] if away else [])], env)
     elif kind == "uv":
+        if not found("uv") and not away:
+            bring_uv()
         uv = found("uv")
         env = {**os.environ, **({"UV_CACHE_DIR": str(store / "uv"), "UV_PYTHON_INSTALL_DIR": str(store / "python"), "UV_PYTHON_PREFERENCE": os.environ.get("UV_PYTHON_PREFERENCE", "only-managed"), "UV_LINK_MODE": "copy"} if store else {}), **({"UV_OFFLINE": "1"} if away else {})}
         run([uv, "venv", "-q", "--allow-existing", "--python", "3.12", str(place)], env)
-        run([uv, "pip", "install", "-q", "--python", str(place / "bin/python"), "--require-hashes", "--only-binary", ":all:", "-r", str(LOCKS / f"{name}.txt")], env)
+        run([uv, "pip", "install", "-q", "--python", str(place / "bin/python"), "--require-hashes", "--only-binary", ":all:", *(["--compile-bytecode"] if name == "ears" else []), "-r", str(LOCKS / f"{name}.txt")], env)  # Its cell can't write, so what makes it start fast is made here.
     else:
         if system() not in HASHES:
             raise RuntimeError(f"{name} isn't available for this computer.")

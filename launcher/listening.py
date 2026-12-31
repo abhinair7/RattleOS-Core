@@ -13,6 +13,7 @@ import threading
 import time
 
 from launch import PLATFORM, PREBUILT
+from .named import named
 from .polish import polish
 from .voice import NUM, compact, interpret, near, sound, tidy, understand
 
@@ -125,11 +126,25 @@ def spelling(text, state):
     return candidate if candidate != text and interpret(candidate, state, {}) == action else text
 
 
+YES = re.compile(r"(?i)(?:(?:yes|yeah|yep|ok|okay|sure|confirm|confirmed|approve|approved|please|do|it|go|ahead)\b[\s,.!]*)+")
+NO = re.compile(r"(?i)(?:(?:no|nope|stop|cancel|don.t|do not|that|it|undo|please|wait|never mind)\b[\s,.!]*)+")
+
+
+def agreed(first, second):
+    """Which of two that heard the same is believed. A yes has to be heard by the first, and a no from either is enough."""
+    if YES.fullmatch(first) or NO.fullmatch(first):
+        return first
+    if NO.fullmatch(second):
+        return second
+    return second if first and not YES.fullmatch(second) else first  # Where the first heard nothing, nobody spoke.
+
+
 class Turn:
     """One helper per turn. A partial transcript can never become a final by timeout."""
 
-    def __init__(self, locale, state):
-        self.lock = threading.Lock()
+    def __init__(self, locale, state, better=None):
+        self.lock, self.locale = threading.Lock(), locale
+        self.better, self.sound = better, bytearray() if better else None
         self.began = time.monotonic()
         self.state = {k: state.get(k, []) for k in ("machines", "products", "customers", "orders", "work_orders", "materials", "suppliers", "purchases")}
         self.words, self.size, self.text, self.error = names(state), 0, "", None
@@ -200,6 +215,17 @@ class Turn:
         except (KeyError, IndexError, ValueError, TypeError, AttributeError):
             raise ValueError(FAILED) from None
 
+    def whole(self):
+        """The final text. Where the better listener is there, both write at the same time, and nobody waits for one after the other."""
+        said, other = [], None
+        if self.better and self.better.ready:
+            other = threading.Thread(target=lambda: said.append(self.better.final(self.sound, self.locale)), daemon=True)
+            other.start()
+        text = self.end()
+        if other:
+            other.join()
+        return named(agreed(text, said[0]), self.words) if said and said[0] else text
+
     def close(self):
         with self.lock:
             if self.child.poll() is None:
@@ -213,8 +239,9 @@ class Turn:
 
 
 class Listening:
-    def __init__(self, state):
-        self.state, self.lock, self.turns, self.kept = state, threading.Lock(), {}, None
+    def __init__(self, state, better=None):
+        """`better` writes the final text, if the owner has turned it on. See better.py."""
+        self.state, self.better, self.lock, self.turns, self.kept = state, better, threading.Lock(), {}, None
 
     def ready(self):
         if self.kept is None:
@@ -244,13 +271,15 @@ class Listening:
             wanted = str(body.get("locale") or "en-US")
             locale = wanted if wanted in can["locales"] else next((l for l in can["locales"] if l[:2] == wanted[:2]), can["locales"][0])
             state = self.state()
+            if self.better:
+                self.better.warm()
             with self.lock:
                 for ident, turn in list(self.turns.items()):
                     if time.monotonic() - turn.began > LONGEST + 30 or len(self.turns) >= 4:
                         self.turns.pop(ident).close()
                 ident = secrets.token_hex(8)
                 try:
-                    self.turns[ident] = Turn(locale, state)
+                    self.turns[ident] = Turn(locale, state, self.better)
                 except OSError:
                     raise ValueError(FAILED) from None
             return {"id": ident, "locale": locale}
@@ -293,9 +322,11 @@ class Listening:
             if turn.size > LONGEST * RATE * 2:
                 raise ValueError("That is longer than two minutes. Pause, then go on.")
             turn.write(pcm)
+            if turn.better:
+                turn.sound += pcm
         if body.get("end") is not True:
             return {"text": turn.text, "error": turn.error}
-        text = turn.end()
+        text = turn.whole()
         if body.get("dictate") is True:
             text = tidy(text, turn.words)
             if turn.english and text not in turn.words:

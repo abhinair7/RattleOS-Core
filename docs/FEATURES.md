@@ -7,6 +7,7 @@ Behind the one you talk to lie these tools. Say what you want, or open them from
 | **Where AI pays** | From what your company does and its size: which ideas pay, which few connections they share, in which order, and how long a trial needs. Your own numbers replace the guesses. Uses no AI model |
 | **Reports** | What cost the most time, money or failed answers, with the evidence under it |
 | **Ask** | Type or say "how much is overdue?" and the records answer, then any table you made or brought, then the closest place in your documents. Keep a question on the start screen and it is answered anew each day. Uses no AI model |
+| **Better hearing** | On a Mac with 16 GB, say "hear me better". After your yes, an open speech model writes the final text and your company's names are put right. Of 100 words in a loud office, 4 were wrong instead of 18, in a test with computer voices. It runs on your computer without a network |
 | **Bring in a file** | Orders, parts, customers, suppliers or machines from Excel or CSV, in whatever columns your old program gives them. You see what each column means and every row that is unclear before anything is saved, and can take all of it back |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Finds the page, the photo or the second in a recording, in files, notes and folders. A summary's points are held against what was said. Assistants read only what you let them |

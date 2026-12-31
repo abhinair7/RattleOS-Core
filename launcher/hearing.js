@@ -8,7 +8,7 @@ const stage = h('section', { id: 'hear', hidden: true, role: 'dialog', 'aria-lab
 sight.scope = () => hear.on?.scope;
 const mute = h('button', { class: 'plain', onclick: () => { localStorage.setItem('speak', spoken.on ? 'off' : 'on'); speechSynthesis?.cancel(); label(); } }), label = () => { mute.textContent = spoken.on ? 'Turn spoken answers off' : 'Turn spoken answers on'; };
 const mic = h('button', { id: 'mic', title: 'Speak (hold Space, or Ctrl+Shift+Space)', 'aria-label': 'Speak', 'aria-pressed': 'false', onpointerdown: e => e.preventDefault(), onclick: () => hear.on ? finish() : listen() }, icon(MIC));
-stage.append(face, h('div', { class: 'talk' }, asking, words, more), h('footer', {}, hint, h('span', { class: 'gap' }), mute, h('button', { class: 'plain', onclick: () => leave() }, 'Close'))); $('world').append(stage); $('tray').before(mic); label(); mic.hidden = true;
+stage.append(face, h('div', { class: 'talk' }, asking, words, more), h('footer', {}, hint, h('span', { class: 'gap' }), better.offer, mute, h('button', { class: 'plain', onclick: () => leave() }, 'Close'))); $('world').append(stage); $('tray').before(mic); label(); mic.hidden = true;
 
 function show(text, extra = [], dim, over = '') { asking.textContent = over; words.textContent = text; words.classList.toggle('dim', !!dim); more.replaceChildren(...[extra].flat(3).filter(x => x != null && x !== false)); stage.hidden = false; move(); }
 // What is worth knowing now, and what can be said, for as long as nobody has spoken.
@@ -93,7 +93,7 @@ function close(turn) { turn.node?.port.close(); turn.node?.disconnect(); turn.st
 function drop() { const turn = hear.on; hear.held = false; if (!turn) return; hear.on = false; turn.gone = true; close(turn); if (turn.id) api('/api/desk/voice', { id: turn.id, cancel: true }).catch(() => {}); }
 async function finish() {
   const turn = hear.on; hear.held = false; if (!turn) { hear.release = hear.starting; return; } hear.on = false; close(turn); hint.textContent = ''; if (!hear.pending) mood('think');
-  try { await turn.ready; const r = await send(turn, true); if (turn.gone) return; const text = r?.text; if (turn.then) { mood('rest'); return turn.then(text || ''); } if (!text) { if (turn.answer && hear.pending) { hint.textContent = 'I heard nothing. Click Yes or No, or speak again.'; return; } if (turn.more) return leave(); mood('rest'); show('I didn’t hear anything. Try again a little closer.'); return fade(4000); }
+  try { await turn.ready; const r = await send(turn, true); if (turn.gone) return; const text = r?.text; if (!text || turn.floor > .015) offerBetter(); if (turn.then) { mood('rest'); return turn.then(text || ''); } if (!text) { if (turn.answer && hear.pending) { hint.textContent = 'I heard nothing. Click Yes or No, or speak again.'; return; } if (turn.more) return leave(); mood('rest'); show('I didn’t hear anything. Try again a little closer.'); return fade(4000); }
     if (turn.into?.id === 'need') { const typed = need.value.trim(); need.value = ''; under(); return await understand(`${typed} ${text}`.trim(), true); } if (turn.into) { if (!turn.into.isConnected) return leave(); const i = turn.into, a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? a, gap = a && !/\s$/.test(i.value.slice(0, a)) ? ' ' : ''; if (i.selectionStart == null) i.value += gap + text; else i.setRangeText(gap + text, a, b, 'end'); i.dispatchEvent(new Event('input', { bubbles: true })); return leave(); }
     await understand(text, true);
   } catch (e) { trouble(e.message); }

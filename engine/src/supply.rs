@@ -1,8 +1,9 @@
 //! Supply chain: when each delivery will really come, what to order, when and from whom, and what waits for it.
 //!
 //! Nothing here asks a model. What a supplier did before says what it will do next, use in past weeks says what the next weeks
-//! need, and both are drawn from as they were, with no assumption that they follow a bell curve. Every method that is picked by the
-//! data is picked on weeks that it hadn't seen, and the plan as a whole is tried on past weeks against the levels in use now.
+//! need, and both are drawn from as they were, with no assumption that they follow a bell curve. Every method counts by how close it
+//! came on weeks that it hadn't seen, the stock for safety also covers how far the forecast itself may be off, and the plan as a whole
+//! is tried on past weeks against the levels in use now.
 //!
 //! Methods: Croston's forecast for parts that move rarely (https://otexts.com/fpp3/counts.html) with the correction of Syntetos and
 //! Boylan, the economic order quantity, and safety stock for changing demand and delivery times as the textbook has it
@@ -10,7 +11,7 @@
 //! beside what the drawn weeks and deliveries say.
 
 use crate::base::days;
-use crate::fair::{Kind, apart, best, compare};
+use crate::fair::{Kind, apart, compare};
 use crate::signals::{Target, weigh};
 use crate::stats::{Units, normal, wilson};
 use serde_json::{Value, json};
@@ -102,12 +103,31 @@ fn crps(held: &mut [(f64, f64)], came: f64) -> f64 {
     off - spread
 }
 
-/// What the next week needs, on average, by each method.
-fn guess(way: usize, weeks: &[f64]) -> f64 {
+/// A straight line, or a wave of a year, through past weeks, the newest counting most. Its mean over the next `ahead` weeks.
+fn drawn(weeks: &[f64], ahead: usize, half: f64, wave: bool) -> f64 {
+    let n = weeks.len();
+    let shape = |i: usize| if wave { let turn = i as f64 / 52.0 * std::f64::consts::TAU; [1.0, turn.sin(), turn.cos()] } else { [1.0, (i as f64 - n as f64) / 26.0, 0.0] };
+    let (mut a, mut b, fade) = ([[0.0; 3]; 3], [0.0; 3], 0.5f64.powf(1.0 / half));
+    let mut counts = 1.0;
+    for i in (0..n).rev() {
+        let x = shape(i);
+        for r in 0..3 { b[r] += counts * x[r] * weeks[i]; for c in 0..3 { a[r][c] += counts * x[r] * x[c] } }
+        counts *= fade;
+    }
+    for r in 1..3 { a[r][r] += a[0][0] * 0.02 } // A little pull towards no slope and no wave, so that few weeks don't make one up.
+    for r in 0..3 {
+        for below in r + 1..3 { let k = a[below][r] / a[r][r]; for c in r..3 { a[below][c] -= k * a[r][c] } b[below] -= k * b[r] }
+    }
+    let mut fit = [0.0; 3];
+    for r in (0..3).rev() { fit[r] = (b[r] - (r + 1..3).map(|c| a[r][c] * fit[c]).sum::<f64>()) / a[r][r] }
+    ((n..n + ahead).map(|i| shape(i).iter().zip(fit).map(|(x, f)| x * f).sum::<f64>()).sum::<f64>() / ahead as f64).max(0.0)
+}
+
+/// What a week needs over the next `ahead` weeks, on average, by each method.
+fn guess(way: usize, weeks: &[f64], ahead: usize) -> f64 {
     let n = weeks.len();
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
     match way {
-        0 => mean(&weeks[n.saturating_sub(13)..]),
         1 => weeks[n - 1],
         2 => weeks.iter().skip(1).fold(mean(&weeks[..n.min(4)]), |s, x| s + 0.2 * (x - s)),
         3 => {
@@ -118,30 +138,74 @@ fn guess(way: usize, weeks: &[f64]) -> f64 {
             }
             if any { 0.95 * size / gap } else { 0.0 }
         }
-        _ => if n >= 53 { mean(&weeks[n - 53..(n - 53 + 4).min(n)]) } else { mean(weeks) },
+        4 if n >= 52 => mean(&weeks[n - 52..(n - 52 + ahead).min(n)]),
+        5 => drawn(weeks, ahead, 30.0, false),
+        6 if n >= 52 => drawn(weeks, ahead, 200.0, true),
+        4 | 7 => mean(weeks),
+        _ => mean(&weeks[n.saturating_sub(13)..]),
     }
 }
-const WAYS: [&str; 5] = ["The mean of the last 13 weeks", "The same as last week", "Exponential smoothing", "Croston, for parts that move rarely", "The same weeks a year ago"];
+const MANY: usize = 8;
+const FADE: f64 = 0.95; // What a miss counts beside one that is a week newer.
+const WAYS: [&str; MANY] = ["The mean of the last 13 weeks", "The same as last week", "Exponential smoothing", "Croston, for parts that move rarely", "The same weeks a year ago", "Its trend", "The time of year", "The mean of all weeks"];
 
-/// `off` is the error as a share of what was used, and `plain` that of repeating last week, on the same weeks.
-struct Forecast { week: f64, way: usize, off: Option<f64>, plain: Option<f64>, tested: usize }
+/// `off` is the error as a share of what was used, and `plain` that of repeating last week, on the same weeks. `way` is the method that
+/// counts most, and `unsure` how far a week's mean may be from the forecast, as a standard deviation.
+struct Forecast { week: f64, way: usize, off: Option<f64>, plain: Option<f64>, tested: usize, ahead: usize, counts: [f64; MANY], unsure: f64 }
 
-/// The way that was closest on weeks it hadn't seen. A better score than the plain mean has to be more than chance.
+impl Forecast {
+    fn at(&self, weeks: &[f64]) -> f64 { self.counts.iter().enumerate().filter(|(_, c)| **c > 0.0).map(|(way, c)| c * guess(way, weeks, self.ahead)).sum() }
+    /// What a week may really need: the forecast, and how far it may be off.
+    fn draw(&self, dice: &mut Dice) -> f64 { (self.week + self.unsure * (-2.0 * (1.0 - dice.roll()).ln()).sqrt() * (dice.roll() * std::f64::consts::TAU).cos()).max(0.0) }
+}
+
+/// Every method foretells past weeks that it hadn't seen, and counts by how close it came. No single one is right for every part, and
+/// together they miss by less than the best of them picked by the past. Newer misses count more. With few weeks to go by, smoothing
+/// counts most.
 fn forecast(weeks: &[f64], ahead: usize) -> Forecast {
     let n = weeks.len();
-    let start = (n / 2).max(NEW);
-    let plain = Forecast { week: guess(0, weeks), way: 0, off: None, plain: None, tested: 0 };
-    if n < start + ahead + 6 { return plain }
-    let points: Vec<usize> = (start..=n - ahead).collect();
+    let ways: Vec<usize> = (0..MANY).filter(|w| n >= [0, 0, 0, 0, 104, 26, 78, 0][*w]).collect();
+    let points: Vec<usize> = ((n / 2).max(NEW)..(n + 1).saturating_sub(ahead)).collect();
     let truth: Vec<f64> = points.iter().map(|&t| weeks[t..t + ahead].iter().sum()).collect();
-    let ways: Vec<usize> = (0..WAYS.len()).filter(|w| *w != 4 || n >= 104).collect();
-    let errors: Vec<Vec<f64>> = ways.iter().map(|&w| points.iter().zip(&truth).map(|(&t, x)| (guess(w, &weeks[..t]) * ahead as f64 - x).abs()).collect()).collect();
-    let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
-    let units = Units::in_time(points.len());
-    let less = |e: &[f64]| e.iter().map(|x| -x).collect::<Vec<_>>();
-    let best = best(&compare(&less(&errors[0]), &errors[1..].iter().map(|e| less(e)).collect::<Vec<_>>(), &units, Kind::Amount)).map_or(0, |i| i + 1);
-    let share = |i: usize| (mean(&truth) > 0.0).then(|| mean(&errors[i]) / mean(&truth));
-    Forecast { week: guess(ways[best], weeks), way: ways[best], off: share(best), plain: share(1), tested: points.len() }
+    let said: Vec<[f64; MANY]> = points.iter().map(|&t| { let mut all = [0.0; MANY]; for &w in &ways { all[w] = guess(w, &weeks[..t], ahead) * ahead as f64 } all }).collect();
+    // How much each counts after so many errors, given as sums.
+    let counts = |errors: &[f64; MANY], seen: usize| -> [f64; MANY] {
+        let (mut out, trust) = ([0.0; MANY], (seen as f64 / (2 * ahead) as f64).min(1.0));
+        if seen < 6 { out[0] = trust } else {
+            let least = ways.iter().map(|&w| errors[w]).fold(f64::INFINITY, f64::min) + 1e-9;
+            for &w in &ways { out[w] = (least / (errors[w] + 1e-9)).powi(3) }
+            let all = sum(out.iter().copied()) / trust;
+            for x in &mut out { *x /= all }
+        }
+        out[2] += 1.0 - trust;
+        out
+    };
+    // What the mix would have said on each of these days, from the errors that were known by then.
+    let (mut errors, mut misses) = ([0.0; MANY], Vec::with_capacity(points.len()));
+    for i in 0..points.len() {
+        if i >= ahead { for &w in &ways { errors[w] = errors[w] * FADE + (said[i - ahead][w] - truth[i - ahead]).abs() } }
+        let by = counts(&errors, (i + 1).saturating_sub(ahead));
+        misses.push(truth[i] - by.iter().zip(&said[i]).map(|(c, s)| c * s).sum::<f64>());
+    }
+    let whole: [f64; MANY] = std::array::from_fn(|w| said.iter().zip(&truth).fold(0.0, |e, (s, t)| e * FADE + (s[w] - t).abs()));
+    let mean = |v: &mut dyn Iterator<Item = f64>, many: usize| v.sum::<f64>() / many.max(1) as f64;
+    let mut f = Forecast { week: 0.0, way: 0, off: None, plain: None, tested: 0, ahead, counts: counts(&whole, points.len()), unsure: 0.0 };
+    f.way = (0..MANY).fold(0, |best, w| if f.counts[w] > f.counts[best] { w } else { best });
+    f.week = f.at(weeks);
+    let recent = &weeks[n.saturating_sub(26)..];
+    let middle = mean(&mut recent.iter().copied(), recent.len());
+    // A mean of few weeks is off by chance alone, and by more where past forecasts missed by more than weeks differ.
+    let mut unsure = mean(&mut recent.iter().map(|x| (x - middle).powi(2)), recent.len()) / recent.len() as f64;
+    if points.len() >= 6 {
+        let used = mean(&mut truth.iter().copied(), truth.len());
+        if used > 0.0 { f.off = Some(mean(&mut misses.iter().map(|x| x.abs()), misses.len()) / used); f.plain = Some(mean(&mut said.iter().zip(&truth).map(|(s, t)| (s[1] - t).abs()), points.len()) / used) }
+        f.tested = points.len();
+        let level = mean(&mut weeks.iter().copied(), n).max(1e-9);
+        let stretch = mean(&mut (0..n).map(|i| ((0..ahead).map(|k| weeks[(i + k) % n]).sum::<f64>() - level * ahead as f64).powi(2)), n) * (f.week / level).powi(2);
+        unsure += (mean(&mut misses.iter().map(|x| x * x), misses.len()) - stretch).max(0.0) / (2 * ahead * ahead) as f64; // Half, since part of a miss is weeks that differ.
+    }
+    f.unsure = unsure.sqrt();
+    f
 }
 
 /// Use over so many days, taken from a stretch of past weeks as they followed each other, and moved to the level of the forecast.
@@ -162,14 +226,14 @@ struct Plan { point: f64, mean: f64, amount: f64, eoq: f64, books: f64, need: Ve
 /// Sums of parts of a week miss whole pieces by less than this.
 const TINY: f64 = 1e-6;
 /// The level to order at and how much. `committed` is what planned work takes in that time, if that is more.
-fn plan(weeks: &[f64], level: f64, lead: f64, late: &dyn Fn(&mut Dice) -> f64, offer: (f64, f64, f64), rates: (f64, f64, f64), committed: f64, draws: usize, dice: &mut Dice) -> Plan {
-    let ((price, least, pack), (service, holding, placing)) = (offer, rates);
+fn plan(weeks: &[f64], f: &Forecast, lead: f64, late: &dyn Fn(&mut Dice) -> f64, offer: (f64, f64, f64), rates: (f64, f64, f64), committed: f64, draws: usize, dice: &mut Dice) -> Plan {
+    let ((price, least, pack), (service, holding, placing), level) = (offer, rates, f.week);
     let mut need: Vec<f64> = Vec::with_capacity(draws);
     let mut spans: Vec<f64> = Vec::with_capacity(draws);
     for _ in 0..draws {
         let span = (lead + late(dice)).max(0.0) + REVIEW;
         spans.push(span / 7.0);
-        need.push(used(weeks, level, span, dice).max(committed));
+        need.push(used(weeks, f.draw(dice), span, dice).max(committed));
     }
     let middle = need.iter().sum::<f64>() / draws as f64;
     need.sort_by(f64::total_cmp);
@@ -199,9 +263,10 @@ fn choose(weeks: &[f64], offers: &[Offer], delays: &Delays, rates: (f64, f64, f6
     let ahead = covers(offers);
     let mut f = forecast(weeks, ahead);
     f.week *= lift;
+    f.unsure *= lift;
     let year = f.week * 52.0;
     let mut ways: Vec<(f64, Offer, Plan)> = offers.iter().map(|o| {
-        let p = plan(weeks, f.week, o.days, &|d| delays.draw(o.supplier, d), (o.price, o.least, o.pack), rates, committed(o.days + REVIEW), draws, dice);
+        let p = plan(weeks, &f, o.days, &|d| delays.draw(o.supplier, d), (o.price, o.least, o.pack), rates, committed(o.days + REVIEW), draws, dice);
         (year * o.price + rates.2 * year / p.amount + rates.1 * o.price * (p.amount / 2.0 + (p.point - p.mean).max(0.0)), *o, p)
     }).collect();
     ways.sort_by(|a, b| a.0.total_cmp(&b.0));
@@ -216,14 +281,15 @@ struct Moment { first: Option<usize>, short: f64, until: f64 }
 
 /// Day by day, with each delivery counted from the day it comes. `coming` holds the days that a delivery may take, and how much it
 /// brings. `work` is what planned work takes, and in how many days it is due.
-fn moment(stock: f64, weeks: &[f64], level: f64, lead: f64, late: &dyn Fn(&mut Dice) -> f64, coming: &[(Vec<f64>, f64)], work: &[(i64, f64)], service: f64, dice: &mut Dice) -> Moment {
+fn moment(stock: f64, weeks: &[f64], f: &Forecast, lead: f64, late: &dyn Fn(&mut Dice) -> f64, coming: &[(Vec<f64>, f64)], work: &[(i64, f64)], service: f64, dice: &mut Dice) -> Moment {
     const TIMES: usize = 1000;
     let week = REVIEW as usize;
-    let shift = level / (weeks.iter().sum::<f64>() / weeks.len() as f64).max(1e-9);
+    let usual = (weeks.iter().sum::<f64>() / weeks.len() as f64).max(1e-9);
     let (mut missed, mut short, mut until) = (vec![0usize; YEAR + 1], Vec::with_capacity(TIMES), Vec::with_capacity(TIMES));
     let mut gap: Vec<f64> = Vec::new(); // What is missing at the end of each day.
     for _ in 0..TIMES {
         let here = (lead + late(dice)).max(0.0).ceil() as usize;
+        let shift = f.draw(dice) / usual;
         let mut come: Vec<(usize, f64)> = coming.iter().map(|(when, left)| (when[dice.pick(when.len())].max(0.0) as usize, *left)).collect();
         come.sort_by_key(|c| c.0);
         let (mut use_, mut planned, mut got, mut next, mut job, at) = (0.0, 0.0, 0.0, 0, 0, dice.pick(weeks.len()));
@@ -377,8 +443,8 @@ pub fn run(given: &Value) -> Result<Value, String> {
 
     // Early signals change a forecast only if they made it closer on weeks that they hadn't seen.
     let (signals, lifts) = if list(given, "signals").is_empty() { (Vec::new(), BTreeMap::new()) } else {
-        let held: Vec<(i64, Vec<f64>, usize, usize)> = materials.iter().map(|m| (id(m, "id"), weekly(id(m, "id")))).filter(|m| moves(&m.1)).map(|(mid, weeks)| { let ahead = covers(&sells(mid)); let way = forecast(&weeks, ahead).way; (mid, weeks, ahead, way) }).collect();
-        let plain: Vec<Box<dyn Fn(&[f64]) -> f64>> = held.iter().map(|h| { let way = h.3; Box::new(move |w: &[f64]| guess(way, w)) as Box<dyn Fn(&[f64]) -> f64> }).collect();
+        let held: Vec<(i64, Vec<f64>, usize, Forecast)> = materials.iter().map(|m| (id(m, "id"), weekly(id(m, "id")))).filter(|m| moves(&m.1)).map(|(mid, weeks)| { let ahead = covers(&sells(mid)); let f = forecast(&weeks, ahead); (mid, weeks, ahead, f) }).collect();
+        let plain: Vec<Box<dyn Fn(&[f64]) -> f64 + '_>> = held.iter().map(|h| Box::new(|w: &[f64]| h.3.at(w)) as Box<dyn Fn(&[f64]) -> f64 + '_>).collect();
         let targets: Vec<(i64, Target)> = held.iter().zip(&plain).map(|(h, plain)| (h.0, Target { weeks: &h.1, ahead: h.2, plain })).collect();
         let (shown, lifts) = weigh(list(given, "signals"), today, &targets);
         (shown, held.iter().zip(lifts).filter_map(|(h, l)| l.map(|l| (h.0, l))).collect::<BTreeMap<_, _>>())
@@ -408,7 +474,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
             let mut ends: Vec<f64> = (0..500).map(|_| {
                 let mut come: Vec<(f64, f64)> = mine.iter().filter(|&&k| !coming[k].never).map(|&k| (coming[k].when[dice.pick(coming[k].when.len())] - today as f64, coming[k].left)).collect();
                 come.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let (mut have, mut at, shift) = (stock, dice.pick(weeks.len()), level / (weeks.iter().sum::<f64>() / weeks.len() as f64).max(1e-9));
+                let (mut have, mut at, shift) = (stock, dice.pick(weeks.len()), f.draw(&mut dice) / (weeks.iter().sum::<f64>() / weeks.len() as f64).max(1e-9));
                 let mut next = 0;
                 for day in 0..182 {
                     while next < come.len() && come[next].0 <= f64::from(day) { have += come[next].1; next += 1 }
@@ -426,7 +492,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
                 let there_by: Vec<(Vec<f64>, f64)> = mine.iter().filter(|&&k| !coming[k].never).map(|&k| (coming[k].when.iter().map(|w| w - today as f64).collect(), coming[k].left)).collect();
                 let mut work: Vec<(i64, f64)> = committed.get(&mid).map_or(&[][..], Vec::as_slice).iter().map(|x| (x.0 - today, x.1)).collect();
                 work.sort_by_key(|x| x.0);
-                let when = moment(stock, &weeks, level, o.days, &|d| delays.draw(o.supplier, d), &there_by, &work, rates.0, &mut dice);
+                let when = moment(stock, &weeks, &f, o.days, &|d| delays.draw(o.supplier, d), &there_by, &work, rates.0, &mut dice);
                 let now = when.first == Some(0) || there_by.is_empty() && stock <= p.point;
                 let amount = if now { up(when.short.max(p.amount.min(when.until)), o.least, o.pack) } else { p.amount };
                 let by = if now { 0 } else { when.first.map_or(((stock + ordered - p.point) / level * 7.0).clamp(YEAR as f64, 3650.0) as i64, |d| d as i64) };
@@ -553,8 +619,8 @@ mod tests {
     fn croston_and_the_mean_as_in_the_book() {
         // Demand of 6 each third week: 6 / 3 a week, less the bias of one twentieth.
         let weeks: Vec<f64> = (0..60).map(|i| if i % 3 == 2 { 6.0 } else { 0.0 }).collect();
-        assert!((guess(3, &weeks) - 1.9).abs() < 1e-9);
-        assert_eq!((guess(1, &[1.0, 4.0]), guess(0, &[1.0, 3.0])), (4.0, 2.0));
+        assert!((guess(3, &weeks, 1) - 1.9).abs() < 1e-9);
+        assert_eq!((guess(1, &[1.0, 4.0], 1), guess(0, &[1.0, 3.0], 1)), (4.0, 2.0));
     }
 
     #[test]
@@ -562,11 +628,12 @@ mod tests {
         // Bell-shaped weeks that don't depend on each other, and a delivery that is always on time.
         let mut d = Dice(7);
         let weeks: Vec<f64> = (0..156).map(|_| 100.0 + 12.0 * ((0..12).map(|_| d.roll()).sum::<f64>() - 6.0)).collect();
-        let p = plan(&weeks, 100.0, 21.0, &|_| 0.0, (10.0, 1.0, 1.0), (0.95, 0.2, 60.0), 0.0, 4000, &mut Dice(9));
+        let sure = |week: f64| Forecast { week, way: 0, off: None, plain: None, tested: 0, ahead: 4, counts: [0.0; MANY], unsure: 0.0 };
+        let p = plan(&weeks, &sure(100.0), 21.0, &|_| 0.0, (10.0, 1.0, 1.0), (0.95, 0.2, 60.0), 0.0, 4000, &mut Dice(9));
         assert!((p.mean - 400.0).abs() < 5.0 && (p.point - p.books).abs() < 8.0, "{} {}", p.point, p.books);
         assert!((p.eoq - (2.0f64 * 60.0 * 5200.0 / 2.0).sqrt()).abs() < 1e-9);
         // A supplier that is sometimes three weeks late calls for more.
-        let late = plan(&weeks, 100.0, 21.0, &|d| if d.roll() < 0.3 { 21.0 } else { 0.0 }, (10.0, 1.0, 1.0), (0.95, 0.2, 60.0), 0.0, 4000, &mut Dice(9));
+        let late = plan(&weeks, &sure(100.0), 21.0, &|d| if d.roll() < 0.3 { 21.0 } else { 0.0 }, (10.0, 1.0, 1.0), (0.95, 0.2, 60.0), 0.0, 4000, &mut Dice(9));
         assert!(late.point > p.point + 200.0);
     }
 
@@ -782,11 +849,31 @@ mod tests {
     }
 
     #[test]
-    fn a_better_forecast_has_to_be_more_than_luck() {
+    fn a_forecast_follows_growth_and_the_time_of_year_and_not_luck() {
         let mut d = Dice(3);
         let noise: Vec<f64> = (0..104).map(|_| 50.0 + 20.0 * d.roll()).collect();
-        assert_eq!(forecast(&noise, 3).way, 0);
-        let steps: Vec<f64> = (0..104).map(|i| 20.0 + f64::from(i) * 3.0).collect(); // It grows, so last week says more than the mean.
-        assert_eq!(forecast(&steps, 2).way, 1);
+        assert!((forecast(&noise, 3).week - 60.0).abs() < 2.0);
+        let steps: Vec<f64> = (0..104).map(|i| 20.0 + f64::from(i) * 3.0).collect(); // The next two weeks need 332 and 335.
+        assert!((forecast(&steps, 2).week - 333.5).abs() < 5.0, "{}", forecast(&steps, 2).week);
+        let wave = |i: usize| 100.0 + 60.0 * (i as f64 / 52.0 * std::f64::consts::TAU).sin();
+        let year: Vec<f64> = (0..130).map(wave).collect();
+        let (f, came) = (forecast(&year, 4), (130..134).map(wave).sum::<f64>() / 4.0);
+        assert!((f.week - came).abs() < 0.08 * came, "{} {came}", f.week);
+        assert!((guess(0, &year, 4) - came).abs() > 0.4 * came); // The mean of the last 13 weeks comes nowhere near.
+    }
+
+    #[test]
+    fn what_should_be_enough_19_times_in_20_is() {
+        // 400 parts with few weeks to go by and a level that nobody knows. Before the forecast's own error counted, 89 in 100 had enough.
+        let (mut d, mut held) = (Dice(11), 0);
+        for _ in 0..400 {
+            let (middle, wide) = (20.0 + 200.0 * d.roll(), 0.2 + 0.8 * d.roll());
+            let weeks: Vec<f64> = (0..30).map(|_| (middle * (1.0 + wide * (d.roll() + d.roll() - 1.0) * 1.5)).max(0.0)).collect();
+            let f = forecast(&weeks[..26], 4);
+            let mut need: Vec<f64> = (0..600).map(|_| used(&weeks[..26], f.draw(&mut d), 28.0, &mut d)).collect();
+            need.sort_by(f64::total_cmp);
+            if weeks[26..].iter().sum::<f64>() <= quantile(&need, 0.95) { held += 1 }
+        }
+        assert!((372..=392).contains(&held), "{held} of 400");
     }
 }
