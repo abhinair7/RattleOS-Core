@@ -1,7 +1,7 @@
 """The front door for colleagues: a small server of its own, so that their browser can reach their Mellobell and nothing else.
 
-The owner's page talks to another server at another address. Here there are seven requests and five files. A colleague comes in with a link that
-works once, for fifteen minutes. The browser then holds a key, which is sent in a header and never as a cookie, since a cookie goes to every
+The owner's page talks to another server at another address. Here there are eight requests and five files. A colleague says their name, and the
+owner lets them in if both see the same number. Or the owner gives them a link that works once, for fifteen minutes. The browser then holds a key, which is sent in a header and never as a cookie, since a cookie goes to every
 program on the same computer. Only a digest of the key is kept here. It listens on this computer only.
 """
 
@@ -15,13 +15,14 @@ import threading
 import time
 
 from .listening import Listening
-from .people import People
+from .people import People, offer, usual
 
 HERE, PAGE = Path(__file__).parent, Path(__file__).parent / "page"
 SCRIPT = "text/javascript"
 FILES = {"/": (HERE / "person/person.html", "text/html; charset=utf-8"), "/person.js": (HERE / "person/person.js", SCRIPT), "/light.js": (PAGE / "light.js", SCRIPT), "/pace.js": (PAGE / "pace.js", SCRIPT), "/ears.js": (HERE / "ears.js", SCRIPT)}
-ASKS = ("/in", "/start", "/settle", "/ask", "/do", "/voice", "/out")
+ASKS = ("/in", "/knock", "/start", "/settle", "/ask", "/do", "/voice", "/out")
 SOON, DAYS, MOST, SMALL, SOUND = 900, 30 * 86400, 1000, 20_000, 1_000_000
+KNOCKS = 5  # Who may stand at the door at the same time.
 HEADS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin",
          "Permissions-Policy": "camera=(), microphone=(self), geolocation=()",
          "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"}
@@ -34,7 +35,7 @@ def sign(key):
 class Door:
     def __init__(self, desk):
         self.people, self.file, self.lock = People(desk), desk.profile / "passes.json", threading.RLock()
-        self.links, self.server, self.port = {}, None, None
+        self.links, self.knocks, self.server, self.port = {}, {}, None, None
         self.ears = Listening(lambda: {})  # It isn't told the company's names, since what it writes down goes to whoever spoke.
 
     def passes(self):
@@ -65,10 +66,64 @@ class Door:
         with self.lock:
             ident, until = self.links.pop(sign(code), (None, 0))
             if not ident or until < time.time() or not self.people.one(ident):
-                raise PermissionError("This link was used before, or it is too old. Ask for a new one.")
-            key = secrets.token_urlsafe(32)
-            self.keep({**self.passes(), sign(key): {"person": ident, "seen": time.time()}})
-            return key
+                raise PermissionError("This link was used before, or it is too old.")
+            return self.key(ident)
+
+    def key(self, ident):
+        key = secrets.token_urlsafe(32)
+        self.keep({**self.passes(), sign(key): {"person": ident, "seen": time.time()}})
+        return key
+
+    def outside(self):
+        """Who stands at the door now."""
+        with self.lock:
+            self.knocks = {k: v for k, v in self.knocks.items() if v["until"] > time.time()}
+            return [v for v in self.knocks.values() if v["said"] is None]
+
+    def knock(self, body):
+        """Somebody without a link says their name, and waits for the owner's word. They learn nothing here, not even whether the name is known."""
+        with self.lock:
+            if not self.people.desk.file.is_file():
+                raise ValueError("Nobody has set me up here yet.")
+            waiting = self.outside()
+            if ticket := body.get("wait"):
+                one = self.knocks.get(sign(ticket))
+                if one and one["said"] is None:
+                    return {"waiting": True}
+                self.knocks.pop(sign(ticket), None)
+                if not one or not one["said"] or not self.people.one(one["said"]):
+                    raise PermissionError("They didn’t let you in. Talk to them, then ask once more." if one else "Nobody answered. Ask once more when they are at their computer.")
+                return {"key": self.key(one["said"])}
+            name = " ".join(str(body.get("name") or "").split())[:80]
+            if not re.search(r"[^\W\d_]", name):
+                raise ValueError("What is your name?")
+            if len(waiting) >= KNOCKS:
+                raise ValueError("Several people are at the door already. Ask again in a few minutes.")
+            ticket, taken = secrets.token_urlsafe(24), {v["number"] for v in waiting}
+            number = next(n for n in iter(lambda: str(1000 + secrets.randbelow(9000)), None) if n not in taken)
+            self.knocks[sign(ticket)] = {"id": secrets.token_hex(8), "name": name, "number": number, "until": time.time() + SOON, "said": None}
+            return {"wait": ticket, "number": number}
+
+    def let(self, body):
+        """The owner's word to somebody at the door. Without `yes` it only says what they would see."""
+        with self.lock:
+            one = next((v for v in self.outside() if v["id"] == body.get("id")), None)
+            if not one:
+                raise ValueError("They aren’t at the door any more.")
+            if body.get("yes") is False:
+                one["said"] = ""
+                return {}
+            known, staff = self.people.called(one["name"])
+            role = str(body.get("role") or (known or staff or {}).get("role") or "")
+            if body.get("yes") is not True:
+                said = {"say": f"{one['name']} has their own Mellobell already.", "more": "They see what they saw before."} if known and not body.get("role") else offer(one["name"], role, staff)
+                return {"name": one["name"], "number": one["number"], "role": role, "say": said["say"], "more": said["more"], "ready": "act" in said or bool(known)}
+            if not known or body.get("role"):
+                if not usual(role):
+                    raise ValueError(f"What does {one['name'].split()[0]} do here?")
+                known = self.people.give({"name": one["name"], "role": role, "staff": staff and staff["id"]})
+            one["said"] = known["id"]
+            return {"name": known["name"]}
 
     def who(self, key):
         """The person who holds this key, as long as the owner lets them in."""
@@ -76,7 +131,7 @@ class Door:
             held = self.passes()
             one = held.get(sign(key)) if key else None
             if not one or not self.people.one(one["person"]):
-                raise PermissionError("Please come in with your link.")
+                raise PermissionError("I don’t know this browser yet.")
             if time.time() - one["seen"] > 86400:
                 one["seen"] = time.time()
                 self.keep(held)
@@ -99,6 +154,8 @@ class Door:
         if what == "take":
             self.people.take(body.get("id"))
             self.out(lambda _, v: v["person"] == body.get("id"))
+        elif what == "let":
+            return self.let(body)
         elif what != "view":
             raise ValueError("I don’t know how to do that.")
         return {"people": self.people.view()}
@@ -106,6 +163,8 @@ class Door:
     def answer(self, path, body, key):
         if path == "/in":
             return {"key": self.enter(body.get("code"))}
+        if path == "/knock":
+            return self.knock(body)
         ident = self.who(key)
         if path == "/start":
             return self.people.start(ident)
@@ -177,7 +236,7 @@ def handler(door):
                 return self.reply(413, {"error": "That is too long."})
             key = self.headers.get("X-Key", "")
             try:
-                if self.path != "/in":
+                if self.path not in ("/in", "/knock"):
                     door.who(key)  # Before anything that was sent is read.
                 body = json.loads(self.rfile.read(int(size)))
                 self.reply(200, door.answer(self.path, body if isinstance(body, dict) else {}, key))

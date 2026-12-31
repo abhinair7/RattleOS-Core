@@ -19,7 +19,7 @@ function maintenance(w) {
   const spares = () => [spare ? [h('p', { class: 'word' }, spare.keep ? `Keep ${spare.keep}.` : 'Keep none. Order one when it is needed.'), grid([['Kept', l => l.n, 'main'], ['One is there when needed', l => share(l.there), 'num'], ['Cost in a year', l => round(l.cost), 'num'], ['', l => l.n === spare.keep ? mark('ok', 'Cheapest') : '', 'state']], spare.levels.map((l, n) => ({ ...l, n }))), h('p', { class: 'dim next' }, 'Keeping one costs a fifth of its price a year here. How often it is needed is only known from what was seen, and that doubt is counted in.')] : none('Say how often a part was needed and how long a new one takes.'), h('p', { class: 'acts next' }, button(spare ? 'Another part' : 'Work out a part', ask, 'main'))];
 
   function paint() {
-    at.picture(thing('drill'), 'A torque wrench with its sockets');
+    
     if (!d) return at.say('Looking at every stop…');
     if (d.trouble) { at.say('That couldn’t be worked out.', d.trouble, button('Try again', load, 'main')); at.row(); return at.chapters([]); }
     if (!d.kinds.length) { at.say('No machine has stopped yet.', 'Note a stop in Production with its reason. From three breakdowns of a kind on, Mellobell says whether it comes with age.', button('Open Production', () => launch('production'), 'main')); at.row(); return at.chapters([['spares', 'Spare parts', spare ? `Keep ${spare.keep}` : 'How many to keep', '', spares]]); }

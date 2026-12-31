@@ -79,6 +79,7 @@ class RealFiles(unittest.TestCase):
         self.assertIn("Nobody has entered any stock yet, so I can’t say which of the 2 open orders can go out.", self.says("Which orders can ship?"))
         self.assertIn("Nobody has entered any stock of materials yet", self.says("What should we order next?"))
         self.assertEqual(self.says("How many do we have of Vase?"), "Nobody has entered how many Vase there are.")
+        self.assertEqual(self.says("How many products do we have?"), "2 products. Nobody has entered how many there are of each.")
         self.assertNotIn("are ordered and 0 are there", str(finds.finds(self.desk, self.read, office.money(self.desk))))
         self.desk.confirm({"id": self.desk.do({"name": "set_stock", "arguments": {"product": "Vase", "stock": 0}})["id"], "yes": True})
         self.assertEqual({p["name"]: (p["low"], p["counted"]) for p in self.read("products")}, {"Vase": (1, 1), "Lamp": (0, 0)}, "a count of zero is a count")

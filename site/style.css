@@ -1,6 +1,6 @@
 /* The colors are those of launcher/desk.html, dark and light. Yellow is only for what needs a person. */
-:root { color-scheme: dark light; --ground: #262822; --text: #f1f2ec; --dim: #b4b6aa; --edge: #55584d; --lift: #31332c; --needs: #f0c033; }
-@media (prefers-color-scheme: light) { :root { --ground: #f4f4f1; --text: #1d1f1a; --dim: #5c5f54; --edge: #c3c5bb; --lift: #e9eae4; --needs: #7a5a00; } }
+:root { color-scheme: dark light; --ground: #0e1830; --text: #f7efdf; --dim: #b3bdd3; --edge: #3a4b70; --lift: #14203b; --needs: #ff9d7a; }
+@media (prefers-color-scheme: light) { :root { --ground: #ffffff; --text: #0e1830; --dim: #5c574a; --edge: #d9d2c0; --lift: #faf8f3; --needs: #a8321a; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.5 system-ui, sans-serif; }
 main { max-width: 760px; margin: 0 auto; padding: 72px 24px 64px; }

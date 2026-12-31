@@ -159,7 +159,8 @@ class Door(TestCase):
         while time.monotonic() < until:
             time.sleep(.2)
             try:
-                if json.loads(self.ask(port, "/api/desk", key)[1]).get("company", 0) is None:
+                now = json.loads(self.ask(port, "/api/desk", key)[1])
+                if now.get("company", 0) is None and not now.get("locked"):  # While the example closes, there is no company either.
                     break
             except (OSError, ValueError, http.client.HTTPException):
                 pass

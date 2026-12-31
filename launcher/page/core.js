@@ -116,7 +116,7 @@ function launch(id, go) {
 // Bring a page to the front. With none, whatever was open before it, or the office.
 function front(id) {
   if (id) trail = [...trail.filter(x => x !== id), id]; const top = trail.at(-1); for (const w of open.values()) { w.el.classList.toggle('front', w.id === top); w.el.classList.toggle('away', w.id !== top); }
-  document.body.classList.toggle('bare', !!S.company && $('hello').hidden && !top); $('office').inert = !!top; if (S.company) localStorage.setItem('windows', JSON.stringify(trail));
+  document.body.classList.toggle('bare', !!S.company && $('hello').hidden && !top); $('office').inert = !!top; dress(); if (S.company) localStorage.setItem('windows', JSON.stringify(trail));
 }
 const last = () => open.get(trail.at(-1));
 function away(id) { trail = trail.filter(x => x !== id); front(); }

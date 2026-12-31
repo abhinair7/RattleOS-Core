@@ -12,23 +12,24 @@ const need = h('input', { id: 'need', placeholder: 'What do you need?', 'aria-la
 } });
 // What this person wants to know each time, answered now.
 const pins = { all: [], async load() { try { this.all = (await api('/api/desk/pins')).pins; under(); index(); } catch { /* The rest of the start works without them. */ } }, async drop(p) { this.all = (await api('/api/desk/pins', { remove: p.id })).pins; under(); } };
-const near4 = () => { const text = need.value.trim(); if (!text) return []; const known = instantly(text); return [known, ...find(text).filter(r => !/^(Solve|Ask): /.test(r.name))].filter(Boolean).slice(0, 4); };
+const near4 = () => { const text = need.value.trim(); if (!text || isWork(text)) return []; const known = instantly(text); return [known, ...find(text).filter(r => !/^(Solve|Ask): /.test(r.name))].filter(Boolean).slice(0, 4); };
 function under() {
   const near = near4(), line = (label, all) => h('p', {}, h('span', {}, label), all.map(([name, go]) => h('button', { type: 'button', onclick: go }, name)));
   $('under').replaceChildren(...need.value.trim() ? near.map((r, i) => h('button', { type: 'button', role: 'option', 'aria-selected': String(i === talk.at), onclick: () => { need.value = ''; under(); r.go(); } }, h('b', {}, r.name), h('small', {}, r.note)))
     : [!here() && pins.all.length > 0 && h('div', { class: 'pins' }, pins.all.filter(p => !document.body.classList.contains('told') || S.summary?.needs?.length || p !== pins.all.find(x => x.list && !x.gone)).map(p => h('div', {}, h('button', { type: 'button', class: p.gone ? 'gone' : '', onclick: () => p.go ? launch('bases', p.go) : tell(p.question) }, h('b', {}, p.question), h('small', {}, p.text)), h('button', { type: 'button', class: 'off', 'aria-label': `Stop showing: ${p.question}`, title: 'Stop showing this', onclick: oops(() => pins.drop(p)) }, '×')))),
-      line(here() ? 'Ask' : 'Try', tries().map(t => [t, () => tell(t)]))].filter(Boolean));
+      here() && line('Ask', tries().map(t => [t, () => tell(t)]))].filter(Boolean));
 }
-const FIRST = ['What should I do first?', 'Tell me, as you would tell a colleague. Or hand me what you have, such as orders, invoices, stock, contracts or sign-ins, from Excel or as CSV.'];
+const FIRST = 'What is your work?';
 function home() {
   pins.load(); if ($('front').children.length) { under(); return index(); }
   talk.turns = h('div', { class: 'turns', 'aria-live': 'polite' });
-  const speak_ = talk.dot = h('button', { type: 'button', id: 'dot', 'aria-label': 'Speak', title: 'Speak, or hold the space bar', onpointerdown: e => e.preventDefault(), onclick: () => { need.focus(); if (hear.why) return toast(hear.why, true); hear.on ? finish() : listen(); } }, h('i', { 'aria-hidden': 'true' }));
+  const speak_ = talk.dot = h('button', { type: 'button', id: 'dot', 'aria-label': 'Speak', title: 'Speak, or hold the space bar', onpointerdown: e => e.preventDefault(), onclick: () => { need.focus(); if (hear.why) return toast(hear.why, true); hear.on ? finish() : listen(); } }, lit(Object.assign(document.createElement('canvas'), { className: 'small' })));
   // The day comes first, as a person would say it. The field to ask in stands below it.
   talk.today = h('section', { id: 'today', hidden: true });
   talk.who = h('header', { id: 'who' }); talk.rest = h('nav', { id: 'index', 'aria-label': 'What Mellobell tested' }); talk.ahead = h('section', { id: 'ahead', hidden: true });
-  talk.door = h('button', { type: 'button', class: 'plain', id: 'door', onclick: () => { if (here()) return walk(null); office.open = !office.open; paintOffice(); index(); } }, 'Walk through the office');
-  $('front').replaceChildren(speak_, talk.who, talk.today, talk.ahead, talk.rest, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || !roomNamed(text) && near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(need.whole?.line === text ? need.whole.all : text); } }, need, talk.hand = button('Choose a file', chooseList, 'hand')), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }), talk.door); ahead();
+  talk.door = h('button', { type: 'button', class: 'plain', id: 'door', onclick: () => { if (here()) return walk(null); office.open = !office.open; paintOffice(); index(); } });
+  talk.around = h('nav', { class: 'around', 'aria-label': 'What else needs somebody' }); deep($('office'));
+  $('front').replaceChildren(lit(Object.assign(document.createElement('canvas'), { id: 'sky' })), speak_, talk.around, talk.who, talk.today, talk.ahead, talk.rest, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || !roomNamed(text) && near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(need.whole?.line === text ? need.whole.all : text); } }, need, h('button', { type: 'button', class: 'hand', 'aria-label': 'Choose a file', title: 'Choose a file, or drop it here', onclick: chooseList }, '+')), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }), talk.door); ahead();
   under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
 // What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
@@ -36,11 +37,14 @@ function home() {
 let hailed = null; const hail = () => { if (hailed === null) { const day_ = new Date().toDateString(), hour = new Date().getHours(); hailed = localStorage.getItem('met') === day_ ? '' : `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. `; localStorage.setItem('met', day_); } return hailed; };
 async function index() {
   let d; try { d = await api('/api/desk/front'); } catch { return; }
-  const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], list = !first && pins.all.find(p => p.list && !p.gone), news = first ? problem(null, first) : list && { head: list.text, text: `From ${list.table}, read again today.`, go: () => tell(list.question) };
+  const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], list = !first && pins.all.find(p => p.list && !p.gone), news = first ? problem(null, first) : list && { head: list.text, go: () => tell(list.question) };
   // The day in a sentence, before anything else.
-  const blank = !news && !['machines', 'products', 'customers', 'orders'].some(k => S[k]?.length) && !pins.all.length; talk.today.hidden = !news && !blank; document.body.classList.toggle('told', !!news || blank); talk.hand.hidden = blank;
-  if (blank && talk.today.dataset.said !== 'list') { talk.today.dataset.said = 'list'; talk.today.replaceChildren(h('h1', {}, FIRST[0]), h('p', {}, FIRST[1]), button('Talk to me', () => hear.why ? toast(hear.why, true) : listen(), 'main'), h('button', { type: 'button', class: 'plain', onclick: chooseList }, 'Hand over a file'), h('button', { type: 'button', class: 'plain', onclick: () => theirs() }, 'Show me your database')); }
-  if (news && talk.today.dataset.said !== news.head + news.text) { talk.today.dataset.said = news.head + news.text; talk.today.replaceChildren(h('h1', {}, hail() + news.head), h('p', {}, news.text), button(news.go ? 'See which' : 'See what to do', news.go || (() => launch('overview')), 'main')); under(); }
+  const blank = document.body.dataset.blank = !news && !['machines', 'products', 'customers', 'orders'].some(k => S[k]?.length) && !pins.all.length; talk.today.hidden = office.open; document.body.classList.toggle('told', !!news || blank); if (blank && !here()) need.placeholder = 'Such as supply chain'; else if (need.placeholder === 'Such as supply chain') need.placeholder = 'Ask anything';
+  // One sentence is enough. It opens what it speaks of.
+  const head = blank ? FIRST : news ? hail() + news.head : hail().trim() || 'Nothing needs you.';
+  if (talk.today.dataset.said !== head) { talk.today.dataset.said = head; talk.today.replaceChildren(h('h1', {}, news ? h('button', { type: 'button', onclick: news.go || (() => launch('overview')) }, head) : head)); under(); }
+  // Whatever else needs somebody is a point of gold around the light. Its words come when somebody looks closer.
+  talk.around.replaceChildren(...(S.summary?.needs || []).slice(1, 7).map(n => { const p = problem(null, n); return h('button', { type: 'button', onclick: () => launch('overview', { need: n }) }, h('b', {}, p.title), h('span', {}, p.sum)); }));
   $('index').hidden = (!!news || blank) && !office.open; $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').slice(0, office.open ? 9 : 1).map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), ...(!open_.length || !office.open ? [] : [h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, 'Everything else'), h('span', {}, 'Tested, and it works'))]));
 }
 function settle() { talk.crew = talk.with = talk.job = talk.lean = null; clearInterval(talk.timer); if (talk.run?.busy) api('/api/desk/agents', { do: 'stop' }).catch(() => {}); if (talk.pending) api('/api/desk/confirm', { id: talk.pending, yes: false }).catch(() => {}); Object.assign(talk, { before: null, options: null, into: null, pending: null, run: null }); talk.turns.replaceChildren(); document.body.classList.remove('talking'); paintOffice(); need.focus(); }
@@ -112,12 +116,15 @@ const nameIt = () => sheet({ el: $('world') }, 'What is your company called?', [
 
 /* One thing that was said, and what came of it */
 function turn(title, aloud_) {
-  need.value = ''; talk.at = -1; under(); document.body.classList.add('talking');
-  const text = title, out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' }); }, told = words => { if (aloud_) speak(words); };
+  need.value = ''; need.placeholder = 'Ask anything'; talk.at = -1; under(); document.body.classList.add('talking');
+  const text = title, out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); inSight(root); }, told = words => { if (aloud_) speak(words); };
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
 }
+// The end of an answer is shown, unless that would cut off its beginning.
+const inSight = root => root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' });
 async function tell(text, aloud_) {
   const address = addressIn(text); if (address || wantsBase(text)) return theirs(address ? { address } : {}); // Before it is written down anywhere, because a password can be in it.
+  if (isWork(text)) try { return await firstDay(text, aloud_); } catch { talk.turns.lastChild?.remove(); /* It was something else. */ }
   talk.last = text; const { root, show, told } = turn(text, aloud_);
   if (wantsIn(text)) return show(h('h1', {}, 'Choose the file, and I’ll read it.'), h('p', {}, 'Excel or CSV. You can also drop it anywhere here, or paste the rows. Nothing is kept before you say so.'), h('div', { class: 'ends' }, button('Choose a file', chooseList, 'main')));
   try {
@@ -155,7 +162,7 @@ function planned(p) {
 async function touching(text, said_, root) {
   const d = await api('/api/desk/office', { do: 'beside', text, said: said_, room: talk.room || at_() }).catch(() => null); if (!d?.finds.length || !root?.isConnected) return;
   const box = h('section', { class: 'beside' }, h('p', { class: 'dim' }, 'You didn’t ask, but it touches this'), d.finds.map(f => { const line = h('p', {}, f.say, ' ', h('b', {}, f.so), ' ', h('button', { type: 'button', class: 'plain', onclick: oops(async () => { await api('/api/desk/office', { do: 'beside', drop: f.id }); line.remove(); if (!box.querySelector('b')) box.remove(); }) }, 'Not useful')); return line; }));
-  root.append(box); root.scrollIntoView({ block: 'end' });
+  root.append(box); inSight(root);
 }
 // What a colleague expects and when it will be known, once they have earned to say so unasked.
 async function ahead(change) {
@@ -183,7 +190,7 @@ function small(text, r) { const q = text.toLowerCase().trim().replace(/[.!?]+$/,
 const at_ = () => office.room || talk.with;
 function credit(root, ids, drawer) {
   const all = ids.map(roomOf).filter(Boolean); talk.room = all.length === 1 ? all[0].id : null; if (all[0]?.guest) talk.lean = [all[0].id]; root?.querySelector('.by')?.remove(); if (!all.length || !root) return;
-  root.insertBefore(h('p', { class: 'dim by' }, all.length === 1 && thingOf(all[0]), `${office.one} asked `, all.flatMap((r, i) => [i ? i === all.length - 1 ? ' and ' : ', ' : '', r.guest ? `${r.who} about ${r.name.toLowerCase()}` : h('button', { type: 'button', class: 'plain', onclick: () => walk(r.id, drawer) }, `${r.who} in ${r.name}`)])), root.lastChild);
+  root.insertBefore(h('p', { class: 'dim by' }, `${office.one} asked `, all.flatMap((r, i) => [i ? i === all.length - 1 ? ' and ' : ', ' : '', r.guest ? `${r.who} about ${r.name.toLowerCase()}` : h('button', { type: 'button', class: 'plain', onclick: () => walk(r.id, drawer) }, `${r.who} in ${r.name}`)])), root.lastChild);
 }
 async function escort(text, root) {
   const to = await api('/api/desk/office', { do: 'where', text, room: at_() }).catch(() => null), ids = to?.room ? [to.room] : to?.also || []; credit(root, ids, to?.drawer); if (ids.length > 1) talk.room = `team:${ids.join(',')}`;
@@ -191,12 +198,19 @@ async function escort(text, root) {
 // Somebody gets their own Mellobell. The link is shown once, and works once.
 function theirOwn(act) {
   const ends = h('div', { class: 'ends' }, button(act.label, oops(async () => {
-    const r = await api(act.path, act.body); ends.replaceWith(h('p', {}, `${r.name.split(' ')[0]} can come in with this link. It works once, on this computer, for 15 minutes.`), h('div', { class: 'ends' }, button('Copy the link', oops(async () => { await navigator.clipboard.writeText(r.link); toast('Copied.'); }), 'main'), h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open it here')));
+    const r = await api(act.path, act.body); ends.replaceWith(h('p', {}, `${r.name.split(' ')[0]} can come in with this link. It works once, on this computer, for 15 minutes. After that they type their name at 127.0.0.1:${new URL(r.link).port}, and you let them in.`), h('div', { class: 'ends' }, button('Copy the link', oops(async () => { await navigator.clipboard.writeText(r.link); toast('Copied.'); }), 'main'), h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open it here')));
   }), 'main')); return ends;
+}
+// Somebody stands at the door. Both see the same number, so that nobody comes in under the name of another.
+async function atDoor(id) {
+  const act = more => api('/api/desk/people', { do: 'let', id, ...more }); let one = await act({}); const first = one.name.split(' ')[0]; toast(`${first} is at the door.`); const { show, told } = turn(`${one.name} is at the door`);
+  const paint = () => { const role = h('input', { 'aria-label': `What ${first} does here`, placeholder: 'Their work, such as accountant', maxLength: 60, autocomplete: 'off' });
+    show(h('h1', {}, `Do they see the number ${one.number}?`), h('p', {}, `${one.say} ${one.more}`), one.ready ? h('div', { class: 'ends' }, button('Yes, let them in', oops(async () => { await act({ yes: true, role: one.role }); show(h('p', {}, `${first} is in. Their page opened by itself.`)); }), 'main'), button('No', oops(async () => { await act({ yes: false }); show(h('p', {}, `${first} stays outside.`)); }), ''))
+      : h('form', { onsubmit: oops(async e => { e.preventDefault(); one = await act({ role: role.value }); paint(); }) }, role, h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Go on'), button('No', oops(async () => { await act({ yes: false }); show(h('p', {}, `${first} stays outside.`)); }), '')))); }; paint(); told(`${first} is at the door.`);
 }
 // What somebody of the staff said, with what they worked out below it, and what can be done with it.
 function spoke(staff, text, show, told, root) {
-  credit(root, [staff.room], staff.drawer); talk.before = staff.room === homeOf('person')?.id ? null : { ask: text, answer: staff.say }; show(h('h1', {}, staff.say), staff.more && h('p', {}, staff.more), staff.letter && h('pre', { class: 'letter' }, staff.letter), staff.id === 'instinct' ? h('details', {}, h('summary', {}, 'What I guessed, and what broke'), staff.rows.map(([guess, came]) => h('p', {}, guess, ' ', h('b', {}, came))), h('p', { class: 'dim' }, staff.how)) : staff.rows.length > 0 && h('table', { class: staff.id === 'craft' ? 'spoken' : null }, h('tbody', {}, staff.rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x)))))), (staff.copy || staff.go) && h('div', { class: 'ends' }, staff.copy && button(staff.press?.[0] || 'Copy it for your AI', oops(async () => { await navigator.clipboard.writeText(staff.copy); toast(staff.press?.[1] || 'Copied, with a check for each step.'); }), 'main'), staff.go && button(staff.go[1], () => launch(staff.go[0]), staff.copy ? '' : 'main')), staff.project && h('div', { class: 'ends' }, button(staff.project, oops(async () => { const r = await api('/api/desk/office', { do: 'project', text }); toast(`${many(r.files, 'file')} in ${r.folder}.${r.papers ? ` ${many(r.papers, 'paper')} of yours ${r.papers === 1 ? 'is' : 'are'} among them, so mind where it goes.` : ''}${r.kept.length ? ` ${r.kept.join(', ')} stayed as you changed it.` : ''}`); }), 'main')), staff.act && theirOwn(staff.act), staff.asks?.length > 0 && h('div', { class: 'ends' }, staff.asks.map(t => button(t, () => tell(t), ''))), staff.id !== 'instinct' && staff.how && h('p', { class: 'dim' }, staff.how)); touching(text, staff.say, root); return told(staff.say);
+  credit(root, [staff.room], staff.drawer); talk.before = staff.room === homeOf('person')?.id ? null : { ask: text, answer: staff.say }; show(h('h1', {}, staff.say), staff.more && h('p', {}, staff.more), staff.letter && h('pre', { class: 'letter' }, staff.letter), staff.id === 'instinct' ? h('details', {}, h('summary', {}, 'What I guessed, and what broke'), staff.rows.map(([guess, came]) => h('p', {}, guess, ' ', h('b', {}, came))), h('p', { class: 'dim' }, staff.how)) : staff.rows.length > 0 && h('table', { class: staff.id === 'craft' ? 'spoken' : null }, h('tbody', {}, staff.rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x)))))), (staff.copy || staff.go) && h('div', { class: 'ends' }, staff.copy && button(staff.press?.[0] || 'Copy it for your AI', oops(async () => { await navigator.clipboard.writeText(staff.copy); toast(staff.press?.[1] || 'Copied, with a check for each step.'); }), 'main'), staff.go && button(staff.go[1], () => launch(staff.go[0]), staff.copy ? '' : 'main')), staff.project && h('div', { class: 'ends' }, button(staff.project, oops(async () => { const r = await api('/api/desk/office', { do: 'project', text }); toast(`${many(r.files, 'file')} in ${r.folder}.${r.papers ? ` ${many(r.papers, 'paper')} of yours ${r.papers === 1 ? 'is' : 'are'} among them, so mind where it goes.` : ''}${r.kept.length ? ` ${r.kept.join(', ')} stayed as you changed it.` : ''}`); }), 'main')), staff.id === 'service' && staff.act && serviceHere(staff.act, show), staff.erp !== undefined && h('div', { class: 'ends' }, button('Enter them', () => erpHere(show, staff.erp), 'main')), staff.source && partsKeys(show), staff.id !== 'service' && staff.act && theirOwn(staff.act), staff.asks?.length > 0 && h('div', { class: 'ends' }, staff.asks.map(t => button(t, () => tell(t), ''))), staff.id !== 'instinct' && staff.how && h('p', { class: 'dim' }, staff.how)); touching(text, staff.say, root); return told(staff.say);
 }
 async function answerTo(a, text, show, told) {
   if (a.kind === 'known') return spoke(a, text, show, told, talk.turns.lastChild);

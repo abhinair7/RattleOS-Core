@@ -42,18 +42,18 @@ const nameIn = text => text.trim().replace(/[.!?,\s]+$/, '').replace(/^(?:(?:wel
 // The first day. Like any new colleague it says who it is, asks where it is and what is done there, and then what to do first.
 async function meet() {
   const example = { example: true }, spell = { spell: true };
-  let given = await wonder('Hello. I’m Mellobell, your new colleague. What is your company called?', 'I work with every department. What you tell me stays on this computer.', 'The name of your company', { 'Show me an example first': example });
+  let given = await wonder('Hello. I’m Mellobell, your new colleague. What is your company called?', 'What you tell me stays on this computer.', 'The name of your company', { 'Show me an example first': example });
   if (!given) return; if (given === example || /\b(?:an|the) example\b/i.test(given.text)) { leave(); return sample(); }
   try { S = await api('/api/desk/start', { name: nameIn(given.text) || given.text, currency: money5(), tax: '0', sample: false }); } catch (e) { return show(e.message); }
   $('hello').hidden = true; localStorage.setItem('spoke', new Date().toDateString()); await ready();
   do {
-    given = await wonder(`Good to meet you. What do you do at ${S.company.name}?`, 'In your own words, as you would tell a new colleague.', 'We service rooftop units, with 40 technicians', { [`The name isn’t ${S.company.name}`]: spell });
+    given = await wonder(`Good to meet you. What do you do at ${S.company.name}?`, null, 'We service rooftop units, with 40 technicians', { [`The name isn’t ${S.company.name}`]: spell });
     if (given === spell) { const name = await wonder('How is it spelled?', null, S.company.name); if (name) S = await api('/api/desk/start', { rename: true, name: nameIn(name.text) || name.text }).catch(e => { toast(e.message, true); return S; }); if (!name) given = null; }
   } while (given === spell);
   if (!given) return; await api('/api/desk/industry', { do: 'say', text: given.text }).catch(() => null);
-  given = await wonder('Thank you. What should I do first?', 'Say it as you would to a colleague. If you hand me a file, I start with what needs somebody.', 'What do you need?', { 'Hand over a file': 'file', 'Show me your database': 'base' });
+  given = await wonder('Thank you. And what is your own work there?', null, 'Supply chain, finance, customer service…', { 'Hand over a file': 'file', 'Show me your database': 'base' });
   if (!given) return; if (given === 'file' || given.text && wantsIn(given.text)) { leave(); return given === 'file' ? chooseList() : tell(given.text, given.voice); } if (given === 'base') { leave(); return theirs(); }
-  if (!given.voice) leave(); return given.voice ? understand(given.text, true) : tell(given.text);
+  leave(); try { await firstDay(given.text, given.voice); } catch { talk.turns.lastChild?.remove(); await tell(given.text, given.voice); }
 }
 
 /* Listening */

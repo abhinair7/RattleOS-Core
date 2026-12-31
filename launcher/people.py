@@ -47,6 +47,7 @@ LEFT = re.compile(r"(?i)\b(?:vacation|leave|days? off|time off|pto)\b.*\b(?:do i
 NOT_YOU = "That isn’t something I can share with you."
 
 
+BASE = {"id": "people", "drawer": None, "rows": [], "how": "", "asks": []}
 INVITE = re.compile(r"(?i)^(?:please )?(?:let|give) (?P<name>[^\W\d_][\w'’. -]{1,60}?) (?:in|access)(?: as (?:our |an? |the )?(?P<role>[\w ,&/-]{2,60}))?[.!]?$")
 
 
@@ -60,9 +61,14 @@ def invited(desk, text):
     named = [p for p in team if m["name"].casefold() in (p["name"].casefold(), p["name"].split()[0].casefold())]
     one = named[0] if len(named) == 1 else None
     name, role = one["name"] if one else m["name"], m["role"] or (one and one["role"]) or ""
-    base, first = {"id": "people", "drawer": None, "rows": [], "how": "", "asks": []}, name.split()[0]
     if len(named) > 1:
-        return {**base, "say": f"There are {len(named)} people called {m['name']}. Which one?", "more": "", "asks": [f"Let {p['name']} in" for p in named]}
+        return {**BASE, "say": f"There are {len(named)} people called {m['name']}. Which one?", "more": "", "asks": [f"Let {p['name']} in" for p in named]}
+    return offer(name, role, one)
+
+
+def offer(name, role, one=None):
+    """What this person would see with this work. `one` is who they are to HR."""
+    base, first = BASE, name.split()[0]
     if not (may := usual(role)):
         return {**base, "say": f"What does {first} do here?", "more": "Then I know what they need for their work.", "asks": [f"Let {name} in as {r}" for r in ("hardware engineer", "service rep", "accountant")]}
     whole = set(may) == set(THINGS)
@@ -137,6 +143,12 @@ class People:
             self.save([*held, one])
         return one
 
+    def called(self, name):
+        """Who has this name already: the one who may come in here, and the one that HR knows."""
+        with office.staff(self.desk).open() as db:
+            named = [p for p in self.desk.staff.people(db) if p["name"].casefold() == name.casefold()]
+        return next((p for p in self.load() if p["name"].casefold() == name.casefold()), None), named[0] if len(named) == 1 else None
+
     def take(self, ident):
         with self.desk.lock:
             self.save([p for p in self.load() if p["id"] != ident])
@@ -155,23 +167,30 @@ class People:
         verdicts = self.desk.policy.decide({"person": list(THINGS)}, {"person": [*person["may"], *SHARED]})["person"]
         return {kind for kind, said in verdicts.items() if said == 1}
 
-    def ask(self, ident, text):
+    def ask(self, ident, text, note=True):
         """The answer for this person. Everything that isn't allowed here ends in the same refusal."""
         text = " ".join(str(text or "").split()) if "\t" not in str(text or "") else str(text)
         person = self.known(ident)
         if not text or len(text) > 4000:
             raise ValueError("Ask me something, in at most 4,000 characters.")
         may, talk = self.may(person), self.talk(ident)
+        heads = self.desk.heads
+        if a := heads.before(person, text, talk):
+            talk.said = a["say"]
+            return a
         try:
-            a = self.look(person, may, text, talk) or {"say": "I don’t know that.", "more": "Neither what you may see nor what I know says it.", "rows": [], "how": ""}
-        except Held:
-            a = self.refuse(text)
+            a = self.look(person, may, text, talk) or heads.after(person, text, talk)
+        except Held:  # Out of the records it learns nothing. What a colleague said for everybody, or what it said itself, is no secret.
+            a = heads.after(person, text, talk, shut=True) or self.refuse(text)
+        a = a or {"say": "I don’t know that.", "more": "Neither what you may see nor what I know says it.", "rows": [], "how": "", "gap": True}
+        if note and not a.get("own") and not a.get("refused"):  # Nobody's own pay ends up here, and no question that was refused.
+            heads.note(ident, text, not a.pop("gap", False))
         talk.said = a["say"]
         return {**a, "private": True} if a.get("own") or a.get("drawer") in office.STAFF and a["drawer"] not in SHARED else a  # It is shown, and not read aloud.
 
     def talk(self, ident):
         """What was said with this person. Nobody hears what somebody else was told."""
-        return self.talks.setdefault(ident, SimpleNamespace(documents=self.desk.documents, limit=None, said=None, open=None, held=None, done=[]))
+        return self.talks.setdefault(ident, SimpleNamespace(documents=self.desk.documents, limit=None, said=None, open=None, held=None, done=[], heads=None))
 
     def do(self, ident, body):
         """The answer to "Shall I?", from the button."""
@@ -185,7 +204,7 @@ class People:
         mine = set(person.get("does", ())) & may or may  # Whoever writes the invoices isn't asked to send out the orders.
         needs = [n for n in self.reader(may)("summary")["needs"] if NEEDS[n["kind"]] in mine]
         records.READY.warm(self.desk.file, tables(may))
-        return {"name": person["name"], "new": not person.get("met"), "things": [
+        return {"name": person["name"], "new": not person.get("met"), "things": self.desk.heads.things(person) + [
             {"text": known.NEEDS[n["kind"]](n), "topic": NEEDS[n["kind"]], "need": 12 - i, "soon": n["kind"] == "stopped", "say": f"{known.NEEDS[n['kind']](n)}.", "more": f"It is about {money(n['money'])}." if n.get("money") else "", "offer": self.work.offer(person, may, n)}
             for i, n in enumerate(n for n in needs if n["kind"] in known.NEEDS)][:12]}
 
@@ -198,7 +217,7 @@ class People:
             if time.monotonic() > until:
                 left.append(THINGS[kind].many)
                 continue
-            said = self.ask(ident, question)
+            said = self.ask(ident, question, note=False)
             if kind not in may:
                 shut += bool(said.get("refused"))
                 open_ += [] if said.get("refused") else [THINGS[kind].many]
@@ -236,6 +255,10 @@ class People:
         if a := formula.answer(text) or trouble.answer(text) or reckon.answer(text):  # These only know what was just said to them.
             return a
         if a := limits.answer(talk, text, talk.said, self.papers(person, may)):
+            return a
+        if may & {"material", "purchase", "supplier"} and (a := self.desk.parts.answer(text, may)):  # Whoever buys or designs. Only the part number goes out.
+            return a
+        if a := self.desk.heads.said(person, text):
             return a
         if k := experts.knows(text):  # What a trade knows is in books. It says nothing about this company.
             return {"say": k[2], "more": k[3], "rows": [], "how": f"{k[1]}. General knowledge of the trade."}

@@ -1215,6 +1215,10 @@ if __name__ == "__main__":
             threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.copies,), daemon=True).start()
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
+            Handler.desk.services.show = open_page
+            for keep in (Handler.desk.erp.keep, Handler.desk.services.keep):
+                threading.Thread(target=keep, daemon=True).start()
+            Handler.desk.door.open()  # Whoever was let in before gets in again, and whoever wasn’t can ask.
 
     def own():
         """From the example to a company of one's own. The example stays beside it as it is, and nothing of it is left in the memory."""

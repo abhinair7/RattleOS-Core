@@ -64,6 +64,18 @@ class People(unittest.TestCase):
         self.assertGreater(len(set(said.values())), 2)
         self.assertNotIn("You get", self.say("Janitor", "What should I pay for a new door?")["say"])
 
+    def test_a_question_about_a_part_opens_no_other_drawer(self):
+        """Finance sees suppliers and products. What of a material lies on the shelf is for whoever holds the materials."""
+        said = {}
+        for role in ("accountant", "buyer"):
+            person = self.people.give({"name": role, "role": role})["id"]
+            self.addCleanup(self.people.take, person)
+            said[role] = json.dumps(self.people.ask(person, "Who has M-001 in stock?"), ensure_ascii=False)
+        held = next(m["stock"] for m in business.run(self.desk.file, "materials", {}) if m["code"] == "M-001")
+        self.assertIn(f"We have {held} of it ourselves", said["buyer"])
+        self.assertNotIn(str(held), said["accountant"])
+        self.assertIn(people.NOT_YOU.split()[-1].rstrip("."), said["accountant"])
+
     def test_the_janitor_learns_nothing_however_they_ask(self):
         with office.staff(self.desk).open() as db:
             pay = {f"{n / 100:,.2f}".replace(".00", "") for p in self.team for n in (p["pay"], *(r["gross"] for r in self.desk.staff.payroll(db)["rows"] if r["id"] != self.team[3]["id"]))}
@@ -189,6 +201,36 @@ class Front(unittest.TestCase):
         late = self.door.link(ident).split("#")[1]
         with mock.patch("launcher.door.time.time", return_value=time.time() + 901):
             self.assertEqual(self.send("/in", {"code": late})[0], 401)
+
+    def test_somebody_without_a_link_is_let_in_after_a_yes(self):
+        owner = lambda **body: self.desk.post("/api/desk/people", {"do": "let", **body})  # noqa: E731
+        self.assertEqual(self.send("/knock", {"name": "  "})[1]["error"], "What is your name?")
+        mine = self.send("/knock", {"name": "Eve Stone"})[1]
+        at = self.desk.changed()["door"]
+        self.assertEqual((len(at), self.send("/knock", {"wait": mine["wait"]})[1]), (1, {"waiting": True}))
+        seen = owner(id=at[0])
+        self.assertEqual((seen["number"], seen["ready"]), (mine["number"], False))
+        self.assertRaisesRegex(ValueError, "What does Eve do", owner, id=at[0], yes=True)
+        self.assertIn("Nothing else.", owner(id=at[0], role="accountant")["more"])
+        owner(id=at[0], role="accountant", yes=True)
+        key = self.send("/knock", {"wait": mine["wait"]})[1]["key"]
+        self.assertEqual(self.send("/ask", {"text": "Which machine stops most often?"}, key)[1]["say"], people.NOT_YOU)
+        self.assertEqual((self.send("/knock", {"wait": mine["wait"]})[0], self.desk.changed()["door"]), (401, []))
+        again = self.send("/knock", {"name": "eve stone"})[1]  # A new browser of somebody who is known: the owner still says yes.
+        at = self.desk.changed()["door"][0]
+        self.assertTrue(owner(id=at)["ready"])
+        owner(id=at, yes=False)
+        self.assertEqual(self.send("/knock", {"wait": again["wait"]})[0], 401)
+
+    def test_nobody_learns_or_crowds_at_the_door(self):
+        known, other = (self.send("/knock", {"name": n})[1] for n in ("Ann", "Nobody Here"))
+        self.assertEqual(set(known), set(other))
+        for _ in range(door.KNOCKS):
+            last = self.send("/knock", {"name": "Sam"})
+        self.assertEqual((last[0], len(self.desk.changed()["door"])), (400, door.KNOCKS))
+        self.assertNotIn(known["wait"], json.dumps(self.desk.changed()))
+        with mock.patch("launcher.door.time.time", return_value=time.time() + 901):
+            self.assertEqual((self.send("/knock", {"wait": known["wait"]})[0], self.desk.changed()["door"]), (401, []))
 
     def test_nothing_else_can_be_reached(self):
         _, _, key = self.let("Ben", "CEO")

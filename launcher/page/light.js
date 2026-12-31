@@ -13,27 +13,31 @@ function step(s, dt, loud = 0) {
   const gain = s.mood === 'speak' ? .17 : s.mood === 'listen' ? .11 : 0; s.rim = s.rim.map((e, k) => { const to = s.loud * gain * (1 - k * .13); return to > e ? e + (to - e) * Math.min(1, dt * 30) : e * Math.exp(-dt * (1.1 + k * .45)); });
   s.gaze = s.gaze.map((g, i) => g + (s.to[i] - g) * Math.min(1, dt * 4.5));
 }
-// Where it stands: beside the words, or above them on a tall and narrow screen. A place may say it itself.
+// Where it stands: always in the middle above the words, and higher in a narrow place. So it doesn't move when another screen opens.
 function stands(face, wide, high) {
-  if (face.dataset.middle !== undefined) return { x: wide / 2, y: high * .34, r: Math.min(wide * .16, high * .205) };
-  return wide < high * 1.15 ? { x: wide / 2, y: high * .17, r: Math.min(wide * .22, high * .12) } : { x: wide * .77, y: high * .42, r: Math.min(high * .27, wide * .145) };
+  if (face.classList.contains('small')) return { x: wide / 2, y: high / 2, r: Math.min(wide, high) * .33 };
+  return wide < 820 && face.dataset.middle === undefined ? { x: wide / 2, y: high * .22, r: Math.min(wide * .22, high * .115), far: true } : { x: wide / 2, y: high * .34, r: Math.min(wide * .16, high * .205), far: true };
 }
-const INKS = [[255, 244, 217], [247, 194, 104], [228, 124, 76], [116, 160, 214]];
-const ink = (u, a) => { const x = u * 3, i = Math.min(2, x | 0), f = x - i; return `rgba(${INKS[i].map((v, k) => Math.round(v + (INKS[i + 1][k] - v) * f)).join()},${a})`; };
+const INKS = [[255, 244, 217], [255, 196, 92], [206, 142, 62], [104, 146, 220]];  // Cream, bell gold, brass and dusk: nothing else in here is gold but what one can press next.
+const BRIGHT = [[240, 178, 62], [216, 150, 38], [190, 130, 36], [158, 112, 44]];  // On a bright screen light can't shine, so it is drawn darker.
+const ink = (u, a, inks = INKS) => { const x = u * 3, i = Math.min(2, x | 0), f = x - i; return `rgba(${inks[i].map((v, k) => Math.round(v + (inks[i + 1][k] - v) * f)).join()},${a})`; };
 const drift = (a, t, u) => .055 * Math.sin(2 * a + t * .55 - u * 3.4) + .045 * Math.sin(3 * a - t * .8 + u * 5) + .03 * Math.sin(5 * a + t * 1.1 - u * 7) + .05 * Math.sin(t * 1.35 - u * 4.2);
 const bend = (s, a, t) => s.rim.reduce((sum, e, k) => sum + e * Math.cos((k + 2) * a + k * 1.7 + t * .3) * Math.cos(6.2 * TONES[k] * t), 0);
 
-function light(pen, s, { x, y, r }, t) {
-  pen.save(); pen.globalCompositeOperation = 'lighter'; pen.lineWidth = Math.max(1, r / 95); y += s.dip * r * .16;
-  s.rings.forEach(w => { const p = (performance.now() - w.at) / 1500; if (p < 1) { pen.strokeStyle = ink(.3, (1 - p) ** 2 * .6 * w.hard); pen.beginPath(); pen.arc(x, y, r * (.9 + p * 2.4), 0, TURN); pen.stroke(); } });
+function light(pen, s, { x, y, r, far }, t, day) {
+  const inks = day ? BRIGHT : INKS; pen.save(); pen.globalCompositeOperation = day ? 'source-over' : 'lighter'; pen.lineWidth = Math.max(1, r / 95); y += s.dip * r * .16;
+  s.rings.forEach(w => { const p = (performance.now() - w.at) / 1500; if (p < 1) { pen.strokeStyle = ink(.3, (1 - p) ** 2 * .6 * w.hard, inks); pen.beginPath(); pen.arc(x, y, r * (.9 + p * 2.4), 0, TURN); pen.stroke(); } });
+  // What a bell sends out, far into the screen and very quiet.
+  if (far) for (let k = 0; k < 6; k++) { const out = (k + t * .07) % 6; pen.strokeStyle = ink(.62 + out * .06, Math.sin(Math.PI * out / 6) * (day ? .3 : .22), inks); pen.beginPath(); pen.arc(x, y, r * (1.3 + out * .7), 0, TURN); pen.stroke(); }
   for (let j = 0; j < 30; j++) {
     const u = j / 29, from = s.spin * (j % 2 ? -1 : 1) * (1 + j * .03) + j * .4, part = TURN * (1 - s.now.gap * (.42 + .28 * Math.sin(j * 1.7))); pen.beginPath();
     for (let i = 0; i <= 90; i++) { const a = from + part * i / 90, far = r * s.now.wide * (.2 + .8 * u) * (1 + drift(a, t, u) * (.5 + u)) + bend(s, a, t) * r * (.15 + u * u); pen.lineTo(x + s.gaze[0] * (1 - u) * r * .42 + Math.cos(a) * far, y + s.gaze[1] * (1 - u) * r * .36 + Math.sin(a) * far); }
-    pen.strokeStyle = ink(u, .34 + .3 * Math.sin(t * 1.35 - u * 4.2) ** 2 + s.loud * .2); pen.stroke();
+    pen.strokeStyle = ink(u, .34 + .3 * Math.sin(t * 1.35 - u * 4.2) ** 2 + s.loud * .2, inks); pen.stroke();
   }
   const core = r * (.13 + .05 * s.now.core + s.loud * .1 + .012 * Math.sin(t * 1.6)) * 2.4, cx = x + s.gaze[0] * r * .42, cy = y + s.gaze[1] * r * .36, glow = pen.createRadialGradient(cx, cy, 0, cx, cy, core);
-  glow.addColorStop(0, 'rgba(255,246,224,1)'); glow.addColorStop(.32, 'rgba(255,226,160,.85)'); glow.addColorStop(1, 'rgba(244,185,90,0)'); pen.fillStyle = glow; pen.beginPath(); pen.arc(cx, cy, core, 0, TURN); pen.fill(); pen.restore();
-  if (s.mood === 'wait') { const left = Math.max(0, (s.until - performance.now()) / 120000); pen.strokeStyle = '#f0dcae'; pen.lineWidth = Math.max(2, r / 48); pen.beginPath(); pen.arc(x, y, r * 1.36, -Math.PI / 2, -Math.PI / 2 + TURN * left); pen.stroke(); }
+  if (day) { glow.addColorStop(0, 'rgba(255,252,242,1)'); glow.addColorStop(.3, 'rgba(255,214,122,1)'); glow.addColorStop(.62, 'rgba(255,196,92,.55)'); } else { glow.addColorStop(0, 'rgba(255,246,224,1)'); glow.addColorStop(.32, 'rgba(255,226,160,.85)'); }
+  glow.addColorStop(1, 'rgba(244,185,90,0)'); pen.fillStyle = glow; pen.beginPath(); pen.arc(cx, cy, core, 0, TURN); pen.fill(); pen.restore();
+  if (s.mood === 'wait') { const left = Math.max(0, (s.until - performance.now()) / 120000); pen.strokeStyle = '#ffc45c'; pen.lineWidth = Math.max(2, r / 48); pen.beginPath(); pen.arc(x, y, r * 1.36, -Math.PI / 2, -Math.PI / 2 + TURN * left); pen.stroke(); }
 }
 function draw(now) {
   const dt = Math.min(.05, (now - (sight.last || now)) / 1000); for (const c of sight.places) if (!c.isConnected && c.was) sight.places.delete(c); const seen = [...sight.places].filter(c => c.isConnected && c.clientWidth); sight.last = now;
@@ -44,7 +48,7 @@ function draw(now) {
   for (const face of seen) {
     const wide = face.clientWidth, high = face.clientHeight, sharp = Math.min(2, devicePixelRatio || 1), pen = face.getContext('2d'); face.was = true;
     if (face.width !== Math.round(wide * sharp) || face.height !== Math.round(high * sharp)) { face.width = Math.round(wide * sharp); face.height = Math.round(high * sharp); }
-    pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, wide, high); light(pen, sight, stands(face, wide, high), still.matches ? 2 : now / 1000);
+    pen.setTransform(sharp, 0, 0, sharp, 0, 0); pen.clearRect(0, 0, wide, high); light(pen, sight, stands(face, wide, high), still.matches ? 2 : now / 1000, face.closest('[data-theme]')?.dataset.theme === 'light');
   }
   sight.rings = sight.rings.filter(w => performance.now() - w.at < 1500);
   // It lives as long as somebody can see it. Whoever asked their computer for less motion gets a still one.
@@ -61,6 +65,9 @@ function ring(hard) {
   const air = sight.tone ||= new AudioContext(), out = new GainNode(air, { gain: .07 * hard }), at = air.currentTime; air.resume?.(); out.connect(air.destination);
   for (const [times, part, long] of [[.5, .5, 1.9], [1, 1, 1.5], [1.2, .45, 1.1], [1.5, .3, .8], [2, .6, .6], [2.74, .22, .35]]) { const tone = new OscillatorNode(air, { frequency: 587 * times }), g = new GainNode(air, { gain: part }); g.gain.setValueAtTime(part, at); g.gain.exponentialRampToValueAtTime(.001, at + long); tone.connect(g).connect(out); tone.start(at); tone.stop(at + long); }
 }
+
+// What floats around it lies nearer or farther: when the pointer moves, the near things move more.
+function deep(root) { root.addEventListener('pointermove', e => { if (still.matches || e.pointerType === 'touch') return; const b = root.getBoundingClientRect(); root.style.setProperty('--px', ((e.clientX - b.left) / b.width - .5).toFixed(3)); root.style.setProperty('--py', ((e.clientY - b.top) / b.height - .5).toFixed(3)); }); return root; }
 
 // A place to see it. It looks at the pointer, and rings when it is tapped.
 function lit(face = document.createElement('canvas')) {

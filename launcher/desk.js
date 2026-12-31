@@ -61,11 +61,11 @@ addEventListener('contextmenu', e => {
   if (on('#office')) return offer(e, [['Rearrange the office', async () => { await walk(null); office.moving = true; paintOffice(); }], ['Go to the front desk', () => walk(null), !office.room]]);
 });
 
-let changes, lastIncident, warned, judged, born, agentWaits = 0, flowWaits = 0, atOnce = 0; async function follow() {
+const knocked = new Set(); let changes, lastIncident, warned, judged, born, agentWaits = 0, flowWaits = 0, atOnce = 0; async function follow() {
   if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); $('closed').hidden = true;
     // RattleOS was started again, maybe a newer one. The page starts again with it, but never while someone is typing.
     if (born && news.born !== born && !document.activeElement?.value) return location.reload(); born ||= news.born; agentWaits = news.agent; flowWaits = news.flow; if (atOnce !== news.running) { atOnce = news.running; tray(); } if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.incident && news.incident !== lastIncident) toast('An AI used a decoy and was stopped. Open Security to see which.', true);
-    lastIncident = news.incident;
+    lastIncident = news.incident; for (const id of news.door || []) if (!knocked.has(id)) { knocked.add(id); atDoor(id).catch(e => toast(e.message, true)); }
     if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch (e) { $('closed').hidden = !e.closed; }
   setTimeout(follow, 2000);
 }
@@ -98,9 +98,9 @@ async function sample() {
 }
 // What anybody sees first is who Mellobell is, and no form. It asks for the rest itself.
 function hello() {
-  $('hello').replaceChildren(lit(), h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('h1', {}, 'Hello. I’m Mellobell, your new colleague.'), h('p', {}, 'I work with every department. Tap once, and we talk.'),
-    h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: () => meet() }, 'Talk to me'), h('button', { class: 'do', type: 'button', onclick: sample }, 'Look at an example')),
-    h('p', { class: 'dim' }, 'What you say stays on this computer. No account, no internet, no AI model needed.'), h('p', { class: 'dim' }, h('button', { class: 'plain', type: 'button', onclick: chooseList }, 'Hand over a file'), h('button', { class: 'plain', type: 'button', onclick: () => theirs() }, 'Show me your database'), h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
+  $('hello').replaceChildren(lit(), h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('h1', {}, 'Hello. I’m Mellobell, your new colleague.'),
+h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: () => meet() }, 'Talk to me'), h('button', { class: 'plain', type: 'button', onclick: sample }, 'Look at an example')),
+    h('p', { class: 'dim' }, 'What you say stays on this computer.'))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
 }
 // A browser that was never signed in takes one click. The signed-in page then opens the way it does at every start, and this one follows it.
 function locked() {
@@ -113,11 +113,7 @@ function locked() {
 addEventListener('paste', e => { if (e.target.closest?.('input,textarea,[contenteditable]') || document.querySelector('.sheet')) return; const text = e.clipboardData?.getData('text') || ''; if (tableIn(text)) { e.preventDefault(); handed({ text }); } });
 addEventListener('storage', e => { if (e.key === 'signed' && e.newValue && $('lock')) location.reload(); });
 async function ready() { tray(); if (S.company) { home(); await laidOut(); front(); need.focus({ preventScroll: true }); } }
-function film() {
-  const box = $('film'), v = box.querySelector('video'), end = () => { if (box.classList.contains('over')) return; box.classList.add('over'); document.body.classList.remove('opening'); removeEventListener('keydown', end); setTimeout(() => { box.hidden = true; v.pause(); }, 1100); ($('hello').querySelector('input, .main'))?.focus?.(); };
-  if (calm) return; box.classList.remove('over'); box.hidden = false; document.body.classList.add('opening'); v.onended = v.onerror = end; v.src ||= '/art/film.mp4'; v.currentTime = 0; v.play().catch(end); box.onclick = end; addEventListener('keydown', end);
-}
-const cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'; $('home').onclick = () => walk(null); $('light').onclick = () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' });
+const cmd = /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+'; $('home').onclick = () => document.body.classList.contains('bare') && !document.body.classList.contains('talking') && !here() ? talk.door.click() : walk(null); $('light').onclick = () => setLook({ theme: look.theme === 'dark' ? 'light' : 'dark' });
 const KEYS = [['Search, ask or start anything', `${cmd}K`], ['Ask about this page', `${cmd}J`], ['Search on this page', '/'], ['Back', 'Esc'], ['Move between rows, open one', '↑ ↓ Enter'], ['Say what should happen to a record', 'Point at it and type'], ['Everything a record can do', 'Right click'], ['Take the last change back', `${cmd}Z`], ['Speak', 'Hold the microphone'], ['Run a query, save it', `${cmd}Enter, ${cmd}S`]];
 addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
   if (e.ctrlKey || e.metaKey || e.altKey || !S.company || e.target.closest('input,textarea,select,[contenteditable]') || document.querySelector('.sheet')) return; const w = last();
@@ -127,7 +123,9 @@ addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
   if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('input,textarea,select,.sheet') && !document.querySelector('.sheet')) { const w = last(); if (w) shut(w.id); else if (office.room) walk(null); } });
 // How it looks comes from desktop.json, which people can also edit by hand.
 let look = { theme: 'dark', density: 'compact', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
-function wear() { for (const k of ['theme', 'density']) document.documentElement.dataset[k] = look[k]; $('light').textContent = look.theme === 'dark' ? 'Light' : 'Dark'; for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
+// At home there is only Mellobell itself, in white and gold. Every other page has the look that was chosen.
+const dress = () => { const home_ = !trail.length; $('world').dataset.theme = home_ ? 'light' : look.theme; $('light').hidden = home_; };
+function wear() { for (const k of ['theme', 'density']) document.documentElement.dataset[k] = look[k]; $('light').textContent = look.theme === 'dark' ? 'Light' : 'Dark'; dress(); for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
 async function setLook(change) { const { file, error, ...now } = look; look = await api('/api/desk/look', { ...now, ...change }); wear(); if (S.company) for (const w of open.values()) w.update(); }
 async function begin() { let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } await ready(); if (!S.company) return hello(); // The same tab goes on where it was. A new one begins in the office.
   if (sessionStorage.getItem('going')) (Array.isArray(was) ? was : []).filter(id => APPS[id]).forEach(id => launch(id)); sessionStorage.setItem('going', '1'); }

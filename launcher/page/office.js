@@ -23,7 +23,6 @@ const toFile = (kind, id) => homeOf(kind) ? walk(homeOf(kind).id, kind, id) : la
 const roomNamed = text => { const said = text.toLowerCase().trim().replace(/[.!]$/, '').replace(/^(please )?(go (over )?to|walk (over )?to|take me to|bring me to|open|show( me)?) /, '').replace(/^the /, '').replace(/ department$/, ''); return office.rooms.find(r => r.name.toLowerCase() === said) || (/^(office|front desk|start|beginning)$/.test(said) ? { id: null, name: 'the front desk' } : null); };
 
 // Each colleague has one thing in their room, by which one knows at once where one is.
-const thingOf = r => r.thing && h('img', { class: 'thing', src: `/art/objects/${r.thing}.webp`, alt: '', loading: 'lazy', draggable: false });
 
 /* A cabinet, and the front of a drawer */
 function drawerFace(r, d) {
@@ -32,16 +31,16 @@ function drawerFace(r, d) {
   return h('div', { class: isOpen ? 'slide open' : 'slide' }, face, office.moving && h('select', { 'aria-label': `Department for ${d.name}`, onchange: e => layOut({ do: 'move', drawer: d.id, room: e.target.value }) }, office.rooms.map(o => h('option', { value: o.id, selected: o.id === r.id }, o.name))));
 }
 function cabinet(r) {
-  const plate = office.moving ? h('input', { class: 'plate', value: r.name, maxLength: 40, 'aria-label': 'Name of the department', onchange: e => layOut({ do: 'rename', room: r.id, name: e.target.value }) }) : h('button', { type: 'button', class: 'plate', onclick: () => walk(r.id) }, thingOf(r), h('span', {}, r.who, h('small', {}, r.name)));
+  const plate = office.moving ? h('input', { class: 'plate', value: r.name, maxLength: 40, 'aria-label': 'Name of the department', onchange: e => layOut({ do: 'rename', room: r.id, name: e.target.value }) }) : h('button', { type: 'button', class: 'plate', onclick: () => walk(r.id) }, h('span', {}, r.who, h('small', {}, r.name)));
   return h('section', { class: 'cabinet', 'aria-label': r.name, style: `view-transition-name:cabinet-${r.id}`, ondragover: e => { if (office.moving) e.preventDefault(); }, ondrop: e => { const d = e.dataTransfer.getData('text/plain'); e.preventDefault(); if (office.moving && d && homeOf(d)?.id !== r.id) layOut({ do: 'move', drawer: d, room: r.id }); } },
     plate, office.moving && h('input', { class: 'plate', value: r.who, maxLength: 40, 'aria-label': `Who works in ${r.name}`, onchange: e => layOut({ do: 'who', room: r.id, name: e.target.value }) }), h('div', { class: 'steel' }, r.drawers.map(d => drawerFace(r, d)), !r.drawers.length && h('p', { class: 'dim' }, 'No drawers yet')), office.moving && !r.drawers.length && button('Remove', () => layOut({ do: 'remove', room: r.id })));
 }
 
 /* What lies in a drawer: files with a tab, one behind the other. One that is pulled out shows what it is connected to and what can be done. */
 function pulled(kind, id) {
-  const r = recordOf(kind, id), src = FACE[kind](r)[2], links = h('dl', { class: 'links' });
+  const r = recordOf(kind, id), links = h('dl', { class: 'links' });
   api('/api/desk/office', { do: 'around', kind, id }).then(d => links.replaceChildren(...d.links.flatMap(l => [h('dt', {}, l.how), h('dd', {}, l.to.map(t => h('button', { type: 'button', class: 'plain', onclick: () => toFile(t.kind, t.id) }, t.name)))])), e => links.replaceChildren(h('dd', { class: 'bad' }, e.message)));
-  return h('div', { class: 'pulled' }, h('img', { src, alt: '' }), h('div', {}, links, button(`Everything about ${/^(Order|Invoice|Work order|Purchase order) /.test(FACE[kind](r)[0]) ? 'it' : FACE[kind](r)[0]}`, () => launch(HOME[kind], ['order', 'invoice'].includes(kind) ? { find: `#${id}` } : kind === 'material' ? { material: r.name } : { find: kind === 'job' ? r.machine : kind === 'purchase' ? r.supplier : r.name }))), sayer(kind, id).root);
+  return h('div', { class: 'pulled' }, h('div', {}, links, button(`Everything about ${/^(Order|Invoice|Work order|Purchase order) /.test(FACE[kind](r)[0]) ? 'it' : FACE[kind](r)[0]}`, () => launch(HOME[kind], ['order', 'invoice'].includes(kind) ? { find: `#${id}` } : kind === 'material' ? { material: r.name } : { find: kind === 'job' ? r.machine : kind === 'purchase' ? r.supplier : r.name }))), sayer(kind, id).root);
 }
 const STAFF_WAYS = { approved: 'Approve', declined: 'Decline', asked: 'Open it again', open: 'We work on that day' };
 const staffForm = { leave: f => [`Leave for ${f.name}`, [['first', 'First day', { type: 'date', required: true }], ['last', 'Last day', { type: 'date', required: true }], ['kind', 'Kind', { choices: ['vacation', 'sick', 'unpaid'] }]]], hours: f => [`Hours of ${f.name}`, [['day', 'Day', { type: 'date', required: true }], ['hours', 'Hours', { type: 'number', min: 0, max: 24, step: 'any', required: true }]]],
@@ -79,12 +78,12 @@ function paintOffice() {
   const r = here(), d = r?.drawers.find(d => d.id === office.drawer), root = $('office'); office.again = null; root.dataset.at = r ? 'room' : 'floor'; root.dataset.room = r?.id || ''; root.toggleAttribute('data-open', office.open || !!r); $('walk').hidden = !office.open && !r;
   $('walk').replaceChildren(...office.rooms.map(o => h('button', { type: 'button', 'aria-current': o.id === office.room ? 'page' : null, onclick: () => walk(o.id) }, o.name)));
   $('home').textContent = S.company?.name || 'Mellobell';
-  if (talk.door) talk.door.textContent = r ? 'Back to the start' : office.open ? 'Close the office' : 'Walk through the office';
+  if (talk.door) { talk.door.hidden = !r && !office.open; talk.door.textContent = r ? 'Back to the start' : 'Close the office'; }
   if (r) $('cabinets').replaceChildren(cabinet(r), d ? drawerOpen(d) : h('p', { class: 'none' }, 'This department has no drawers yet. Move some here with Rearrange.'));
   else $('cabinets').replaceChildren(h('div', { class: 'row' }, office.rooms.map(cabinet), office.moving && h('form', { class: 'cabinet', onsubmit: e => { e.preventDefault(); layOut({ do: 'add', name: e.target.elements.name.value }); } }, h('input', { class: 'plate', name: 'name', placeholder: 'New department', 'aria-label': 'Name of the new department', maxLength: 40, required: true }), h('button', { class: 'do' }, 'Add'))),
     h('footer', {}, office.fresh.map(n => h('p', {}, `Your table ${n.name} isn’t in a drawer yet. `, h('button', { type: 'button', class: 'plain', onclick: () => layOut({ do: 'move', drawer: n.id, room: n.room }) }, `Put it in ${roomOf(n.room)?.name}`))), h('button', { type: 'button', class: 'plain', onclick: () => { office.moving = !office.moving; paintOffice(); } }, office.moving ? 'Done' : 'Rearrange')));
   if (r) talk.who?.replaceChildren(h('h1', {}, r.who), h('p', { class: 'dim' }, `${r.name}. ${r.good}.`.replace(/\.\.$/, '.')), h('p', { class: 'hello' }, r.hello), r.habit ? h('p', { class: 'habit' }, `“${r.habit}”`) : null, h('p', { class: 'dim' }, `An AI that reads only ${r.drawers.some(d => d.id === 'pages:figures') ? 'the records of the business, and nothing about people' : 'what lies in this cabinet'}. ${r.never} `, h('button', { type: 'button', class: 'plain', onclick: () => teach(r) }, `What ${r.who} should know`)));
-  need.placeholder = r ? `Ask about ${r.name}` : talk.with ? `Ask about ${roomOf(talk.with).name.toLowerCase()}` : 'Ask anything, or paste a list'; $('under') && under();
+  need.placeholder = r ? `Ask about ${r.name}` : talk.with ? `Ask about ${roomOf(talk.with).name.toLowerCase()}` : document.body.dataset.blank === 'true' ? 'Such as supply chain' : 'Ask anything'; $('under') && under();
 }
 // What this company wants its colleague to know, in its own words.
 function teach(r) { const box = h('textarea', { rows: 6, maxLength: 2000, 'aria-label': `What ${r.who} should know` }, r.brief); sheet({ el: $('world') }, `What should ${r.who} know?`, [], async () => { await layOut({ do: 'brief', room: r.id, text: box.value }); }, 'Keep', { show: h('div', { class: 'teach' }, h('p', { class: 'dim' }, 'How you do things here, what matters to you, what to avoid. It is told to the model each time.'), box) }); }

@@ -1037,6 +1037,10 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
         let none = all.iter().filter(|r| gap(r)).count();
         rows.retain(|r| !gap(r));
         if none > 0 && none == all.len() {
+            // How many kinds there are is known all the same, even if nobody has counted a single one of them.
+            if !late && !q.pieces && q.names.is_empty() && q.best.is_none() && q.want == Some(Want::Count) && q.flags.is_empty() {
+                return Some(Answer { text: format!("{} {}. Nobody has entered how many there are of {}.", commas(none as f64), if none == 1 { s.one } else { s.many }, if none == 1 { "it" } else { "each" }), value: Some(none as f64), list: vec![], columns: vec![], of: none, find: String::new() });
+            }
             return Some(Answer { text: match (late, none) {
                 (true, 1) => "The open order doesn’t say when it was promised, so I can’t tell whether it is late.".into(), (true, n) => format!("None of the {} open orders says when it was promised, so I can’t tell which are late.", commas(n as f64)),
                 (_, 1) => format!("Nobody has entered how many {} there are.", all[0].name), (_, n) if q.names.is_empty() => format!("Nobody has entered any stock yet, for none of the {} {}.", commas(n as f64), s.many), _ => "Nobody has entered how many of these there are.".into() }, value: None, list: vec![], columns: vec![], of: 0, find: String::new() });

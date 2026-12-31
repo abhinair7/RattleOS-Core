@@ -73,7 +73,7 @@ async function guardPage() {
 /* The window */
 function stick(w) {
   const at = standing(w, { label: 'The stick' }), place = at.root.querySelector('.stage3'), word = h('div', { class: 'giant', 'aria-hidden': 'true' }); let d, pair, shown, timer, halvesNow;
-  at.root.classList.add('photo', 'staged', 'halved'); place.append(word); const name = () => S.company?.name || 'Mellobell';
+  at.root.classList.remove('photo'); at.root.classList.add('staged', 'halved'); place.replaceChildren(word); const name = () => S.company?.name || 'Mellobell';
   const see = new ResizeObserver(() => { pair?.fit(word); }); w.closed = () => { see.disconnect(); clearTimeout(timer); };
   const send = body => oops(async () => { d = await api('/api/desk/stick', body); draw(); if (d.state !== 'open' && d.state !== 'whole') S = { locked: d }; })();
   const pick = (title, does, text, go, fits = () => true) => { const all = d.sticks.filter(fits); const named = Object.fromEntries(all.map(s => [`${s.name}, ${weighs(s.free)} free${s.holds ? ', has a part of these records' : ''}`, s.path])); sheet(w, title, all.length ? [['stick', 'Stick', { choices: Object.keys(named) }]] : [], async v => { if (all.length) await go(named[v.stick]); else { d = await api('/api/desk/stick'); draw(); } }, all.length ? does : 'Look again', { show: h('p', { class: 'dim' }, all.length ? text : 'No USB stick is plugged in. Plug one in, and look again.') }); };

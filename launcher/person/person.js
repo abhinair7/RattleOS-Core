@@ -7,6 +7,19 @@ async function post(path, body = {}) {
   const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Key': key }, body: JSON.stringify(body) }), said = await r.json().catch(() => ({ error: 'That didn’t work.' }));
   if (r.status === 401) { key = ''; localStorage.removeItem('key'); } if (!r.ok) throw new Error(said.error); return said;
 }
+// Whoever has no key yet says their name, and waits until the owner has seen the same number and said yes.
+let outside = false;
+function welcome(why = '') {
+  outside = true; key = ''; localStorage.removeItem('key'); $('field').hidden = false; $('mic').hidden = true; $('need').placeholder = $('need').ariaLabel = 'Your name'; $('need').value = localStorage.getItem('name') || ''; $('need').focus(); mood('rest');
+  show('I’m Mellobell, the colleague who works on this computer.', [why, 'Tell me your name, and I’ll ask whoever runs me here to let you in.'].filter(Boolean).join(' '), [], true);
+}
+async function knock(name) {
+  try {
+    const { wait, number } = await post('/knock', { name }); localStorage.setItem('name', name); $('field').hidden = true; mood('think'); show(`Your number is ${number}.`, 'I’ve asked. They see the same number, and once they say yes, this page opens by itself.', [], true);
+    for (;;) { await new Promise(r => setTimeout(r, 1500)); const said = await post('/knock', { wait }); if (said.key) { key = said.key; localStorage.setItem('key', key); break; } }
+    outside = false; $('field').hidden = $('mic').hidden = false; $('need').placeholder = $('need').ariaLabel = 'What do you need?'; $('need').value = ''; start();
+  } catch (e) { welcome(e.message); }
+}
 function end(label, does) { const el = document.createElement('button'); el.type = 'button'; el.textContent = label; el.onclick = () => does(el); return el; }
 function show(say, more = '', rows = [], yours = false, a = {}) {
   $('say').textContent = say; $('say').classList.toggle('yours', yours); $('more').textContent = more; document.body.classList.toggle('told', !!say && !yours); $('letter').textContent = a.letter || ''; $('letter').hidden = !a.letter;
@@ -57,6 +70,7 @@ const send = (t, end) => t.chain = t.chain.then(async () => {
 function shut(t) { turn = null; $('mic').textContent = 'Speak'; t.node?.port.close(); t.stream?.getTracks().forEach(x => x.stop()); t.audio?.close().catch(() => {}); }
 async function finish() { const t = turn; if (!t) return; shut(t); mood('think'); try { const r = await send(t, true); if (r?.text) return ask(r.text, true); mood('rest'); show('I didn’t hear anything. Try again a little closer.'); } catch (e) { mood('rest'); show(e.message); } }
 async function start() {
+  if (!key && location.hash.length < 2) return welcome();
   try {
     if (location.hash.length > 1) { const code = location.hash.slice(1); history.replaceState(null, '', '/'); key = (await post('/in', { code })).key; localStorage.setItem('key', key); }
     const me = await post('/start'), hour = new Date().getHours(), first = me.name.split(' ')[0]; document.title = `Mellobell for ${me.name}`;
@@ -66,9 +80,9 @@ async function start() {
       const [a] = await Promise.all([post('/settle'), new Promise(r => setTimeout(r, 2600))]); $('field').hidden = false; ring(.6); mood('rest'); place(); return show(a.say, a.more);
     }
     place(); show(`Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${first}.`, things.length ? '' : 'Nothing needs you right now.', [], true);
-  } catch (e) { mood('rest'); $('field').hidden = true; show(e.message); }
+  } catch (e) { if (!key) return welcome(e.message === 'I don’t know this browser yet.' ? '' : e.message); mood('rest'); $('field').hidden = true; show(e.message); }
 }
 lit($('sky')); sight.scope = () => turn?.scope; mood('rest'); addEventListener('resize', () => { if (things.length) place(); });
-$('field').onsubmit = e => { e.preventDefault(); const text = $('need').value.trim(); if (text) { $('need').value = ''; ask(text); } }; $('mic').onclick = listen;
+$('field').onsubmit = e => { e.preventDefault(); const text = $('need').value.trim(); if (text) { $('need').value = ''; outside ? knock(text) : ask(text); } }; $('mic').onclick = listen;
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (turn) shut(turn); window.speechSynthesis?.cancel(); telling++; mood('rest'); show(''); } }); start();
 addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload(); });  // A new link in the same window counts too.

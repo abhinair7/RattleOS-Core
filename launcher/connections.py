@@ -583,8 +583,18 @@ class Connections:
         return self.view()
 
     def forget(self, item):
-        for reference in item.get("secrets", {}).values():
+        for reference in (*item.get("secrets", {}).values(), *filter(None, [item.get("signin", {}).get("again")])):
             vault.drop(reference)
+
+    def signed(self, ident, at, got):
+        """Somebody signed in to this one at its own page. What renews the pass is kept apart, so that no program that uses the connection gets it."""
+        with self.lock:
+            held = self.load()
+            c, again = self.one(held, ident), f"{self.tag}/{ident}/AGAIN"
+            if got["refresh"]:
+                vault.put(again, got["refresh"])
+            c["signin"] = {**at, "ends": got["ends"], "again": again if got["refresh"] else None}
+            self.write(held)
 
     def tidy(self):
         """When RattleOS starts, finish the removals whose time to undo has passed."""
@@ -714,7 +724,8 @@ class Connections:
         said = self.verdicts(held)
         shown = []
         for c in held["connections"]:
-            item = {k: v for k, v in c.items() if k not in ("secrets", "operations", "removed")}
+            item = {k: v for k, v in c.items() if k not in ("secrets", "operations", "removed", "signin")}
+            item["signed"] = bool(c.get("signin"))
             item["key"] = bool(c.get("secrets")) and ("environment" if any(r.startswith("env:") for r in c["secrets"].values()) else "keychain")
             item["remote"], item["checking"] = self.remote(c), c["id"] in self.checking
             item["says"] = {app: said[c["id"], app] for app in APPS}
@@ -733,7 +744,7 @@ class Connections:
 
     def key(self, item, name, value, days=90):
         """Keep a key for an item, for so many days. `env:NAME` reads a variable of that name instead."""
-        value = text(value, "A key", 1500)
+        value = text(value, "A key", vault.LONGEST)
         if type(days) is not int or days not in DAYS:  # Before the old key is replaced.
             raise ValueError(f"A key can be used for {', '.join(map(str, DAYS[:-1]))} or {DAYS[-1]} days before it has to be entered again.")
         reference = value if vault.VARIABLE.fullmatch(value) else f"{self.tag}/{item['id']}/{name}"

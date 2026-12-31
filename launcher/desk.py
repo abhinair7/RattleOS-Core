@@ -73,7 +73,9 @@ from .connections import APPS, Connections, Session, openapi
 from .model_queue import models as inference
 from .policy import PROJECT
 from .workbench import Workbench, replace
-from . import bounds
+from . import bounds, erp, parts, services
+from .first import First
+from .heads import Heads
 
 NAME = "company"
 LATE = "The model on this computer took longer than five minutes. Close apps that use a lot of graphics or memory, or pick a Claude model."
@@ -151,6 +153,8 @@ class Desk:
         self.links = Connections(self.home, self.name, policy, self.relinked, self.bounds.sealed)
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools", (base or home) / NAME / "company.sqlite")
         self.panel, self.door = Panel(self), Door(self)
+        self.erp, self.services, self.parts = erp.Erp(self), services.Services(self.links), parts.Parts(self)
+        self.first, self.heads = First(self), Heads(self.home)
         self.staff = Staff(self.home / "staff" / "staff.sqlite")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
         self.summaries = Summaries(self)
@@ -286,6 +290,12 @@ class Desk:
 
     # Speech
 
+    def talked(self, body, out):
+        """What the owner says is context too. It is noted once, by whichever part knew something to it."""
+        if body.get("do", "ask") == "ask" and isinstance(body.get("text"), str) and out and not body.get("into") and not (body.get("context") or {}).get("options"):
+            self.heads.note("owner", body["text"], out.get("kind") != "help")
+        return out
+
     def say(self, body):
         """What the spoken words mean. A change is only prepared here, and shown. `confirm` does it."""
         # The answer to "What is the new count?" completes the change that the question was about.
@@ -331,12 +341,14 @@ class Desk:
         return meant
 
     def goes_out(self, text):
-        return leaves(self, text)
+        """What has to do with other places: signing in to one, or what is sent there."""
+        return self.heads.owner(text) or services.asked(text) or erp.asked(text) or self.parts.answer(text) or leaves(self, text)
 
     def signed_in(self):
         """Where this program may go: the places that somebody signed in to, and what they are."""
         held = self.links.load()
-        found = {urlsplit(c["target"]).hostname: c["name"] for c in held["connections"] if c["kind"] in ("remote", "api")}
+        found = {urlsplit(u).hostname: c["name"] for c in held["connections"] if c["kind"] in ("remote", "api") for u in (c["target"], c.get("signin", {}).get("token")) if u}
+        found.update({urlsplit(e["address"]).hostname: erp.KINDS[e["kind"]]["name"] for e in [self.erp.load()] if e})
         return {k: v for k, v in {**found, **{urlsplit(s["url"]).hostname: s["name"] for s in held["servers"]}}.items() if k and not fence.here(k)}
 
     def asked(self, body):
@@ -1133,6 +1145,8 @@ class Desk:
         self.ears.close()
         ask.READY.close()
         self.door.close()
+        self.erp.stop.set()
+        self.services.close()
         if self.child:
             end(self.child)
         self.meter.close()
@@ -1344,7 +1358,7 @@ class Desk:
         except OSError:
             journal = ""
         with self.lock:
-            return {"incident": self.security.latest(), "kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting(), "running": len(self.tower.running())}
+            return {"door": [v["id"] for v in self.door.outside()], "incident": self.security.latest(), "kernel": journal + str(self.halted()), "records": stamp, "links": links + ",".join(sorted(self.links.checking)), "busy": self.busy, "stopped": self.halted(), "trouble": self.bench.trouble or self.bench.offsite.trouble, "waiting": sum(c["state"] == "waiting" for c in self.cards.values()), "agent": self.agents.waiting(), "flow": self.flows.waiting(), "running": len(self.tower.running())}
 
     def history(self):
         """What the gates have decided, newest first."""
@@ -1416,7 +1430,7 @@ class Desk:
     RULED = {f"/api/desk/{name}" for name in ("allow", "halt", "bounds", "use", "govern", "connect", "disconnect", "undo", "serve", "earlier-settings", "document", "remove-document", "spend", "meter", "skill", "backups", "apart")}
 
     # Files, code and sign-ins, which are worth nothing if a part of them is missing. Each has its own rules for what is kept.
-    AS_IS = {f"/api/desk/{name}" for name in ("start", "load", "bring", "bases", "connect", "check", "openapi", "signin", "skill", "attack", "sql", "boards", "flows", "voice", "cut", "pcb")}
+    AS_IS = {f"/api/desk/{name}" for name in ("start", "load", "bring", "bases", "connect", "check", "openapi", "signin", "skill", "attack", "sql", "boards", "flows", "voice", "cut", "pcb", "erp", "parts")}
 
     def post(self, path, body):
         if path not in self.AS_IS and not (path == "/api/desk/office" and body.get("do") in ("theirs", "given", "keep")):
@@ -1425,10 +1439,10 @@ class Desk:
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
-            "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/signin": signin.sign_in,
+            "/api/desk/voice": self.ears.hear, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
-            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or office.do(self, body), "/api/desk/pins": self.pins.do,
+            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or self.talked(body, office.do(self, body)), "/api/desk/pins": self.pins.do,
             "/api/desk/section": self.documents.section,
             "/api/desk/recording": self.documents.recording, "/api/desk/note": self.documents.note, "/api/desk/note-text": self.documents.written, "/api/desk/folder": self.documents.folders.do, "/api/desk/caption": self.documents.caption, "/api/desk/smalls": self.documents.smalls,
             "/api/desk/summary": self.summaries.view, "/api/desk/sum-up": self.summaries.start, "/api/desk/sum-stop": self.summaries.stop,

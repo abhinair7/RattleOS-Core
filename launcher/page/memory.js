@@ -41,7 +41,7 @@ function memories(w) {
 
   function draw() {
     if (!d) return; const now = d.facts.filter(f => f.state === 'now'), over = d.facts.filter(f => f.state === 'over'), rows = matters(d.facts).filter(r => r.at(-1).state === 'now'), newest = now[0], add = button('Remember something', () => rememberForm(w), 'main');
-    at.scene({ word: 'Memory', thing: 'ledger', alt: 'A ledger with a strap', line: newest ? h('span', {}, whole(newest)) : 'Nothing is remembered yet. Say “Remember that Hartwell wants paper invoices”, here or anywhere you can type or talk.', acts: [add] });
+    at.say('Memory', newest ? h('span', {}, whole(newest)) : 'Nothing is remembered yet. Say “Remember that Hartwell wants paper invoices”, here or anywhere you can type or talk.', add);
     const shown = () => { const words = find.toLowerCase().split(/\s+/).filter(Boolean); return rows.filter(r => words.every(x => r.at(-1).text.toLowerCase().includes(x))); };
     const place = h('div', {}), fill = () => { const some_ = shown(); place.replaceChildren(some_.length ? lines(some_) : h('p', { class: 'none' }, 'Nothing matches.')); }, search = rows.length > 8 && h('input', { type: 'search', placeholder: 'Search', 'aria-label': 'Search what is remembered', value: find, oninput: e => { find = e.target.value; fill(); } });
     at.chapters([now.length > 0 && ['now', 'What holds now', many(now.length, 'fact'), '', () => { fill(); return [search, place]; }, false, true],

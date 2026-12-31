@@ -20,7 +20,7 @@ function bring(w) {
   async function look(what = 'look', more) { return api('/api/desk/bring', { do: what, text, ...how, ...more }); }
   // One thing at a time: a file that is read slowly never overwrites what came after it.
   async function work(first, what, more) {
-    const mine = ++turn; at.scene({ word: 'One moment', thing: 'binder', alt: 'A binder full of papers', line: 'Reading the file…' }); at.chapters([]);
+    const mine = ++turn; at.say('One moment', 'Reading the file…'); at.chapters([]);
     try { const got = await first?.(), next = await look(what, more); if (mine !== turn) return; said = { ...next, sheet: got?.name ?? said?.sheet, others: got?.others ?? said?.others }; if (said.added) await refresh(); } catch (e) { if (mine !== turn) return; said = null; text = ''; toast(e.message, true); }
     paint();
   }
@@ -37,7 +37,7 @@ function bring(w) {
     grid([['Row', r => r.row, 'id'], ['What is wrong', r => r.why, 'main']], said.wrong), said.out > said.wrong.length && h('p', { class: 'dim' }, `The first ${said.wrong.length} of ${said.out.toLocaleString()}.`)];
 
   function paint() {
-    const show = (word, line, ...acts) => at.scene({ word, line, acts: acts.filter(Boolean), thing: 'binder', alt: 'A binder full of papers' });
+    const show = (word, line, ...acts) => at.say(word, line, ...acts.filter(Boolean));
     if (!said) { show('Hand it over', `${wish ? LISTS[wish] : 'Orders, customers, appointments or any other list'} from the program you use now, as an Excel or CSV file. You see what comes of it before anything is added.`, other()); return at.chapters([]); }
     const open_ = said.columns.find(c => c.open), odd = open_ && dates(open_), rows = many(said.total, 'row'), from = `${rows} from ${file}${said.others?.length ? `, sheet “${said.sheet}”` : ''}.`;
     const came = said.change || /^Added [1-9]/.test(said.done);
