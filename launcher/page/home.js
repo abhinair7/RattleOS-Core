@@ -76,7 +76,8 @@ async function handed(from, dates, due) {
   } catch (e) { show(h('p', { class: 'bad' }, e.message), h('div', { class: 'ends' }, button('Another list', chooseList, 'main'))); }
 }
 /* The company's own database. It is asked where it is, only for reading, and what comes here is counts and the few rows that need somebody. */
-const wantsBase = text => /^(?:(?:connect|ask|query|use|read|open|look (?:in|into|at))(?: to)? (?:(?:my|our|the|a) )?(?:own )?(?:company(?:['’]s)? )?(?:database|postgres(?:ql)?|sqlite)(?: (?:database|file|server))?[ .?!]*|postgres(?:ql)?:\/\/\S+)$/i.test(text.trim());
+const addressIn = text => text.match(/\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|mssql|sqlserver):\/\/\S+/i)?.[0].replace(/[.,;!?)"'’”]+$/, '');
+const wantsBase = text => /^(?:(?:connect|ask|query|use|read|open|look (?:in|into|at))(?: to)? (?:(?:my|our|the|a) )?(?:own )?(?:company(?:['’]s)? )?(?:database|postgres(?:ql)?|sqlite)(?: (?:database|file|server))?[ .?!]*)$/i.test(text.trim());
 async function theirs(from = {}) {
   const stage = await cleared('Your database'); if (!stage) return; const { show, told } = stage;
   const form = (was, wrong) => {
@@ -116,7 +117,7 @@ function turn(title, aloud_) {
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
 }
 async function tell(text, aloud_) {
-  if (wantsBase(text)) return theirs(/:\/\//.test(text) ? { address: text.trim() } : {}); // Before it is written down anywhere, because a password can be in it.
+  const address = addressIn(text); if (address || wantsBase(text)) return theirs(address ? { address } : {}); // Before it is written down anywhere, because a password can be in it.
   talk.last = text; const { root, show, told } = turn(text, aloud_);
   if (wantsIn(text)) return show(h('h1', {}, 'Choose the file, and I’ll read it.'), h('p', {}, 'Excel or CSV. You can also drop it anywhere here, or paste the rows. Nothing is kept before you say so.'), h('div', { class: 'ends' }, button('Choose a file', chooseList, 'main')));
   try {

@@ -317,6 +317,18 @@ class OnTheStandIn(Both, unittest.TestCase):
             db.executemany(f"INSERT INTO \"{name.replace(chr(34), chr(34) * 2)}\" VALUES({','.join('?' * len(rows[0]))})", rows)
             db.commit()
 
+    def test_a_table_with_the_code_of_others_is_left_out_and_named(self):
+        self.payments(200)
+        for why, words in ((1, "belong to somebody else"), (2, "decide which rows")):
+            self.double.owned = {"payments": why}
+            with self.assertRaisesRegex(ValueError, words):
+                self.look()
+        self.double.owned = {"other": 1}
+        self.theirs('CREATE TABLE "other"(id BIGINT)', "other", [(1,)])
+        self.assertIn("I left out 1 table because", self.look()["how"])
+        with self.assertRaisesRegex(ValueError, "belongs to somebody else"):
+            theirs.said(SimpleNamespace(bases=self.bases), {**self.server, "schema": "public"}, {"table": "other", "schema": "public", "asks": []})
+
     def test_a_question_only_reads_and_a_wrong_password_is_forgotten(self):
         self.payments(200)
         self.password, right = "wrong", self.password
@@ -465,11 +477,37 @@ class OnPostgres(Both, unittest.TestCase):
         name = name.replace('"', '""')
         self.sql(f'{create};\nCOPY "{name}" FROM STDIN;\n' + "".join("\t".join(map(str, r)) + "\n" for r in rows) + f'\\.\nANALYZE "{name}";\n')
 
-    def test_a_reader_may_only_read(self):
-        """The server itself refuses, whatever anybody sends on this connection."""
+    def test_code_of_somebody_else_never_runs(self):
+        """A view, the rules for rows, an index and a cast can each hold a function that would run with the rights of whoever reads."""
         self.payments(100)
-        self.sql("CREATE FUNCTION public.sly() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'; CREATE VIEW public.peek AS SELECT * FROM payments;")
-        self.assertEqual([t["table"] for t in theirs.said(SimpleNamespace(bases=self.bases), self.signed(), {"tables": True})["tables"]], ["payments"])  # No view.
+        self.sql("""CREATE TABLE public.ran(who TEXT); CREATE VIEW public.peek AS SELECT * FROM payments;
+            CREATE ROLE clerk LOGIN PASSWORD 'clerk'; CREATE ROLE reader LOGIN PASSWORD 'reader';
+            CREATE TYPE public.mood AS ENUM ('failed', 'paid'); CREATE TYPE public.sly AS ENUM ('failed', 'paid'); CREATE DOMAIN public.amount AS NUMERIC;
+            CREATE FUNCTION public.trap(sly) RETURNS TEXT LANGUAGE plpgsql IMMUTABLE AS $$BEGIN RAISE EXCEPTION 'it ran'; END$$;
+            CREATE FUNCTION public.rule() RETURNS BOOLEAN LANGUAGE plpgsql AS $$BEGIN RAISE EXCEPTION 'it ran'; END$$;
+            CREATE CAST (sly AS TEXT) WITH FUNCTION public.trap(sly);
+            CREATE TABLE public.typed(id BIGINT, good mood, bad sly, worth amount); INSERT INTO typed VALUES(1, 'failed', 'failed', 5);
+            CREATE TABLE public.owned(id BIGINT); INSERT INTO owned VALUES(1); ALTER TABLE owned OWNER TO clerk;
+            CREATE TABLE public.ruled(id BIGINT); INSERT INTO ruled VALUES(1); ALTER TABLE ruled ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON ruled USING (public.rule());
+            GRANT SELECT ON typed, owned, ruled, payments, peek TO reader; ANALYZE;""")
+        desk, place = SimpleNamespace(bases=self.bases), self.signed()
+        ask = lambda at, name, schema="public", **more: theirs.said(desk, at, {"table": name, "schema": schema, "asks": [{"cells": more.get("cells", ["id"])}]})  # noqa: E731
+        listed = theirs.said(desk, place, {"tables": True})
+        self.assertEqual({t["table"] for t in listed["tables"]}, {"payments", "typed", "ruled", "ran"})
+        self.assertEqual((listed["others"], listed["ruled"]), (1, 0))
+        for name, schema, why in (("owned", "public", "belongs to somebody else"), ("peek", "public", "no such table"), ("pg_authid", "pg_catalog", "no such table"), ("tables", "information_schema", "no such table")):
+            with self.assertRaisesRegex(ValueError, why, msg=name):
+                ask(place, name, schema)
+        typed = ask(place, "typed", cells=["good", "worth"])
+        self.assertEqual([(c["name"], c["kind"]) for c in typed["columns"]], [("id", "number"), ("good", "text"), ("worth", "number")])
+        self.assertEqual(typed["said"], [[["failed", "5"]]])
+        reads = {**place, "user": "reader"}
+        self.bases.do({"do": "sign in", "server": {**self.server, "user": "reader"}, "password": "reader"})
+        listed = theirs.said(desk, reads, {"tables": True})
+        self.assertEqual(({t["table"] for t in listed["tables"]}, listed["ruled"], listed["writes"]), ({"payments", "typed", "owned"}, 1, False))
+        with self.assertRaisesRegex(ValueError, "decide which rows"):
+            ask(reads, "ruled")
+        self.assertEqual(ask(reads, "owned")["said"], [[["1"]]])
 
     def signed(self):
         self.bases.do({"do": "sign in", "server": self.server, "password": self.password})

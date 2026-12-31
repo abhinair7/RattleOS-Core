@@ -35,7 +35,7 @@ Give it the address of a PostgreSQL database, or an SQLite file. It only reads, 
 >
 > 665 of 899 failures. 62% of the payments fail there, and 2.1% everywhere else. Together €129,326 didn’t go through.
 
-That took 0.4 seconds on 10 million made-up payments in an SQLite file on an M4 Mac, with an index on the time, and 6.3 seconds without one. It names a cause only if chance hardly explains it, and says when it finds none.
+That is from 10 million made-up payments. With an index on the time it took 0.4 seconds in an SQLite file on an M4 Mac and 0.5 seconds on a PostgreSQL server at GitHub, and 6.3 seconds without an index in the SQLite file. It names a cause only if chance hardly explains it, and says when it finds none.
 
 No list at hand? "Look at an example" opens a made-up company, and from there one click starts your own.
 

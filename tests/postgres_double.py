@@ -34,6 +34,7 @@ class Double:
         self.folder, self.password, self.tls = Path(folder), password, tls
         self.version, self.rounds, self.liar, self.settings = more.get("version", "17.2"), more.get("rounds", 4096), more.get("liar", False), {**SETTINGS, **more.get("settings", {})}
         self.schemas, self.seen, self.opened, self.lock = {"public"}, [], 0, threading.Lock()
+        self.owned = {}  # Tables with code of somebody else: 1 for another owner while the administrator reads, 2 for rules on the rows.
         self.strangers = set()  # Schemas that belong to somebody else.
         self.live, self.ages = set(), {}  # How often each schema was dropped, so that an old connection looks again.
         self.server = socket.create_server(("127.0.0.1", 0))
@@ -342,10 +343,10 @@ class Talk:
         if "pg_catalog.pg_attribute" in sql:
             values[1] = values[1].replace('"', '""')
             fast = {r[2] for i in self.open().execute(f'PRAGMA index_list("{values[1]}")').fetchall() for r in self.db.execute(f'PRAGMA index_info("{i[1].replace(chr(34), chr(34) * 2)}")') if r[0] == 0}
-            return [(r[1], r[2].lower(), int(r[1] in fast)) for r in self.db.execute(f'PRAGMA table_info("{values[1]}")')], ["attname", "typname", "fast"], "SELECT"
+            return [(r[1], r[2].lower(), int(r[1] in fast), self.server.owned.get(values[1], 0)) for r in self.db.execute(f'PRAGMA table_info("{values[1]}")')], ["attname", "typname", "fast", "code"], "SELECT"
         if "has_table_privilege" in sql:
             names = [r[0] for r in self.open().execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
-            return [("public", n, self.db.execute(f'SELECT count(*) FROM "{n.replace(chr(34), chr(34) * 2)}"').fetchone()[0], int(self.server.settings["is_superuser"] == "on")) for n in names], ["nspname", "relname", "rows", "writes"], "SELECT"
+            return [("public", n, self.db.execute(f'SELECT count(*) FROM "{n.replace(chr(34), chr(34) * 2)}"').fetchone()[0], int(self.server.settings["is_superuser"] == "on"), self.server.owned.get(n, 0)) for n in names], ["nspname", "relname", "rows", "writes", "code"], "SELECT"
         assert ' FROM "public"."' in sql, sql
         return self.lite(re.sub(r"\$(\d+)", r"?\1", sql).replace('"public".', ""), values, "SELECT")
 

@@ -2,7 +2,7 @@
 //!
 //! Nothing can be written: a server is told so when the connection opens and again for each question, and a file is opened only for reading.
 //! Nobody hands SQL to this. A question comes in parts, each column in it has to be one that the table has, and every value travels apart from the
-//! statement. Views are left out, because what they do would be done with the rights of the person who signed in.
+//! statement. What would run somebody else's code with the rights of the person who signed in is left out: views, and what `CODE` and `COLUMNS` name.
 
 use crate::base::{quote, word};
 use crate::db::Db;
@@ -12,13 +12,28 @@ use serde_json::{Value, json};
 use std::path::Path;
 
 const MOST: i64 = 500; // Groups or rows in one answer.
+/// Tables, and what was worked out and stored. Never a view, never the server's own.
+const HELD: &str = "c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg#_%' ESCAPE '#'";
+/// Whose code could run when a table is read. The rules for its rows and what its indexes work out are code of its owner, and run with the rights of
+/// whoever reads. 1: that person runs the server, and the owner doesn't. 2: rules decide which rows this sign-in sees. 0: neither.
+const CODE: &str = "CASE WHEN row_security_active(c.oid) THEN 2 WHEN (SELECT s.rolsuper OR EXISTS(SELECT 1 FROM pg_catalog.pg_roles p WHERE p.rolname IN ('pg_execute_server_program', 'pg_read_server_files', \
+    'pg_write_server_files') AND pg_has_role(p.oid, 'MEMBER')) FROM pg_catalog.pg_roles s WHERE s.rolname = current_user) \
+    AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_roles o WHERE o.oid = c.relowner AND (o.rolsuper OR o.rolname = current_user)) THEN 1 ELSE 0 END";
 const PART: &str = "SELECT n.nspname, c.relname, CAST(CASE WHEN c.relkind = 'p' THEN (SELECT COALESCE(sum(greatest(k.reltuples, 0)), 0) FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class k ON k.oid = i.inhrelid \
-    WHERE i.inhparent = c.oid) ELSE greatest(c.reltuples, 0) END AS BIGINT), CAST(has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') AS INTEGER) FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n \
-    ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg#_%' ESCAPE '#' AND has_schema_privilege(n.oid, 'USAGE') \
-    AND has_table_privilege(c.oid, 'SELECT') ORDER BY 3 DESC, 1, 2 LIMIT 200";
-const COLUMNS: &str = "SELECT a.attname, CASE WHEN t.typtype = 'e' THEN 'text' ELSE t.typname END, CAST(EXISTS(SELECT 1 FROM pg_catalog.pg_index x WHERE x.indrelid = c.oid AND x.indkey[0] = a.attnum) AS INTEGER) \
+    WHERE i.inhparent = c.oid) ELSE greatest(c.reltuples, 0) END AS BIGINT), CAST(has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') AS INTEGER), {CODE} FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n \
+    ON n.oid = c.relnamespace WHERE {HELD} AND has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT') ORDER BY 3 DESC, 1, 2 LIMIT 200";
+/// Only types that came with the server or that its administrator added, lists of words, and names for one of the first. None may be turned into text
+/// by a function that somebody wrote, because that would run here.
+const COLUMNS: &str = "SELECT a.attname, CASE t.typtype WHEN 'e' THEN 'text' WHEN 'd' THEN b.typname ELSE t.typname END, \
+    CAST(EXISTS(SELECT 1 FROM pg_catalog.pg_index x WHERE x.indrelid = c.oid AND x.indkey[0] = a.attnum) AS INTEGER), {CODE} \
     FROM pg_catalog.pg_attribute a JOIN pg_catalog.pg_class c ON c.oid = a.attrelid JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace JOIN pg_catalog.pg_type t ON t.oid = a.atttypid \
-    WHERE n.nspname = ? AND c.relname = ? AND a.attnum > 0 AND NOT a.attisdropped ORDER BY a.attnum";
+    LEFT JOIN pg_catalog.pg_type b ON b.oid = t.typbasetype AND b.typtype = 'b' AND b.typnamespace = 'pg_catalog'::regnamespace \
+    WHERE n.nspname = ? AND c.relname = ? AND a.attnum > 0 AND NOT a.attisdropped AND {HELD} AND (t.typtype IN ('b', 'e') OR t.typtype = 'd' AND b.oid IS NOT NULL) \
+    AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_cast k WHERE k.castsource = t.oid AND k.castmethod = 'f' AND t.typnamespace <> 'pg_catalog'::regnamespace) ORDER BY a.attnum";
+
+fn whole(sql: &str) -> String {
+    sql.replace("{CODE}", CODE).replace("{HELD}", HELD)
+}
 
 struct Table {
     name: String,
@@ -47,10 +62,16 @@ impl Table {
         let name = word(given, "table")?;
         let (name, rows) = if db.place().is_some() {
             let schema = word(given, "schema")?;
-            (format!("{}.{}", quote(schema), quote(name)), db.all(COLUMNS, &[Cell::Text(schema.into()), Cell::Text(name.into())])?)
+            (format!("{}.{}", quote(schema), quote(name)), db.all(&whole(COLUMNS), &[Cell::Text(schema.into()), Cell::Text(name.into())])?)
         } else {
-            (quote(name), db.all("SELECT t.name, t.type, EXISTS(SELECT 1 FROM pragma_index_list(?1) l JOIN pragma_index_info(l.name) i ON i.seqno = 0 WHERE i.name = t.name) FROM pragma_table_info(?1) t ORDER BY t.cid", &[Cell::Text(name.into())])?)
+            (quote(name), db.all("SELECT t.name, t.type, EXISTS(SELECT 1 FROM pragma_index_list(?1) l JOIN pragma_index_info(l.name) i ON i.seqno = 0 WHERE i.name = t.name), 0 FROM pragma_table_info(?1) t \
+                WHERE EXISTS(SELECT 1 FROM sqlite_schema s WHERE s.type = 'table' AND s.name = ?1 AND s.sql NOT LIKE 'CREATE VIRTUAL%') ORDER BY t.cid", &[Cell::Text(name.into())])?)
         };
+        match rows.first().map(|r| &r[3]) {
+            Some(Cell::Int(1)) => return Err(format!("“{}” belongs to somebody else, and you signed in as the administrator. Its owner’s code could run with your rights. Sign in as a user who may only read.", word(given, "table")?)),
+            Some(Cell::Int(2)) => return Err(format!("Rules on the server decide which rows of “{}” this sign-in sees, and they are somebody’s code. Sign in as the owner of the table.", word(given, "table")?)),
+            _ => {}
+        }
         let columns: Vec<_> = rows.iter().filter_map(|r| Some((text(&r[0]), kind(&text(&r[1]))?, matches!(r[2], Cell::Int(1))))).collect();
         if columns.is_empty() { Err("There is no such table, or this sign-in may not read it.".into()) } else { Ok(Table { name, columns }) }
     }
@@ -110,9 +131,10 @@ impl Table {
 
 fn tables(db: &Db) -> Result<Value, String> {
     if db.place().is_some() {
-        let all = db.all(PART, &[])?;
+        let all = db.all(&whole(PART), &[])?;
         let writes = all.iter().any(|r| matches!(r[3], Cell::Int(1)));
-        return Ok(json!({"writes": writes, "tables": all.iter().map(|r| json!({"schema": text(&r[0]), "table": text(&r[1]), "rows": match r[2] { Cell::Int(n) => n, _ => 0 }})).collect::<Vec<_>>()}));
+        let left = |why| all.iter().filter(|r| matches!(r[4], Cell::Int(n) if n == why)).count();
+        return Ok(json!({"writes": writes, "others": left(1), "ruled": left(2), "tables": all.iter().filter(|r| matches!(r[4], Cell::Int(0))).map(|r| json!({"schema": text(&r[0]), "table": text(&r[1]), "rows": match r[2] { Cell::Int(n) => n, _ => 0 }})).collect::<Vec<_>>()}));
     }
     let mut out = Vec::new();
     for row in db.all("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite#_%' ESCAPE '#' AND sql NOT LIKE 'CREATE VIRTUAL%' ORDER BY name LIMIT 200", &[])? {
@@ -121,7 +143,7 @@ fn tables(db: &Db) -> Result<Value, String> {
         out.push(json!({"schema": "", "table": name, "rows": rows}));
     }
     out.sort_by_key(|t| -t["rows"].as_i64().unwrap_or(0));
-    Ok(json!({"writes": false, "tables": out}))
+    Ok(json!({"writes": false, "others": 0, "ruled": 0, "tables": out}))
 }
 
 /// {"tables": true}, or {"table", "schema", "asks": [...]}. All of one request is from one moment.

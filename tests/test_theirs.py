@@ -24,8 +24,8 @@ WORD = "secret"
 HEAD = ["id", "created_at", "customer", "amount", "currency", "method", "bank", "status", "error"]
 
 
-def server(rest, word=WORD):
-    return "://".join(("postgresql", f"ann:{word}@{rest}"))
+def server(rest, word=WORD, how="postgresql"):
+    return "://".join((how, f"ann:{word}@{rest}"))
 
 
 def money(cents):
@@ -130,6 +130,32 @@ class TheirsTests(unittest.TestCase):
         at, password, authority = theirs.place({"address": server("db.example.com:6432/shop?sslrootcert=/ca.pem", WORD.replace("t", "%40"))})
         self.assertEqual((at["host"], at["port"], at["user"], at["database"], password, authority), ("db.example.com", 6432, "ann", "shop", WORD.replace("t", "@"), "/ca.pem"))
 
+    def test_a_view_is_refused_by_name_too(self):
+        self.make("CREATE TABLE a(id INTEGER, status TEXT); CREATE VIEW peek AS SELECT * FROM a; CREATE VIRTUAL TABLE notes USING fts5(text)", [(1, "failed")], "a")
+        desk = SimpleNamespace(home=self.home)
+        self.assertEqual([t["table"] for t in theirs.said(desk, {"file": str(self.file)}, {"tables": True})["tables"] if not t["table"].startswith("notes")], ["a"])
+        for name in ("peek", "notes", "sqlite_schema", "gone"):
+            with self.assertRaisesRegex(ValueError, "no such table", msg=name):
+                theirs.pin(desk, {"place": {"file": str(self.file)}, "table": name})
+
+    def test_a_password_in_a_question_is_written_nowhere(self):
+        gone = lambda rest, **more: server(rest, "…", **more)  # noqa: E731
+        for text, left in {f"Why does {server('db/x')} fail?": f"Why does {gone('db/x')} fail?", f"use {server('h/x', how='https')} and {server('d')}": f"use {gone('h/x', how='https')} and {gone('d')}",
+                           f"jdbc:postgresql://h/x?user=a&password={WORD}&ssl=1": "jdbc:postgresql://h/x?user=a&password=…&ssl=1", server("db/x", f"{WORD}/a@b"): gone("db/x")}.items():
+            self.assertEqual(theirs.hushed(text), left)
+        for plain in ("Who owes us money?", "See http://host:8080/a?mail=ann@b.c", "a = b", "Mail ann@example.com: is it 5:30?"):
+            self.assertEqual(theirs.hushed(plain), plain)
+        desk = Desk(self.home / "desk", Policy(True), lambda: [], lambda *a: None)
+        self.addCleanup(desk.close)
+        desk.start({"name": "Orion", "currency": "USD", "tax": "0", "sample": True})
+        for do in ("ask", "crew", "beside", "where"):
+            try:
+                self.assertNotIn(WORD, json.dumps(desk.post("/api/desk/office", {"do": do, "text": f"Why is {server('db/x')} slow?"})))
+            except (ValueError, RuntimeError):
+                pass
+        desk.close()
+        self.assertFalse([f.name for f in (self.home / "desk").rglob("*") if f.is_file() and WORD.encode() in f.read_bytes()])
+
     def test_it_stands_on_the_start_page_and_says_so_when_it_is_gone(self):
         self.pay(payments(5000))
         desk = Desk(self.home / "desk", Policy(True), lambda: [], lambda *a: None)
@@ -222,9 +248,10 @@ class LongTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node isn't installed")
     def test_an_address_is_never_taken_for_a_question(self):
         """A password can stand in it, so it must not reach the history of the talk."""
-        line = re.search(r"^const wantsBase = .*", (ROOT / "launcher/page/home.js").read_text(), re.M)[0]
-        cases = {server("db.example.com/shop"): True, f" {server('c/d')} ": True, "Ask our own database": True, "connect to my database.": True, "What is a database?": False, "Who owes us money?": False, "read the invoice": False}
-        out = subprocess.run(["node", "-e", f"{line}\nconsole.log(JSON.stringify({json.dumps(list(cases))}.map(wantsBase)))"], capture_output=True, text=True)
+        page = (ROOT / "launcher/page/home.js").read_text()
+        line = "\n".join(re.search(rf"^const {name} = .*", page, re.M)[0] for name in ("addressIn", "wantsBase"))
+        cases = {server("db.example.com/shop"): True, f"Look at {server('c/d')}, please.": True, "Ask our own database": True, "connect to my database.": True, "What is a database?": False, "Who owes us money?": False, "read the invoice": False}
+        out = subprocess.run(["node", "-e", f"{line}\nconsole.log(JSON.stringify({json.dumps(list(cases))}.map(t => !!addressIn(t) || wantsBase(t))))"], capture_output=True, text=True)
         self.assertEqual(json.loads(out.stdout), list(cases.values()))
 
     @unittest.skipUnless(shutil.which("node"), "node isn't installed")

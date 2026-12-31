@@ -59,6 +59,14 @@ def said(desk, at, body):
     return desk.bases.ask("-", {**body, "server": at}, at, 90)
 
 
+def hushed(text):
+    """The same without the password that an address in it holds."""
+    if "://" not in text and "=" not in text:
+        return text
+    text = re.sub(r"(?i)\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|mssql|sqlserver|amqps?)://[^\s:@/]{0,200}):\S{0,400}@", r"\1:…@", text)
+    return re.sub(r"(?i)\b([a-z][a-z0-9+.-]{0,20}://[^\s:@/]{0,200}):[^\s/]{0,400}@|([?&;](?:password|pwd)=)[^\s&;]+", lambda m: f"{m[1]}:…@" if m[1] else f"{m[2]}…", text)
+
+
 def words(name):
     """What one row of a table is called: "tbl_customer_invoices" holds customer invoices."""
     text = re.sub(r"^(?:tbl|dim|fact|stg|t) ", "", causes.plain(name))
@@ -134,6 +142,9 @@ def look(desk, body, money):
                 raise
     all_ = said(desk, at, {"tables": True})
     tables = all_["tables"]
+    if not tables and all_["others"] + all_["ruled"]:
+        raise ValueError("You signed in as the administrator, and the tables belong to somebody else, whose code could then run with your rights. Sign in as a user who may only read." if all_["others"] else
+                         "Rules on the server decide which rows this sign-in sees, and they are somebody’s code. Sign in as the owner of the tables.")
     if not tables:
         raise ValueError("This sign-in may read no table there. Whoever runs the database can allow it: GRANT SELECT.")
     picked = [t for t in tables if t["table"] == body["table"] and t["schema"] == body.get("schema", "")] if body.get("table") else tables[:FIRST]
@@ -146,6 +157,8 @@ def look(desk, body, money):
     t, out = best or calm or (picked[0] if picked else tables[0], {"id": "theirs", "drawer": None, "asks": [], "rows": [], "say": "I don’t see what would need you in it.", "more": "I looked for a day by which something is due, for something that failed, and for a stock that runs low.", "how": "I kept none of the rows.", "calm": True, "lost": True})
     others = [{"table": o["table"], "schema": o["schema"]} for o in tables if o is not t][:6]
     note = "This sign-in could also change things there. I never do, but one that can only read is safer. " if all_["writes"] else ""
+    if left := all_["others"] + all_["ruled"]:
+        note += f"I left out {left} table{'s' * (left != 1)} because somebody else’s code could run with your rights there. "
     return {**out, "how": f"From {t['table']} in {where(at)}, about {t['rows']:,} rows. " + out["how"] + (f" {note}".rstrip()), "place": at, "table": t["table"], "schema": t["schema"], "others": others, "room": None}
 
 
@@ -158,6 +171,7 @@ def known(at):
 
 def pin(desk, body):
     at, name = known(body["place"]), str(body["table"])[:200]
+    said(desk, at, {"table": name, "schema": str(body.get("schema") or "")[:200], "asks": []})  # The engine refuses what it wouldn't read.
     question = f"What in {name} needs me?"
     desk.pins.do({"question": question, "place": at, "table": name, "schema": str(body.get("schema") or "")[:200]})
     return {"say": f"I look at {name} again each time you come back.", "ask": question}
