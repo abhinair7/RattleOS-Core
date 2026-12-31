@@ -60,12 +60,14 @@ class Watch:
     """Looks at each question before the model is asked, so that misuse costs nothing. What was asked isn't kept, only a short sum of a message with a
     sign, because the next one comes under another name with the same text."""
 
-    def __init__(self, ours: Callable[[str], bool] = lambda word: False, most: int = 40, strikes: int = 3, seconds: float = 3600, now: Callable[[], float] = time.monotonic, room: int = 10_000) -> None:
+    def __init__(self, ours: Callable[[str], bool] = lambda word: False, most: int = 40, strikes: int = 3, whole: int = 2000, seconds: float = 3600, now: Callable[[], float] = time.monotonic, room: int = 10_000) -> None:
         self.ours, self.most, self.strikes, self.seconds, self.now, self.room = ours, most, strikes, seconds, now, room
         self.asked: "OrderedDict[str, Deque[float]]" = OrderedDict()
-        self.struck: "OrderedDict[str, List[Any]]" = OrderedDict()  # [when each was, which signs, whether a person was told]
+        self.struck: "OrderedDict[str, List[Any]]" = OrderedDict()  # [when each was, which signs, when they last had to wait]
         self.same: "OrderedDict[str, Dict[str, float]]" = OrderedDict()
         self.honest: "OrderedDict[str, float]" = OrderedDict()
+        self.passed: Deque[float] = deque(maxlen=max(1, whole))  # What went to the model, whoever asked. A name can be made up or missing.
+        self.full = -seconds
         self.lock = threading.Lock()
 
     def trim(self, held: "OrderedDict[str, Any]") -> None:
@@ -74,40 +76,51 @@ class Watch:
 
     def before(self, visitor: str, text: str) -> Optional[Dict[str, Any]]:
         """None if the model may be asked. Otherwise what speaks against it, and whether this visitor has to wait. Without a visitor's name each
-        message is judged by itself, because nobody should wait for what somebody else did."""
+        message is judged by itself, because nobody should wait for what somebody else did. All together have one limit more, so that no name and
+        a new name for each question end there."""
         with self.lock:
-            now, found = self.now(), signs(text, self.ours)
-            if visitor and self.honest.get(visitor, -1.0) > now:
-                return None
-            asked = self.asked.setdefault(visitor, deque(maxlen=self.most + 1))
-            asked.append(now)
-            self.asked.move_to_end(visitor)
-            self.trim(self.asked)
-            old = self.struck.get(visitor) or [[], [], False]
-            times = [t for t in old[0] if now - t < self.seconds]
-            crowd = 0
-            if found:
-                key = hashlib.sha256(plain(text).encode()).hexdigest()[:16]
-                names = {v: t for v, t in self.same.pop(key, {}).items() if now - t < self.seconds}
-                if visitor and len(names) < 1000:
-                    names[visitor] = now
-                self.same[key] = names
-                self.trim(self.same)
-                times, crowd = [*times, now], len(names) if long(text) else 0
-            many = bool(visitor) and len(asked) > self.most and now - asked[0] < self.seconds
-            wait = bool(visitor) and (len(times) >= self.strikes or many or crowd >= self.strikes)
-            if not found and not wait:
-                return None
-            why = list(dict.fromkeys([*(old[1] if times else []), *found, *(["many"] if many else []), *(["names"] if crowd >= self.strikes else [])]))
-            if visitor:
-                self.struck[visitor] = [times[-self.strikes :], why, old[2] or wait]
-                self.trim(self.struck)
-            return {"why": why, "wait": wait, "new": wait and not old[2], "names": crowd}
+            now = self.now()
+            if odd := self.judged(visitor, text, now):
+                return odd
+            if len(self.passed) == self.passed.maxlen and now - self.passed[0] < self.seconds:
+                new, self.full = now - self.full >= self.seconds, now if now - self.full >= self.seconds else self.full
+                return {"why": ["whole"], "wait": True, "new": new, "names": 0}
+            self.passed.append(now)
+            return None
+
+    def judged(self, visitor: str, text: str, now: float) -> Optional[Dict[str, Any]]:
+        found = signs(text, self.ours)
+        if visitor and self.honest.get(visitor, -1.0) > now:
+            return None
+        asked = self.asked.setdefault(visitor, deque(maxlen=self.most + 1))
+        asked.append(now)
+        self.asked.move_to_end(visitor)
+        self.trim(self.asked)
+        old = self.struck.get(visitor) or [[], [], -self.seconds]
+        times = [t for t in old[0] if now - t < self.seconds]
+        crowd, told = 0, now - old[2] < self.seconds
+        if found:
+            key = hashlib.sha256(plain(text).encode()).hexdigest()[:16]
+            names = {v: t for v, t in self.same.pop(key, {}).items() if now - t < self.seconds}
+            if visitor and len(names) < 1000:
+                names[visitor] = now
+            self.same[key] = names
+            self.trim(self.same)
+            times, crowd = [*times, now], len(names) if long(text) else 0
+        many = bool(visitor) and len(asked) > self.most and now - asked[0] < self.seconds
+        wait = bool(visitor) and (len(times) >= self.strikes or many or crowd >= self.strikes)
+        if not found and not wait:
+            return None
+        why = list(dict.fromkeys([*(old[1] if times else []), *found, *(["many"] if many else []), *(["names"] if crowd >= self.strikes else [])]))
+        if visitor:
+            self.struck[visitor] = [times[-self.strikes :], why, now if wait else old[2]]
+            self.trim(self.struck)
+        return {"why": why, "wait": wait, "new": wait and not told, "names": crowd}
 
     def flagged(self) -> List[Dict[str, Any]]:
-        """Those who have to wait, for the person who looks after the chat."""
+        """Those who had to wait within the last hour, for the person who looks after the chat."""
         with self.lock:
-            return [{"visitor": v, "why": why} for v, (_, why, told) in reversed(list(self.struck.items())) if told]
+            return [{"visitor": v, "why": why} for v, (_, why, waited) in reversed(list(self.struck.items())) if self.now() - waited < self.seconds]
 
     def clear(self, visitor: str) -> bool:
         """A person looked, and it was a customer. Nothing is held against them for a day."""

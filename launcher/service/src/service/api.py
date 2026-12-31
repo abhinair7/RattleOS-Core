@@ -33,7 +33,7 @@ papers = rag.Papers(chunks.ready(COMPANY))
 desk = Desk(trail=COMPANY.parent / "log" / "trail.jsonl")
 seen: "OrderedDict[str, None]" = OrderedDict()
 words = {w for p in papers.passages.values() for w in re.findall(r"[\w+#.]+", p.text.casefold())}
-watch = Watch(ours=words.__contains__, most=int(os.environ.get("QUESTIONS_AN_HOUR", "40")))
+watch = Watch(ours=words.__contains__, most=int(os.environ.get("QUESTIONS_AN_HOUR", "40")), whole=int(os.environ.get("QUESTIONS_IN_ALL", "2000")))
 ELSEWHERE = "I can only help with questions about us. If this was one, please put it in other words, or ask one of our people."
 
 
@@ -86,13 +86,14 @@ def health() -> Dict[str, int]:
 
 @app.post("/ask", dependencies=[Depends(caller)])
 def ask(question: Question, x_visitor: str = Header(default="", max_length=200)) -> Answer:
-    """X-Visitor says who sits in front of the chat, as your own server knows them, such as their address. Without it nobody can be made to wait."""
+    """X-Visitor says who sits in front of the chat, as your own server knows them, such as their address. Without it only
+    the limit for all of them together holds. TOKEN belongs on that server and never in a page, because whoever has it can name anybody."""
     if odd := watch.before(x_visitor, question.text):  # Before the model, so that it costs nothing.
         if odd["new"]:
             desk.note("misuse", "chat", {"why": odd["why"]}, "watch")
-            log.warning("Somebody uses the chat as a free AI: %s", ", ".join(odd["why"]))
+            log.warning("The chat reached its limit for an hour." if odd["why"] == ["whole"] else "Somebody uses the chat as a free AI: %s" % ", ".join(odd["why"]))
         if odd["wait"]:
-            raise HTTPException(429, "Too many such questions. Please come back in an hour, or ask one of our people.", headers={"Retry-After": "3600"})
+            raise HTTPException(429, "Too many questions right now. Please come back in an hour, or ask one of our people.", headers={"Retry-After": "3600"})
         return Answer(text=ELSEWHERE, known=False)
     try:
         return rag.ask(papers, chosen(), question.text)

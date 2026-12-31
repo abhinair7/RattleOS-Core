@@ -137,6 +137,8 @@ class LiveTests(unittest.TestCase):
         self.assertEqual([f["visitor"] for f in self.watch.flagged()], ["a"])
         self.at += 3700
         self.assertIsNone(self.ask("a"))
+        self.assertEqual(self.watch.flagged(), [])
+        self.assertEqual([self.ask("a", t)["new"] for t in BAD[:4]], [False, False, True, False])  # And a person hears of it again.
 
     def test_a_new_name_with_the_same_text_doesnt_help(self):
         got = [self.ask(f"name {i}", BAD[1]) for i in range(5)]
@@ -173,6 +175,16 @@ class LiveTests(unittest.TestCase):
             self.assertIsNone(self.ask(""))
         self.assertFalse(any(self.ask("", BAD[i % 5])["wait"] for i in range(20)))
         self.assertIsNone(self.ask(""))
+
+    def test_no_name_and_new_names_end_at_the_limit_for_all(self):
+        for name in (lambda i: "", lambda i: f"new {i}"):
+            watch = Watch(whole=50, now=lambda: self.at)
+            got = [watch.before(name(i), "Where is my parcel?") for i in range(60)]
+            self.assertEqual([i for i, g in enumerate(got) if g], list(range(50, 60)))
+            self.assertEqual([g["new"] for g in got[50:]], [True] + [False] * 9)  # Told once, not with each question.
+            self.assertEqual((got[50]["why"], got[50]["wait"], watch.flagged()), (["whole"], True, []))
+            self.at += 3700
+            self.assertIsNone(watch.before("a", "Where is my parcel?"))
 
     def test_what_it_remembers_has_an_end(self):
         small = Watch(room=50, now=lambda: self.at)
