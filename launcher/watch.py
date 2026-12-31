@@ -186,6 +186,8 @@ class Pins:
                         one |= {"sql": str(body["sql"])[:20_000], "was": str(body.get("was") or "")[:10]}
                     if body.get("list") is True:  # A list that was handed over. See given.py.
                         one |= {"list": True, **({"due": str(body["due"])[:200]} if body.get("due") else {}), **({"dates": body["dates"]} if body.get("dates") in ("day", "month") else {})}
+                if isinstance(body.get("place"), dict):  # A table in the company's own database. See theirs.py, which checked the place. No password is in it.
+                    one |= {"list": True, "place": body["place"], "table": str(body["table"])[:200], "schema": str(body.get("schema") or "")[:200]}
                 if any({**p, "id": ""} == {**one, "id": ""} for p in held):
                     raise ValueError("That is on the start screen already.")
                 if len(held) >= MOST:

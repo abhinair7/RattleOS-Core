@@ -265,6 +265,8 @@ class Talk:
             return [(self.server.settings[sql[5:]],)], [sql[5:]], "SHOW"
         if "has_database_privilege" in sql:
             return [(1,)], ["int4"], "SELECT 1"
+        if self.given.get("default_transaction_read_only") == "on" and (found := self.theirs(sql, values)):
+            return found
         if "pg_catalog.pg_namespace" in sql:
             return self.schemata(sql, values)
         found = re.fullmatch(r'SET search_path TO "([a-z0-9_]+)", pg_catalog', sql)
@@ -329,6 +331,23 @@ class Talk:
             self.db = None
         for end in ("", "-wal", "-shm"):
             Path(f"{self.server.file(schema)}{end}").unlink(missing_ok=True)
+
+    def theirs(self, sql, values):
+        """What a company's own tables answer, for a connection that may only read. They stand in the schema public."""
+        self.schema = "public"
+        if sql.startswith("SET LOCAL TIME ZONE INTERVAL"):
+            return None, [], "SET"
+        if not sql.startswith("SELECT "):
+            raise Wrong("25006", f"cannot execute {sql.split()[0]} in a read-only transaction")
+        if "pg_catalog.pg_attribute" in sql:
+            values[1] = values[1].replace('"', '""')
+            fast = {r[2] for i in self.open().execute(f'PRAGMA index_list("{values[1]}")').fetchall() for r in self.db.execute(f'PRAGMA index_info("{i[1].replace(chr(34), chr(34) * 2)}")') if r[0] == 0}
+            return [(r[1], r[2].lower(), int(r[1] in fast)) for r in self.db.execute(f'PRAGMA table_info("{values[1]}")')], ["attname", "typname", "fast"], "SELECT"
+        if "has_table_privilege" in sql:
+            names = [r[0] for r in self.open().execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+            return [("public", n, self.db.execute(f'SELECT count(*) FROM "{n.replace(chr(34), chr(34) * 2)}"').fetchone()[0], int(self.server.settings["is_superuser"] == "on")) for n in names], ["nspname", "relname", "rows", "writes"], "SELECT"
+        assert ' FROM "public"."' in sql, sql
+        return self.lite(re.sub(r"\$(\d+)", r"?\1", sql).replace('"public".', ""), values, "SELECT")
 
     def schemata(self, sql, values):
         def has(schema, table):

@@ -39,7 +39,7 @@ async function index() {
   const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], list = !first && pins.all.find(p => p.list && !p.gone), news = first ? problem(null, first) : list && { head: list.text, text: `From ${list.table}, read again today.`, go: () => tell(list.question) };
   // The day in a sentence, before anything else.
   const blank = !news && !['machines', 'products', 'customers', 'orders'].some(k => S[k]?.length) && !pins.all.length; talk.today.hidden = !news && !blank; document.body.classList.toggle('told', !!news || blank); talk.hand.hidden = blank;
-  if (blank && talk.today.dataset.said !== 'list') { talk.today.dataset.said = 'list'; talk.today.replaceChildren(h('h1', {}, LIST[0]), h('p', {}, LIST[1]), button('Choose a file', chooseList, 'main')); }
+  if (blank && talk.today.dataset.said !== 'list') { talk.today.dataset.said = 'list'; talk.today.replaceChildren(h('h1', {}, LIST[0]), h('p', {}, LIST[1]), button('Choose a file', chooseList, 'main'), h('button', { type: 'button', class: 'plain', onclick: () => theirs() }, 'Or ask your own database')); }
   if (news && talk.today.dataset.said !== news.head + news.text) { talk.today.dataset.said = news.head + news.text; talk.today.replaceChildren(h('h1', {}, hail() + news.head), h('p', {}, news.text), button(news.go ? 'See which' : 'See what to do', news.go || (() => launch('overview')), 'main')); under(); }
   $('index').hidden = (!!news || blank) && !office.open; $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').slice(0, office.open ? 9 : 1).map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), ...(!open_.length || !office.open ? [] : [h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, 'Everything else'), h('span', {}, 'Tested, and it works'))]));
 }
@@ -50,10 +50,15 @@ const TABS = ['\t', ';', ',', '|'], tableIn = text => { const lines = text.split
 const chooseList = () => pickSheet(handed);
 // Somebody who asks how a list gets in is given the way in.
 const wantsIn = text => /^(?:(?:how|where) (?:do|can|should|could) (?:i|we) (?:get|bring|put|import|upload|add|load|open|send|give)|can (?:i|we) (?:bring|import|upload|add|load|open|give)|(?:i|we) (?:have|got|want to (?:import|upload|load|bring in))|(?:import|upload|load|open|read|bring in)) (?:you )?(?:(?:my|our|a|an|some|the|this) )?(?:\w+ )?(?:data|excel|csv|spreadsheet|list|file|table)s?(?: (?:file|sheet|list)s?)?(?: (?:in|into|to|here|mellobell|this|it))*[ .?!]*$/i.test(text.trim());
+// A company to put it into, and an empty stage to say it on.
+async function cleared(name) {
+  try { if (!S.company) { S = await api('/api/desk/start', { name: 'My company', currency: money5(), tax: '0', sample: false }); $('hello').hidden = true; await ready(); } } catch (e) { toast(e.message, true); return null; }
+  while (trail.length) shut(trail.at(-1)); if (here()) await walk(null); talk.crew = talk.with = null; return turn(name);
+}
+const lines3 = rows => rows.length > 0 && h('table', {}, h('tbody', {}, rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x))))));
 async function handed(from, dates, due) {
   let list = from; if (from instanceof File) try { const got = await sheetOf(from); list = { text: got.text, name: titleOf(got.edi ? got.name : from.name), others: got.others }; } catch (e) { return toast(e.message, true); }
-  try { if (!S.company) { S = await api('/api/desk/start', { name: 'My company', currency: money5(), tax: '0', sample: false }); $('hello').hidden = true; await ready(); } } catch (e) { return toast(e.message, true); }
-  while (trail.length) shut(trail.at(-1)); if (here()) await walk(null); const { root, show, told } = turn(list.name || 'What you pasted'); talk.crew = talk.with = null;
+  const place = await cleared(list.name || 'What you pasted'); if (!place) return; const { root, show, told } = place;
   try {
     const usual = new Date(2027, 0, 31).toLocaleDateString().startsWith('31') ? 'day' : 'month', a = await api('/api/desk/office', { do: 'given', name: list.name || 'what you pasted', text: list.text, dates, due, usual }); if (a.text) list = { ...list, text: a.text }; if (a.room) credit(root, [a.room]);
     const keepIt = async () => {
@@ -66,9 +71,35 @@ async function handed(from, dates, due) {
     };
     talk.before = { ask: list.name || 'A list', answer: a.say };
     show(h('h1', {}, a.say), a.more && h('p', {}, a.more), a.odd && h('p', {}, `I read ${a.odd.text} as ${a.odd.is}. `, h('button', { type: 'button', class: 'plain', onclick: () => { root.remove(); handed(list, a.odd.first, due); } }, `No, ${a.odd.or}`)),
-      a.rows.length > 0 && h('table', {}, h('tbody', {}, a.rows.map(([k, ...v]) => h('tr', {}, h('td', {}, k), v.map(x => h('td', { class: 'num' }, x)))))),
+      lines3(a.rows),
       h('div', { class: 'ends' }, a.days?.map(c => button(c, () => { root.remove(); handed(list, dates, c); }, '')), a.keep && !a.days?.length && button(S.company.sample ? 'Start my own company with it' : 'Keep it, and look each day', keepIt, 'main'), a.asks.map(t => button(t, () => tell(t), '')), button('Another list', chooseList, '')), h('p', { class: 'dim' }, `${list.others?.length ? `Only the first sheet. ` : ''}${a.how}`)); told(a.say);
   } catch (e) { show(h('p', { class: 'bad' }, e.message), h('div', { class: 'ends' }, button('Another list', chooseList, 'main'))); }
+}
+/* The company's own database. It is asked where it is, only for reading, and what comes here is counts and the few rows that need somebody. */
+const wantsBase = text => /^(?:(?:connect|ask|query|use|read|open|look (?:in|into|at))(?: to)? (?:(?:my|our|the|a) )?(?:own )?(?:company(?:['’]s)? )?(?:database|postgres(?:ql)?|sqlite)(?: (?:database|file|server))?[ .?!]*|postgres(?:ql)?:\/\/\S+)$/i.test(text.trim());
+async function theirs(from = {}) {
+  const stage = await cleared('Your database'); if (!stage) return; const { show, told } = stage;
+  const form = (was, wrong) => {
+    const address = h('input', { required: true, value: was.address || '', placeholder: 'postgresql://name@server/database', 'aria-label': 'Address of the database', autocomplete: 'off', spellcheck: false, oninput: () => { password.hidden = /^[~/]/.test(address.value); } }), password = h('input', { type: 'password', placeholder: 'Password', 'aria-label': 'Password', autocomplete: 'off' });
+    show(h('h1', {}, 'Where is your database?'), h('p', { class: wrong ? 'bad' : '' }, wrong || 'I only read. Your rows stay there, and I ask it to count.'), h('form', { class: 'theirs', onsubmit: e => { e.preventDefault(); look({ address: address.value, password: password.value }); } }, address, password, h('button', { class: 'do main' }, 'Look')),
+      h('p', { class: 'dim' }, 'Whoever runs it can give you this line. Ask for a sign-in that can only read. The path of an SQLite file works too.')); (was.address ? password : address).focus();
+  };
+  const look = async given => {
+    const [, start, secret, rest] = (given.address || '').match(/^(\w+:\/\/[^:@/]+):([^@]*)(@.*)$/) || []; if (start) given = { ...given, address: start + rest, password: given.password || decodeURIComponent(secret) };
+    show(h('p', { class: 'dim' }, 'Asking your database…'));
+    try {
+      const a = await api('/api/desk/office', { do: 'theirs', ...given }), spot = { place: a.place, table: a.table, schema: a.schema };
+      const keepIt = async () => {
+        try {
+          if (S.company.sample) { show(h('p', { class: 'dim' }, 'Making room for your own company…')); await ownNow(); await api('/api/desk/office', { do: 'theirs', ...given, table: a.table, schema: a.schema }); }
+          const r = await api('/api/desk/office', { do: 'pin theirs', ...spot }); await refresh(); await laidOut(); await pins.load(); index(); show(h('h1', {}, r.say), h('div', { class: 'ends' }, S.company.name === 'My company' && button('Name your company', nameIt, 'main'), button(r.ask, () => tell(r.ask), '')));
+        } catch (e) { toast(e.message, true); look(given); }
+      };
+      talk.before = { ask: 'Your database', answer: a.say };
+      show(h('h1', {}, a.say), a.more && h('p', {}, a.more), lines3(a.rows), h('div', { class: 'ends' }, !a.lost && button(S.company.sample ? 'Start my own company with it' : 'Keep looking for me', keepIt, 'main'), a.others.slice(0, 4).map(o => button(`Look at ${o.table}`, () => look({ ...given, ...o }), ''))), h('p', { class: 'dim' }, a.how)); told(a.say);
+    } catch (e) { form(given, e.message); }
+  };
+  if (/:\/\/[^:@/]+:[^@]+@/.test(from.address || '')) look(from); else form(from);
 }
 // From the example to a company of one's own. Mellobell starts anew for it, so the page waits until it answers.
 async function ownNow() {
@@ -85,6 +116,7 @@ function turn(title, aloud_) {
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
 }
 async function tell(text, aloud_) {
+  if (wantsBase(text)) return theirs(/:\/\//.test(text) ? { address: text.trim() } : {}); // Before it is written down anywhere, because a password can be in it.
   talk.last = text; const { root, show, told } = turn(text, aloud_);
   if (wantsIn(text)) return show(h('h1', {}, 'Choose the file, and I’ll read it.'), h('p', {}, 'Excel or CSV. You can also drop it anywhere here, or paste the rows. Nothing is kept before you say so.'), h('div', { class: 'ends' }, button('Choose a file', chooseList, 'main')));
   try {

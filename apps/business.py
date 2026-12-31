@@ -266,9 +266,11 @@ def orders(db, search="", status=""):
         text(search, "Search", needed=False),
         text(status, "Status", needed=False).lower(),
     )
-    lines = {}
+    lines, few = {}, len(found) <= 5000  # For a few orders their own lines are looked up, and not those of every year.
     for line in rows(
-        db, "SELECT l.sale, p.name product, l.quantity, l.price FROM lines l JOIN products p ON p.id=l.product ORDER BY l.id"
+        db,
+        f"""SELECT l.sale, p.name product, l.quantity, l.price FROM lines l JOIN products p ON p.id=l.product
+        {f"WHERE l.sale IN ({','.join(str(int(o['id'])) for o in found)})" if few else ""} ORDER BY l.id""",
     ):
         lines.setdefault(line.pop("sale"), []).append(line)
     return [dict(order, lines=lines[order["id"]]) for order in found]
@@ -280,9 +282,10 @@ def invoices(db, search="", status=""):
         """SELECT i.id, i.sale 'order', c.name customer, c.contact, c.email, i.day, i.due, i.tax, i.total, i.paid,
         CASE WHEN i.paid IS NOT NULL THEN 'paid' WHEN i.due < ? THEN 'overdue' ELSE 'due' END status
         FROM invoices i JOIN orders o ON o.id=i.sale JOIN customers c ON c.id=o.customer
-        WHERE instr(lower(c.name||' '||i.id), lower(?)) ORDER BY i.id DESC""",
+        WHERE instr(lower(c.name||' '||i.id), lower(?)) AND (i.paid IS NULL OR ?) ORDER BY i.id DESC""",
         date.today().isoformat(),
         text(search, "Search", needed=False),
+        status not in ("unpaid", "due", "overdue"),
     )
     wanted = {"": ("paid", "due", "overdue"), "unpaid": ("due", "overdue")}.get(status, (status,))
     return [invoice for invoice in found if invoice["status"] in wanted]
@@ -829,6 +832,50 @@ def happened(path, call):
             raise
         db.execute("COMMIT")
         return bool(done)
+
+
+NEAR = 1000  # Closed orders that the page has at hand. Older ones come when somebody looks for them.
+OLDER = {
+    "customer": "SELECT o.id FROM orders o JOIN customers c ON c.id=o.customer WHERE c.name=? ORDER BY o.id DESC LIMIT 5000",
+    "product": "SELECT DISTINCT o.id FROM lines l JOIN orders o ON o.id=l.sale JOIN products p ON p.id=l.product WHERE p.name=? AND o.day>=date('now','-13 months') ORDER BY o.id DESC LIMIT 20000",
+    "find": """SELECT o.id FROM orders o JOIN customers c ON c.id=o.customer LEFT JOIN invoices i ON i.sale=o.id
+        WHERE instr(lower(c.name||' '||o.id||' '||o.reference||' '||coalesce(i.id,'')), lower(?1)) ORDER BY ?1 IN (o.id||'', coalesce(i.id,'')||'') DESC, o.id DESC LIMIT 200""",
+}
+
+
+def near(path, kind=None, what=""):
+    """Orders with their invoices and customers, as the page works with them: everything that is open, and the newest of what is closed. Or, with a
+    `kind`, those of one customer or product or that a word finds. `older` says how many closed ones were left out, and `habits` how many days each
+    customer who owes something takes to pay, because the page can't work that out from a part."""
+    with closing(connect(path)) as db:
+        all_ = db.execute("SELECT count(*) FROM orders").fetchone()[0]
+        if not kind and all_ <= NEAR:
+            return {"orders": orders(db), "invoices": invoices(db), "customers": customers(db), "older": 0, "habits": {}, "people": 0}
+        what = text(what, "Search", needed=False)
+        db.execute("CREATE TEMP TABLE near(id INTEGER PRIMARY KEY)")
+        db.execute(
+            f"INSERT INTO near {OLDER[kind]}" if kind else """INSERT INTO near SELECT id FROM orders WHERE status='open' UNION SELECT sale FROM invoices WHERE paid IS NULL
+            UNION SELECT id FROM (SELECT id FROM orders ORDER BY id DESC LIMIT ?)""",
+            (what if kind else NEAR,),
+        )
+        db.execute("CREATE TEMP TABLE whose(id INTEGER PRIMARY KEY)")
+        db.execute("INSERT INTO whose SELECT DISTINCT customer FROM orders WHERE id IN (SELECT id FROM near)")
+        if kind in (None, "find"):  # Also those who never ordered anything.
+            db.execute("INSERT OR IGNORE INTO whose SELECT id FROM customers WHERE instr(lower(name||' '||contact), lower(?)) ORDER BY id DESC LIMIT ?", (what, 200 if kind else NEAR))
+        # In place of the tables, as for the veil, so each is read as always. What a customer owes counts all of the orders, so that comes first.
+        db.execute("CREATE TEMP VIEW customers AS SELECT * FROM main.customers WHERE id IN (SELECT id FROM temp.whose)")
+        people = customers(db)
+        habits = {
+            name: [days, count]
+            for name, days, count in db.execute(
+                """SELECT c.name, avg(julianday(i.paid)-julianday(i.day)), count(*) FROM customers c JOIN orders o ON o.customer=c.id JOIN invoices i ON i.sale=o.id
+                WHERE i.paid IS NOT NULL GROUP BY c.id"""
+            )
+        }
+        for name, column in (("orders", "id"), ("lines", "sale"), ("invoices", "sale")):
+            db.execute(f"CREATE TEMP VIEW {name} AS SELECT * FROM main.{name} WHERE {column} IN (SELECT id FROM temp.near)")
+        held, rest = orders(db), db.execute("SELECT count(*) FROM main.customers").fetchone()[0] - len(people)
+        return {"orders": held, "invoices": invoices(db), "customers": people, **({} if kind else {"older": all_ - len(held), "people": rest}), "habits": habits}
 
 
 def run_veiled(path, name, arguments):

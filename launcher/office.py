@@ -315,8 +315,9 @@ def do(desk, body):
         read = reader(desk)
         if body.get("change"):
             finds.decide(desk, body["change"], body.get("yes") is True, read)
-        ways, next_ = finds.held(desk), finds.expected(read)
-        return {"offer": finds.offer(desk, read), "on": ways["on"], "next": next_ if next_ and f"first:{next_['room']}" in ways["on"] else None}
+        record = finds.replay(read)
+        ways, next_ = finds.held(desk), finds.expected(read, record=record)
+        return {"offer": finds.offer(desk, read, record), "on": ways["on"], "next": next_ if next_ and f"first:{next_['room']}" in ways["on"] else None}
     if what == "plan":
         home = next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)
         said = architect.plan(desk, body.get("text") or "", bool(home) and body.get("room") == home)

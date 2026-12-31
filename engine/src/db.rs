@@ -17,6 +17,11 @@ impl Db {
         sqlite::Db::open(path, create).map(Db::File)
     }
 
+    /// A file of somebody else's. SQLite itself refuses to write to it.
+    pub fn reading(path: &Path) -> Result<Db, String> {
+        sqlite::Db::reading(path).map(Db::File)
+    }
+
     pub fn server(place: &Place) -> Result<Db, String> {
         Ok(Db::Server(place.clone(), RefCell::new(Some(Postgres::open(place)?))))
     }

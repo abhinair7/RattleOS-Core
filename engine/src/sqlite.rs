@@ -47,18 +47,26 @@ pub struct Statement<'a> {
 
 impl Db {
     pub fn open(path: &Path, create: bool) -> Result<Db, String> {
+        // EXTRA and fullfsync make a commit reach the disk itself, as apps/store.py does for the company's records.
+        Db::with(path, if create { 6 } else { 2 }, &["synchronous=EXTRA", "fullfsync=ON", "trusted_schema=OFF"])
+    }
+
+    pub fn reading(path: &Path) -> Result<Db, String> {
+        Db::with(path, 1, &["query_only=ON", "trusted_schema=OFF"])
+    }
+
+    fn with(path: &Path, flags: c_int, settings: &[&str]) -> Result<Db, String> {
         let name = CString::new(path.to_string_lossy().as_bytes()).map_err(|_| "That isn't a file name.")?;
         let mut raw = null_mut();
         // SAFETY: `name` outlives the call, and SQLite fills `raw` even when it fails, so it is always closed.
-        let code = unsafe { sqlite3_open_v2(name.as_ptr(), &mut raw, if create { 6 } else { 2 }, null()) };
+        let code = unsafe { sqlite3_open_v2(name.as_ptr(), &mut raw, flags, null()) };
         let db = Db(raw);
         if code != 0 {
             return Err(db.why());
         }
         // SAFETY: the handle is open.
         unsafe { sqlite3_busy_timeout(db.0, 10_000) };
-        // EXTRA and fullfsync make a commit reach the disk itself, as apps/store.py does for the company's records.
-        for setting in ["synchronous=EXTRA", "fullfsync=ON", "trusted_schema=OFF"] {
+        for setting in settings {
             db.run(&format!("PRAGMA {setting}"), &[])?;
         }
         Ok(db)

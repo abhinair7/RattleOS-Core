@@ -71,6 +71,7 @@ mod sqlite;
 mod stats;
 mod sums;
 mod supply;
+mod theirs;
 mod tied;
 mod tune;
 mod upkeep;
@@ -126,6 +127,9 @@ fn work(path: &Path, mut given: Value) -> Result<Value, String> {
     postgres::know(&given["homes"]);
     if let Some(given) = given.as_object_mut() {
         given.remove("homes"); // Passwords go no further.
+    }
+    if what == "theirs" {
+        return theirs::run(path, &given);
     }
     if let Some(said) = moving::run(path, &what, &given) {
         return said;

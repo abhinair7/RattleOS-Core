@@ -9,13 +9,13 @@ Chance gets one through at most once in twenty times, however many were guessed,
 from collections import defaultdict, namedtuple
 from datetime import date, datetime, timedelta
 from itertools import combinations
-from math import comb
+from math import comb, exp, lgamma
 import re
 from statistics import median
 
 from .reckon import share
 
-CARRY, LEAST, LIFT, SURE = 5, 3, 1.5, .05
+CARRY, LEAST, LIFT, SURE, MOST = 5, 3, 1.5, .05, 20_000  # The newest 20,000 cases are enough to learn from.
 Topic = namedtuple("Topic", "id room about noun bad rows so words")  # rows: (when, whether it went wrong, {what is true of it: how to say it}, days late)
 DAYS = "Mondays Tuesdays Wednesdays Thursdays Fridays Saturdays Sundays".split()
 
@@ -23,6 +23,14 @@ DAYS = "Mondays Tuesdays Wednesdays Thursdays Fridays Saturdays Sundays".split()
 def tail(a, n, b, m):
     """How often chance alone puts at least `a` of the `a + b` that went wrong among these n of n + m."""
     all_, bad = n + m, a + b
+    if all_ > 1000:  # Exact numbers get as long as a page. From the first term on, each follows from the one before it.
+        ways = lambda x, k: lgamma(x + 1) - lgamma(k + 1) - lgamma(x - k + 1)  # noqa: E731
+        k = max(a, bad - m)
+        sum_ = term = exp(ways(n, k) + ways(m, bad - k) - ways(all_, bad)) if k <= min(n, bad) else 0.0
+        while k < min(n, bad) and (term > sum_ * 1e-17 or k < n * bad / all_):
+            term, k = term * (n - k) * (bad - k) / ((k + 1) * (m - bad + k + 1)), k + 1
+            sum_ += term
+        return min(1.0, sum_)
     return sum(comb(n, k) * comb(m, bad - k) for k in range(a, min(n, bad) + 1) if bad - k <= m) / comb(all_, bad)
 
 
@@ -69,7 +77,7 @@ def topics(read):
                 known = {"supplier": f"from {p['supplier']}", "material": f"of {line['material']}", "day": f"ordered on {DAYS[d.weekday()]}", "hurry": "ordered less than two weeks ahead" if (date.fromisoformat(line["due"]) - d).days < 14 else "ordered two weeks ahead or more"}
                 rows.append((p["day"], not done or done > line["due"], known, (date.fromisoformat(done) - date.fromisoformat(line["due"])).days if done else 0))
     out.append(Topic("delivery", "purchasing", {"purchase", "supplier", "material"}, "deliveries", "come late", rows, "Order {days} earlier {what}, or ask somebody else for a price.", r"suppliers?|deliver(?:y|ies|s|ed)|purchases?|arriv\w+"))
-    return [t for t in out if len(t.rows) >= 12]
+    return [t._replace(rows=t.rows[-MOST:]) for t in out if len(t.rows) >= 12]
 
 
 def split(rows, claim):
@@ -125,23 +133,27 @@ def look(read, only=None, sure=SURE):
         if only and t.id not in only:
             continue
         cut = len(t.rows) // 2
-        old, claims = t.rows[:cut], defaultdict(int)
+        old, claims = t.rows[:cut], defaultdict(lambda: [0, 0])
+        wrong = sum(r[1] for r in old)
         for r in old:
             facts = sorted(r[2].items())
             for c in [frozenset([f]) for f in facts] + [frozenset(p) for p in combinations(facts, 2)]:
-                claims[c] += 1
-        for c, n in claims.items():
+                claims[c][0] += 1
+                claims[c][1] += r[1]
+        for c, (n, a) in claims.items():
             if n < LEAST or len(old) - n < LEAST:
                 continue
             guessed += 1
-            a, n, b, m = split(old, c)
+            b, m = wrong - a, len(old) - n
             if a >= LEAST and a / n >= LIFT * max(b, .5) / m:
                 bold.append((tail(a, n, b, m), len(c), t, c))
     tried, seen = [], []
     for p, _, t, c in sorted(bold, key=lambda x: (x[0], x[1], x[2].id, sorted(x[3]))):
+        if p >= .1:
+            break
         c = sharper(t.rows[:len(t.rows) // 2], c) if len(c) == 1 else c
         mine = {(t.id, i) for i, r in enumerate(t.rows) if c <= r[2].items()}
-        if p < .1 and not any(len(mine & s) > .6 * min(len(mine), len(s)) for s in seen):  # The same thing said in two ways is one guess.
+        if not any(len(mine & s) > .6 * min(len(mine), len(s)) for s in seen):  # The same thing said in two ways is one guess.
             seen.append(mine)
             tried.append((t, c))
         if len(tried) == CARRY:

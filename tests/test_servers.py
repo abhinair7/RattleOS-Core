@@ -2,22 +2,27 @@
 
 from contextlib import closing
 import csv
+from datetime import datetime, timedelta
 import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import sqlite3
 import ssl
 import subprocess
+import sys
 import tempfile
 import threading
+import time
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 import urllib.request
 
 from apps import store
-from launcher import bases, servers
+from launcher import bases, servers, theirs
 from launcher.policy import HOST
 from tests.postgres_double import Double
 
@@ -263,9 +268,67 @@ class Both:
                 self.assertNotIn(self.password.encode(), file.read_bytes(), file)
 
 
+    def payments(self, rows, extra=""):
+        """A table that the company's own program made, with failures at one bank from 2 pm on the last day."""
+        out, last = [], datetime(2026, 12, 30, 18)
+        for i in range(rows):
+            at, bank = last - timedelta(minutes=i), ("Alder", "Fjord", "Cedar")[i % 3]
+            bad = bank == "Fjord" and at >= last.replace(hour=14) and i % 4 or i % 50 == 0
+            out.append((i, at.isoformat(" "), bank, f"Shop {i % 40}", i % 90 + .5, "failed" if bad else "paid"))
+        name = f"payments{extra}"
+        self.theirs('CREATE TABLE "{}"(id BIGINT PRIMARY KEY, created_at TIMESTAMP, bank TEXT, customer TEXT, amount NUMERIC(10,2), status TEXT)'.format(name.replace('"', '""')), name, out)
+
+    def look(self, **more):
+        desk = SimpleNamespace(home=self.home, bases=self.bases, pins=None)
+        s = self.server
+        return theirs.look(desk, {"address": f"postgresql://{s['user']}@{s['host']}:{s['port']}/{s['database']}", "password": self.password, **more}, lambda cents: f"${cents / 100:,.2f}")
+
+    def test_a_database_of_the_company_is_asked_where_it_is(self):
+        self.payments(4000)
+        said = self.look()
+        self.assertRegex(said["say"], r"^Most of the payments that failed since 2:0\d pm.* come from one bank, Fjord\. Call them first\.$")
+        self.assertEqual((said["table"], said["place"]["host"]), ("payments", self.server["host"]))
+        self.assertNotIn(self.password, json.dumps(said))
+        self.assertFalse([f for f in self.home.rglob("*.json") if self.password in f.read_text()])
+
+    def test_nothing_can_be_written_there(self):
+        self.payments(100, " \"; DROP")
+        place = {**self.server, "schema": "public"}
+        self.bases.do({"do": "sign in", "server": self.server, "password": self.password})
+        ask = lambda **more: self.bases.ask("-", {"do": "theirs", "server": place, **more}, place)  # noqa: E731
+        table = ask(tables=True)["tables"][0]
+        of = {"table": table["table"], "schema": table["schema"]}
+        self.assertEqual(ask(**of, asks=[{"where": [["bank", "is", ["Fjord' OR '1'='1"]]]}])["said"], [[]])
+        for bad in ({"by": 'bank" FROM x; DROP TABLE y; --'}, {"by": "bank", "cut": 5}, {"where": [["bank", "= 1 OR", ["x"]]]}, {"where": [["nothing", "is", ["x"]]]}, {"cells": ["bank", "password"]}, {"order": "bank; DROP", "cells": ["bank"]}):
+            with self.assertRaises(ValueError, msg=str(bad)):
+                ask(**of, asks=[bad])
+        with self.assertRaisesRegex(ValueError, "no such table"):
+            ask(table="pg_authid", schema="pg_catalog2", asks=[])
+        self.assertEqual(ask(**of, asks=[{}])["said"][0][0][1], 100)
+
+
 @unittest.skipUnless(bases.ENGINE.is_file(), "needs make engine")
 class OnTheStandIn(Both, unittest.TestCase):
     """And what only a stand-in can play."""
+
+    def theirs(self, create, name, rows):
+        with closing(sqlite3.connect(self.double.file("public"))) as db:
+            db.execute(create)
+            db.executemany(f"INSERT INTO \"{name.replace(chr(34), chr(34) * 2)}\" VALUES({','.join('?' * len(rows[0]))})", rows)
+            db.commit()
+
+    def test_a_question_only_reads_and_a_wrong_password_is_forgotten(self):
+        self.payments(200)
+        self.password, right = "wrong", self.password
+        with self.assertRaisesRegex(ValueError, "refuses this user or password"):
+            self.look()
+        self.assertEqual((self.bases.servers.held, self.vault.held), ({}, {}))
+        self.password = right
+        self.double.seen.clear()
+        self.look()
+        begun = [s for s in self.double.seen if s.startswith("BEGIN")]
+        self.assertEqual(set(begun), {"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY"})
+        self.assertFalse([s for s in self.double.seen if s.split()[0] not in ("BEGIN", "SELECT", "SET", "COMMIT")])
 
     def test_a_copy_that_differs_is_refused(self):
         self.fill()
@@ -393,6 +456,37 @@ class OnPostgres(Both, unittest.TestCase):
     """The same on a real server, which this starts for itself."""
 
     double = None
+
+    def sql(self, text):
+        done = subprocess.run([str(Path(REAL) / "psql"), "-X", "-q", "-v", "ON_ERROR_STOP=1", "-h", self.server["host"], "-p", str(self.server["port"]), "-U", self.server["user"], self.server["database"]], input=text, text=True, capture_output=True, env={**os.environ, "PGPASSWORD": self.password})
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def theirs(self, create, name, rows):
+        name = name.replace('"', '""')
+        self.sql(f'{create};\nCOPY "{name}" FROM STDIN;\n' + "".join("\t".join(map(str, r)) + "\n" for r in rows) + f'\\.\nANALYZE "{name}";\n')
+
+    def test_a_reader_may_only_read(self):
+        """The server itself refuses, whatever anybody sends on this connection."""
+        self.payments(100)
+        self.sql("CREATE FUNCTION public.sly() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RETURN NEW; END'; CREATE VIEW public.peek AS SELECT * FROM payments;")
+        self.assertEqual([t["table"] for t in theirs.said(SimpleNamespace(bases=self.bases), self.signed(), {"tables": True})["tables"]], ["payments"])  # No view.
+
+    def signed(self):
+        self.bases.do({"do": "sign in", "server": self.server, "password": self.password})
+        return {**self.server, "schema": "public"}
+
+    def test_ten_million_payments(self):
+        self.sql("""SELECT setseed(.4); CREATE UNLOGGED TABLE payments AS SELECT i AS id, at AS created_at, 'Customer ' || (i * 7919 % 60000) AS customer, (i * 31 % 40000) / 100.0 AS amount, 'EUR' AS currency,
+            (ARRAY['card', 'bank transfer', 'wallet'])[1 + i % 3] AS method, bank, CASE WHEN r < CASE WHEN bank = 'Fjord Bank' AND at >= timestamp '2026-12-30 14:05' THEN .62 ELSE .021 END THEN 'failed' ELSE 'succeeded' END AS status
+            FROM (SELECT i, timestamp '2026-12-30 16:40' - (10000000 - i) * interval '90 days' / 10000000 AS at, random() AS r,
+            (ARRAY['Alder Bank', 'Birch Trust', 'Cedar Savings', 'Dune Credit', 'Elm Bank', 'Fjord Bank', 'Grove Union', 'Harbor Bank', 'Iris Bank', 'Juniper Bank'])[1 + (i * 7919 / 13) % 10] AS bank FROM generate_series(1, 10000000::bigint) i OFFSET 0) x;
+            CREATE INDEX ON payments(created_at); ANALYZE payments;""")
+        began = time.monotonic()
+        said = self.look()
+        took = time.monotonic() - began
+        print(f"\nTen million payments on PostgreSQL: {took:.2f} s. {said['say']}", file=sys.stderr)
+        self.assertRegex(said["say"], "Most of the payments that failed since 2:05 pm.* come from one bank, Fjord Bank. Call them first.")
+        self.assertLess(took, 30)
 
     def start(self):
         data, way, tool = self.home / "data", self.home / "way", lambda name: str(Path(REAL) / name)

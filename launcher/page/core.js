@@ -71,7 +71,11 @@ const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currenc
 const counted = (p, words = 'Not counted yet') => p.counted ? p.stock.toLocaleString() : words;
 const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.slice(0, 4) == new Date().getFullYear() ? undefined : 'numeric' });
 const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
-async function refresh() { S = await api('/api/desk'); if (S.company) { known(); if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); laidOut(); } return S; }
+// Closed orders of past years stay with Mellobell until somebody looks for one, a customer or a product. What was fetched is still there after a change.
+let looked = []; const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b), hasAll = ask => !S.older || looked.some(x => same2(x, ask));
+const blend = part => { for (const k of ['orders', 'invoices', 'customers']) { const had = new Set(S[k].map(r => r.id)); S[k] = [...S[k], ...part[k].filter(r => !had.has(r.id))].sort(k === 'customers' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.id - a.id); } Object.assign(S.habits, part.habits); };
+async function bringPast(ask) { if (hasAll(ask)) return false; const part = await api('/api/desk/more', ask); if (hasAll(ask)) return false; looked = [...looked, ask].slice(-4); blend(part); return true; }
+async function refresh() { S = await api('/api/desk'); if (!S.older) looked = []; for (const ask of looked) blend(await api('/api/desk/more', ask)); if (S.company) { known(); if (launch.wants) { const [id, go] = launch.wants; launch.wants = null; setTimeout(() => launch(id, go)); } for (const w of open.values()) w.update(); tray(); laidOut(); } return S; }
 // Do one thing to the records, say what happened and show it everywhere.
 async function act(name, args) { try { const r = await call(name, args); if (!r) return false; await refresh(); toast(r.done, false, ways([r])); return true; } catch (e) { toast(e.message, true); return false; } }
 // Every change takes two steps. The first says exactly what would happen. The second does all of it, once, and is refused if the records

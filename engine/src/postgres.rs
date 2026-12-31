@@ -25,6 +25,8 @@ pub struct Place {
     pub database: String,
     pub user: String,
     pub schema: String,
+    /// Only ever read, such as a company's own database.
+    pub reads: bool,
 }
 
 impl Place {
@@ -36,6 +38,7 @@ impl Place {
             database: word("database").ok_or("Say which database on the server to use.")?,
             user: word("user").ok_or("Say as whom to sign in.")?,
             schema: word("schema").ok_or("Say what the place on the server is called.")?,
+            reads: false,
         };
         if place.schema.len() > 63 || !place.schema.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') {
             return Err("The place on the server has a name of small letters, digits and _.".into());
@@ -263,6 +266,7 @@ fn trouble(body: &[u8]) -> String {
         "28P01" | "28000" => "The server refuses this user or password.".into(),
         "3D000" => "There is no such database on the server.".into(),
         "42501" => format!("The server doesn't allow this user to do that: {said}{end}"),
+        "57014" => "That took the server longer than 30 seconds, so I stopped it.".into(),
         "55P03" => "Someone else is changing it at this moment. Try again.".into(),
         "22021" => "PostgreSQL can't keep a text that holds a zero byte.".into(),
         "P0001" => said, // Raised by our own rules.
@@ -358,8 +362,9 @@ impl Postgres {
     fn start(wire: Wire, place: &Place, password: Option<&str>, nonce: &str) -> Result<Postgres, String> {
         let mut me = Postgres { wire: BufReader::with_capacity(1 << 16, wire), out: Vec::new(), state: 0, broken: false, about: BTreeMap::new(), asked: false };
         let mut body = 196_608i32.to_be_bytes().to_vec();
-        for (key, value) in [("user", place.user.as_str()), ("database", &place.database), ("client_encoding", "UTF8"), ("DateStyle", "ISO, YMD"), ("application_name", "RattleOS"),
-            ("search_path", "pg_catalog"), ("synchronous_commit", "on"), ("lock_timeout", "10000"), ("idle_in_transaction_session_timeout", "60000")] {
+        let reads: &[(&str, &str)] = if place.reads { &[("default_transaction_read_only", "on"), ("statement_timeout", "30000")] } else { &[] };
+        for (key, value) in [("user", place.user.as_str()), ("database", &place.database), ("client_encoding", "UTF8"), ("DateStyle", "ISO, YMD"), ("application_name", if place.reads { "Mellobell" } else { "RattleOS" }),
+            ("search_path", "pg_catalog"), ("synchronous_commit", "on"), ("lock_timeout", "10000"), ("idle_in_transaction_session_timeout", "60000")].iter().chain(reads).copied() {
             for part in [key, value] {
                 body.extend_from_slice(part.as_bytes());
                 body.push(0);
@@ -413,10 +418,10 @@ impl Postgres {
                 _ => {}
             }
         }
-        if me.about.get("server_encoding").is_some_and(|e| e != "UTF8") {
+        if !place.reads && me.about.get("server_encoding").is_some_and(|e| e != "UTF8") {
             return Err(format!("This database keeps text as {}, which can't hold every letter. Make one with UTF8.", me.about["server_encoding"]));
         }
-        if me.about.get("in_hot_standby").is_some_and(|s| s == "on") {
+        if !place.reads && me.about.get("in_hot_standby").is_some_and(|s| s == "on") {
             return Err("This server is a copy that can only be read. Use the main one.".into());
         }
         if !place.schema.is_empty() {

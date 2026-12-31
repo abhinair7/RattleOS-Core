@@ -27,6 +27,16 @@ Open invoices, orders, stock, contracts, tasks or sign-ins, as you have them in 
 - **Keep it with one click**, and it looks at the list again each day, because what is on time today may be late tomorrow.
 - **The file stays on your computer.** It works without internet and without an AI model.
 
+### Too big for a list? It asks your database where it is
+
+Give it the address of a PostgreSQL database, or an SQLite file. It only reads, the database does the counting, and nothing is copied.
+
+> Most of the payments that failed since 2:05 pm come from one bank, Fjord Bank. Call them first.
+>
+> 665 of 899 failures. 62% of the payments fail there, and 2.1% everywhere else. Together €129,326 didn’t go through.
+
+That took 0.4 seconds on 10 million made-up payments in an SQLite file on an M4 Mac, with an index on the time, and 6.3 seconds without one. It names a cause only if chance hardly explains it, and says when it finds none.
+
 No list at hand? "Look at an example" opens a made-up company, and from there one click starts your own.
 
 An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.

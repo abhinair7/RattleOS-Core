@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 import re
 
-from . import bring, office, trouble
+from . import bring, causes, office, pasted, trouble
 from .ads import number
 from .mistakes import FIRM
 
@@ -27,6 +27,9 @@ DONE = re.compile(r"(?i)\b(?:paid|shipped|delivered|closed|completed?|cancel\w*|
 STILL = re.compile(r"(?i)\b(?:un\w+|not|non|partly|partial\w*|awaiting|waiting|to be|in)\b")
 NO = {"", "no", "n", "false", "0", "-", "open", "none", "n/a"}
 THINGS = {"name", "title", "date", "day", "code", "sku", "email", "item", "row", "nr", "number", "ref", "reference", "status", "type"}
+CURRENCY = re.compile(r"(?i)\bcurrency|currency\b")
+MIXED = " The amounts are in more than one currency, so I didn’t add them up."
+CALLED = re.compile(r"(?i)(?:^|[^a-z])(payment|charge|transaction|transfer|payout|refund|order|shipment|deliver(?=ies)|job|run|call|message|ticket|booking|claim)(?:ie)?s(?![a-z])")  # What the name of a file says that its rows are.
 WORDS = ("%d.%m.%Y", "%d.%m.%y", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y", "%d-%b-%Y", "%d-%b-%y", "%Y/%m/%d", "%Y%m%d")
 SLASH = re.compile(r"\s*(\d{1,2})[/-](\d{1,2})[/-](\d{4}|\d{2})\b.*")
 
@@ -97,6 +100,21 @@ def named(d):
     return f"{d:%B} {d.day}, {d.year}"
 
 
+def failed(head, rows, state, thing, amount, worth, today):
+    """What failed in a list with a state for each row and nothing that is due, or None."""
+    if len(set(head)) < len(head):
+        return None
+    some = rows[:: len(rows) // 100 + 1]
+    at = next((i for i in range(len(head)) if i != state and sum(bool(re.search(r"\d:\d\d", r[i])) and pasted.when(r[i]) is not None for r in some) * 2 > len(some)), None)
+    timed = at is not None
+    at = at if timed else next((i for i in range(len(head)) if i != state and dated([r[i] for r in rows])), None)
+    if at is not None:
+        how = None if timed else order([r[at] for r in rows]) or "month"
+        rows = [[*r[:at], d.isoformat(" ") if timed else d.isoformat(), *r[at + 1:]] for r in rows if (d := pasted.when(r[at]) if timed else day(r[at], how))]
+    names = causes.looks(head, rows[:300], {state, at, amount})
+    return causes.failing(causes.Held(head, rows), head[state], None if at is None else head[at], "", names, None if amount is None else head[amount], worth, datetime.combine(today, datetime.max.time()), thing, timed)
+
+
 def answer(name, head, rows, money, kind=None, means=None, lines=None, first=None, usual="month", today=None, due=None):
     """`means` and `lines` are what the engine read in a list that it knows, such as orders. Otherwise the heads of the columns tell."""
     today, means = today or date.today(), means or {}
@@ -114,7 +132,12 @@ def answer(name, head, rows, money, kind=None, means=None, lines=None, first=Non
     names_it = next((i for i in range(len(head)) if i not in dues and len({r[i] for r in rows}) * 10 >= len(rows) * 9 and not dated([r[i] for r in rows])), 0)
     thing = re.sub(r"\b(?:id|no|nr|num|number|code|#)\b", "", head[names_it].casefold()).strip(" .#_") if head and not due else ""
     thing = kind[:-1] if kind in ("orders", "products", "customers", "suppliers", "machines") else "purchase order" if kind == "purchases" else thing if re.fullmatch(r"[a-z]{3,20}", thing) and thing not in THINGS else "row"
-    sign = Counter(m[0] for r in rows for i in at.get("money", [])[:1] if (m := re.search(r"[$€£₹¥]", r[i]))).most_common(1)
+    if thing == "row" and (m := CALLED.search(name or "")):
+        thing = m[1].lower() + "y" * (m[1].lower() == "deliver")
+    sign = Counter(m[0] for r in rows for i in at.get("money", [])[:1] if (m := re.search(r"[$€£₹¥]", r[i]))).most_common()
+    coins = next(({r[i].strip().upper() for r in rows} - {""} for i, h in enumerate(head) if CURRENCY.search(h)), ())
+    if mixed := bool(at.get("money")) and (len(coins) > 1 or len(sign) > 1):  # Euros and dollars don't add up, and neither is more than the other.
+        del at["money"]
     worth = (lambda v: f"{sign[0][0]}{v:,.2f}".replace(".00", "")) if sign else lambda v: money(round(v * 100))
 
     def label(i, r):
@@ -159,6 +182,12 @@ def answer(name, head, rows, money, kind=None, means=None, lines=None, first=Non
         out["say"] = f"{whole} {'is' if len(late) == 1 else 'are'} {'overdue' if re.search(r'(?i)due|pay|deadline', head[dues[0]]) else 'past its date' if len(late) == 1 else 'past their date'}" + (f", together {worth(total)}." if total and len(late) > 1 else ".")
         out["more"] = f"Start with {top['label']}: {when(top['due'][0], today)}" + (f" and {worth(top['money'])}, the most money." if top["money"] and len(late) > 1 else f", {worth(top['money'])}." if top["money"] else ".") + (f" {many(len(soon), 'more')[:-1] if len(soon) != 1 else '1 more'} come{'s' if len(soon) == 1 else ''} up in the next {SOON} days." if soon else "")
         out["rows"] = [tell(x) for x in (late + soon)[:SHOWN]]
+        if len(late) >= 10 and not lines:
+            past = [(r, not over(r)) for r in rows if (d := min((d for c, how in zip(dues, way) if (d := day(r[c], how))), default=None)) and d < today]
+            groups = {c: [[v, n, bad] for v, n in Counter(r[i] for r, _ in past).items() if (bad := sum(o for r, o in past if r[i] == v)) or True] for i, c in enumerate(head) if c in causes.looks(head, [r for r, _ in past[:300]], {names_it, *dues, *at.get("over", []), *at.get("state", []), *at.get("money", [])})}
+            if one_ := causes.shared(groups, len(past), sum(o for _, o in past)):
+                out["more"] = f"{'Most' if one_[3] > .5 * len(late) else f'{one_[3]:,}'} of them come from one {causes.plain(one_[0])}, {one_[1]}. " + out["more"]
+        out["more"] += MIXED * mixed
     elif low:
         _, top, has, least = low[0]
         out["say"] = f"{len(low):,} of {many(len(rows), thing)} {'is' if len(low) == 1 else 'are'} " + ("at or below the level at which you want a warning." if one("least") is not None else "used up.")
@@ -167,6 +196,8 @@ def answer(name, head, rows, money, kind=None, means=None, lines=None, first=Non
     elif soon:
         out["say"], out["more"] = f"Nothing is late. {many(len(soon), thing)} come{'s' if len(soon) == 1 else ''} up in the next {SOON} days.", f"First {soon[0]['label']}, {when(soon[0]['due'][0], today)}."
         out["rows"] = [tell(x) for x in soon[:SHOWN]]
+    elif not dues and not lines and one("state") is not None and (said := failed(head, rows, one("state"), thing, one("money"), worth, today)):
+        return {**out, **said, "more": said["more"] + MIXED * (mixed and not said["calm"]), "how": f"Read from {many(len(rows), 'row')} of {name}. {said['how']}"}
     elif twice or same:
         out["say"] = f"{many(len(twice), thing if thing != 'row' else 'name')} {'is' if len(twice) == 1 else 'are'} in there twice." if twice else f"{many(same, 'row')} {'is' if same == 1 else 'are'} in there twice, word for word."
         out["more"], out["rows"] = "What you know about them is split, so put them together." if twice else "Take the second one out before anybody adds this up.", [[t, ""] for t in twice[:SHOWN]]
@@ -243,6 +274,11 @@ def again(desk, pin, money, today=None):
     return answer(pin["table"], head, cells, money, first=pin.get("dates"), today=today, due=pin.get("due"))
 
 
+def kept(desk, pin, money):
+    from . import theirs
+    return theirs.again(desk, pin, money) if pin.get("place") else again(desk, pin, money)
+
+
 def do(desk, body):
     """What a person does with a list. None if it's about something else, and the office answers."""
     money = office.money(desk) if desk.ready() else None
@@ -251,7 +287,10 @@ def do(desk, body):
     if body.get("do") == "ask":  # The question that stands on the start page for a list that was kept.
         text = str(body.get("text") or "").strip().casefold()
         pin = next((p for p in desk.pins.held() if p.get("list") and p["question"].casefold() == text), None)
-        return {**again(desk, pin, money), "room": None} if pin else None
+        return {**kept(desk, pin, money), "room": None} if pin else None
+    if body.get("do") in ("theirs", "pin theirs"):
+        from . import theirs
+        return theirs.pin(desk, body) if body["do"] == "pin theirs" else theirs.look(desk, body, money)
     if body.get("do") != "given":
         return None
     asked, text = apart(body["text"])

@@ -100,7 +100,7 @@ function hello() {
   };
   $('hello').replaceChildren(h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('i', { class: 'dot', 'aria-hidden': 'true' }), h('h1', {}, LIST[0]), h('p', {}, LIST[1]), error,
     h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: chooseList }, 'Choose a file'), h('button', { class: 'do', type: 'button', onclick: into() }, 'Look at an example')),
-    h('p', { class: 'dim' }, 'Your file stays on this computer. No account, no internet, no AI model needed.'), h('p', { class: 'dim' }, h('button', { class: 'plain', type: 'button', onclick: ownCompany }, 'Start without a list'), h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
+    h('p', { class: 'dim' }, 'Your file stays on this computer. No account, no internet, no AI model needed.'), h('p', { class: 'dim' }, h('button', { class: 'plain', type: 'button', onclick: () => theirs() }, 'Ask your own database'), h('button', { class: 'plain', type: 'button', onclick: ownCompany }, 'Start without a list'), h('button', { class: 'plain', type: 'button', onclick: film }, 'Play the film')))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
 }
 // What the company does, in its own words. The plan that fits its work is one click away after that.
 function ownCompany() {

@@ -72,8 +72,13 @@ NEEDS = {  # What needs somebody, as something to do.
 }
 
 
+ALIKE = {"owed": "more late payer", "missing": "more order that can’t be finished", "delivery": "more late delivery", "part": "more material to order", "stopped": "more stopped machine", "decide": "more decision"}
+
+
 def listed(names):
     names = [str(n) for n in names]
+    if len(names) > 6:
+        return f"{', '.join(names[:3])} and {len(names) - 3:,} more"
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
@@ -82,8 +87,13 @@ def today(desk, read, money, said=""):
     if not needs:
         return "Nothing needs you right now.", [], ""
     first, n = needs[0]
+    after, more = needs[1:6], {}
+    for what, one in needs[6:] if len(needs) > 9 else ():  # Nobody reads 600 lines. What is alike stands in one.
+        more.setdefault(one["kind"], []).append(one)
+    after = after if more else needs[1:]
+    after += [(f"{count(len(all_), ALIKE.get(kind, 'more like that'), ALIKE.get(kind, 'more like that') + 's')}", {"money": sum(o.get("money") or 0 for o in all_)}) for kind, all_ in more.items()]
     worth = f", worth {money(n['money'])}" if n.get("money") else ""
-    return f"{first}{worth}." + (f" {count(len(needs) - 1, 'more thing')} after that." if len(needs) > 1 else ""), [(what, money(n["money"]) if n.get("money") else "") for what, n in needs[1:]], "The first is what helps most and can be done at once."
+    return f"{first}{worth}." + (f" {count(len(needs) - 1, 'more thing')} after that." if len(needs) > 1 else ""), [(what, money(n["money"]) if n.get("money") else "") for what, n in after], "The first is what helps most and can be done at once."
 
 
 def why(desk, read, money, said=""):

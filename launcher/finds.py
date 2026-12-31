@@ -8,6 +8,7 @@ time, with a yes, out of a fixed list. Rules for AI, the gate and the kernel are
 
 from collections import defaultdict
 from datetime import date
+from heapq import heappop, heappush
 import json
 from math import exp, log
 from statistics import median
@@ -71,14 +72,15 @@ def finds(desk, read, money, today=None):
     for c, x in each.items():
         if total and x / total > .25:
             out.append(find(f"share:{c}", "sales", x, {"customer", "order", "invoice"}, {c}, f"{c} makes up {share(round(x / total, 2))} of what was ordered in a year.", "Losing them would hurt the whole company, so somebody should know them well."))
-    days = defaultdict(list)
+    days, worth = defaultdict(list), defaultdict(list)
     for o in orders:
         days[o["customer"]].append(date.fromisoformat(o["day"]))
+        worth[o["customer"]].append(o["total"])
     for c, all_ in days.items():
         gaps = [(b - a).days for a, b in zip(sorted(all_), sorted(all_)[1:])]
         since = (today - max(all_)).days
         if len(gaps) >= 4 and since > 30 and since > 3 * median(gaps) and since > max(gaps):
-            out.append(find(f"quiet:{c}", "sales", round(median(o["total"] for o in orders if o["customer"] == c)), {"customer", "order"}, {c}, f"{c} ordered every {median(gaps):.0f} days or so, and has now been quiet for {since}.", "A call now is cheaper than winning them back."))
+            out.append(find(f"quiet:{c}", "sales", round(median(worth[c])), {"customer", "order"}, {c}, f"{c} ordered every {median(gaps):.0f} days or so, and has now been quiet for {since}.", "A call now is cheaper than winning them back."))
     paid = defaultdict(list)
     for p in sorted(purchases, key=lambda p: (p["day"], p["id"])):
         for line in p["lines"]:
@@ -112,31 +114,37 @@ def replay(read, today=None):
     out = {}
     for kind in ("invoice", "purchase"):
         all_, said, odds = [x for x in settled(read, today) if x[0] == kind], [], 0.0
-        for at, (_, who, id_, began, due, came, worth) in enumerate(all_):
-            known = [(w, bool(c > d if c and c <= began else True)) for _, w, _, _, d, c, _ in all_[:at] if (c and c <= began) or d < began]
-            own = [late for w, late in known if w == who]
-            if len(own) < LEAST:
+        coming, by, every = [], {}, [0, 0]  # Who came late so far. Each one counts from the day on which it was known, so a long history is read once.
+        for _, who, id_, began, due, came, worth in all_:
+            while coming and coming[0][0] <= (began, 0):
+                _, w, late = heappop(coming)
+                for tally in (by.setdefault(w, [0, 0]), every):
+                    tally[0] += 1
+                    tally[1] += late
+            of, was = by.get(who, (0, 0))
+            heappush(coming, ((came, 0), who, False) if came and came <= due else ((due, 1), who, True))
+            if of < LEAST:
                 continue
-            q, usual = (sum(own) + 1) / (len(own) + 2), (sum(x for _, x in known) + 1) / (len(known) + 2)
+            q, usual = (was + 1) / (of + 2), (every[1] + 1) / (every[0] + 2)
             real = (came > due) if came else (True if today > due else None)
             if real is not None:
                 odds += log(q / usual) if real else log((1 - q) / (1 - usual))
-            said.append({"who": who, "id": id_, "due": due, "worth": worth, "late": q > .5, "chance": q, "of": len(own), "was": sum(own), "real": real})
+            said.append({"who": who, "id": id_, "due": due, "worth": worth, "late": q > .5, "chance": q, "of": of, "was": was, "real": real})
         done = [s for s in said if s["real"] is not None]
         out[kind] = {"said": said, "right": sum(s["late"] == s["real"] for s in done), "of": len(done), "odds": exp(odds)}
     return out
 
 
-def open_ones(read, today=None):
+def open_ones(read, today=None, record=None):
     """What a colleague expects now, and the day on which everybody will know."""
     today = str(today or date.today())
-    return sorted((dict(s, kind=k) for k, r in replay(read, today).items() for s in r["said"] if s["real"] is None and s["late"] and s["due"] >= today), key=lambda s: s["due"])
+    return sorted((dict(s, kind=k) for k, r in (record or replay(read, today)).items() for s in r["said"] if s["real"] is None and s["late"] and s["due"] >= today), key=lambda s: s["due"])
 
 
-def expected(read, today=None):
+def expected(read, today=None, record=None):
     """The next prediction in words, with its record beside it."""
-    record = replay(read, today)
-    for s in open_ones(read, today):
+    record = record or replay(read, today)
+    for s in open_ones(read, today, record):
         what = f"invoice {s['id']} of {s['who']} will be paid late" if s["kind"] == "invoice" else f"purchase order {s['id']} from {s['who']} will come late"
         r = record[s["kind"]]
         return {"room": "finance" if s["kind"] == "invoice" else "purchasing", "say": f"I expect that {what}: {s['was']} of the last {s['of']} were. We’ll know {near(s['due'])}.", "record": f"{r['right']} of {r['of']} such predictions were right so far." if r["of"] else "This is the first of its kind."}
@@ -163,8 +171,8 @@ def keep(desk, ways):
     new.replace(desk.home / "ways.json")
 
 
-def offer(desk, read):
-    ways, record = held(desk), replay(read)
+def offer(desk, read, record=None):
+    ways, record = held(desk), record or replay(read)
     for id_, (room, kind, asks) in CHANGES.items():
         r = record[kind]
         if id_ not in ways["on"] + ways["no"] and r["odds"] >= ENOUGH:

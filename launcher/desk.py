@@ -201,7 +201,7 @@ class Desk:
 
     def start(self, body):
         if body.get("rename") is True and self.ready():
-            return business.rename(self.file, body.get("name")) and self.state()
+            return business.rename(self.file, body.get("name")) and self.page()
         if (self.home / "setup.json").exists():
             raise ValueError(f"{self.home} belongs to an AI setup called {NAME}. Move that folder first.")
         self.home.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -214,14 +214,30 @@ class Desk:
             for name, words in json.loads((Path(__file__).parent / "example_papers.json").read_text()).items():
                 raw = words.encode()
                 self.documents.add(name, io.BytesIO(raw), len(raw))
-        return self.state()
+        return self.page()
 
-    def state(self, veil=False):
+    def page(self):
+        """What the page works with. Closed orders of past years would only slow it down, so it asks for them when somebody looks for one."""
+        if not self.ready():
+            return self.state()
+        near = business.near(self.file)
+        out = {**self.state(skip=("orders", "invoices", "customers")), **near}
+        for name in ("overdue_invoices", "to_ship", "low_stock", "stopped_machines", "late_work_orders"):
+            out["summary"].pop(name)  # They are among the records already.
+        return out
+
+    def more(self, body):
+        kind = next((k for k in business.OLDER if body.get(k)), None)
+        if not kind or not self.ready():
+            raise ValueError("Say what to look for.")
+        return business.near(self.file, kind, str(body[kind])[:200])
+
+    def state(self, veil=False, skip=()):
         company = self.ready()
         if not company:
             return {"company": None, "currencies": business.CURRENCIES}
         # Every purchase of past years would only slow the page down. The window that shows them asks for them.
-        read = {name: (business.run_veiled if veil else business.run)(self.file, name, {"open_only": True} if name in ("purchases", "runs") else {}) for name in business.OPERATIONS if name not in WRITES and name not in business.ASKS}
+        read = {name: (business.run_veiled if veil else business.run)(self.file, name, {"open_only": True} if name in ("purchases", "runs") else {}) for name in business.OPERATIONS if name not in WRITES and name not in business.ASKS and name not in skip}
         return {"company": company, **read, "permissions": self.permissions(), "assistant": self.view(), "kept": {k: [r["id"] for r in rows] for k, rows in business.kept(self.file).items()}, "holds": self.holds_back(), "drilled": (self.profile / "drilled").is_file()}
 
     def point(self, body):
@@ -316,7 +332,7 @@ class Desk:
     def pinned(self, pin):
         """Today's answer to a question that a person wants to see on the start screen, or None."""
         if pin.get("list"):
-            said = given.again(self, pin, office.money(self))
+            said = given.kept(self, pin, office.money(self))
             return {"text": said["say"], "value": None}
         if pin.get("base"):
             file = self.bases.file(pin["base"])
@@ -1354,7 +1370,7 @@ class Desk:
         pages = {
             "/api/desk/catalog": lambda: catalog.view(self), "/api/desk/decisions": self.decided,
             "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/rulings": self.rulings, "/api/desk/meter": self.meter.view, "/api/desk/meter/now": self.meter.now,
-            "/api/desk": self.state, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/upkeep": self.upkeep.view, "/api/desk/changed": self.changed,
+            "/api/desk": self.page, "/api/desk/assistant": self.view, "/api/desk/history": self.history, "/api/desk/work": self.tower.view, "/api/desk/did": self.tower.did, "/api/desk/supply": self.supply.view, "/api/desk/planned": self.making.plan, "/api/desk/quality": self.making.quality, "/api/desk/upkeep": self.upkeep.view, "/api/desk/changed": self.changed,
             "/api/desk/connections": self.links.view, "/api/desk/earlier-settings": self.links.versions, "/api/desk/pulls": self.pull,
             "/api/desk/trials": self.trials.view, "/api/desk/spend": self.spend.view, "/api/desk/traces": self.traces.view, "/api/desk/documents": self.documents.seen, "/api/desk/voice": self.ears.ready, "/api/desk/accounts": signin.accounts,
             "/api/desk/status": self.health.view, "/api/desk/front": lambda: front.view(self, self.health), "/api/desk/office": lambda: office.view(self), "/api/desk/advice": self.advice, "/api/desk/memory": lambda: memory.view(self), "/api/desk/pins": lambda: self.pins.view() if self.ready() else {"pins": []}, "/api/desk/care": self.care.view, "/api/desk/industry": self.industry.view, "/api/desk/shield": self.shield.view, "/api/desk/attack": self.attack.view, "/api/desk/scale": self.scale.view, "/api/desk/tune": self.tune.view, "/api/desk/prompts": self.prompts.view, "/api/desk/boards": self.boards.view, "/api/desk/toolbox": self.toolbox.view, "/api/desk/bases": self.bases.view, "/api/desk/agents": self.agents.view, "/api/desk/flows": self.flows.view,
@@ -1375,7 +1391,7 @@ class Desk:
             "/api/desk/voice": self.ears.hear, "/api/desk/say": self.say, "/api/desk/confirm": self.confirm, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
-            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/office": lambda body: given.do(self, body) or office.do(self, body), "/api/desk/pins": self.pins.do,
+            "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or office.do(self, body), "/api/desk/pins": self.pins.do,
             "/api/desk/section": self.documents.section,
             "/api/desk/recording": self.documents.recording, "/api/desk/note": self.documents.note, "/api/desk/note-text": self.documents.written, "/api/desk/folder": self.documents.folders.do, "/api/desk/caption": self.documents.caption, "/api/desk/smalls": self.documents.smalls,
             "/api/desk/summary": self.summaries.view, "/api/desk/sum-up": self.summaries.start, "/api/desk/sum-stop": self.summaries.stop,
