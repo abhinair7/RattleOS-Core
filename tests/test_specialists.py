@@ -1,6 +1,8 @@
-"""The better hearing: nothing comes before a yes, only the tested files stay, and a yes to a change is never made up."""
+"""The open models that an owner can add: nothing comes before a yes, only the tested files stay, and Mello goes on without them.
+For hearing, a yes to a change is never made up. For forecasts, the plan is there at once and is made again when they are known."""
 import hashlib
 import io
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -9,10 +11,12 @@ import time
 import unittest
 from unittest.mock import patch
 
+from apps import business
 from infra import install
-from launcher import better, listening, office
+from launcher import better, foresight, listening, office, specialist
 from launcher.desk import Desk
 from launcher.named import named
+from launcher.supply import Supply
 from tests.test_desk import Policy
 
 NAMES = ["Hallgrim Steel", "Voss Castings", "Meridian Fasteners", "Undine Hotels", "Torque sensor", "Valve manifold", "Mill 2", "Fisher", "Reaction wheel", "Online Metals"]
@@ -24,6 +28,14 @@ while line := sys.stdin.buffer.readline():
     if sound[:1] == b"x": sys.exit(3)
     if sound[:1] == b"s": time.sleep(30)
     print(json.dumps({"text": " Halgrim Steele, " + ask["language"]}), flush=True)
+"""
+# Says for each stretch what the weeks before it needed on average.
+FORETELLS = """
+import json, sys
+print(json.dumps({"ready": True}), flush=True)
+while line := sys.stdin.buffer.readline():
+    asks = json.loads(sys.stdin.buffer.read(json.loads(line)["size"]))
+    print(json.dumps({"said": [[sum(a["weeks"][:k]) / k * ahead] * many for a in asks for k, ahead, many in a["of"]]}), flush=True)
 """
 
 
@@ -55,6 +67,10 @@ class Sentences(unittest.TestCase):
             self.assertTrue(better.asked(text), text)
         for text in ("I hear the market is better", "Order better steel", "You did not ship order 14", "Remove the better offer", "What do you hear from Voss Castings?"):
             self.assertIsNone(better.asked(text), text)
+        for text in ("Forecast better", "Use Chronos", "Can you make better forecasts?", "improve the forecast", "Remove Chronos", "predict demand better"):
+            self.assertTrue(foresight.asked(text), text)
+        for text in ("What is the forecast for titanium?", "Order better steel", "Add a customer called Chronos", "Better call Voss Castings"):
+            self.assertIsNone(foresight.asked(text), text)
 
 
 class Getting(unittest.TestCase):
@@ -65,13 +81,15 @@ class Getting(unittest.TestCase):
         self.files = {"model.safetensors": (len(self.whole), hashlib.sha256(self.whole).hexdigest())}
         self.better = better.Better(self.tools)
         self.addCleanup(self.better.close)
-        for what in (patch.object(better, "FILES", self.files), patch.object(better.Better, "fits", staticmethod(lambda: "")), patch.object(better.urllib.request, "urlopen", self.open),
-                     patch.object(install, "install", self.install), patch.object(better.Better, "warm", lambda self: None)):
+        for what in (patch.object(better.Better, "FILES", self.files), patch.object(specialist.Specialist, "fits", classmethod(lambda cls: "")), patch.object(specialist.urllib.request, "urlopen", self.open),
+                     patch.object(install, "install", self.install), patch.object(specialist.Specialist, "warm", lambda self: None)):
             what.start()
             self.addCleanup(what.stop)
         self.sent, self.wait = self.whole, None
 
     def install(self, folder, name):
+        if install.installed(folder, name):
+            return
         place = Path(folder) / name
         (place / "bin").mkdir(parents=True)
         (place / "bin/python").symlink_to(sys.executable)
@@ -102,7 +120,23 @@ class Getting(unittest.TestCase):
         self.assertEqual(self.done()["state"], "here")
         self.assertTrue(self.asked[0][0].startswith("https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/resolve/d99838e261282b5198596c33d7a106ca66230ff0/"))
         self.better.do({"do": "remove"})
-        self.assertEqual((self.better.view()["state"], (self.tools / "ears").exists(), (self.tools / "ears-model").exists()), ("none", False, False))
+        self.assertEqual((self.better.view()["state"], list(self.tools.glob("specialists/*")), (self.tools / "models").exists()), ("none", [], False))
+
+    def test_what_two_of_them_share_stays_for_the_other(self):
+        self.better.do({"do": "get"})
+        whole = self.done()["size"]
+        other = foresight.Foresight(self.tools)
+        self.addCleanup(other.close)
+        with patch.object(foresight.Foresight, "FILES", self.files):
+            self.assertEqual(other.view()["size"], len(self.whole))  # Only its own files are left to get.
+            other.do({"do": "get"})
+            until = time.monotonic() + 5
+            while other.view()["state"] == "getting" and time.monotonic() < until:
+                time.sleep(.01)
+            self.better.do({"do": "remove"})
+            self.assertEqual((other.view()["state"], self.better.view()["state"], whole), ("here", "none", len(self.whole)))
+            other.do({"do": "remove"})
+        self.assertFalse((self.tools / "models").exists())
 
     def test_another_file_is_thrown_away(self):
         self.sent = self.whole[:-1] + b"!"
@@ -110,7 +144,7 @@ class Getting(unittest.TestCase):
         got = self.done()
         self.assertEqual(got["state"], "failed")
         self.assertIn("isn’t the file that was tested", got["why"])
-        self.assertEqual(list((self.tools / "ears-model").iterdir()), [])
+        self.assertEqual(list((self.tools / "specialists/hearing").iterdir()), [])
 
     def test_it_goes_on_where_it_stopped(self):
         self.sent = self.whole[:700]
@@ -130,7 +164,7 @@ class Getting(unittest.TestCase):
     def test_what_changed_afterwards_is_not_used(self):
         self.better.do({"do": "get"})
         self.assertEqual(self.done()["state"], "here")
-        (self.tools / "ears/model/tested").write_text("something else")
+        (self.tools / "specialists/hearing/tested").write_text("something else")
         self.assertEqual(self.better.view()["state"], "none")
 
 
@@ -146,7 +180,7 @@ class Using(unittest.TestCase):
         def wrap(held, argv, own):
             self.cells.append(held)
             return [sys.executable, *argv[1:]]
-        for what in (patch.object(better, "FINAL", self.program), patch.object(better.cell, "wrap", wrap), patch.object(better.Better, "here", lambda self: True)):
+        for what in (patch.object(better.Better, "PROGRAM", self.program), patch.object(specialist.cell, "wrap", wrap), patch.object(better.Better, "here", lambda self: True)):
             what.start()
             self.addCleanup(what.stop)
         self.wake()
@@ -178,11 +212,58 @@ class Using(unittest.TestCase):
         self.assertIsNone(self.better.child)
 
 
+class Planning(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.place = Path(folder.name)
+        self.program = self.place / "foretell.py"
+        self.program.write_text(FORETELLS)
+        business.start(self.place / "company.sqlite", "Orion", "EUR", "19", True)
+        self.model, self.on = foresight.Foresight(self.place / "tools"), True
+        self.addCleanup(self.model.close)
+        for what in (patch.object(foresight.Foresight, "PROGRAM", self.program), patch.object(specialist.cell, "wrap", lambda held, argv, own: [sys.executable, *argv[1:]]), patch.object(foresight.Foresight, "here", lambda _: self.on)):
+            what.start()
+            self.addCleanup(what.stop)
+        self.supply = Supply(self.place / "company.sqlite", self.place, None, self.model)
+
+    def settled(self):
+        until = time.monotonic() + 20
+        while (said := self.supply.view())["coming"] and time.monotonic() < until:
+            time.sleep(.02)
+        return said
+
+    def test_the_plan_is_there_at_once_and_is_made_again_when_the_forecasts_are_known(self):
+        self.on = False
+        plain = self.supply.view()
+        self.assertEqual((plain["coming"], plain["other"], self.model.child), (False, None, None))
+        self.on = True
+        first = self.supply.view()
+        self.assertEqual((first["coming"], first["materials"]), (True, plain["materials"]))
+        after = self.settled()
+        self.assertEqual((after["coming"], after["other"]["materials"]), (False, 16))
+        self.supply.key = None
+        self.assertFalse(self.supply.view()["coming"])  # What it said before is still known.
+        self.on = False
+        self.assertEqual(self.supply.view()["materials"], plain["materials"])
+
+    def test_if_it_stops_the_plan_stays(self):
+        self.program.write_text("import json; print(json.dumps({'ready': True}), flush=True)")
+        first, after = self.supply.view(), self.settled()
+        self.assertEqual((after["coming"], after["other"], after["materials"]), (False, None, first["materials"]))
+
+    def test_an_answer_of_the_wrong_length_is_not_used(self):
+        self.program.write_text(FORETELLS.replace("* many", "* 3"))
+        self.supply.view()
+        self.assertIsNone(self.settled()["other"])
+        self.assertEqual(self.model.kept, {})
+
+
 class Kept(unittest.TestCase):
     def test_every_package_has_a_hash_and_a_kit_does_not_offer_it(self):
-        lines = (install.LOCKS / "ears.txt").read_text().split("\n")
+        lines = (install.LOCKS / "models.txt").read_text().split("\n")
         self.assertTrue(all("==" in x or x.strip().startswith("--hash=sha256:") for x in lines if x.strip() and not x.startswith("#")))
-        self.assertNotIn("ears", install.CARRIED)
+        self.assertNotIn("models", install.CARRIED)
 
 
 class Wired(unittest.TestCase):
@@ -192,8 +273,10 @@ class Wired(unittest.TestCase):
         desk = Desk(Path(folder.name).resolve() / "company", Policy(True), list, None)
         self.addCleanup(desk.close)
         desk.start({"name": "Sample", "sample": False})
-        self.assertEqual(office.do(desk, {"do": "ask", "text": "Hear me better", "room": None})["hearing"], "view")
+        self.assertEqual(office.do(desk, {"do": "ask", "text": "Hear me better", "room": None})["specialist"], "hearing")
+        self.assertEqual(office.do(desk, {"do": "ask", "text": "Forecast better", "room": None})["specialist"], "foresight")
         self.assertIs(desk.ears.better, desk.better)
+        self.assertIs(desk.supply.foresight, desk.foresight)
 
     def test_the_final_text_is_the_better_one_with_the_names_put_right(self):
         class Fake:

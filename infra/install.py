@@ -58,11 +58,11 @@ TOOLS = {
     "dbos": ("uv", "bin/python", "dbos-inc/dbos-transact-py"),
     "signin": ("uv", "bin/python", "modelcontextprotocol/python-sdk"),
     "tuf": ("uv", "bin/python", "theupdateframework/python-tuf"),
-    "ears": ("uv", "bin/python", "huggingface/transformers"),
+    "models": ("uv", "bin/python", "huggingface/transformers"),
     "restic": ("file", "restic", "restic/restic"),
 }
 NEEDS = {"npm": "npm", "uv": "uv"}
-CARRIED = sorted(set(TOOLS) - {"ears"})  # What a kit takes along. The better hearing would need its model too.
+CARRIED = sorted(set(TOOLS) - {"models"})  # What a kit takes along. The specialists would need their models too.
 
 
 def system():
@@ -153,7 +153,7 @@ def install(folder, name, store=None):
         uv = found("uv")
         env = {**os.environ, **({"UV_CACHE_DIR": str(store / "uv"), "UV_PYTHON_INSTALL_DIR": str(store / "python"), "UV_PYTHON_PREFERENCE": os.environ.get("UV_PYTHON_PREFERENCE", "only-managed"), "UV_LINK_MODE": "copy"} if store else {}), **({"UV_OFFLINE": "1"} if away else {})}
         run([uv, "venv", "-q", "--allow-existing", "--python", "3.12", str(place)], env)
-        run([uv, "pip", "install", "-q", "--python", str(place / "bin/python"), "--require-hashes", "--only-binary", ":all:", *(["--compile-bytecode"] if name == "ears" else []), "-r", str(LOCKS / f"{name}.txt")], env)  # Its cell can't write, so what makes it start fast is made here.
+        run([uv, "pip", "install", "-q", "--python", str(place / "bin/python"), "--require-hashes", "--only-binary", ":all:", *(["--compile-bytecode"] if name == "models" else []), "-r", str(LOCKS / f"{name}.txt")], env)  # Its cell can't write, so what makes it start fast is made here.
     else:
         if system() not in HASHES:
             raise RuntimeError(f"{name} isn't available for this computer.")

@@ -151,12 +151,91 @@ const WAYS: [&str; MANY] = ["The mean of the last 13 weeks", "The same as last w
 
 /// `off` is the error as a share of what was used, and `plain` that of repeating last week, on the same weeks. `way` is the method that
 /// counts most, and `unsure` how far a week's mean may be from the forecast, as a standard deviation.
-struct Forecast { week: f64, way: usize, off: Option<f64>, plain: Option<f64>, tested: usize, ahead: usize, counts: [f64; MANY], unsure: f64 }
+/// `misses` are its errors on past stretches, the newest last. `other` is what another forecaster says instead: for the next weeks and
+/// for the next half year, how much they may need together, from little to much and each as likely as the next.
+#[derive(Clone)]
+struct Forecast { week: f64, way: usize, off: Option<f64>, plain: Option<f64>, tested: usize, ahead: usize, counts: [f64; MANY], unsure: f64, misses: Vec<f64>, other: Option<[(f64, Vec<f64>); 2]> }
 
 impl Forecast {
     fn at(&self, weeks: &[f64]) -> f64 { self.counts.iter().enumerate().filter(|(_, c)| **c > 0.0).map(|(way, c)| c * guess(way, weeks, self.ahead)).sum() }
     /// What a week may really need: the forecast, and how far it may be off.
     fn draw(&self, dice: &mut Dice) -> f64 { (self.week + self.unsure * (-2.0 * (1.0 - dice.roll()).ln()).sqrt() * (dice.roll() * std::f64::consts::TAU).cos()).max(0.0) }
+    /// The use over so many days.
+    fn over(&self, weeks: &[f64], days: f64, dice: &mut Dice) -> f64 {
+        match &self.other { Some(both) => until(both, dice.pick(GUESSES), days), None => used(weeks, self.draw(dice), days, dice) }
+    }
+    /// The use of each day from now on. Another forecaster says how much a stretch needs, and not which day.
+    fn daily<'a>(&'a self, weeks: &'a [f64], dice: &mut Dice) -> impl Fn(usize) -> f64 + 'a {
+        let (at, pick) = (dice.pick(weeks.len()), dice.pick(GUESSES));
+        let shift = if self.other.is_some() { 0.0 } else { self.draw(dice) / (sum(weeks.iter().copied()) / weeks.len() as f64).max(1e-9) };
+        move |day| match &self.other { Some(both) => until(both, pick, day as f64 + 1.0) - until(both, pick, day as f64), None => shift / 7.0 * weeks[(at + day / 7) % weeks.len()] }
+    }
+}
+
+/// What is used within so many days, by one of the guesses about a stretch and a longer one. Between them it goes evenly.
+fn until([(near, few), (far, many)]: &[(f64, Vec<f64>); 2], pick: usize, days: f64) -> f64 {
+    let (weeks, a) = (days / 7.0, few[pick]);
+    if weeks <= *near { a * weeks / near } else { a + (many[pick] - a).max(0.0) * (weeks - near) / (far - near) }
+}
+
+/// Another forecaster, who is asked only if the owner wants that. What isn't said yet is asked for, and the plan does without it.
+/// It speaks for the materials that cost most, and only if it came closer than the forecast here, on the same past weeks of them all.
+#[derive(Default)]
+struct Other { said: BTreeMap<Ask, Vec<f64>>, asks: Mutex<BTreeSet<Ask>>, whom: BTreeSet<i64>, closer: Vec<bool>, off: BTreeMap<i64, Offs>, whole: (f64, f64, usize) }
+/// A material, how many of its weeks are known, for how many weeks to come, and how many guesses.
+type Ask = (i64, usize, usize, usize);
+/// How far off the other one, the forecast here and repeating last week were, and what was used.
+type Offs = ([f64; 3], f64, usize);
+const WHOM: usize = 300;
+const GUESSES: usize = 100;
+const LOOKS: usize = 26; // Past stretches for each material.
+const FAR: usize = 26; // Weeks.
+
+impl Other {
+    fn look(&self, ask: Ask) -> Option<&Vec<f64>> {
+        if !self.whom.contains(&ask.0) { return None }
+        let found = self.said.get(&ask);
+        if found.is_none() { self.asks.lock().expect("no plan stopped halfway").insert(ask); }
+        found
+    }
+    /// What it says, if so many weeks ago it was known to be closer.
+    fn trusted(&self, ask: Ask, ago: usize) -> Option<&Vec<f64>> { self.look(ask).filter(|_| self.closer.get(ago) == Some(&true)) }
+    /// `held` has each material's weeks and forecast, and `worth` is what the use of one costs.
+    fn read(given: &Value, held: &[(i64, Vec<f64>, usize, Forecast)], worth: &dyn Fn(i64) -> f64) -> Other {
+        let mut other = Other::default();
+        if given["other"].is_null() { return other }
+        for x in list(given, "other") {
+            let mut all: Vec<f64> = list(x, "said").iter().filter_map(Value::as_f64).filter(|v| v.is_finite() && *v >= 0.0).collect();
+            let ask = (id(x, "id"), id(x, "weeks") as usize, id(x, "ahead") as usize, all.len());
+            if all.is_empty() || all.len() != list(x, "said").len() { continue }
+            all.sort_by(f64::total_cmp);
+            other.said.insert(ask, all);
+        }
+        let mut most: Vec<(f64, i64)> = held.iter().map(|h| (h.1.iter().rev().take(52).sum::<f64>() * worth(h.0), h.0)).collect();
+        most.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        other.whom = most.iter().take(WHOM).map(|m| m.1).collect();
+        let long = held.iter().map(|h| h.1.len()).max().unwrap_or(0);
+        let mut known = vec![(0.0, 0.0, 0); long + 1]; // By how many weeks ago the end of a stretch was: both errors, and how many.
+        for (mid, weeks, ahead, f) in held.iter().filter(|h| other.whom.contains(&h.0)) {
+            let (n, first) = (weeks.len(), (weeks.len() + 1).saturating_sub(ahead + f.misses.len()));
+            let mut offs: Offs = Default::default();
+            for i in f.misses.len().saturating_sub(LOOKS)..f.misses.len() {
+                let t = first + i;
+                let Some(said) = other.look((*mid, t, *ahead, 1)) else { continue };
+                let truth = sum(weeks[t..t + ahead].iter().copied());
+                let usual = (sum(weeks[..t].iter().copied()) / t as f64 * *ahead as f64).max(1e-9);
+                let off = [(said[0] - truth).abs(), f.misses[i].abs(), (weeks[t - 1] * *ahead as f64 - truth).abs()];
+                let k = &mut known[n - t - ahead];
+                *k = (k.0 + off[0] / usual, k.1 + off[1] / usual, k.2 + 1);
+                offs = (std::array::from_fn(|j| offs.0[j] + off[j]), offs.1 + truth, offs.2 + 1);
+            }
+            if offs.2 > 0 { other.off.insert(*mid, offs); }
+        }
+        for ago in (0..long).rev() { known[ago] = (known[ago].0 + known[ago + 1].0, known[ago].1 + known[ago + 1].1, known[ago].2 + known[ago + 1].2) }
+        other.whole = known[0];
+        other.closer = known.iter().map(|k| k.2 >= NEW && k.0 < k.1).collect();
+        other
+    }
 }
 
 /// Every method foretells past weeks that it hadn't seen, and counts by how close it came. No single one is right for every part, and
@@ -189,7 +268,7 @@ fn forecast(weeks: &[f64], ahead: usize) -> Forecast {
     }
     let whole: [f64; MANY] = std::array::from_fn(|w| said.iter().zip(&truth).fold(0.0, |e, (s, t)| e * FADE + (s[w] - t).abs()));
     let mean = |v: &mut dyn Iterator<Item = f64>, many: usize| v.sum::<f64>() / many.max(1) as f64;
-    let mut f = Forecast { week: 0.0, way: 0, off: None, plain: None, tested: 0, ahead, counts: counts(&whole, points.len()), unsure: 0.0 };
+    let mut f = Forecast { week: 0.0, way: 0, off: None, plain: None, tested: 0, ahead, counts: counts(&whole, points.len()), unsure: 0.0, misses: Vec::new(), other: None };
     f.way = (0..MANY).fold(0, |best, w| if f.counts[w] > f.counts[best] { w } else { best });
     f.week = f.at(weeks);
     let recent = &weeks[n.saturating_sub(26)..];
@@ -205,6 +284,7 @@ fn forecast(weeks: &[f64], ahead: usize) -> Forecast {
         unsure += (mean(&mut misses.iter().map(|x| x * x), misses.len()) - stretch).max(0.0) / (2 * ahead * ahead) as f64; // Half, since part of a miss is weeks that differ.
     }
     f.unsure = unsure.sqrt();
+    f.misses = misses;
     f
 }
 
@@ -233,7 +313,7 @@ fn plan(weeks: &[f64], f: &Forecast, lead: f64, late: &dyn Fn(&mut Dice) -> f64,
     for _ in 0..draws {
         let span = (lead + late(dice)).max(0.0) + REVIEW;
         spans.push(span / 7.0);
-        need.push(used(weeks, f.draw(dice), span, dice).max(committed));
+        need.push(f.over(weeks, span, dice).max(committed));
     }
     let middle = need.iter().sum::<f64>() / draws as f64;
     need.sort_by(f64::total_cmp);
@@ -258,18 +338,27 @@ fn covers(offers: &[Offer]) -> usize {
 }
 
 /// Every supplier that sells it, the best first: by what a year with it costs, which is the goods, placing orders, and the stock that
-/// its delays call for. `lift` is by which factor early signals change the forecast.
-fn choose(weeks: &[f64], offers: &[Offer], delays: &Delays, rates: (f64, f64, f64), committed: &dyn Fn(f64) -> f64, draws: usize, lift: f64, dice: &mut Dice) -> (Forecast, usize, Vec<(f64, Offer, Plan)>) {
+/// its delays call for. `lift` is by which factor early signals change the forecast, and `other` what another forecaster says about so
+/// many weeks, if that is to be believed.
+fn choose(weeks: &[f64], offers: &[Offer], delays: &Delays, rates: (f64, f64, f64), committed: &dyn Fn(f64) -> f64, draws: usize, lift: f64, other: &dyn Fn(usize) -> Option<Vec<f64>>, dice: &mut Dice) -> (Forecast, usize, Vec<(f64, Offer, Plan)>) {
     let ahead = covers(offers);
+    let said = |ahead: usize| {
+        let both = [ahead, FAR].map(|a| (a as f64, other(a).unwrap_or_default().into_iter().map(|x| x * lift).collect::<Vec<_>>()));
+        both.iter().all(|b| b.1.len() == GUESSES).then_some(both)
+    };
     let mut f = forecast(weeks, ahead);
     f.week *= lift;
     f.unsure *= lift;
+    f.other = said(ahead);
+    if let Some([(ahead, all), _]) = &f.other { f.week = sum(all.iter().copied()) / all.len() as f64 / ahead }
     let year = f.week * 52.0;
     let mut ways: Vec<(f64, Offer, Plan)> = offers.iter().map(|o| {
+        let f = Forecast { other: said(covers(&[*o])).filter(|_| f.other.is_some()), ..f.clone() }; // Each supplier takes another time.
         let p = plan(weeks, &f, o.days, &|d| delays.draw(o.supplier, d), (o.price, o.least, o.pack), rates, committed(o.days + REVIEW), draws, dice);
         (year * o.price + rates.2 * year / p.amount + rates.1 * o.price * (p.amount / 2.0 + (p.point - p.mean).max(0.0)), *o, p)
     }).collect();
     ways.sort_by(|a, b| a.0.total_cmp(&b.0));
+    if let (Some(_), Some((_, o, _))) = (&f.other, ways.first()) { f.other = said(covers(&[*o])).or(f.other) }
     (f, ahead, ways)
 }
 
@@ -284,20 +373,19 @@ struct Moment { first: Option<usize>, short: f64, until: f64 }
 fn moment(stock: f64, weeks: &[f64], f: &Forecast, lead: f64, late: &dyn Fn(&mut Dice) -> f64, coming: &[(Vec<f64>, f64)], work: &[(i64, f64)], service: f64, dice: &mut Dice) -> Moment {
     const TIMES: usize = 1000;
     let week = REVIEW as usize;
-    let usual = (weeks.iter().sum::<f64>() / weeks.len() as f64).max(1e-9);
     let (mut missed, mut short, mut until) = (vec![0usize; YEAR + 1], Vec::with_capacity(TIMES), Vec::with_capacity(TIMES));
     let mut gap: Vec<f64> = Vec::new(); // What is missing at the end of each day.
     for _ in 0..TIMES {
         let here = (lead + late(dice)).max(0.0).ceil() as usize;
-        let shift = f.draw(dice) / usual;
+        let needs = f.daily(weeks, dice);
         let mut come: Vec<(usize, f64)> = coming.iter().map(|(when, left)| (when[dice.pick(when.len())].max(0.0) as usize, *left)).collect();
         come.sort_by_key(|c| c.0);
-        let (mut use_, mut planned, mut got, mut next, mut job, at) = (0.0, 0.0, 0.0, 0, 0, dice.pick(weeks.len()));
+        let (mut use_, mut planned, mut got, mut next, mut job) = (0.0, 0.0, 0.0, 0, 0);
         gap.clear();
         for day in 0..=YEAR + here + week {
             while next < come.len() && come[next].0 <= day { got += come[next].1; next += 1 }
             while job < work.len() && work[job].0 <= day as i64 { planned += work[job].1; job += 1 }
-            use_ += weeks[(at + day / 7) % weeks.len()] * shift / 7.0;
+            use_ += needs(day);
             gap.push(f64::max(use_, planned) - got - stock);
         }
         let most = |from: usize, to: usize| gap[from.min(gap.len() - 1)..to.min(gap.len())].iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -442,9 +530,13 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let moves = |weeks: &[f64]| weeks.len() >= NEW && weeks.iter().any(|x| *x > 0.0);
 
     // Early signals change a forecast only if they made it closer on weeks that they hadn't seen.
+    let held: Vec<(i64, Vec<f64>, usize, Forecast)> = if list(given, "signals").is_empty() && given["other"].is_null() { Vec::new() } else {
+        materials.iter().map(|m| (id(m, "id"), weekly(id(m, "id")))).filter(|m| moves(&m.1)).map(|(mid, weeks)| { let ahead = covers(&sells(mid)); let f = forecast(&weeks, ahead); (mid, weeks, ahead, f) }).collect()
+    };
+    let costs: BTreeMap<i64, f64> = materials.iter().map(|m| (id(m, "id"), num(m, "cost"))).collect();
+    let other = Other::read(given, &held, &|m| costs[&m]);
     let (signals, lifts) = if list(given, "signals").is_empty() { (Vec::new(), BTreeMap::new()) } else {
-        let held: Vec<(i64, Vec<f64>, usize, Forecast)> = materials.iter().map(|m| (id(m, "id"), weekly(id(m, "id")))).filter(|m| moves(&m.1)).map(|(mid, weeks)| { let ahead = covers(&sells(mid)); let f = forecast(&weeks, ahead); (mid, weeks, ahead, f) }).collect();
-        let plain: Vec<Box<dyn Fn(&[f64]) -> f64 + '_>> = held.iter().map(|h| Box::new(|w: &[f64]| h.3.at(w)) as Box<dyn Fn(&[f64]) -> f64 + '_>).collect();
+        let plain: Vec<Box<dyn Fn(&[f64]) -> f64 + '_>> = held.iter().map(|h| Box::new(|w: &[f64]| other.trusted((h.0, w.len(), h.2, 1), 0).map_or_else(|| h.3.at(w), |said| said[0] / h.2 as f64)) as Box<dyn Fn(&[f64]) -> f64 + '_>).collect();
         let targets: Vec<(i64, Target)> = held.iter().zip(&plain).map(|(h, plain)| (h.0, Target { weeks: &h.1, ahead: h.2, plain })).collect();
         let (shown, lifts) = weigh(list(given, "signals"), today, &targets);
         (shown, held.iter().zip(lifts).filter_map(|(h, l)| l.map(|l| (h.0, l))).collect::<BTreeMap<_, _>>())
@@ -463,24 +555,26 @@ pub fn run(given: &Value) -> Result<Value, String> {
         let (there, lift) = (sells(mid), lifts.get(&mid));
         if moves(&weeks) {
             let within = |lead: f64| committed.get(&mid).map_or(0.0, |v| v.iter().filter(|x| (x.0 - today) as f64 <= lead).map(|x| x.1).sum::<f64>());
-            let (f, ahead, ways) = choose(&weeks, &there, &delays, rates, &within, DRAWS, lift.map_or(1.0, |l| l.0), &mut dice);
+            let (f, ahead, ways) = choose(&weeks, &there, &delays, rates, &within, DRAWS, lift.map_or(1.0, |l| l.0), &|ahead| other.trusted((mid, weeks.len(), ahead, GUESSES), 0).cloned(), &mut dice);
             sums.daily = f.week / 7.0 * num(m, "cost");
-            if let Some(off) = f.off { let worth = weeks.iter().sum::<f64>() * num(m, "cost"); sums.wrong = off * worth; sums.total = worth }
+            let offs = other.off.get(&mid).filter(|o| f.other.is_some() && o.1 > 0.0).map(|o| (o.0.map(|x| x / o.1), o.2));
+            if let Some(off) = offs.map(|o| o.0[0]).or(f.off) { let worth = weeks.iter().sum::<f64>() * num(m, "cost"); sums.wrong = off * worth; sums.total = worth }
             out["week"] = json!(f.week);
             if let Some((by, which)) = lift { out["signal"] = json!({"id": signals[*which]["id"], "lift": by}) }
-            out["way"] = json!({"name": WAYS[f.way], "off": f.off, "plain": f.plain, "tested": f.tested, "ahead": ahead});
+            out["way"] = match offs {
+                Some(([off, own, plain], tested)) => json!({"name": "Chronos", "off": off, "own": own, "plain": plain, "tested": tested, "ahead": ahead}),
+                None => json!({"name": WAYS[f.way], "off": f.off, "plain": f.plain, "tested": f.tested, "ahead": ahead}),
+            };
             // Day by day, with deliveries when they are likely to come.
             let level = f.week.max(1e-9);
             let mut ends: Vec<f64> = (0..500).map(|_| {
                 let mut come: Vec<(f64, f64)> = mine.iter().filter(|&&k| !coming[k].never).map(|&k| (coming[k].when[dice.pick(coming[k].when.len())] - today as f64, coming[k].left)).collect();
                 come.sort_by(|a, b| a.0.total_cmp(&b.0));
-                let (mut have, mut at, shift) = (stock, dice.pick(weeks.len()), f.draw(&mut dice) / (weeks.iter().sum::<f64>() / weeks.len() as f64).max(1e-9));
-                let mut next = 0;
+                let (mut have, mut next, needs) = (stock, 0, f.daily(&weeks, &mut dice));
                 for day in 0..182 {
-                    while next < come.len() && come[next].0 <= f64::from(day) { have += come[next].1; next += 1 }
-                    if day % 7 == 0 && day > 0 { at += 1 }
-                    have -= weeks[at % weeks.len()] * shift / 7.0;
-                    if have < 0.0 { return f64::from(day) }
+                    while next < come.len() && come[next].0 <= day as f64 { have += come[next].1; next += 1 }
+                    have -= needs(day);
+                    if have < 0.0 { return day as f64 }
                 }
                 182.0
             }).collect();
@@ -511,7 +605,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
                         let that = today - 7 * (n - t) as i64;
                         let before: Vec<&&Line> = bought.iter().filter(|l| l.day <= that).collect();
                         let asked: Vec<Offer> = there.iter().filter_map(|o| before.iter().filter(|l| l.supplier == o.supplier && l.price > 0.0).max_by_key(|l| (l.day, l.id)).map(|l| Offer { price: l.price, days: (l.due - l.day) as f64, ..*o })).collect();
-                        let (_, _, ways) = choose(&weeks[..t], if asked.is_empty() { &there } else { &asked }, &known(i64::MIN, that), rates, &|_| 0.0, 400, 1.0, &mut dice);
+                        let (_, _, ways) = choose(&weeks[..t], if asked.is_empty() { &there } else { &asked }, &known(i64::MIN, that), rates, &|_| 0.0, 400, 1.0, &|ahead| other.trusted((mid, t, ahead, GUESSES), n - t).cloned(), &mut dice);
                         let Some((_, o, p)) = ways.into_iter().next() else { continue };
                         let mut usual: Vec<f64> = before.iter().map(|l| l.quantity).collect();
                         usual.sort_by(f64::total_cmp);
@@ -590,7 +684,13 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let units = Units::alone(tried.len());
     let less = |pick: &dyn Fn(&([f64; 2], [f64; 2])) -> f64| tried.iter().map(|t| -pick(t)).collect::<Vec<_>>();
     let gain = (tried.len() > 1).then(|| (compare(&less(&|t| t.0[0]), &[less(&|t| t.0[1])], &units, Kind::Amount).remove(0), compare(&less(&|t| t.1[0]), &[less(&|t| t.1[1])], &units, Kind::Amount).remove(0)));
+    // What is still to be asked, each material with its weeks.
+    let mut asks: BTreeMap<i64, Vec<[usize; 3]>> = BTreeMap::new();
+    for (m, weeks, ahead, many) in other.asks.lock().expect("no plan stopped halfway").iter() { asks.entry(*m).or_default().push([*weeks, *ahead, *many]) }
+    let (theirs, own, tested) = other.whole;
     Ok(json!({
+        "asks": asks.iter().map(|(m, of)| json!({"id": m, "weeks": held.iter().find(|h| h.0 == *m).map(|h| &h.1), "of": of})).collect::<Vec<_>>(),
+        "other": (tested > 0).then(|| json!({"used": other.closer.first() == Some(&true), "off": theirs / tested as f64, "own": own / tested as f64, "tested": tested, "materials": other.off.len()})),
         "arriving": arriving, "materials": seen, "signals": signals, "suppliers": suppliers.into_iter().map(|s| s.0).collect::<Vec<_>>(), "trust": delays.trust,
         "waits": waits.iter().map(|(job, due, m, short, from, missing)| json!({"job": job, "due": date(*due), "material": m, "short": short, "lines": from.iter().map(|(k, q)| json!({"line": lines[coming[*k].line].id, "quantity": q})).collect::<Vec<_>>(), "missing": missing,
             "orders": hanging(*job).iter().map(|o| o["order"].clone()).collect::<Vec<_>>(), "money": sum(hanging(*job).iter().map(|o| num(o, "total")))})).collect::<Vec<_>>(),
@@ -628,7 +728,7 @@ mod tests {
         // Bell-shaped weeks that don't depend on each other, and a delivery that is always on time.
         let mut d = Dice(7);
         let weeks: Vec<f64> = (0..156).map(|_| 100.0 + 12.0 * ((0..12).map(|_| d.roll()).sum::<f64>() - 6.0)).collect();
-        let sure = |week: f64| Forecast { week, way: 0, off: None, plain: None, tested: 0, ahead: 4, counts: [0.0; MANY], unsure: 0.0 };
+        let sure = |week: f64| Forecast { week, way: 0, off: None, plain: None, tested: 0, ahead: 4, counts: [0.0; MANY], unsure: 0.0, misses: Vec::new(), other: None };
         let p = plan(&weeks, &sure(100.0), 21.0, &|_| 0.0, (10.0, 1.0, 1.0), (0.95, 0.2, 60.0), 0.0, 4000, &mut Dice(9));
         assert!((p.mean - 400.0).abs() < 5.0 && (p.point - p.books).abs() < 8.0, "{} {}", p.point, p.books);
         assert!((p.eoq - (2.0f64 * 60.0 * 5200.0 / 2.0).sqrt()).abs() < 1e-9);
@@ -709,6 +809,73 @@ mod tests {
         assert_eq!(small, tried(vec![bought(900, 900, 1, 1000, t, t + 7, None)]));
         assert_eq!(small, tried(vec![bought(900, 900, 2, 1000, t, t + 1, None)]));
         assert_eq!(small, tried(vec![]));
+    }
+
+    /// Weeks that jump between two amounts, which no method here foretells, and another forecaster who says `guess(what comes)`.
+    fn beside(guess: &dyn Fn(f64, usize) -> f64) -> (Value, Value, Value) {
+        let mut c = plain(60);
+        let mut d = Dice(5);
+        let weeks: Vec<f64> = (0..60).map(|_| if d.roll() < 0.5 { 4.0 } else { 16.0 }).collect();
+        for (i, u) in c["uses"].as_array_mut().unwrap().iter_mut().enumerate() { u["quantity"] = json!(weeks[59 - i]) }
+        let alone = run(&c).unwrap();
+        c["other"] = json!([]);
+        let first = run(&c).unwrap();
+        let mut said = Vec::new();
+        for one in list(&first, "asks") {
+            let all: Vec<f64> = list(one, "weeks").iter().map(|x| x.as_f64().unwrap()).collect();
+            for ask in list(one, "of") {
+                let [known, ahead, many] = [0, 1, 2].map(|i| ask[i].as_u64().unwrap() as usize);
+                let came = (known..known + ahead).map(|i| all.get(i).copied().unwrap_or(10.0)).sum::<f64>();
+                said.push(json!({"id": one["id"], "weeks": known, "ahead": ahead, "said": vec![guess(came, all.len() - known); many]}));
+            }
+        }
+        c["other"] = json!(said);
+        (alone, first, run(&c).unwrap())
+    }
+
+    #[test]
+    fn another_forecaster_is_believed_only_if_it_was_closer() {
+        let (alone, first, with) = beside(&|came, _| came);
+        // Before it has said anything, the plan is the one without it.
+        assert_eq!((&alone["materials"], &alone["asks"], &alone["other"]), (&first["materials"], &json!([]), &Value::Null));
+        assert!(!list(&first, "asks").is_empty() && first["other"].is_null() && list(&with, "asks").is_empty());
+        let way = &with["materials"][0]["way"];
+        assert_eq!((&with["other"]["used"], &way["name"], &way["off"]), (&json!(true), &json!("Chronos"), &json!(0.0)), "{way}");
+        assert!(num(way, "own") > 0.2);
+        assert_eq!(num(&with["materials"][0], "week"), 10.0);
+        assert_eq!(num(&with["materials"][0]["plan"], "point"), 19.0); // It is sure of ten a week, for two weeks.
+        // One that says far too much is asked, and then left out.
+        let (alone, _, with) = beside(&|came, _| came * 3.0 + 50.0);
+        assert_eq!((&with["other"]["used"], &with["materials"]), (&json!(false), &alone["materials"]));
+    }
+
+    #[test]
+    fn the_past_does_not_know_yet_who_will_be_closer() {
+        let mut d = Dice(5);
+        let weeks: Vec<f64> = (0..60).map(|_| if d.roll() < 0.5 { 4.0 } else { 16.0 }).collect();
+        let held = [(1, weeks.clone(), 2, forecast(&weeks, 2))];
+        // It says what comes, and `wrong` more than that about a stretch that ended so many weeks ago.
+        let closer = |wrong: &dyn Fn(usize) -> f64| {
+            let said: Vec<Value> = (30..=58).map(|t| json!({"id": 1, "weeks": t, "ahead": 2, "said": [weeks[t] + weeks[t + 1] + wrong(58 - t)]})).collect();
+            Other::read(&json!({"other": said}), &held, &|_| 1.0).closer
+        };
+        // Wrong for long, and right of late. It is believed today, and wasn't when the last right one hadn't ended yet.
+        let late = closer(&|ago| if ago < 14 { 0.0 } else { 9.0 });
+        assert_eq!((late[0], late[14]), (true, false));
+        // What ended later than a day changes nothing that was believed on that day.
+        assert_eq!(late[14..], closer(&|ago| if ago < 14 { 500.0 } else { 9.0 })[14..]);
+        assert!(!closer(&|ago| if ago < 14 { 500.0 } else { 9.0 })[0]);
+        // Fewer than eight stretches show nothing.
+        assert_eq!(closer(&|_| 0.0).iter().position(|x| !x), Some(26 - NEW + 1));
+    }
+
+    #[test]
+    fn a_stretch_goes_evenly_and_what_cannot_be_read_is_left_out() {
+        let both = [(2.0, vec![10.0]), (26.0, vec![58.0])];
+        assert_eq!([0.0, 7.0, 14.0, 98.0, 182.0, 364.0].map(|d| until(&both, 0, d)), [0.0, 5.0, 10.0, 34.0, 58.0, 110.0]);
+        let mut c = plain(60);
+        c["other"] = json!([{"id": 1, "weeks": 60, "ahead": 2, "said": [null, -4]}, {"id": 9, "weeks": 1, "ahead": 1, "said": []}]);
+        assert_eq!(run(&c).unwrap()["other"], Value::Null);
     }
 
     #[test]

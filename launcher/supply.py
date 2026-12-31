@@ -23,7 +23,9 @@ MOST = 12  # The more are tried, the more each has to show, so a long list would
 
 
 class Supply:
-    def __init__(self, file, home=None, bases=None):
+    def __init__(self, file, home=None, bases=None, foresight=None):
+        """`foresight` foretells better, if the owner has turned it on. See foresight.py."""
+        self.foresight = foresight
         self.file, self.key, self.said, self.lock = file, None, None, threading.Lock()
         self.kept, self.bases, self.changing = home and home / "signals.json", bases, threading.Lock()
 
@@ -127,18 +129,38 @@ class Supply:
             given = supply.everything(db)
             about, given["signals"] = self.signals(db)
             given["orders"] = [{"order": o["order"], "total": o["total"], "jobs": sorted({job["work_order"] for wait in o["waits"] for job in wait["coming"]})} for o in business.pegged(db) if o["waits"]]
-        asked = json.dumps(given)
-        key = hashlib.sha256((asked + json.dumps(about)).encode()).digest()
+        there = bool(self.foresight and self.foresight.here())
+        key = hashlib.sha256((json.dumps(given) + json.dumps(about) + str(there)).encode()).digest()
         with self.lock:
             if key != self.key:
-                done = subprocess.run([str(ENGINE), "supply"], input=asked, capture_output=True, text=True, timeout=120)
-                said = json.loads(done.stdout or '{"error": "The engine gave no answer."}')
-                if "error" in said:
-                    raise ValueError(said["error"])
+                said = self.planned(given, there)
                 weighed = {s["id"]: s for s in said["signals"]}
                 said["signals"] = [{**one, **weighed.get(one["id"], {})} for one in about]
+                said["offer"] = bool(self.foresight and not there and not self.foresight.fits())
                 self.key, self.said = key, said
             return self.said
+
+    def planned(self, given, there):
+        """The engine's plan. If the owner wants better forecasts, it is made again as soon as they are known."""
+        def run(**more):
+            done = subprocess.run([str(ENGINE), "supply"], input=json.dumps({**given, **more}), capture_output=True, text=True, timeout=120)
+            said = json.loads(done.stdout or '{"error": "The engine gave no answer."}')
+            if "error" in said:
+                raise ValueError(said["error"])
+            return said.pop("asks"), said
+        asks, said = run(**({"other": []} if there else {}))
+        known = self.foresight.known(asks) if asks else None
+        if known:
+            said = run(other=known)[1]
+        elif asks:
+            self.foresight.tell(asks, self.anew)
+        return {**said, "coming": bool(asks and not known)}
+
+    def anew(self, good):
+        with self.lock:
+            self.said = {**self.said, "coming": False}
+            if good:
+                self.key = None
 
     def recall(self, body):
         """What came of a material, or who has something from one delivery or batch."""

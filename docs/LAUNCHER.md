@@ -50,7 +50,7 @@ Mello listens with the speech recognition that comes with the Mac. Say "hear me 
 
 - **Who does what.** The Mac's words show while you speak. The model writes the final text when you stop, and `launcher/named.py` puts your company's own names right. If the model is slow or stops, the Mac's words stand.
 - **A yes.** A change is only confirmed if the Mac heard the yes. A "no" or "stop" counts from either.
-- **What comes.** About 1.1 GB. Each file of the model and each Python package has to match its SHA-256 in `launcher/better.py` and `infra/locks/ears.txt`.
+- **What comes.** About 1.1 GB. Each file of the model and each Python package has to match its SHA-256 in `launcher/better.py` and `infra/locks/models.txt`. About 0.2 GB of it is shared with the better forecasts.
 - **Where it runs.** In a cell without a network, which may write only to an empty folder that goes away with it. It wakes when you begin to speak, which takes about four seconds, so the first sentence can still be the Mac's. After ten quiet minutes it gives its 2 GB of memory back.
 - **How it was tested.** 18 new sentences in the voices of four computer speakers, at speaking speed, each in a quiet room and with the noise of an office. No person's voice was tried yet.
 
@@ -63,6 +63,26 @@ Mello listens with the speech recognition that comes with the Mac. Say "hear me 
 | Short answers such as "yes" and "stop", loud | 18 of 24 | 21 of 24 |
 
 It needs a Mac with Apple silicon and 16 GB of memory, and knows 14 languages. The names of your company were given to both.
+
+### Better forecasts
+
+Mello foretells what each material will need with its own arithmetic. Say "forecast better" and it offers [Chronos-3 mini](https://huggingface.co/amazon/chronos-3-mini), an open model under Apache 2.0. Nothing is downloaded before a yes, and "Remove it" takes everything away again.
+
+- **It has to earn it.** Chronos foretells up to 26 past stretches of each material, each from the weeks before it alone. It makes your forecasts only if it came closer than Mello on them all together. Both numbers are shown.
+- **What it changes.** The level to order at, the day to order and the day a material runs out. Its whole spread of guesses is used, from little to much.
+- **Nobody waits.** Mello's plan is there at once. Chronos takes a few seconds, or about 20 for 2,000 materials, and then the plan is made again. If it stops, Mello's plan stays.
+- **The replay stays honest.** Where the plan is tried on past weeks, Chronos counts only from the day on which it was known to be closer.
+- **What comes.** About 0.3 GB, or 0.1 GB if the better hearing is there. Each file has to match its SHA-256. It runs in a cell without a network and takes about 0.9 GB of memory, which it gives back after ten quiet minutes.
+- **For whom.** The 300 materials that cost you most. Mello foretells the others.
+- **How it was tested.** 50 made-up companies with 16 materials each, whose last weeks were kept back until the end. No real company's history was tried.
+
+| | Mello alone | With Chronos, where it was believed |
+|---|---|---|
+| Usual miss, parts used often | 35.3% | 30.7% |
+| Stock that should last in 95 of 100 cases did in | 94.0 | 96.0 |
+| Stock held for that, in uses of the waiting time | 1.90 | 1.82 |
+
+It was believed in 45 of the 50 companies. The miss was smaller in 35 of them and larger in 10.
 
 ### Without internet
 

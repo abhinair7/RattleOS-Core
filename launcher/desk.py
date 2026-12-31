@@ -73,7 +73,7 @@ from .connections import APPS, Connections, Session, openapi
 from .model_queue import models as inference
 from .policy import PROJECT
 from .workbench import Workbench, replace
-from . import better, bounds, erp, mail, parts, services
+from . import better, bounds, erp, foresight, mail, parts, services
 from .first import First
 from .heads import Heads
 
@@ -173,7 +173,8 @@ class Desk:
         self.health.care = self.care = Care(self.home, self.file, self.bases)
         self.boards = Boards(self.home, self.toolbox.terminal)
         self.scale = Scale(self.home, self.bases.exports, self.toolbox.terminal)
-        self.supply = Supply(self.file, self.home, self.bases)
+        self.foresight = foresight.Foresight(self.links.profile.folder / "tools")
+        self.supply = Supply(self.file, self.home, self.bases, self.foresight)
         self.making = Making(self.file, self.supply)
         self.upkeep = Upkeep(self.file, self.making.engine)
         self.industry = Industry(self)
@@ -343,7 +344,7 @@ class Desk:
 
     def goes_out(self, text):
         """What has to do with other places: signing in to one, or what is sent there."""
-        return self.heads.owner(text) or better.asked(text) or mail.asked(text) or services.asked(text) or erp.asked(text) or self.parts.answer(text) or leaves(self, text)
+        return self.heads.owner(text) or better.asked(text) or foresight.asked(text) or mail.asked(text) or services.asked(text) or erp.asked(text) or self.parts.answer(text) or leaves(self, text)
 
     def signed_in(self):
         """Where this program may go: the places that somebody signed in to, and what they are."""
@@ -1152,6 +1153,7 @@ class Desk:
         self.services.close()
         self.mail.close()
         self.better.close()
+        self.foresight.close()
         if self.child:
             end(self.child)
         self.meter.close()
@@ -1444,7 +1446,7 @@ class Desk:
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
-            "/api/desk/voice": self.ears.hear, "/api/desk/hearing": self.better.do, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/mail": self.mail.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
+            "/api/desk/voice": self.ears.hear, "/api/desk/hearing": self.better.do, "/api/desk/foresight": self.foresight.do, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/mail": self.mail.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or self.talked(body, office.do(self, body)), "/api/desk/pins": self.pins.do,
