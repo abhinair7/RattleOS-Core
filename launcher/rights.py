@@ -1,6 +1,6 @@
 """Who sees what, decided in a sentence by the owner or by whoever looks after IT.
 
-All data here is one context, and a person's Mellobell uses exactly the part of it that is open to them. Whoever looks after IT opens and closes these
+All data here is one context, and a person's Mello uses exactly the part of it that is open to them. Whoever looks after IT opens and closes these
 parts for others. They see nothing more by that, they can't change their own access, and pay, people's files and the whole drawer of documents stay
 with the owner. The Rattle kernel is asked at every change, each one waits for a yes, and all of them are written down with who said it.
 """
@@ -80,7 +80,7 @@ class Rights:
         if kind == "log":
             return self.log()
         if kind == "all":
-            return said(f"{len(all_)} {'person has' if len(all_) == 1 else 'people have'} their own Mellobell here." if all_ else "Nobody but the owner sees anything.", "The owner sees everything.",
+            return said(f"{len(all_)} {'person has' if len(all_) == 1 else 'people have'} their own Mello here." if all_ else "Nobody but the owner sees anything.", "The owner sees everything.",
                         columns=["Who", "Sees"], rows=[[p["name"] + (", decides who sees what" if p.get("lets") else ""), names(self.people.may(p))] for p in all_])
         if kind == "what":
             if len(found := self.named(m["who"])) != 1:

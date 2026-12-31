@@ -1,4 +1,4 @@
-//! The one referee. Everything in RattleOS that compares two things asks here: models, settings, forecasts, search and trained models.
+//! The one referee. Everything in Rattle OS that compares two things asks here: models, settings, forecasts, search and trained models.
 //!
 //! 1. Every contender answers the same questions, and none of them had a part in choosing a contender.
 //! 2. The comparison is made question by question. Hard questions are hard for both, so they don't blur the difference.

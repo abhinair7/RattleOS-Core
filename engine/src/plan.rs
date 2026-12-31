@@ -317,7 +317,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     if new {
         let list: Vec<String> = talk["issues"].as_array().into_iter().flatten().filter_map(|i| all.iter().find(|r| r["id"] == *i)).map(|r| text(r, "issue").to_string()).collect();
         say.push(if list.len() > 1 { format!("I hear {} problems: {}. Let's take them one at a time, beginning with {}.", list.len(), list.join("; "), text(&r, "name").to_lowercase()) } else { format!("So {}.", text(&r, "issue")) });
-        if company { say.push(format!("RattleOS already keeps this in {}, so there is nothing to type in again.", text(&r["company"], "place"))) }
+        if company { say.push(format!("Rattle OS already keeps this in {}, so there is nothing to type in again.", text(&r["company"], "place"))) }
     }
     if took && talk["limits"]["no_typing"] == json!(true) && !company && known["file"] != json!(true) { say.push(format!("Then it has to come from a file or another system. Without {} nothing here can know what is going on, and I'd rather say so than build something that stays empty.", text(&r, "source"))) }
 

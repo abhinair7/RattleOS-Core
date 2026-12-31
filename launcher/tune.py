@@ -367,7 +367,7 @@ class Tune:
     def export(self, _):
         """The last job as a plain file, so that a terminal can repeat it to the letter. A server's key stays here."""
         if not self.job:
-            raise ValueError("Run a test first. The file is made from the last one since Mellobell started, and it goes when a rule or a document changes.")
+            raise ValueError("Run a test first. The file is made from the last one since Mello started, and it goes when a rule or a document changes.")
         self.may([d["id"] for d in self.job["documents"]], False)
         where = self.desk.meter.where
         return {"job": {**self.job, "embed": self.job["embed"] and where(here(self.job["embed"]["model"])), "models": [{**how, **where(m)} for m, how in zip(self.asked, self.job["models"])]}}

@@ -1,6 +1,6 @@
 """How many everyday sentences a model on this computer turns into the right change to the records, with nothing invented.
 
-    python3 ci/everyday.py qwen2.5:7b            this RattleOS
+    python3 ci/everyday.py qwen2.5:7b            this Rattle OS
     python3 ci/everyday.py qwen2.5:7b FOLDER     another one, such as an older release, judged by the same rule
 
 tests/everyday.json holds the sentences and what each asks for. A sentence counts as right if the only kind of change that the
@@ -59,7 +59,7 @@ def whole(want, given, asks, marked, answer):
 
 
 def right(case, calls, marks, answer):
-    """`calls` are the changes that the model asked for, as [name, arguments]. `marks(name, arguments)` gives the fields that RattleOS itself says nobody said."""
+    """`calls` are the changes that the model asked for, as [name, arguments]. `marks(name, arguments)` gives the fields that Rattle OS itself says nobody said."""
     want, asks = case["with"], case.get("ask", [])
     if not calls:  # It may ask before it writes anything.
         return bool(asks) and "?" in answer and all(re.search(ASKS[field], answer.lower()) for field in asks)

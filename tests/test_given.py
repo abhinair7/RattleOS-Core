@@ -168,7 +168,7 @@ class GivenTests(unittest.TestCase):
         self.assertEqual(self.node(code, "tableIn", cases), list(cases.values()))
         self.assertRegex(page, r"if \(tableIn\(all\)\) return handed\(")
         # Whoever asks how a list gets in is given the way in, and nobody else is.
-        asked = {"How do I get my data in?": True, "I have an Excel file": True, "Where can I upload a spreadsheet?": True, "Import csv": True, "how can we bring our customer list into Mellobell?": True, "We have a list price of 40": False,
+        asked = {"How do I get my data in?": True, "I have an Excel file": True, "Where can I upload a spreadsheet?": True, "Import csv": True, "how can we bring our customer list into Mello?": True, "We have a list price of 40": False,
                  "How do I get a loan?": False, "Which file does the build need?": False, "I have a table saw that stops": False}
         self.assertEqual(self.node(re.search(r"const wantsIn = .*", page)[0], "wantsIn", asked), list(asked.values()))
 

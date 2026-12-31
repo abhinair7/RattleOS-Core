@@ -84,7 +84,7 @@ class Machines:
 
 async def answer(machines, method, params):
     if method == "initialize":
-        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "Mellobell factory link", "version": "1"}}
+        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "Mello factory link", "version": "1"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     name, given = params.get("name"), params.get("arguments") or {}

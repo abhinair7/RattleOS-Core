@@ -305,7 +305,7 @@ pub fn read(given: &Value) -> Result<Value, String> {
         }
     }
     packs.remove("");
-    if !packs.is_empty() { found.push(json!({"kind": "packages", "stops": false, "file": "", "line": 0, "quote": "", "say": format!("It installs {}. RattleOS hasn't checked {}.", packs.iter().cloned().collect::<Vec<_>>().join(", "), if packs.len() == 1 { "it" } else { "them" })})) }
+    if !packs.is_empty() { found.push(json!({"kind": "packages", "stops": false, "file": "", "line": 0, "quote": "", "say": format!("It installs {}. Rattle OS hasn't checked {}.", packs.iter().cloned().collect::<Vec<_>>().join(", "), if packs.len() == 1 { "it" } else { "them" })})) }
     found.sort_by_key(|v| v["stops"] != true);
     let print = print.finalize().iter().map(|b| format!("{b:02x}")).collect::<String>();
     Ok(json!({"print": print, "files": files.len(), "verdict": if found.iter().any(|v| v["stops"] == true) { "stop" } else if found.is_empty() { "clear" } else { "look" }, "found": found, "reaches": reach, "installs": packs}))

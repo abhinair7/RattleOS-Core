@@ -1,6 +1,6 @@
 """The owner's mailbox at Outlook, through Microsoft Graph: read, sorted by what needs them, and answered after a yes.
 
-The emails stay at Microsoft. Here they are held in memory only, for as long as Mellobell runs, and nobody but the owner gets to them. What each one needs
+The emails stay at Microsoft. Here they are held in memory only, for as long as Mello runs, and nobody but the owner gets to them. What each one needs
 is worked out in letters.py from the records. Nothing leaves without a press on Send under the very words that go out, and never the same answer twice.
 """
 
@@ -19,7 +19,7 @@ from . import entry, letters
 from .colleagues import count
 from .workbench import replace
 
-# Mellobell's own registration at the maker. It isn't a secret, and it ships with the program. Until there is one, a company can use its own.
+# Mello's own registration at the maker. It isn't a secret, and it ships with the program. Until there is one, a company can use its own.
 MAKERS = {"outlook": {"name": "Outlook", "client": "", "about": "Email of Microsoft 365 and Outlook.com", "graph": "https://graph.microsoft.com/v1.0", "issuer": "https://login.microsoftonline.com",
                       "authorize": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize", "token": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
                       "scopes": ["offline_access", "User.Read", "Mail.Read", "Mail.Send"]}}
@@ -167,7 +167,7 @@ class Mail:
                     self.pass_ = None
                     raise ValueError("Sign in to Outlook again.")
                 if call.status == 403:
-                    raise ValueError("Your company doesn’t allow this yet. Somebody in IT has to approve Mellobell once at Microsoft.")
+                    raise ValueError("Your company doesn’t allow this yet. Somebody in IT has to approve Mello once at Microsoft.")
                 raw = call.check().read(50_000_000)
         except Failed as error:
             raise ValueError(str(error)) from None

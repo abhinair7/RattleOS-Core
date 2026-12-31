@@ -38,7 +38,7 @@ pub fn follow(path: &Path) -> Result<Base, String> {
             let to = Place::read(&moved["server"])?;
             // Putting a backup in place leads from one schema to the next. Nothing on a server may send us anywhere else.
             if base.db.place().is_some_and(|p| *p != Place { schema: p.schema.clone(), user: p.user.clone(), ..to.clone() }) {
-                return Err(format!("The server says that this database is now on {}, port {}. RattleOS doesn't follow that by itself. If it is right, open it from there.", to.host, to.port));
+                return Err(format!("The server says that this database is now on {}, port {}. Rattle OS doesn't follow that by itself. If it is right, open it from there.", to.host, to.port));
             }
             let to = base.db.place().map_or(to.clone(), |p| Place { schema: to.schema.clone(), ..p.clone() });
             base = Base::at(Db::server(&to)?).map_err(|why| if why.contains("about") { "The database isn't on the server any more.".into() } else { why })?;
@@ -258,7 +258,7 @@ fn look(place: &Place) -> Result<Value, String> {
     let word = |sql: &str| db.all(sql, &[]).map(|r| match r.into_iter().next().and_then(|r| r.into_iter().next()) { Some(Cell::Text(t)) => t, Some(Cell::Int(n)) => n.to_string(), _ => String::new() });
     let version = db.about("server_version");
     if version.split('.').next().and_then(|v| v.split_whitespace().next()).and_then(|v| v.parse::<u32>().ok()).is_none_or(|v| v < 12) {
-        return Err(format!("This is PostgreSQL {version}. RattleOS needs version 12 or newer, because older ones round numbers when they send them."));
+        return Err(format!("This is PostgreSQL {version}. Rattle OS needs version 12 or newer, because older ones round numbers when they send them."));
     }
     let mut notes = Vec::new();
     if word("SELECT CAST(has_database_privilege(current_database(), 'CREATE') AS INTEGER)")? != "1" {
@@ -326,7 +326,7 @@ pub fn run(path: &Path, what: &str, given: &Value) -> Option<Result<Value, Strin
         _ => None,
     };
     if what == "move" && Db::file(path, false).and_then(Base::at).is_ok_and(|b| b.held["kept"] == json!(true)) {
-        return Some(Err("RattleOS writes this database itself, so it stays on this computer. A copy can go to a server.".into()));
+        return Some(Err("Rattle OS writes this database itself, so it stays on this computer. A copy can go to a server.".into()));
     }
     Some(match what {
         "where" => home(path),
@@ -444,7 +444,7 @@ fn attach(path: &Path, given: &Value) -> Result<Value, String> {
         return Err("There is a database here already.".into());
     }
     let place = Place::read(&given["server"])?;
-    let there = Base::at(Db::server(&place)?).map_err(|why| if why.contains("about") { "There is no database of RattleOS under this name.".into() } else { why })?;
+    let there = Base::at(Db::server(&place)?).map_err(|why| if why.contains("about") { "There is no database of Rattle OS under this name.".into() } else { why })?;
     if !there.held["draft"].is_null() || !there.held["moved"].is_null() {
         return Err("That one isn't in use.".into());
     }

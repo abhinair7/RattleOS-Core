@@ -2,7 +2,7 @@
 
 The system enforces a cell, not the program in it: Seatbelt on a Mac, and namespaces through bubblewrap on Linux. A cell says
 which folders the program may read, which it may write and whether it may use the network. Everything else that a person keeps
-here is out of its reach: their home folder, other disks, other programs' temporary files and RattleOS's own records and rules.
+here is out of its reach: their home folder, other disks, other programs' temporary files and Rattle OS's own records and rules.
 """
 
 import os
@@ -23,7 +23,7 @@ PRIVATE = ("/Users", "/home", "/root", "/Volumes", "/media", "/mnt", "/private/t
 
 
 def ours(net=False, write=()):
-    """The cell of a server that RattleOS brings along."""
+    """The cell of a server that Rattle OS brings along."""
     here = Path(__file__).resolve().parents[1]
     return {"net": net, "list": [str(here)], "read": [str(here / "apps"), str(here / "infra")], "write": list(write)}
 
@@ -85,7 +85,7 @@ def seatbelt(cell, argv, own):
         hidden = real([*(home / s for s in SECRETS), *cell.get("hide", ())])
         rules += [f"(deny file-read* file-write* {under(hidden)})", f"(deny file-write* {under(real(home / s for s in STARTS))})"]
     else:
-        # A folder that a person opened may hold keys, or even RattleOS itself. Those stay closed.
+        # A folder that a person opened may hold keys, or even Rattle OS itself. Those stay closed.
         whole, hidden = real([cell.get("folder")]), real([*(home / s for s in (*SECRETS, *STARTS)), *cell.get("hide", ())])
         folders = {str(p) for path in {*reads, *writes, *whole} for p in Path(path).parents}
         rules += [f"(deny file-read* {under({*PRIVATE, str(home), *real(cell.get('hide', ()))})})", "(deny file-write*)",

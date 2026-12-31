@@ -24,7 +24,7 @@ OFFERED = [t for block in re.findall(r"const (?:TRIES|MORE) = (.+)|const all = (
 
 # Each kind of answer once. The page has no files, no papers and no other program, and none of these may break because of it.
 ASKED = (
-    ("What am I missing?", "Mill 2"), ("Which records have mistakes?", "need a look"), ("Which product runs out first?", "runs out first"), ("Give me the project code for Docker and Kubernetes", "comes with Mellobell"),
+    ("What am I missing?", "Mill 2"), ("Which records have mistakes?", "need a look"), ("Which product runs out first?", "runs out first"), ("Give me the project code for Docker and Kubernetes", "comes with Mello"),
     ("Do we need Kubernetes?", "Kubernetes"), ("Do we need fine-tuning?", "No."), ("Build a RAG pipeline over our documents", "papers"), ("Which guardrails do we have?", "changed, sent or paid"), ("Make a test set from our records", "questions with known right answers"),
     ("Error: deployment \"shop\" exceeded its progress deadline\nexit code 1", "ready"), ("Check this against our papers: Every tracker is tested for 48 hours.", "no papers"), ("Make a business case", "customers pay sooner"),
     ("Prepare me for a call", "With whom?"), ("What is an ontology for?", "names the things"),

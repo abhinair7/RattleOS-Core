@@ -5,7 +5,7 @@ from .fabric import discover, topology
 
 
 def main():
-    p = argparse.ArgumentParser(description="Read-only RattleOS device inventory")
+    p = argparse.ArgumentParser(description="Read-only Rattle OS device inventory")
     p.add_argument("--kernel", default="bazel-bin/runtime/rattleos_runtime")
     p.add_argument("--minimum-bytes", type=int, default=1)
     opts = p.parse_args()

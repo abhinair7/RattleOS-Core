@@ -42,7 +42,7 @@ def answer(path, method, params, approved=None, veil=False, only=None, away=Fals
     """With `away` the model is on another computer, and nothing was kept here when it started. That can change while it works, so each
     call looks again."""
     if method == "initialize":
-        info = {"name": "Mellobell business apps", "version": "1"}
+        info = {"name": "Mello business apps", "version": "1"}
         return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": info}
     if method == "tools/list":
         return {"tools": list(tools(only))}

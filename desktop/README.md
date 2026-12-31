@@ -1,4 +1,4 @@
-# RattleOS on macOS
+# Rattle OS on macOS
 
 Run these commands from the repository root on macOS 14 or later with the Xcode command line tools, Python 3 and the project's Rust toolchain installed.
 
@@ -24,6 +24,6 @@ Open Workflow Lab to compare a model and its adapter on synthetic profiles. The 
 
 ## Company apps
 
-The first window is RattleOS itself, with everything that it has in a browser: the Assistant, agents, connections and models. The window starts the server, which ends with it, and shows why if that fails. If RattleOS is already open in a browser, the window joins it. The second window is the Engineering studio, and Command-comma opens the native tools and the VM launcher. The server listens on loopback only and hands its key over through an anonymous pipe. The window keeps no key and stays on this address. Other links open in your browser. Company data stays under ~/RattleOS/company.
+The first window is Rattle OS itself, with everything that it has in a browser: the Assistant, agents, connections and models. The window starts the server, which ends with it, and shows why if that fails. If Rattle OS is already open in a browser, the window joins it. The second window is the Engineering studio, and Command-comma opens the native tools and the VM launcher. The server listens on loopback only and hands its key over through an anonymous pipe. The window keeps no key and stays on this address. Other links open in your browser. Company data stays under ~/RattleOS/company.
 
 Run `python3 desktop/test_workspace.py` with the full business launcher present to check it with sample records in a disposable home: access, answers without a model, changes with a yes, and shutdown.

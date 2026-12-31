@@ -1,7 +1,7 @@
 //! Reads building and factory equipment over the network, and can't do anything else with it.
 //!
 //! BACnet/IP, Modbus TCP and MQTT all know commands that open a valve or stop a fan. This file has none of them: the numbers of the
-//! services that write don't occur here, and a test looks at every kind of request that can be built. So whoever controls RattleOS, a
+//! services that write don't occur here, and a test looks at every kind of request that can be built. So whoever controls Rattle OS, a
 //! model included, can't move equipment through it. What a device answers is untrusted. Every length is checked, and an answer that doesn't
 //! fit its question is an error and never a value.
 //!

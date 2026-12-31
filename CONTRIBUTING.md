@@ -1,4 +1,4 @@
-# Changing RattleOS
+# Changing Rattle OS
 
 ```sh
 git clone https://github.com/abhinair7/RattleOS-Core.git

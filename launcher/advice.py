@@ -81,7 +81,7 @@ JOBS = [
             ["Trying a cheaper model first and a stronger one only when needed matched the best single model at up to 98% lower cost.", "frugal"],
             ["Qwen 3.5 9B scores 66.1 on calling tools and the 4B scores 50.3.", "qwen35"],
         ],
-        "tip": "Start with the cheaper model and move up if it gets your tasks wrong. Mellobell still asks you before a change.",
+        "tip": "Start with the cheaper model and move up if it gets your tasks wrong. Mello still asks you before a change.",
     },
     {
         "id": "code",

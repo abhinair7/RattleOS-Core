@@ -1,7 +1,7 @@
 """Does a prompt test tell a better prompt from luck, and does it mark replies as a person would?
 
     python3 ci/prompts.py                 made-up versions whose real quality is known, 300 tests of each kind
-    python3 ci/prompts.py marks [-v]      300 replies with a verdict: how RattleOS marks them, and the usual "contains"
+    python3 ci/prompts.py marks [-v]      300 replies with a verdict: how Rattle OS marks them, and the usual "contains"
     python3 ci/prompts.py qwen2.5:7b      a real model: the same prompt twice, and one with a planted fault
 
 The usual way asks both versions once and takes the one with the higher share of right answers. The cases differ in how hard they are, so
@@ -27,7 +27,7 @@ SETS = {"tuned": "80 replies that the rules were made with", "first": "80 more o
 
 
 def verdict(old, new):
-    """What RattleOS says of two versions, from what each got right."""
+    """What Rattle OS says of two versions, from what each got right."""
     if len(old) < FEW:
         return "unclear"
     said = evals.fair([{"id": i} for i in range(len(old))], [{"name": "old", "answers": [{"right": r} for r in old]}, {"name": "new", "answers": [{"right": r} for r in new]}])
@@ -53,7 +53,7 @@ def one(seed, cases, gain, tries):
     new = [r.random() < share(skill + more, h) for h in hard]
     usual_old, usual_new = old, new
     if tries:
-        # Each change mends about half of the mistakes that were looked at. The usual way looks at all of them, RattleOS shows two thirds.
+        # Each change mends about half of the mistakes that were looked at. The usual way looks at all of them, Rattle OS shows two thirds.
         for _ in range(tries):
             usual_new = [ok or r.random() < .5 for ok in usual_new]
         old, new = [o for o, k in zip(old, kept) if k], [n for n, k in zip(new, kept) if k]
@@ -121,7 +121,7 @@ def real(model):
     print(f"The prompt gets {sum(first)} of {len(first)} right.")
     for title, prompt in (("The same prompt once more", PROMPTS["as it is"]), ("The prompt without the word “order”", PROMPTS["with a fault"])):
         new = run(prompt)
-        print(f"{title}: {sum(new)} of {len(new)} right. RattleOS says: {verdict(first, new)}")
+        print(f"{title}: {sum(new)} of {len(new)} right. Rattle OS says: {verdict(first, new)}")
 
 
 if __name__ == "__main__":

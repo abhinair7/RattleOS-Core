@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-NOBODY = "192.0.2.1"  # Kept for examples, so nobody has it. RattleOS asks its own routes with it and sends nothing.
+NOBODY = "192.0.2.1"  # Kept for examples, so nobody has it. Rattle OS asks its own routes with it and sends nothing.
 LOOKS, GOES = ("socket.getaddrinfo", "socket.gethostbyname", "socket.gethostbyaddr"), ("socket.connect", "socket.sendto", "socket.sendmsg")
 
 

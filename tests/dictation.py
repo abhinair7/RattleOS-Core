@@ -1,4 +1,4 @@
-"""How well dictation writes what was meant: this Mac's own voices speak, RattleOS listens, and the words that differ are counted.
+"""How well dictation writes what was meant: this Mac's own voices speak, Rattle OS listens, and the words that differ are counted.
 
     python3 tests/dictation.py
 

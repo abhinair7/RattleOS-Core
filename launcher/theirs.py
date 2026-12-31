@@ -1,4 +1,4 @@
-"""A company's own database, asked where it is. The rows stay there. Mellobell sends questions that only count and add up, and shows the few rows that need somebody.
+"""A company's own database, asked where it is. The rows stay there. Mello sends questions that only count and add up, and shows the few rows that need somebody.
 
 It opens the database only for reading, twice over: see engine/src/theirs.rs. The password goes into the keychain and never into a file or a pin."""
 

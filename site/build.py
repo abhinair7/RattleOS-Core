@@ -1,4 +1,4 @@
-"""Put the page together that tries Mellobell in a browser.
+"""Put the page together that tries Mello in a browser.
 
     python3 site/build.py FOLDER            the page, the code it runs, and nothing else
     python3 site/build.py FOLDER --python   also fetches Python for the browser, and refuses a file that isn't exactly the one named in python.json

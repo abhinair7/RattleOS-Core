@@ -119,7 +119,7 @@ def keeps_any(path):
         return bool(db.execute("SELECT EXISTS(SELECT 1 FROM main.kept) OR EXISTS(SELECT 1 FROM main.facts WHERE stays=1)").fetchone()[0])
 
 
-# What a person decided about AI is kept in files beside the records, and one of those can be changed without RattleOS. So the change log
+# What a person decided about AI is kept in files beside the records, and one of those can be changed without Rattle OS. So the change log
 # has each rule as well. It can only grow, and each entry holds the one before it, so nobody can quietly put an old rule back.
 AGAIN = {"stopped": "AI may work again.", "leaves": "AI may send something out of this computer again, once a person agrees to it.", "fresh": "A new AI model may work at once again."}
 STARTS = (("AI may do this without asking: ", "AI asks before this again: "), ("AI may not do this: ", "AI may do this again: "))
@@ -144,7 +144,7 @@ def last_rules(db):
 
 def ruled(path, now, by, account=""):
     """Write every rule for AI that isn't as the change log last had it into that log. `now` holds what was decided, as {rule: what it says}.
-    `by` is "person", "rattleos" when a guard did it by itself, or "outside" when nobody did it in RattleOS. Returns the new sentences."""
+    `by` is "person", "rattleos" when a guard did it by itself, or "outside" when nobody did it in Rattle OS. Returns the new sentences."""
     with closing(connect(path)) as db:
         if last_rules(db)[0] == now or not company(db):
             return []
@@ -156,7 +156,7 @@ def ruled(path, now, by, account=""):
                 was, says = held.get(rule), now.get(rule)
                 if was != says:
                     said = says or over(rule, was)
-                    line = said if by != "outside" else f"Changed outside Mellobell: {said}" if any_ else f"Already so when this log began: {said}"
+                    line = said if by != "outside" else f"Changed outside Mello: {said}" if any_ else f"Already so when this log began: {said}"
                     store.note(db, "person", "rule", {"rule": rule, "says": says, "before": was, "by": by if any_ or by != "outside" else "before", "account": account}, line)
                     out.append(line)
         except BaseException:

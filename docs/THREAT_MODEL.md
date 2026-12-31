@@ -16,12 +16,12 @@ The crypto boundary verifies public RSA-PSS-4096 and ECDSA P-256 signatures with
 
 ## Cells
 
-Each connection's program runs in a cell of its own (`infra/cell.py`): Seatbelt on a Mac, and namespaces through bubblewrap on Linux. The cell names what the program may read, what it may write and whether it may use the network. Everything else that a person keeps in their home folder, on other disks or in temporary folders is closed to it, and so are RattleOS's rules, journal and records. The operating system enforces a cell, so the program can't undo it, and its child processes stay inside.
+Each connection's program runs in a cell of its own (`infra/cell.py`): Seatbelt on a Mac, and namespaces through bubblewrap on Linux. The cell names what the program may read, what it may write and whether it may use the network. Everything else that a person keeps in their home folder, on other disks or in temporary folders is closed to it, and so are Rattle OS's rules, journal and records. The operating system enforces a cell, so the program can't undo it, and its child processes stay inside.
 
 - The company's records and documents: their own database files, no network.
 - Files and Git: the folder that a person chose, no network. Keys and login items inside that folder stay closed.
 - Notes: a folder of its own, no network. Web pages, remote servers and APIs: the network, no files. One that works with another computer can't reach servers on this one.
-- A person's own program is held only partly. It keeps the network and the home folder, without keys, browser data, login items and RattleOS's own folders.
+- A person's own program is held only partly. It keeps the network and the home folder, without keys, browser data, login items and Rattle OS's own folders.
 
 `tests/test_cell.py` tries to get out of a cell, and the Security window does the same on the computer it runs on. The Linux cell has not been run in our tests yet, since they ran on a Mac. Without bubblewrap a program on Linux runs without a cell, and the Security window says so. macOS marks `sandbox-exec` as deprecated. It still works in macOS 26, and Apple may remove it.
 
@@ -33,7 +33,7 @@ System programs and libraries stay readable. A cell doesn't limit processor time
 
 It binds AI and what AI uses. It doesn't bind a person, who can still download a model or copy a backup elsewhere, and it is no firewall for other programs on this computer. If its file is damaged, it counts as shut and no model works until a person has looked.
 
-The company's change log holds the state of each rule as it was last seen. RattleOS compares when it starts, before a person changes a rule, and after. A difference that nobody made through RattleOS is written down as such. Someone with this account's rights could change the rule and write the log anew, which the fingerprints on another computer would show. One who changes a rule and changes it back between two looks isn't seen.
+The company's change log holds the state of each rule as it was last seen. Rattle OS compares when it starts, before a person changes a rule, and after. A difference that nobody made through Rattle OS is written down as such. Someone with this account's rights could change the rule and write the log anew, which the fingerprints on another computer would show. One who changes a rule and changes it back between two looks isn't seen.
 
 ## Decisions that can be asked again
 
@@ -81,7 +81,7 @@ What was asked and answered, and what a tool was given, is only in memory, for t
 
 A person can keep a customer or a supplier on this computer. The kernel's `release_data` decides whether a model gets them. For a model elsewhere, the record server then starts with `--veil`: every table that holds such a record is replaced by a view without it, before any operation runs, so it is missing from lists, sums and error messages alike. Windows that show records are no longer sent to such a model, and a question that names a kept record is refused. Such a model never changes anything itself. It proposes, a person decides, and it hears only that they did, since "that name is taken" would already say who is there.
 
-The rule is about the records, their names, addresses and phone numbers. If a person describes a kept customer in other words, or a document or a database of one's own that may leave speaks of them, RattleOS doesn't notice. The numbers of the other records show that one is missing, not which.
+The rule is about the records, their names, addresses and phone numbers. If a person describes a kept customer in other words, or a document or a database of one's own that may leave speaks of them, Rattle OS doesn't notice. The numbers of the other records show that one is missing, not which.
 
 ## Money for cloud models
 

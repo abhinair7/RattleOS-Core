@@ -56,8 +56,8 @@ def of(room):
     return base._replace(name=room.get("who") or base.name or f"{room['name']} colleague", good=base.good or f"What lies in the drawers of {room['name']}")
 
 
-# People talk to one, who asks the others and says what they know in one voice. The product is RattleOS, and this is who answers in it.
-NAME = "Mellobell"
+# People talk to one, who asks the others and says what they know in one voice. The product is Rattle OS, and this is who answers in it.
+NAME = "Mello"
 ONE = f"You are {NAME}, the one whom everybody in this company talks to."
 # How Rattle carries itself, whoever was asked.
 BEARING = ("You have the calm of the person whom others in the field call when it is hard, and the manners to match. A question that is new to you delights you, and it shows. Never talk down to a newcomer. Disagree kindly, with the reason. "

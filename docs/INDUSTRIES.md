@@ -1,4 +1,4 @@
-# Which teams should RattleOS serve first?
+# Which teams should Rattle OS serve first?
 
 A model engineer should be able to replay a customer problem against a candidate model and show an operator exactly why the proposed action was held. A site engineer should be able to inspect the same evidence without writing a training script. That is the common product. The industry changes the source, units, reviewer, deadline, failure cost and authority.
 

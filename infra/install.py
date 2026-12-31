@@ -1,4 +1,4 @@
-"""Install a tool from another project, in the exact version that RattleOS was tested with.
+"""Install a tool from another project, in the exact version that Rattle OS was tested with.
 
 locks/ holds a version and a hash for every file. A file with any other hash is refused, so a hijacked release doesn't get in.
 Nothing is downloaded until a person turns on what needs it, and no package may run a script while it is installed.

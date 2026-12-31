@@ -1,4 +1,4 @@
-"""The first minutes with a company: one question about the work, a few sign-ins and one key, and then Mellobell tries itself before it says that it is ready.
+"""The first minutes with a company: one question about the work, a few sign-ins and one key, and then Mello tries itself before it says that it is ready.
 
 What is offered depends on the work. Nothing is asked twice, and everything can be left out: whoever has none of it hands over a file, or just begins.
 """

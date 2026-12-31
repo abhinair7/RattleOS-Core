@@ -63,7 +63,7 @@ addEventListener('contextmenu', e => {
 
 const knocked = new Set(); let changes, lastIncident, warned, judged, born, agentWaits = 0, flowWaits = 0, atOnce = 0; async function follow() {
   if (!document.hidden && S.company && !document.querySelector('.sheet')) try { const news = await api('/api/desk/changed'), now = JSON.stringify({ ...news, kernel: 0 }); $('closed').hidden = true;
-    // RattleOS was started again, maybe a newer one. The page starts again with it, but never while someone is typing.
+    // Rattle OS was started again, maybe a newer one. The page starts again with it, but never while someone is typing.
     if (born && news.born !== born && !document.activeElement?.value) return location.reload(); born ||= news.born; agentWaits = news.agent; flowWaits = news.flow; if (atOnce !== news.running) { atOnce = news.running; tray(); } if (news.kernel !== judged) { judged = news.kernel; for (const f of [...verdicts]) f(); } if (news.incident && news.incident !== lastIncident) toast('An AI used a decoy and was stopped. Open Security to see which.', true);
     lastIncident = news.incident; for (const id of news.door || []) if (!knocked.has(id)) { knocked.add(id); atDoor(id).catch(e => toast(e.message, true)); }
     if (news.trouble && news.trouble !== warned) toast(news.trouble + ' Open Company data, Backups to try again.', true); warned = news.trouble; if (changes && now !== changes) await refresh(); changes = now; } catch (e) { $('closed').hidden = !e.closed; }
@@ -88,7 +88,7 @@ const TOOLS = Object.fromEntries([
   ['changes', 'Change history', 'Every change to the records, in a log that shows if it was altered', 'audit log hash chain', 'data', 'changes'],
   ['backups', 'Back up and restore', 'Checked copies of the company’s records', 'recovery restore disaster', 'data', 'backups'],
 ].map(([id, name, about, words, app, at]) => [id, { id, name, about, words, go: () => launch(app, at) }]));
-function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company || !n && !atOnce; document.title = n ? `${n} waiting, Mellobell` : 'Mellobell'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
+function tray() { const n = (S.assistant?.cards.filter(c => c.state === 'waiting').length || 0) + agentWaits + flowWaits; $('tray').className = n ? 'waiting' : ''; $('tray').hidden = !S.company || !n && !atOnce; document.title = n ? `${n} waiting, Mello` : 'Mello'; $('tray').replaceChildren(h('span', {}, n ? `${n} waiting for you` : atOnce ? `AI is at work on ${atOnce === 1 ? 'one thing' : `${atOnce} things`}` : 'No AI at work')); $('tray').onclick = () => launch('work'); }
 // The money of the place where this browser is.
 function money5() { const away = { US: 'USD', GB: 'GBP', IN: 'INR', CA: 'CAD', AU: 'AUD' }, here = (navigator.languages || [navigator.language]).map(l => new Intl.Locale(l).region).find(Boolean); return /^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(here || '') ? 'EUR' : away[here] || 'USD'; }
 // A made-up company, to see what it does before anything of one's own is in it.
@@ -96,18 +96,18 @@ async function sample() {
   const all = [...$('hello').querySelectorAll('button')]; all.forEach(b => { b.disabled = true; });
   try { S = await api('/api/desk/start', { name: 'Example company', currency: money5(), tax: '0', sample: true, papers: true }); $('hello').hidden = true; ready(); } catch (e) { all.forEach(b => { b.disabled = false; }); toast(e.message, true); }
 }
-// What anybody sees first is who Mellobell is, and no form. It asks for the rest itself.
+// What anybody sees first is who Mello is, and no form. It asks for the rest itself.
 function hello() {
-  $('hello').replaceChildren(lit(), h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('h1', {}, 'Hello. I’m Mellobell, your new colleague.'),
+  $('hello').replaceChildren(lit(), h('form', { class: 'first', onsubmit: e => e.preventDefault() }, h('h1', {}, 'Hello. I’m Mello, your new colleague.'),
 h('div', { class: 'ends' }, h('button', { class: 'do main', type: 'button', onclick: () => meet() }, 'Talk to me'), h('button', { class: 'plain', type: 'button', onclick: sample }, 'Look at an example')),
     h('p', { class: 'dim' }, 'What you say stays on this computer.'))); $('hello').hidden = false; $('hello').querySelector('.main').focus(); onSticks($('hello'));
 }
 // A browser that was never signed in takes one click. The signed-in page then opens the way it does at every start, and this one follows it.
 function locked() {
-  if ($('lock')) return; const said = h('p', { role: 'status' }, 'This browser hasn’t opened Mellobell before. One click signs it in, and it stays signed in.'), form = h('form', { id: 'lock' }, h('h1', {}, 'Welcome back'), said);
+  if ($('lock')) return; const said = h('p', { role: 'status' }, 'This browser hasn’t opened Mello before. One click signs it in, and it stays signed in.'), form = h('form', { id: 'lock' }, h('h1', {}, 'Welcome back'), said);
   // Only a computer that can't open a browser by itself needs the link.
-  const byHand = () => { const link = h('input', { required: true, autocomplete: 'off', spellcheck: false }); said.textContent = 'Mellobell can’t open a browser on this computer. Its window shows an address. Paste that here once.'; form.append(h('label', {}, 'Address', link), h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Open'))); form.onsubmit = e => { e.preventDefault(); const key = link.value.trim().split('#')[1]; if (!key) return said.textContent = 'Paste the whole address, with the part after #.'; location.hash = key; location.reload(); }; link.focus(); };
-  const go = h('button', { class: 'do main', type: 'button', onclick: async () => { go.disabled = true; const r = await fetch('/api/page', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r?.opened) said.textContent = 'Mellobell is open in your usual browser. You can close this page.'; else { row.remove(); byHand(); } } }, 'Open Mellobell'), row = h('div', { class: 'ends' }, go);
+  const byHand = () => { const link = h('input', { required: true, autocomplete: 'off', spellcheck: false }); said.textContent = 'Mello can’t open a browser on this computer. Its window shows an address. Paste that here once.'; form.append(h('label', {}, 'Address', link), h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Open'))); form.onsubmit = e => { e.preventDefault(); const key = link.value.trim().split('#')[1]; if (!key) return said.textContent = 'Paste the whole address, with the part after #.'; location.hash = key; location.reload(); }; link.focus(); };
+  const go = h('button', { class: 'do main', type: 'button', onclick: async () => { go.disabled = true; const r = await fetch('/api/page', { method: 'POST' }).then(r => r.json()).catch(() => null); if (r?.opened) said.textContent = 'Mello is open in your usual browser. You can close this page.'; else { row.remove(); byHand(); } } }, 'Open Mello'), row = h('div', { class: 'ends' }, go);
   form.append(row); $('hello').replaceChildren(form); $('hello').hidden = false; go.focus();
 }
 addEventListener('paste', e => { if (e.target.closest?.('input,textarea,[contenteditable]') || document.querySelector('.sheet')) return; const text = e.clipboardData?.getData('text') || ''; if (tableIn(text)) { e.preventDefault(); handed({ text }); } });
@@ -123,7 +123,7 @@ addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
   if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('input,textarea,select,.sheet') && !document.querySelector('.sheet')) { const w = last(); if (w) shut(w.id); else if (office.room) walk(null); } });
 // How it looks comes from desktop.json, which people can also edit by hand.
 let look = { theme: 'dark', density: 'compact', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
-// At home there is only Mellobell itself, in white and gold. Every other page has the look that was chosen.
+// At home there is only Mello itself, in white and gold. Every other page has the look that was chosen.
 const dress = () => { const home_ = !trail.length; $('world').dataset.theme = home_ ? 'light' : look.theme; $('light').hidden = home_; };
 function wear() { for (const k of ['theme', 'density']) document.documentElement.dataset[k] = look[k]; $('light').textContent = look.theme === 'dark' ? 'Light' : 'Dark'; dress(); for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
 async function setLook(change) { const { file, error, ...now } = look; look = await api('/api/desk/look', { ...now, ...change }); wear(); if (S.company) for (const w of open.values()) w.update(); }

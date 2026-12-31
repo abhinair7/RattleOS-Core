@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """How well questions are answered that reach across several tables, beside the usual way: a model writes the SQL.
 
-    python3 ci/tables.py                 RattleOS, without any model
+    python3 ci/tables.py                 Rattle OS, without any model
     python3 ci/tables.py -v              and what it understood
-    python3 ci/tables.py qwen2.5:7b      RattleOS, and where it doesn't know a word, the model writes SQL, which RattleOS reads, checks and writes anew
+    python3 ci/tables.py qwen2.5:7b      Rattle OS, and where it doesn't know a word, the model writes SQL, which Rattle OS reads, checks and writes anew
     python3 ci/tables.py usual qwen2.5:7b  the usual way: the same model's SQL is simply run
     python3 ci/tables.py check           mistakes planted in queries that are right, and what becomes of them
     python3 ci/tables.py building …      only one company: building, fresh, third to sixth, or the unseen seventh and eighth
@@ -55,7 +55,7 @@ def same(a, b):
 
 
 def answered(file, question):
-    """What RattleOS answers, as rows, or nothing where it says that it doesn't know a word."""
+    """What Rattle OS answers, as rows, or nothing where it says that it doesn't know a word."""
     [a] = ask(file, {"do": "asked", "question": question, "at": HELD["today"] + "T09:00:00Z"})["answers"][:1] or [None]
     if a is None or a["unknown"]:
         return None, a
@@ -112,7 +112,7 @@ def say(model, request):
 
 
 def asked(file, model, question):
-    """RattleOS by itself where it knows every word, else by the query that a model writes and RattleOS checks."""
+    """Rattle OS by itself where it knows every word, else by the query that a model writes and Rattle OS checks."""
     got, more = answered(file, question)
     if got is not None:
         return got, more, "alone"

@@ -1,8 +1,8 @@
 """All AI work in one place, as a control tower keeps it: what is running, what waits for a person, and what is done.
 
 Nothing here starts anything. It reads what each part of the desktop already knows, so it needs no model and can't disagree with them.
-Each piece of work is written down before it starts. If RattleOS or the computer stops in the middle, it shows as cut off, never as done.
-What it was about isn't written down: those words stay in memory, and go when RattleOS ends.
+Each piece of work is written down before it starts. If Rattle OS or the computer stops in the middle, it shows as cut off, never as done.
+What it was about isn't written down: those words stay in memory, and go when Rattle OS ends.
 """
 
 from contextlib import closing
@@ -172,7 +172,7 @@ class Tower:
         since, out = time.time() - DAY, []
         if self.file.is_file():
             try:
-                with closing(self.open()) as db:  # What another start of RattleOS left running never ended.
+                with closing(self.open()) as db:  # What another start of Rattle OS left running never ended.
                     for row in db.execute("SELECT * FROM work WHERE coalesce(ended, began)>? AND (ended IS NOT NULL OR boot!=?) ORDER BY id DESC LIMIT ?", (since, self.boot, MOST)):
                         out.append({"kind": row["kind"], "who": CALLED[row["kind"]], "what": row["what"] or self.words.get(row["id"], ""), "at": row["ended"] or row["began"], "seconds": row["ended"] and row["ended"] - row["began"], "model": row["model"], "state": row["state"] if row["ended"] else "cut"})
             except sqlite3.Error:

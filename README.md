@@ -1,12 +1,14 @@
-# Mellobell
+# Mello
 
-**You talk to one. Behind it stands somebody for every department and field, who works from your own records, tries to break each guess with exact math, and tells you what to do.**
+**You talk to Mello. Behind it stands somebody for every department and field, who works from your own records, tries to break each guess with exact math, and tells you what to do.**
 
 **[Try it in your browser](https://abhinair7.github.io/RattleOS-Core/).** It has a made-up company. There is nothing to install, and nothing you type leaves the page. [How that works](site/README.md)
 
 ![Somebody asks: What am I missing? The answer names one machine whose runs are cut off far more often, says what to do and what would prove it wrong, and shows four guesses that broke](docs/screens/missing.jpg)
 
-It runs on your computer. No account, no key, no cloud, and most of it needs no AI model at all.
+It runs on your computer. No account, no key, no cloud, and no AI model of another company on board.
+
+**Mello** is the one you talk to. **Mellobell 1.0** is what answers: it reads your question and works from your records with exact math, and it isn’t a large language model. You can add one, on your computer or elsewhere, when you want it. **Rattle OS** is the system that both run on, and it holds every AI to your rules.
 
 ```sh
 git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
@@ -106,7 +108,7 @@ The instinct assumes that one case doesn't lead to the next. Where faults come i
 
 ## Who stands behind it
 
-You talk to Mellobell, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 29 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. Whoever takes on a job stays with it and answers what you ask about it next. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
+You talk to Mello, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 29 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. Whoever takes on a job stays with it and answers what you ask about it next. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
 
 Their notes follow what the top exams of each trade ask for. They are AI and took no exam, and each says what a licensed person has to check and sign. Everything they know is in [`experts/`](experts), in plain text, to read and to correct. No model is needed for the records and the math. With one on your computer, they also answer in their own words.
 

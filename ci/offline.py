@@ -7,7 +7,7 @@
 
 It starts with an empty home and only the programs that every computer has: no Ollama, no Node, no Claude Code. What tries to reach
 another computer is refused and written down with the line of code that did it. Nothing is installed, and the folder is thrown away.
-With a model, a second Ollama starts that macOS itself keeps off the network. RattleOS reaches it by its address alone.
+With a model, a second Ollama starts that macOS itself keeps off the network. Rattle OS reaches it by its address alone.
 """
 
 import argparse
@@ -214,7 +214,7 @@ class Desk:
             status = self.on.poll()
             if status is not None:
                 sys.exit(f"Offline launcher exited before readiness (status {status}).")
-            match = re.search(rf"(?m)^Mellobell is at http://127[.]0[.]0[.]1:{self.port}/#([A-Za-z0-9_-]+)$", self.out.read_text())
+            match = re.search(rf"(?m)^Mello is at http://127[.]0[.]0[.]1:{self.port}/#([A-Za-z0-9_-]+)$", self.out.read_text())
             if match:
                 self.token = match[1]
                 break

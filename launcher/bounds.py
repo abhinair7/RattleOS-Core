@@ -57,7 +57,7 @@ class Bounds:
             return f"{OUT}, and {name} runs elsewhere. Pick a model here, or change that in Permissions."
         if not self.on(model, held):
             if model.get("cloud") and model["id"] not in held["models"]:
-                return f"{name} isn’t part of Mellobell. What you ask it would leave this computer. If you want that, let it in, in Permissions."
+                return f"{name} isn’t part of Mello. What you ask it would leave this computer. If you want that, let it in, in Permissions."
             return f"{name} is turned off. Turn it on in Permissions." if model["id"] in held["models"] else f"{name} is new. It waits until you let it in, in Permissions."
         return None
 
@@ -79,7 +79,7 @@ class Bounds:
             else:
                 raise ValueError("That isn't a rule.")
             if len(held["models"]) > MOST:
-                raise ValueError(f"Mellobell keeps rules for at most {MOST} models.")
+                raise ValueError(f"Mello keeps rules for at most {MOST} models.")
             self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             replace(self.file, held)
             return held["sealed"] > was["sealed"] or held["fresh"] < was["fresh"] or any(self.on(m, was) and not self.on(m, held) for m in models)
@@ -152,7 +152,7 @@ def unasked(c):
 
 
 def decided(desk):
-    """Everything that a person decided about AI here, as {rule: what it says}. What is as RattleOS comes isn't in it."""
+    """Everything that a person decided about AI here, as {rule: what it says}. What is as Rattle OS comes isn't in it."""
     held, out, app = desk.bounds.read(), {}, lambda name: name.capitalize()
     if desk.halted():
         out["stopped"] = "All AI is stopped."

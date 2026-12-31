@@ -41,9 +41,9 @@ class TowerTests(unittest.TestCase):
         self.tower.over(stopped, "stopped")
         self.tower.begin("agents", "Read the letters", "Here", ["d1"])
         self.assertEqual([(d["what"], d["state"]) for d in self.tower.done()], [("Remind late payers", "stopped"), ("Compare two offers", "done")])
-        # RattleOS starts again, and the letters were never finished.
+        # Rattle OS starts again, and the letters were never finished.
         later = Tower(self.desk)
-        # Its words went with the RattleOS that knew them, and none of them were ever on the disk.
+        # Its words went with the Rattle OS that knew them, and none of them were ever on the disk.
         self.assertEqual([d["state"] for d in later.done()], ["cut", "stopped", "done"])
         for word in (b"letters", b"payers", b"offers"):
             self.assertNotIn(word, self.tower.file.read_bytes())

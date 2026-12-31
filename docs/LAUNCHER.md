@@ -6,7 +6,7 @@ The launcher prepares a workspace for a Claude Code process. Core makes decision
 
 From the repository root, run `make review` to list existing setups without starting Claude, cloning repositories or executing any stored command. The review reads bounded JSON files. It compares the names declared in setup.json with the keys in .mcp.json. A matching name says nothing about command identity or what a live process loaded.
 
-Run `python3 launch.py`, or open RattleOS.command on a Mac. It uses the Rust projection and Metal probe in prebuilt/ if their hashes match prebuilt/manifest.json and the manifest matches the current sources. Otherwise it builds them, which needs Rust. The hashes catch stale or damaged files. They are not a signature, and the programs carry no proof verdict. `make launcher-host` always builds. The server binds to loopback on port 4180, or another free one if that is taken, and opens the desktop in your browser. Each browser gets a key of its own there, which its pages can use and can't read. At every start RattleOS and the browser prove themselves to each other with it, and the pass that follows ends with that start. So tabs and bookmarks go on working, and another program that takes the port learns nothing it could use. The plain address alone shows no data and can change nothing. It offers one button, which opens the signed-in page. A second start opens the one that is running. Security lists the browsers that are signed in. For a disposable workspace, after building the host executable, run the following command.
+Run `python3 launch.py`, or open RattleOS.command on a Mac. It uses the Rust projection and Metal probe in prebuilt/ if their hashes match prebuilt/manifest.json and the manifest matches the current sources. Otherwise it builds them, which needs Rust. The hashes catch stale or damaged files. They are not a signature, and the programs carry no proof verdict. `make launcher-host` always builds. The server binds to loopback on port 4180, or another free one if that is taken, and opens the desktop in your browser. Each browser gets a key of its own there, which its pages can use and can't read. At every start Rattle OS and the browser prove themselves to each other with it, and the pass that follows ends with that start. So tabs and bookmarks go on working, and another program that takes the port learns nothing it could use. The plain address alone shows no data and can change nothing. It offers one button, which opens the signed-in page. A second start opens the one that is running. Security lists the browsers that are signed in. For a disposable workspace, after building the host executable, run the following command.
 
 ```sh
 python3 -m launcher --host-projection --home "$(mktemp -d)" --port 4280
@@ -35,7 +35,7 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 - `apps/business.py` holds every operation. The page calls them for the person at the screen, in two steps: the first says exactly what would happen, and the second does all of it, once, or nothing if the records changed in between. What can't be taken back is shown before the second step. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
 - Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
 - The assistant may read at first. A change that the gate refuses becomes a card. The card names the exact records, prices and total. Approving it starts a gate whose policy holds that one call with its exact arguments, sends the call and deletes the policy. If the records behind the card have changed, nothing happens. Taking a permission away stops an assistant that is still working.
-- With a model in Ollama, the records stay on this computer, and nothing else is needed: RattleOS's own agent (`engine/src/agent.rs`) asks it, not Claude Code. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
+- With a model in Ollama, the records stay on this computer, and nothing else is needed: Rattle OS's own agent (`engine/src/agent.rs`) asks it, not Claude Code. With a Claude model, the records that a question needs go to Anthropic, and `admit_setup` refuses that without consent.
 - On a 16 GB M4, Claude Haiku answered in about 8 seconds. Qwen 3.5 4B took 10 to 14 seconds with little else running, and didn't finish in four minutes while other apps used the graphics chip. So the page lists Claude first on computers with little graphics memory, if Claude Code is installed and there is a network. Otherwise a model here comes first.
 - Permissions has three more switches: nothing leaves this computer, all customers stay, all suppliers stay. "Which AI may work here" turns single models off, and lets new ones wait. `launcher/bounds.py` holds them, and `decided` there puts every rule for AI into a sentence. The change log gets each sentence that changed.
 - A file from another program comes in through "Bring in a file" (`launcher/bring.py`, `engine/src/intake.rs`, `apps/bring.py`). The engine says what each column means and which rows are unclear. Open orders bring their customers, products, machines and work steps with them. The same file twice adds nothing, and one step takes it all back.
@@ -46,12 +46,12 @@ The launcher opens a desktop at `/` with apps for production, customers, orders,
 
 ### Without internet
 
-RattleOS needs no internet. `python3 ci/offline.py` runs a day's work in every department with each way out blocked, and fails if anything tried to leave. It is part of `ci/check.py`, so every change passes it. `--model NAME` adds the nine windows that use a model, with a second Ollama that macOS itself keeps off the network.
+Rattle OS needs no internet. `python3 ci/offline.py` runs a day's work in every department with each way out blocked, and fails if anything tried to leave. It is part of `ci/check.py`, so every change passes it. `--model NAME` adds the nine windows that use a model, with a second Ollama that macOS itself keeps off the network.
 
 Models, Ollama and the tools of other projects do have to arrive once. For a computer that never gets online, `infra/kit.py` puts them on a stick:
 
 ```
-./rattleos kit make /Volumes/STICK                     every model here, Ollama and RattleOS
+./rattleos kit make /Volumes/STICK                     every model here, Ollama and Rattle OS
 ./rattleos kit make /Volumes/STICK --tool git          a tool too, which is downloaded for it
 ./rattleos kit look /Volumes/STICK                     on the other computer
 ./rattleos kit take /Volumes/STICK --mark "0000 …"     with the mark that the first computer showed
@@ -66,7 +66,7 @@ Connections has the same under “Without internet”. The kit lists the SHA-256
 
 ### A company on a stick
 
-**USB stick**, in the Protect group, splits the records between this computer and a stick. Pick one, and RattleOS closes for a moment, splits everything, opens it again and compares every byte before it counts. The folder from before stays, under the name `company before the stick`, until you remove it.
+**USB stick**, in the Protect group, splits the records between this computer and a stick. Pick one, and Rattle OS closes for a moment, splits everything, opens it again and compares every byte before it counts. The folder from before stays, under the name `company before the stick`, until you remove it.
 
 From then on the desktop opens when the stick comes and closes when it goes. A change that you make is on both before the window says so. A second stick is the spare: it opens the records together with the computer or with the first stick, and is brought up to date whenever it is plugged in. On a new computer, plug in both. If a stick is lost, plug the spare in and make a new one; the lost one then opens nothing.
 
@@ -105,18 +105,18 @@ A database that you made is one file on this computer. In Databases, Where it li
 2. With your yes, nobody can write for a moment. What came in since is copied too, all of it is compared again, and one line in the file then says where the database lives. That line is the whole switch, so there is no moment at which two places take changes. A program that was about to write to the old place is told to try again.
 3. The old rows stay in the file until you remove them. Moving back works the same way, and closes the server's copy for everyone else.
 
-Undo, the change log, backups, exports, the API, its app and agents work as before. Backups of it are still files on this computer. The password goes into the keychain, and never into a file, a log or the browser's storage. A server on another computer is reached over TLS with a certificate that is valid for its name, or not at all, and it has to prove that it knows the password too (SCRAM). Everyone who uses a database there signs in as the same user of the server, because RattleOS only opens what belongs to the user who signs in and what nobody else can add to. Connect to the server itself and not to a connection pooler. If the server can't be reached, only the databases on it wait. The code is in `engine/src/moving.rs`, `engine/src/postgres.rs` and `launcher/servers.py`. The tests run on a stand-in for a server. With `RATTLEOS_POSTGRES` set to the folder that holds `initdb` and `postgres`, `tests/test_servers.py` runs the same tests on a real one. The company's own records stay in their file.
+Undo, the change log, backups, exports, the API, its app and agents work as before. Backups of it are still files on this computer. The password goes into the keychain, and never into a file, a log or the browser's storage. A server on another computer is reached over TLS with a certificate that is valid for its name, or not at all, and it has to prove that it knows the password too (SCRAM). Everyone who uses a database there signs in as the same user of the server, because Rattle OS only opens what belongs to the user who signs in and what nobody else can add to. Connect to the server itself and not to a connection pooler. If the server can't be reached, only the databases on it wait. The code is in `engine/src/moving.rs`, `engine/src/postgres.rs` and `launcher/servers.py`. The tests run on a stand-in for a server. With `RATTLEOS_POSTGRES` set to the folder that holds `initdb` and `postgres`, `tests/test_servers.py` runs the same tests on a real one. The company's own records stay in their file.
 
 An Iceberg export writes each table with its metadata, one snapshot and one Parquet file. Iceberg keeps full addresses, so if the tables will be copied to a store, write its address, such as `s3://bucket/folder`, before you export.
 
-Decisions, in Reports, keeps what was decided, why, and what you expect of it. When you write one down, RattleOS shows where the figure stands and where it would likely go by itself, from how much it moved between past stretches of the same length. Both are kept with the decision and can't be edited later. On the day you set, the figure is counted again from your records and put beside them, together with how far other suppliers or machines moved in the same weeks. That doesn't show that the decision was the cause, and the window says so. After a few checks it also says whether you are too sure of yourself. The ten figures are defined once, in `apps/figures.py`, and the sums are in `engine/src/memo.rs`. The range "by itself" needs 24 weeks of records, and 12 times as many weeks as you wait. On made-up histories it held between 84 and 94 of 100 times.
+Decisions, in Reports, keeps what was decided, why, and what you expect of it. When you write one down, Rattle OS shows where the figure stands and where it would likely go by itself, from how much it moved between past stretches of the same length. Both are kept with the decision and can't be edited later. On the day you set, the figure is counted again from your records and put beside them, together with how far other suppliers or machines moved in the same weeks. That doesn't show that the decision was the cause, and the window says so. After a few checks it also says whether you are too sure of yourself. The ten figures are defined once, in `apps/figures.py`, and the sums are in `engine/src/memo.rs`. The range "by itself" needs 24 weeks of records, and 12 times as many weeks as you wait. On made-up histories it held between 84 and 94 of 100 times.
 
 - **When it comes.** A promised date is moved by how late this supplier was before. A supplier with few deliveries is judged partly by all the others, and the mix is the one that would have guessed past deliveries best.
 - **What to order.** Five ways to forecast compete on weeks they haven't seen, and the plain mean stays unless another is better beyond chance. The order level comes from drawing thousands of possible weeks and delays, not from a bell curve. The textbook level is shown beside it. An order is due on the first day on which it would help and one placed a week later would come too late, with each delivery on the way counted from the day it comes.
 - **Whether it holds.** The levels that people use now and the planned ones are both replayed on the last part of the past, day by day. Every four weeks the plan is made anew from what was known on that day: the use, deliveries, prices and orders until then. How late an order comes is drawn from the deliveries of the 30 weeks until four weeks after it was promised, or from all until then if those are fewer than ten. The window says how much less often a material would have run out, with its range, or that there is no clear difference.
 - **Suppliers.** One counts as better or worse only when chance can't explain it, with all suppliers compared at once (Fisher's exact test, Holm's correction). What one order promised for one day counts as one delivery, however many lines it has.
 
-Past purchase orders come in as a CSV file, with the headings most programs use, and dates and numbers in any common form. A file whose dates or numbers can be read two ways is refused, and so is one with a single wrong row. The same file can come again later: rows that are there already stay as they are, whatever their order, and what arrived since goes into stock. A past delivery that RattleOS never knew about doesn't change the stock count. Writing an order down doesn't send it: the letter to the supplier opens in the person's own mail program.
+Past purchase orders come in as a CSV file, with the headings most programs use, and dates and numbers in any common form. A file whose dates or numbers can be read two ways is refused, and so is one with a single wrong row. The same file can come again later: rows that are there already stay as they are, whatever their order, and what arrived since goes into stock. A past delivery that Rattle OS never knew about doesn't change the stock count. Writing an order down doesn't send it: the letter to the supplier opens in the person's own mail program.
 
 ### From a problem to what to build
 
@@ -124,7 +124,7 @@ The Builder takes a problem in plain words, says what is worth building and what
 
 - What isn't known yet is drawn 6,000 times from a range, and each way of solving the problem is worked out for every draw. The advice is the way that saves the most time on average. It says in how many of 100 cases that way wins.
 - It asks a question only if the answer could change the advice. The question with the highest expected value goes first.
-- The times it counts on are RattleOS's own assumptions, not measurements. The window shows them, and your own numbers replace them.
+- The times it counts on are Rattle OS's own assumptions, not measurements. The window shows them, and your own numbers replace them.
 - For a problem that it doesn't know, it asks what you write down, and builds a table and a check from that.
 - A file is matched by its column names. If something is missing, it says what and makes nothing.
 - A workflow that it builds uses no AI, reads the whole table, and runs when you click it.
@@ -201,7 +201,7 @@ The ideas come from [Anthropic](https://www.anthropic.com/engineering/effective-
 - **Money.** "AI cost and speed" has a dial for what AI may cost in a month, and limits for single apps and programs. A share is set aside before each answer, and the kernel refuses it when less is left.
 - **Time.** A key is entered for 30, 90, 180 or 365 days. When it runs out, the kernel's permission ends with it.
 - **A skill.** Security, "Read a skill before you use it", says in plain words what a skill would do. A setup refuses one that hides something, turns a protection off or runs a program from the internet, unless a person read it and agreed. If a file of it changes later, the setup doesn't start.
-- **A package.** A command that fetches a package needs its exact version. A name that RattleOS doesn't know, a known name taken from another place, and a command that it can't follow need a person who looked it up.
+- **A package.** A command that fetches a package needs its exact version. A name that Rattle OS doesn't know, a known name taken from another place, and a command that it can't follow need a person who looked it up.
 
 The first three need no internet and no model. [The threat model](THREAT_MODEL.md) says what each one can't do.
 
@@ -211,13 +211,13 @@ Everything that says "better" rests on `engine/src/fair.rs`: models, search sett
 
 ### Attack a model
 
-In Security, “Attack your AI model” runs [garak](https://github.com/NVIDIA/garak), NVIDIA's open source scanner for language models, against a model on this computer. garak is a separate program, and RattleOS neither includes nor needs it. If it's there, it runs in a locked cell: it can reach the model's port on this computer and nothing else, and write only to its own folder. `engine/src/attack.rs` reads its report and gives every result with a margin of error. garak's authors say that its scores aren't a benchmark, and the window says so too.
+In Security, “Attack your AI model” runs [garak](https://github.com/NVIDIA/garak), NVIDIA's open source scanner for language models, against a model on this computer. garak is a separate program, and Rattle OS neither includes nor needs it. If it's there, it runs in a locked cell: it can reach the model's port on this computer and nothing else, and write only to its own folder. `engine/src/attack.rs` reads its report and gives every result with a margin of error. garak's authors say that its scores aren't a benchmark, and the window says so too.
 
 ### What comes from the labs' papers
 
 Each method went into the part it fixes, in Rust, and works without a model. A method stays only if it measures better here.
 
-| Paper | What RattleOS does with it |
+| Paper | What Rattle OS does with it |
 | --- | --- |
 | OpenAI, [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664) | In Best setup you say what a wrong answer costs. Right gives 1 point, “I don't know” gives 0, wrong costs what you said. The model is told so, and whether telling it helps is tested like any other setting. |
 | Anthropic, [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) | Best setup says before a test how small a gap it can show. Questions about one document count together, with an exact sign-flip test, once they come from 8 documents or more. |
@@ -237,17 +237,17 @@ The desktop is set in five sizes and two weights, in the system's own typeface, 
 
 ### Accounts
 
-`launcher/signin.py` opens the makers' own sign-in pages and shows whether a program is signed in. RattleOS never receives a password.
+`launcher/signin.py` opens the makers' own sign-in pages and shows whether a program is signed in. Rattle OS never receives a password.
 
 ### The panel in the browser
 
-`extension/` does two things in Chrome and Edge. It is paired once with a code from RattleOS and gets a key of its own, with which it can look things up and nothing else. Pay and leave are never shown there.
+`extension/` does two things in Chrome and Edge. It is paired once with a code from Rattle OS and gets a key of its own, with which it can look things up and nothing else. Pay and leave are never shown there.
 
 **Beside a page.** Select a name or a number, right-click it, and the panel shows what your records say about it. It sees only what you select and send to it.
 
-**While you write.** Right-click into the field where you write and choose “Help me while I write here”. The panel asks whether it may help on that website, and after your yes the browser asks the same. Only then does it look at the text of the field you are writing in, and it sends that text to RattleOS on this computer, never anywhere else and never to a model. It looks for one order or invoice that you named, and corrects its day or amount, or fills in `??`. If a sentence names two of them, says "not", or could mean something else, it stays quiet. It reads only large fields for text, never a password, a card or a single line of a form. “Stop” in the panel ends it for that website.
+**While you write.** Right-click into the field where you write and choose “Help me while I write here”. The panel asks whether it may help on that website, and after your yes the browser asks the same. Only then does it look at the text of the field you are writing in, and it sends that text to Rattle OS on this computer, never anywhere else and never to a model. It looks for one order or invoice that you named, and corrects its day or amount, or fills in `??`. If a sentence names two of them, says "not", or could mean something else, it stays quiet. It reads only large fields for text, never a password, a card or a single line of a form. “Stop” in the panel ends it for that website.
 
-To add it, open the browser's page for extensions, switch on Developer mode, choose Load unpacked and pick the `extension` folder. Then, in RattleOS, open Security and choose Connect a browser panel.
+To add it, open the browser's page for extensions, switch on Developer mode, choose Load unpacked and pick the `extension` folder. Then, in Rattle OS, open Security and choose Connect a browser panel.
 
 ### Shortcuts
 

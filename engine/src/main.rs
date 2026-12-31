@@ -1,4 +1,4 @@
-//! The RattleOS data engine: databases, their exports and API, models that learn from them, and agents.
+//! The Rattle OS data engine: databases, their exports and API, models that learn from them, and agents.
 //!
 //! `rattleos-engine FILE` reads one JSON request from standard input and prints one JSON answer.
 //! `rattleos-engine scale` says how many copies of a server hold a load. See queue.rs.

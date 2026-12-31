@@ -255,7 +255,7 @@ fn relay(id: u64, line: &mut TcpStream, asked: &Asked, path: &str, asks: &Asks, 
             let bit = bits.recv_timeout(LOOK);
             if cut() {
                 state = "stopped";
-                if !sent { let _ = line.write_all(refusal(503, "RattleOS stopped this call, because what AI may do has changed.", path, asked.origin.as_ref()).as_bytes()); }
+                if !sent { let _ = line.write_all(refusal(503, "Rattle OS stopped this call, because what AI may do has changed.", path, asked.origin.as_ref()).as_bytes()); }
                 break false;
             }
             match bit {

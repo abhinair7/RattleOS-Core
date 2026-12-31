@@ -1,4 +1,4 @@
-"""The accounts that a person's own programs are signed in with. They sign in with their makers, and RattleOS sees no password."""
+"""The accounts that a person's own programs are signed in with. They sign in with their makers, and Rattle OS sees no password."""
 
 import base64
 from concurrent.futures import ThreadPoolExecutor
@@ -62,12 +62,12 @@ def accounts():
 
 
 def sign_in(body):
-    """Open a terminal where the program itself signs in through its maker's page. RattleOS sees no password."""
+    """Open a terminal where the program itself signs in through its maker's page. Rattle OS sees no password."""
     words = SIGN_IN.get(body.get("id"))
     if not words or not shutil.which(words[0]):
         raise ValueError("Install its program first.")
     script = Path(tempfile.mkdtemp(prefix="rattleos-")) / "sign-in.command"
-    script.write_text(f"#!/bin/sh\n{' '.join(words)}\nprintf '\\nYou can close this window and go back to Mellobell.\\n'\n")
+    script.write_text(f"#!/bin/sh\n{' '.join(words)}\nprintf '\\nYou can close this window and go back to Mello.\\n'\n")
     script.chmod(0o700)
     if MAC:
         run("open", "-a", "Terminal", str(script))

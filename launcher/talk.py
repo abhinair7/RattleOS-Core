@@ -1,4 +1,4 @@
-"""What people say to Mellobell about Mellobell itself, and the letter that they ask for first: a reminder to a customer who pays late.
+"""What people say to Mello about Mello itself, and the letter that they ask for first: a reminder to a customer who pays late.
 It needs no model, so it is there at once. A small model took "why so long waiting?" for a question about a customer.
 """
 
@@ -12,10 +12,10 @@ from apps import business
 from . import office
 from .known import listed
 
-# Such a sentence is about Mellobell only if every word of it is one of these. One word more, such as a customer or "order", and it's work.
+# Such a sentence is about Mello only if every word of it is one of these. One word more, such as a customer or "order", and it's work.
 FILL = set("""i im ive me my mean meant you your youre yours u r are is was were am be been it its this that these so such a an the as to of for at on in with and but or just only even still
     now today really actually please hey hi hello ok okay sorry no do does did dont can cant could would will should why how what whats when because get got getting give have had need needs answer answers answering
-    answered reply replying replies respond responding response responses think thinking model ai llm assistant computer mellobell bot thing app chat interacted used tried asked asking again always every time
+    answered reply replying replies respond responding response responses think thinking model ai llm assistant computer mello mellobell bot thing app chat interacted used tried asked asking again always every time
     man bro all here there take takes taking took taken very too much something seem seems make makes me us we like lol""".split())
 SLOW = set("slow slowly slower long longer wait waiting waited lag laggy lagging fast faster quick quicker quickly forever ages speed loading delay seconds minutes".split())
 POOR = set("stupid dumb useless terrible awful garbage trash crap crappy horrible idiot idiotic pathetic nonsense ridiculous silly sucks suck annoying disappointing disappointed bad worst poor".split())
@@ -67,7 +67,7 @@ def itself(desk, s):
     if WHICH.fullmatch(s):
         model = next((m for m in desk.choices()), None)
         where = "" if not model else " on this computer" if model["place"] == "here" else " on your own server" if model["place"] == "server" else ", which isn’t on this computer"
-        return "I’m Mellobell. What your records hold, I answer myself. " + (f"For the rest I ask {model['label']}{where}." if model else "No model is set up for the rest.")
+        return "I’m Mello. What your records hold, Mellobell 1.0 answers here on this computer. " + (f"For the rest I ask {model['label']}{where}." if model else "No model is set up for the rest.")
     trade = re.search(r"\ban? (?:ai|model|llm|bot|assistant|chat|app|answer)\b", s) and not words & {"you", "your", "youre", "u"}
     if trade or not words <= FILL | SLOW | POOR:  # "How fast does an AI answer?" is a question of the trade. "You, as a model" isn't.
         return None

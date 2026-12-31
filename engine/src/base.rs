@@ -260,7 +260,7 @@ impl Base {
             return Err("There is a database here already.".into());
         }
         let mut base = Base::build(Db::file(path, true)?, title, tables);
-        if given["kept"] == json!(true) { base.held["kept"] = json!(true) } // RattleOS writes this one itself, so nobody else does.
+        if given["kept"] == json!(true) { base.held["kept"] = json!(true) } // Rattle OS writes this one itself, so nobody else does.
         base.db.first(|| {
             base.lay()?;
             base.note(given, "create", &json!({"name": base.name}), "Created")
@@ -391,7 +391,7 @@ impl Base {
         let (filter, values) = self.filter(t, given)?;
         // Texts are put in order by their letters' numbers in both places, or a page would change when the database moves.
         let sort = t.columns.iter().find(|c| given["sort"] == json!(c.name)).map_or(t.id(), |c| c.at() + if c.sql(true) == "TEXT" { self.db.says("", " COLLATE \"C\"") } else { "" });
-        let (id, mine) = (t.id(), self.held["kept"] == json!(true)); // In a list that RattleOS writes itself, the newest is what somebody looks for.
+        let (id, mine) = (t.id(), self.held["kept"] == json!(true)); // In a list that Rattle OS writes itself, the newest is what somebody looks for.
         let way = if given["down"] == json!(true) || mine && sort == id { "DESC" } else { "ASC" };
         let last = if mine { format!("{id} DESC") } else { id.clone() };
         // Nothing is as good as "no" to whoever sorts by a yes or no, so the empty ones stand next to it.
@@ -771,7 +771,7 @@ impl Base {
     }
 
     pub fn change(&mut self, given: &Value) -> Result<Value, String> {
-        if self.held["kept"] == json!(true) { return Err(format!("RattleOS writes {} itself, so nothing in it can be changed by hand.", self.name)) }
+        if self.held["kept"] == json!(true) { return Err(format!("Rattle OS writes {} itself, so nothing in it can be changed by hand.", self.name)) }
         let base = &*self;
         match word(given, "do")? {
             "add" => {

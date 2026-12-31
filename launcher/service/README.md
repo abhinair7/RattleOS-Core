@@ -1,6 +1,6 @@
 # A small AI service
 
-Mellobell put this folder together, with only the files that your request needs. What is yours lies in `company/`, where there is such a folder: your papers, and questions whose right answers are known. **That is data of your company, so keep it on this computer until you decided where it may go.**
+Mello put this folder together, with only the files that your request needs. What is yours lies in `company/`, where there is such a folder: your papers, and questions whose right answers are known. **That is data of your company, so keep it on this computer until you decided where it may go.**
 
 ```
 pip install poetry && poetry install                                                # what it needs. Larger libraries are in groups: poetry install --with NAME

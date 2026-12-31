@@ -221,7 +221,7 @@ OPERATIONS = {
                         "unit": field("string", "What the numbers count, if it isn't one of the figures"), "sure": field("integer", "How sure, from 50 to 99 of 100. 80 if left out")}, ["title", "why", "weeks"]),
     "check_decision": (check_decision, True, "Check a decision", "Put what came beside what was expected, and say what happens now.",
                        {"decision": field("integer", "The decision's number"), "verdict": field("string", "What happens now", enum=list(VERDICTS)), "learned": field("string", "What was learned"),
-                        "came": field("number", "What came, if Mellobell doesn't count it itself")}, ["decision", "verdict"]),
+                        "came": field("number", "What came, if Mello doesn't count it itself")}, ["decision", "verdict"]),
 }
 LINES = {
     "write_decision": {"title": "Decision", "why": "Why", "weeks": "Checked on", "instead": "What else was possible", "expects": "Expected in words", "figure": "Measured by", "about": "Measured by", "low": "Expected", "high": "Expected", "unit": "Measured by", "sure": "How sure"},

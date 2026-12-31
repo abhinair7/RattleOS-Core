@@ -52,7 +52,7 @@ class Decoys:
     # Where they lie
 
     def lay(self):
-        """The one in RattleOS's own folder. Only something that broke in reads there."""
+        """The one in Rattle OS's own folder. Only something that broke in reads there."""
         if self.home and self.home.is_dir():
             write(self.home / DESKTOP, f"# RattleOS desktop\nX-Token: {self.key('Desktop key')}\n")
 

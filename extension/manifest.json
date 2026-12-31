@@ -1,10 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "Mellobell",
+  "name": "Mello",
   "version": "0.2.0",
   "minimum_chrome_version": "116",
   "description": "Ask your company from any page. Select a name or a number, and see what your own records say. It can help while you write, on sites that you allow. Nothing leaves this computer.",
-  "action": {"default_title": "Ask Mellobell"},
+  "action": {"default_title": "Ask Mello"},
   "permissions": ["sidePanel", "contextMenus", "storage", "scripting"],
   "host_permissions": ["http://127.0.0.1/*"],
   "optional_host_permissions": ["https://*/*", "http://*/*"],

@@ -198,7 +198,7 @@ def works(desk, more=True):
     ]))
 
 
-# What was tested when RattleOS started
+# What was tested when Rattle OS started
 
 def view(desk, health):
     """One line for each part, with what its test found just now. The worst finding of a part is the one that is told."""

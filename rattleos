@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The RattleOS command line. The desktop's Terminal runs these same commands."""
+"""The Rattle OS command line. The desktop's Terminal runs these same commands."""
 
 import argparse
 from contextlib import closing
@@ -135,7 +135,7 @@ def do_ask(o):
     from launcher.documents import Documents
     home = o.home / "company"
     if not (home / "company.sqlite").is_file():
-        raise ValueError("There are no records yet. Start RattleOS and set up your company first.")
+        raise ValueError("There are no records yet. Start Rattle OS and set up your company first.")
     said = ask.everywhere(home / "company.sqlite", lambda text: Documents(home, policy(), None).answer({"text": text})["near"], " ".join(o.question))
     lines = [f"“{was}” was read as “{read}”." for was, read in said["read"]]
     for a in said["records"]:
@@ -440,7 +440,7 @@ def main(words=None):
     which.add_argument("--check", action="store_true", help="check the records and the change log")
     which.add_argument("--restore", metavar="NAME")
     add("health", do_health, "Check the system and the records. Exits 1 if something is broken, for your own monitoring")
-    s = add("kit", do_kit, "Carry RattleOS, Ollama, models and AI tools to a computer without internet")
+    s = add("kit", do_kit, "Carry Rattle OS, Ollama, models and AI tools to a computer without internet")
     s.add_argument("what", choices=("make", "look", "take"))
     s.add_argument("folder", help="the stick, such as /Volumes/STICK")
     s.add_argument("--model", action="append", help="a model on this computer, repeat for more, defaults to all of them")

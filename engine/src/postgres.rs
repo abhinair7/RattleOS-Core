@@ -95,7 +95,7 @@ impl Wire {
     fn to(place: &Place, tunnel: Option<&str>) -> Result<Wire, String> {
         let gone = |e: std::io::Error| format!("No PostgreSQL answers on {}, port {}. {}.", place.host, place.port, e.to_string().split(" (os").next().unwrap_or(""));
         let wire = if let Some(path) = tunnel {
-            Wire::Here(UnixStream::connect(path).map_err(|_| "The encrypted way to the server is closed. Open RattleOS and try again.")?)
+            Wire::Here(UnixStream::connect(path).map_err(|_| "The encrypted way to the server is closed. Open Rattle OS and try again.")?)
         } else if place.host.starts_with('/') {
             Wire::Here(UnixStream::connect(format!("{}/.s.PGSQL.{}", place.host, place.port)).map_err(gone)?)
         } else if ["localhost", "127.0.0.1", "::1"].contains(&place.host.as_str()) {
@@ -109,7 +109,7 @@ impl Wire {
             }
             Wire::Net(found.ok_or_else(|| last.map_or_else(|| format!("{} isn't this computer.", place.host), gone))?)
         } else {
-            return Err("A server on another computer is reached only through the encrypted way that RattleOS opens.".into());
+            return Err("A server on another computer is reached only through the encrypted way that Rattle OS opens.".into());
         };
         let set = match &wire {
             Wire::Net(s) => s.set_nodelay(true).and_then(|()| s.set_read_timeout(Some(WAIT))).and_then(|()| s.set_write_timeout(Some(WAIT))),
@@ -345,7 +345,7 @@ impl Postgres {
             }
         }
         let known = KNOWN.lock().unwrap_or_else(|e| e.into_inner()).get(&place.server()).cloned();
-        let (password, tunnel) = known.ok_or_else(|| format!("RattleOS isn't signed in to {}. Enter the password again under Where it lives.", place.host))?;
+        let (password, tunnel) = known.ok_or_else(|| format!("Rattle OS isn't signed in to {}. Enter the password again under Where it lives.", place.host))?;
         Postgres::start(Wire::to(place, tunnel.as_deref())?, place, password.as_deref(), &nonce()?)
     }
 
@@ -363,7 +363,7 @@ impl Postgres {
         let mut me = Postgres { wire: BufReader::with_capacity(1 << 16, wire), out: Vec::new(), state: 0, broken: false, about: BTreeMap::new(), asked: false };
         let mut body = 196_608i32.to_be_bytes().to_vec();
         let reads: &[(&str, &str)] = if place.reads { &[("default_transaction_read_only", "on"), ("statement_timeout", "30000")] } else { &[] };
-        for (key, value) in [("user", place.user.as_str()), ("database", &place.database), ("client_encoding", "UTF8"), ("DateStyle", "ISO, YMD"), ("application_name", if place.reads { "Mellobell" } else { "RattleOS" }),
+        for (key, value) in [("user", place.user.as_str()), ("database", &place.database), ("client_encoding", "UTF8"), ("DateStyle", "ISO, YMD"), ("application_name", if place.reads { "Mello" } else { "RattleOS" }),
             ("search_path", "pg_catalog"), ("synchronous_commit", "on"), ("lock_timeout", "10000"), ("idle_in_transaction_session_timeout", "60000")].iter().chain(reads).copied() {
             for part in [key, value] {
                 body.extend_from_slice(part.as_bytes());
@@ -390,7 +390,7 @@ impl Postgres {
                     (10, Some(word)) => {
                         me.asked = true;
                         if !body[4..].split(|b| *b == 0).any(|m| m == b"SCRAM-SHA-256") {
-                            return Err("The server doesn't offer SCRAM-SHA-256, the only way to sign in that RattleOS uses.".into());
+                            return Err("The server doesn't offer SCRAM-SHA-256, the only way to sign in that Rattle OS uses.".into());
                         }
                         let p = Proof::new(word, nonce);
                         let first = p.first();
@@ -427,7 +427,7 @@ impl Postgres {
         if !place.schema.is_empty() {
             let (found, _) = me.ask(STRANGE, &[&[Cell::Text(place.schema.clone())]])?;
             if found != [[Cell::Int(0)]] {
-                return Err(format!("{} on {} belongs to another user of the server, or someone else can change what is in it. RattleOS doesn't open it, because it could do things with your rights. Sign in as the user that it belongs to.", place.schema, place.host));
+                return Err(format!("{} on {} belongs to another user of the server, or someone else can change what is in it. Rattle OS doesn't open it, because it could do things with your rights. Sign in as the user that it belongs to.", place.schema, place.host));
             }
             me.ask(&format!("SET search_path TO \"{}\", pg_catalog", place.schema), &[&[]])?;
         }

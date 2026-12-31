@@ -1,11 +1,11 @@
 # Questions across linked tables
 
-"Which customers have a load booked from today on, and still no driver?" needs three tables. RattleOS finds how the tables belong together, writes the query, checks it, runs it, and shows the answer with its SQL and a map of the tables that it went through. It only ever reads.
+"Which customers have a load booked from today on, and still no driver?" needs three tables. Rattle OS finds how the tables belong together, writes the query, checks it, runs it, and shows the answer with its SQL and a map of the tables that it went through. It only ever reads.
 
 ## Two ways to an answer
 
 1. **Without a model.** The engine reads the question itself (`engine/src/own.rs`, `engine/src/tied.rs`). It answers plain wordings in a tenth of a second, and nothing at all while a word in the question means nothing to it.
-2. **With a model**, also one on this computer. The model writes one SELECT. RattleOS doesn't run that text. It reads the query (`engine/src/query.rs`), looks up every table and column, holds it against the question, and writes the statement anew. What doesn't fit goes back to the model with the reason, at most three times.
+2. **With a model**, also one on this computer. The model writes one SELECT. Rattle OS doesn't run that text. It reads the query (`engine/src/query.rs`), looks up every table and column, holds it against the question, and writes the statement anew. What doesn't fit goes back to the model with the reason, at most three times.
 
 What is checked before anything runs:
 
@@ -20,7 +20,7 @@ A person can keep a single column away from every AI. A model then doesn't learn
 
 ## Mistakes planted on purpose
 
-144 right queries for six made-up companies, written by hand. A program puts one mistake at a time into them, and RattleOS reads them as if a model had written them.
+144 right queries for six made-up companies, written by hand. A program puts one mistake at a time into them, and Rattle OS reads them as if a model had written them.
 
 | The mistake | Planted | Put right | Sent back with the reason | Let through, with the unused word named | Let through |
 | --- | --- | --- | --- | --- | --- |
@@ -45,14 +45,14 @@ Made-up companies with linked tables, 24 questions that can be answered and 8 th
 
 | Company | Way | Right | Not answered | Wrong | Refused, of 8 without an answer | A question takes |
 | --- | --- | --- | --- | --- | --- | --- |
-| Equipment rental | RattleOS | **11 of 24** | 0 | 13 | 7 | 41 s |
+| Equipment rental | Rattle OS | **11 of 24** | 0 | 13 | 7 | 41 s |
 | | Usual way | 5 of 24 | 2 | 17 | 8 | 13 s |
-| Staffing agency | RattleOS | **8 of 24** | 0 | 16 | 7 | 105 s |
+| Staffing agency | Rattle OS | **8 of 24** | 0 | 16 | 7 | 105 s |
 | | Usual way | 5 of 24 | 0 | 19 | 8 | 29 s |
 
-Together 19 of 48 against 10 of 48. That is better, and it isn't good: **with a model this small, most answers to hard questions about tables that it has never seen are wrong.** So the SQL and the map always stand beside the answer, and words of the question that nothing in the query stands for are named. They were named beside 21 of the 31 wrong answers, and also beside 13 of the 19 right ones. RattleOS takes three times as long, because it sends queries back. A larger model hasn't been tried here.
+Together 19 of 48 against 10 of 48. That is better, and it isn't good: **with a model this small, most answers to hard questions about tables that it has never seen are wrong.** So the SQL and the map always stand beside the answer, and words of the question that nothing in the query stands for are named. They were named beside 21 of the 31 wrong answers, and also beside 13 of the 19 right ones. Rattle OS takes three times as long, because it sends queries back. A larger model hasn't been tried here.
 
-Without a model, RattleOS answered 1 of these 48 right and 2 wrong, and said of the others that it can't.
+Without a model, Rattle OS answered 1 of these 48 right and 2 wrong, and said of the others that it can't.
 
 The columns that hold one of a few choices were loaded as plain text, since the files gave no list of them.
 
@@ -60,7 +60,7 @@ The columns that hold one of a few choices were loaded as plain text, since the 
 
 These numbers are first runs of the version of that day, or later ones. They say what helped, and they are no proof.
 
-| Company | Without a model, first run | Without a model, now | Usual way with the model | RattleOS with the model |
+| Company | Without a model, first run | Without a model, now | Usual way with the model | Rattle OS with the model |
 | --- | --- | --- | --- | --- |
 | Shops | 17 right, 6 wrong | 23 right, 0 wrong | | |
 | Trucking | 3 right, 4 wrong | 8 right, 0 wrong | 7 right, 14 wrong | 20 right, 4 wrong |

@@ -1,4 +1,4 @@
-/* Opens the company: Python with the code of RattleOS, and the engine's question reader. worker.js uses it in a browser, and try.mjs before anything is published. */
+/* Opens the company: Python with the code of Rattle OS, and the engine's question reader. worker.js uses it in a browser, and try.mjs before anything is published. */
 export async function open(python, code, reader) {
   let e; const fresh = () => { e = new WebAssembly.Instance(reader, {}).exports; }; fresh();
   const engine = text => {

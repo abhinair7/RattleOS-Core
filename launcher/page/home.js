@@ -26,13 +26,13 @@ function home() {
   const speak_ = talk.dot = h('button', { type: 'button', id: 'dot', 'aria-label': 'Speak', title: 'Speak, or hold the space bar', onpointerdown: e => e.preventDefault(), onclick: () => { need.focus(); if (hear.why) return toast(hear.why, true); hear.on ? finish() : listen(); } }, lit(Object.assign(document.createElement('canvas'), { className: 'small' })));
   // The day comes first, as a person would say it. The field to ask in stands below it.
   talk.today = h('section', { id: 'today', hidden: true });
-  talk.who = h('header', { id: 'who' }); talk.rest = h('nav', { id: 'index', 'aria-label': 'What Mellobell tested' }); talk.ahead = h('section', { id: 'ahead', hidden: true });
+  talk.who = h('header', { id: 'who' }); talk.rest = h('nav', { id: 'index', 'aria-label': 'What Mello tested' }); talk.ahead = h('section', { id: 'ahead', hidden: true });
   talk.door = h('button', { type: 'button', class: 'plain', id: 'door', onclick: () => { if (here()) return walk(null); office.open = !office.open; paintOffice(); index(); } });
   talk.around = h('nav', { class: 'around', 'aria-label': 'What else needs somebody' }); deep($('office'));
   $('front').replaceChildren(lit(Object.assign(document.createElement('canvas'), { id: 'sky' })), speak_, talk.around, talk.who, talk.today, talk.ahead, talk.rest, talk.turns, h('form', { onsubmit: e => { e.preventDefault(); const near = near4(), text = need.value.trim(), one = near[talk.at] || !roomNamed(text) && near.find(r => r.name.toLowerCase() === text.toLowerCase()); if (!text) return; if (one) { need.value = ''; under(); return one.go(); } tell(need.whole?.line === text ? need.whole.all : text); } }, need, h('button', { type: 'button', class: 'hand', 'aria-label': 'Choose a file', title: 'Choose a file, or drop it here', onclick: chooseList }, '+')), h('div', { id: 'under', role: 'listbox', 'aria-label': 'What fits' }), talk.door); ahead();
   under(); index(); if (document.body.classList.contains('bare') && document.activeElement === document.body) need.focus({ preventScroll: true }); setInterval(() => { if (!document.hidden && document.body.classList.contains('bare')) { index(); if (pins.all.length) pins.load(); } }, 30000);
 }
-// What was tested when RattleOS started, and is tested again while it runs. Only what needs a person has a colour.
+// What was tested when Rattle OS started, and is tested again while it runs. Only what needs a person has a colour.
 // The first time on a day it says good morning.
 let hailed = null; const hail = () => { if (hailed === null) { const day_ = new Date().toDateString(), hour = new Date().getHours(); hailed = localStorage.getItem('met') === day_ ? '' : `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. `; localStorage.setItem('met', day_); } return hailed; };
 async function index() {
@@ -53,7 +53,7 @@ function settle() { talk.crew = talk.with = talk.job = talk.lean = null; clearIn
 const TABS = ['\t', ';', ',', '|'], tableIn = text => { const lines = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 5); return [0, 1].some(from => { const [head, ...rest] = lines.slice(from); return rest.length > 0 && TABS.some(m => { const n = head.split(m).length; return n > (m === ',' ? 2 : 1) && rest.every(l => l.split(m).length >= n); }); }); };
 const chooseList = () => pickSheet(handed);
 // Somebody who asks how a list gets in is given the way in.
-const wantsIn = text => /^(?:(?:how|where) (?:do|can|should|could) (?:i|we) (?:get|bring|put|import|upload|add|load|open|send|give)|can (?:i|we) (?:bring|import|upload|add|load|open|give)|(?:i|we) (?:have|got|want to (?:import|upload|load|bring in))|(?:import|upload|load|open|read|bring in)) (?:you )?(?:(?:my|our|a|an|some|the|this) )?(?:\w+ )?(?:data|excel|csv|spreadsheet|list|file|table)s?(?: (?:file|sheet|list)s?)?(?: (?:in|into|to|here|mellobell|this|it))*[ .?!]*$/i.test(text.trim());
+const wantsIn = text => /^(?:(?:how|where) (?:do|can|should|could) (?:i|we) (?:get|bring|put|import|upload|add|load|open|send|give)|can (?:i|we) (?:bring|import|upload|add|load|open|give)|(?:i|we) (?:have|got|want to (?:import|upload|load|bring in))|(?:import|upload|load|open|read|bring in)) (?:you )?(?:(?:my|our|a|an|some|the|this) )?(?:\w+ )?(?:data|excel|csv|spreadsheet|list|file|table)s?(?: (?:file|sheet|list)s?)?(?: (?:in|into|to|here|mello|mellobell|this|it))*[ .?!]*$/i.test(text.trim());
 // A company to put it into, and an empty stage to say it on.
 async function cleared(name) {
   try { if (!S.company) { S = await api('/api/desk/start', { name: 'My company', currency: money5(), tax: '0', sample: false }); $('hello').hidden = true; await ready(); } } catch (e) { toast(e.message, true); return null; }
@@ -106,7 +106,7 @@ async function theirs(from = {}) {
   };
   if (/:\/\/[^:@/]+:[^@]+@/.test(from.address || '')) look(from); else form(from);
 }
-// From the example to a company of one's own. Mellobell starts anew for it, so the page waits until it answers.
+// From the example to a company of one's own. Mello starts anew for it, so the page waits until it answers.
 async function ownNow() {
   await api('/api/desk/own', {}); let gone = false; for (let n = 0; n < 80 && !gone; n++) { await new Promise(r => setTimeout(r, 250)); try { const now = await api('/api/desk'); gone = !now.company; } catch { /* It is starting. */ } }
   if (!gone) throw Error('I couldn’t make room for your own company. The example is as it was. Try it again.');
@@ -195,7 +195,7 @@ function credit(root, ids, drawer) {
 async function escort(text, root) {
   const to = await api('/api/desk/office', { do: 'where', text, room: at_() }).catch(() => null), ids = to?.room ? [to.room] : to?.also || []; credit(root, ids, to?.drawer); if (ids.length > 1) talk.room = `team:${ids.join(',')}`;
 }
-// Somebody gets their own Mellobell. The link is shown once, and works once.
+// Somebody gets their own Mello. The link is shown once, and works once.
 function theirOwn(act) {
   const ends = h('div', { class: 'ends' }, button(act.label, oops(async () => {
     const r = await api(act.path, act.body); if (!r.link) return ends.replaceWith(h('p', {}, r.say)); ends.replaceWith(h('p', {}, `${r.name.split(' ')[0]} can come in with this link. It works once, on this computer, for 15 minutes. After that they type their name at 127.0.0.1:${new URL(r.link).port}, and you let them in.`), h('div', { class: 'ends' }, button('Copy the link', oops(async () => { await navigator.clipboard.writeText(r.link); toast('Copied.'); }), 'main'), h('a', { href: r.link, target: '_blank', rel: 'noopener' }, 'Open it here')));

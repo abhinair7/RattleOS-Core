@@ -1,4 +1,4 @@
-"""What companies look for in people, done here: a job description is held against what Mellobell does, no point counts as solved unless its sentence is
+"""What companies look for in people, done here: a job description is held against what Mello does, no point counts as solved unless its sentence is
 answered, the experts answer questions of their trade without a model, and the project that is handed over runs."""
 
 from datetime import date, timedelta

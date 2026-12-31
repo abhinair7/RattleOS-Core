@@ -55,7 +55,7 @@ CASES = [
     ("research", "Research on chosen web sites", "research web website websites internet market competitor competitors news supplier suppliers prices read sites compare",
      "Read the web pages you may open and write a short summary. Give the address behind each fact, and say what you couldn't find.", {"temperature": 0.3, "steps": 16, "max_tokens": 2500, "uses": ["web"]}),
 ]
-# What companies also sell agents for, and RattleOS doesn't do. Said before anyone sets one up.
+# What companies also sell agents for, and Rattle OS doesn't do. Said before anyone sets one up.
 GAPS = [
     (r"\b(phone|call centre|call center|voice ?mail|answer(s|ing)? (the )?calls?)\b", "It can't make or take phone calls."),
     (r"\b(click|browse|log ?in to|fill (in|out) (the |a )?(web|online)|book (a |the )?(flight|hotel|room))\b", "It can read web pages, but can't click or fill in forms on them."),
@@ -120,7 +120,7 @@ class Agents:
         self.desk, self.ollama = desk, address
         self.lock, self.child, self.run, self.why = threading.RLock(), None, None, None
         self.turns, self.same, self.indexes = [], None, {}
-        self.room = None  # Copies of pages for searching. They go when RattleOS ends or a rule of a document changes.
+        self.room = None  # Copies of pages for searching. They go when Rattle OS ends or a rule of a document changes.
         self.kinds = {}
         self.pins = {}
 
@@ -590,7 +590,7 @@ class Agents:
         run = self.run
         return int(bool(run and run["waiting"]))
 
-    def stop(self, why="Mellobell stopped it."):
+    def stop(self, why="Mello stopped it."):
         with self.lock:
             if self.run and self.run["busy"]:
                 self.why = why

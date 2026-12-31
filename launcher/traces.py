@@ -1,7 +1,7 @@
 """What each answer took: every model call and tool call with its time, tokens and cost. Kept only on this computer.
 
 The words are another matter. What was asked, what was answered and what a tool was given stay in memory, for the newest answers, and
-go when RattleOS ends. No setting writes them down. A person can keep the words of one answer, and that one only.
+go when Rattle OS ends. No setting writes them down. A person can keep the words of one answer, and that one only.
 
 Times are taken here as each event arrives, so they include the gate and the model's program. Tokens and cost are what
 Claude Code reports. A model on this computer has no cost, and one on a company's own server has none that we know.

@@ -192,7 +192,7 @@ class Documents:
     @staticmethod
     def enter(db, name, kind, sha, length, scanned, apps, stays=1):
         if db.execute("SELECT count(*) FROM documents").fetchone()[0] >= MOST:
-            raise ValueError(f"Mellobell keeps at most {MOST} documents. Remove one first.")
+            raise ValueError(f"Mello keeps at most {MOST} documents. Remove one first.")
         return db.execute("INSERT INTO documents(name,kind,sha,added,bytes,scanned,apps,stays) VALUES(?,?,?,?,?,?,?,?)",
                           (name, kind, sha, int(time.time() * 1000), length, scanned, apps, stays)).lastrowid
 
@@ -372,7 +372,7 @@ class Documents:
         apps, stays = self.rules(body)
         with self.lock, closing(self.open()) as db:
             if db.execute("SELECT 1 FROM placed WHERE document=?", (whole(body.get("id")),)).fetchone():  # Else a file that goes and comes back would lose its own rule.
-                raise ValueError("This file is in a folder that Mellobell reads along, and the folder's rules hold for it. Change them there.")
+                raise ValueError("This file is in a folder that Mello reads along, and the folder's rules hold for it. Change them there.")
             if not db.execute("UPDATE documents SET apps=?, stays=? WHERE id=? AND id NOT IN (SELECT old FROM versions)", (apps, stays, whole(body.get("id")))).rowcount:
                 raise ValueError("That document isn't here any more.")
         self.interrupt("the rules of a document changed")
@@ -387,7 +387,7 @@ class Documents:
                 if not row:
                     raise ValueError("That document isn't here any more.")
                 if db.execute("SELECT 1 FROM placed WHERE document=?", (ident,)).fetchone():
-                    raise ValueError("This file is in a folder that Mellobell reads along. Delete it there, or stop reading the folder.")
+                    raise ValueError("This file is in a folder that Mello reads along. Delete it there, or stop reading the folder.")
                 self.empty(db, ident)
                 db.execute("DELETE FROM versions WHERE old=?", (ident,))
                 db.execute("DELETE FROM documents WHERE id=?", (ident,))

@@ -1,5 +1,5 @@
 'use strict';
-/* A window is Mellobell's light and what matters around it: one line below it says what is so, one button does the obvious thing, and what
+/* A window is Mello's light and what matters around it: one line below it says what is so, one button does the obvious thing, and what
    can be opened floats on both sides, nearer and farther. `build` puts one real object there instead. It gets the studio and gives back
    the object. Without 3D graphics the words and the drawers work as before. */
 const drawn = (tag, props, ...inside) => { const e = document.createElementNS(SVG, tag); for (const k in props) e.setAttribute(k, props[k]); e.append(...inside); return e; };

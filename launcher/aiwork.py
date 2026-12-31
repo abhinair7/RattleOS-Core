@@ -16,7 +16,7 @@ from statistics import median
 from apps import ask, business, search
 from .colleagues import count
 
-AI = r"(?:ai|a\.i\.|assistant|agents?|llm|rag|models?|chat ?bot|bot|mellobell|answers?)"
+AI = r"(?:ai|a\.i\.|assistant|agents?|llm|rag|models?|chat ?bot|bot|mello|mellobell|answers?)"
 WORK = (  # The first that fits. Words of the trade only, so that an everyday sentence never lands here.
     ("case", r"business case|\broi\b|return on investment|pay(?:s)? for itself|pay ?back (?:time|period)|is it worth (?:building|automating)|worth automating"),
     ("judge", rf"(?:llm|model|ai)[- ]as[- ](?:an?[- ]|the[- ])?judge|judge model|let (?:an? |the )?(?:ai|model|llm) (?:judge|grade|mark|score)|(?:llm|ai|model) (?:judge|grader)"),
@@ -144,7 +144,7 @@ def holds(text, right):
 
 
 def scored(desk):
-    """Mellobell's own answers to the questions about the records, held against the direct count."""
+    """Mello's own answers to the questions about the records, held against the direct count."""
     cases, wrong = from_records(desk), []
     if cases:
         with closing(business.connect(desk.file)) as db:
@@ -220,7 +220,7 @@ def train(desk):
         new = sum(o["day"].startswith(month) for o in business.run(desk.file, "orders", {}))
     return {"say": "No. Let the model look things up instead.", "more": (f"{new:,} of your orders are from this month alone. " if new > 1 else "Your records change every day. ") + "A model that was trained on them would go on answering with what was true that day.",
             "rows": [["Facts from your records and papers", "Look them up"], ["A tone or a fixed form", "Examples in the prompt"], ["A number, a date or a yes or no", "Learn from your own table"], ["Still the wrong form, with some hundred corrected answers", "Then fine-tune"]],
-            "how": "Mellobell doesn’t fine-tune language models. It does train small models that predict a column of your table, and judges them on rows they never saw.", "go": ["bases", "Open Databases"]}
+            "how": "Mello doesn’t fine-tune language models. It does train small models that predict a column of your table, and judges them on rows they never saw.", "go": ["bases", "Open Databases"]}
 
 
 def judge(desk):

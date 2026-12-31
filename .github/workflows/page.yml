@@ -6,7 +6,7 @@ permissions:
 concurrency:
   group: page
   cancel-in-progress: false
-# Puts together the page that tries Mellobell in a browser, asks it every question that it offers, and only then publishes it.
+# Puts together the page that tries Mello in a browser, asks it every question that it offers, and only then publishes it.
 jobs:
   build:
     runs-on: ubuntu-24.04

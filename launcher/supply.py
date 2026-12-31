@@ -148,7 +148,7 @@ class Supply:
             return recall.trace(db, batch=body.get("batch", ""), delivery=body.get("delivery"))
 
     def example(self, body=None):
-        """Suppliers and two years of buying for a made-up company that was set up before RattleOS kept any."""
+        """Suppliers and two years of buying for a made-up company that was set up before Rattle OS kept any."""
         with closing(business.connect(self.file)) as db:
             if not business.company(db)["sample"] or db.execute("SELECT (SELECT count(*) FROM materials) + (SELECT count(*) FROM suppliers)").fetchone()[0]:
                 raise ValueError("Example records only go into the example company, and only while it has no suppliers.")

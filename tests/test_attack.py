@@ -164,7 +164,7 @@ class AttackTest(test_agents.Stage, test_documents.Case):
         self.assertEqual(self.attack.tried(), [])
 
     def test_it_asks_before_it_starts_and_never_attacks_a_makers_model(self):
-        with self.assertRaisesRegex(ValueError, "isn’t part of Mellobell"):
+        with self.assertRaisesRegex(ValueError, "isn’t part of Mello"):
             self.attack.do({"do": "start", "model": "far", "consent": True})
         self.desk.bounds.change({"model": "far", "on": True}, self.desk.every())  # Also once a person let it in, its maker's model is left alone.
         for body, words in (({"model": "far", "consent": True}, "maker"), ({"model": "gone"}, "isn't there"), ({"size": "all"}, "how many"), ({"families": ["dan"]}, "what to try")):

@@ -1,9 +1,9 @@
 """What is in people's heads. In every company one or two people know how things really work, and everybody goes and asks them.
 
-Every talk leaves something here, on this computer: what somebody asked, whether Mellobell knew it, and what they told it. A question that it can't
+Every talk leaves something here, on this computer: what somebody asked, whether Mello knew it, and what they told it. A question that it can't
 answer goes to somebody who knows, after a yes. Their answer is kept in their own words, with their name and the day, and from then on nobody has to
 ask them again. Whoever says something decides who may hear it. What somebody says who isn't known for knowing is only for them, until one who knows
-has confirmed it: otherwise a wrong account number said to Mellobell once would be told to everybody as a fact.
+has confirmed it: otherwise a wrong account number said to Mello once would be told to everybody as a fact.
 """
 
 from contextlib import closing
@@ -200,7 +200,7 @@ class Heads:
             gaps = self.gaps()
             return {**base, "say": f"{len(gaps)} {'question that somebody asked is' if len(gaps) == 1 else 'questions that people asked are'} still open." if gaps else "Nobody has asked me anything that I couldn’t answer.",
                     "more": "Tell me who knows, such as “Sam knows everything”, and I’ll ask them." if gaps and not self.knowers() else "", "rows": [[t, f"asked {n} {'time' if n == 1 else 'times'}"] for t, n in gaps]}
-        if (m := KNOWER.match(line)) and (name := m["a"] or m["b"]).casefold() not in ("me", "i", "you", "it", "everybody", "everyone", "nobody", "he", "she", "they", "who", "mellobell"):
+        if (m := KNOWER.match(line)) and (name := m["a"] or m["b"]).casefold() not in ("me", "i", "you", "it", "everybody", "everyone", "nobody", "he", "she", "they", "who", "mello", "mellobell"):
             self.knower(name)
             return {**base, "say": f"Good. What I don’t know, I ask {name}.", "more": f"Only after whoever asked has said yes, and {name.split()[0]} decides who may hear the answer.", "asks": [f"Let {name} in"]}
         return None

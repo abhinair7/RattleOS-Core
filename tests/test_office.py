@@ -156,7 +156,7 @@ class Office(unittest.TestCase):
         late = [b for b in read("invoices") if b["status"] in ("late", "overdue")] + [j for j in read("work_orders") if j["status"] == "late"] + [p for p in read("purchases") if p["status"] == "open" and p["late"]]
         self.assertTrue(self.do("ask", text="What is late?")["say"].startswith(f"{len(late)} "))
         self.assertIsNone(self.do("ask", text="Why are sales down?")["say"])  # That isn't about a machine.
-        self.assertIn("Mellobell", voice.chat("Who are you?"))
+        self.assertIn("Mello", voice.chat("Who are you?"))
 
     def test_the_file_of_hr_gets_copies_of_its_own(self):
         office.staff(self.desk)

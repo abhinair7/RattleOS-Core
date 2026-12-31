@@ -21,7 +21,7 @@ class CleanTests(unittest.TestCase):
         self.first = store.backup(self.file).name
 
     def straight(self, *statements):
-        """Write to the file as another program would, past RattleOS."""
+        """Write to the file as another program would, past Rattle OS."""
         with closing(sqlite3.connect(self.file)) as db:
             db.create_function("lock", 1, lambda v: v if v is None else base64.b64encode(os.urandom(max(12, len(str(v))))).decode())
             for s in statements:
@@ -40,7 +40,7 @@ class CleanTests(unittest.TestCase):
     def test_what_was_written_past_rattleos_is_certain(self):
         self.straight("UPDATE customers SET phone='1' WHERE id=1")
         said = self.copy()["odd"]
-        self.assertEqual(said, ["1 row changed in customers, and the change log has no entry for it. Something other than Mellobell wrote to the file."])
+        self.assertEqual(said, ["1 row changed in customers, and the change log has no entry for it. Something other than Mello wrote to the file."])
         self.assertEqual(store.verify(self.file)["customers"], store.verify(store.folder(self.file) / self.first)["customers"])  # The file itself is whole, so only this check sees it.
 
     def test_encrypted_records_are_seen_among_normal_work(self):
@@ -56,11 +56,11 @@ class CleanTests(unittest.TestCase):
         self.assertRegex(self.copy()["odd"][0], r"rows are gone from measurements\.")
 
     def test_a_table_a_column_or_a_rule_that_is_gone_is_certain(self):
-        for change, words in (("DROP TABLE readings", "Gone from the file: the index readings_of, the table measurements. Mellobell didn't do that."),
-                              ("ALTER TABLE machines DROP COLUMN rate", "Gone from the file: the column rate of machines. Mellobell didn't do that."),
-                              ("DROP TRIGGER changes_stay", "Gone from the file: the trigger changes_stay. Mellobell didn't do that."),
-                              ("CREATE TRIGGER quiet AFTER INSERT ON orders BEGIN DELETE FROM lines; END", "New in the file: the trigger quiet. Mellobell didn't do that."),
-                              ("CREATE TABLE ransom(note TEXT)", "New in the file: the table ransom. Mellobell didn't do that.")):
+        for change, words in (("DROP TABLE readings", "Gone from the file: the index readings_of, the table measurements. Mello didn't do that."),
+                              ("ALTER TABLE machines DROP COLUMN rate", "Gone from the file: the column rate of machines. Mello didn't do that."),
+                              ("DROP TRIGGER changes_stay", "Gone from the file: the trigger changes_stay. Mello didn't do that."),
+                              ("CREATE TRIGGER quiet AFTER INSERT ON orders BEGIN DELETE FROM lines; END", "New in the file: the trigger quiet. Mello didn't do that."),
+                              ("CREATE TABLE ransom(note TEXT)", "New in the file: the table ransom. Mello didn't do that.")):
             self.straight(change)
             for more in (0, 1):  # Ordinary work beside it changes nothing about that.
                 if more:
@@ -83,9 +83,9 @@ class CleanTests(unittest.TestCase):
         # An update is no cover for anything else, and neither is a number that somebody wrote into the file.
         with closing(sqlite3.connect(old)) as db:
             db.executescript("CREATE TRIGGER quiet AFTER INSERT ON orders BEGIN DELETE FROM lines; END; CREATE TABLE sqlite5(a);")
-        self.assertEqual(clean.judge(store.folder(old), old), ["New in the file: the trigger quiet, the table sqlite5. Mellobell didn't do that."])
+        self.assertEqual(clean.judge(store.folder(old), old), ["New in the file: the trigger quiet, the table sqlite5. Mello didn't do that."])
         self.straight("PRAGMA user_version=99")
-        self.assertEqual(clean.judge(store.folder(self.file), self.file), ["Changed in the file itself: the version number. Mellobell didn't do that."])
+        self.assertEqual(clean.judge(store.folder(self.file), self.file), ["Changed in the file itself: the version number. Mello didn't do that."])
         own = bases.Bases(self.file.parent / "own", None)
         made = own.do({"do": "create", "name": "Tools", "tables": [{"name": "Tools", "columns": [{"name": "Name", "kind": "text"}]}]})
         file = own.file(made["id"])

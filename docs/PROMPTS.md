@@ -2,7 +2,7 @@
 
 **Prompt tests** answers that on your own cases. Paste a prompt, add cases with the right answer (by hand, or from Excel or CSV), change the prompt, and see both versions on a pair of scales. A case that only one version got right is a weight on its pan. The plate behind the needle shows how far chance alone would move it.
 
-It works with any model that RattleOS may use, also one on this computer with no network. No model marks the replies.
+It works with any model that Rattle OS may use, also one on this computer with no network. No model marks the replies.
 
 ## Four rules that keep it honest
 

@@ -211,7 +211,7 @@ struct Desktop: View {
               Button {
                 open(id: "company")
               } label: {
-                Label("RattleOS desktop", systemImage: "building.2.fill")
+                Label("Rattle OS desktop", systemImage: "building.2.fill")
               }.buttonStyle(.borderedProminent).controlSize(.large)
               Divider()
             }

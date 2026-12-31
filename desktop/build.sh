@@ -25,8 +25,8 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleShortVersionString</key><string>0.1</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>So that you can speak to RattleOS. This Mac turns your words into text, and no sound leaves it.</string>
-<key>NSSpeechRecognitionUsageDescription</key><string>So that you can speak to RattleOS. This Mac turns your words into text, and no sound leaves it.</string>
+<key>NSMicrophoneUsageDescription</key><string>So that you can speak to Rattle OS. This Mac turns your words into text, and no sound leaves it.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>So that you can speak to Rattle OS. This Mac turns your words into text, and no sound leaves it.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app"

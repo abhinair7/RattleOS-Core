@@ -1,6 +1,6 @@
 """The company's documents as a stdio MCP server: python3 apps/library.py DOCUMENTS.sqlite [IDS]
 
-It only reads, and only the documents whose numbers it was started with. RattleOS picks those for each question, so a
+It only reads, and only the documents whose numbers it was started with. Rattle OS picks those for each question, so a
 document that isn't among them can't be found, counted or guessed at here. Only the gate should start it.
 """
 
@@ -47,7 +47,7 @@ def run(db, visible, name, arguments):
 
 def answer(file, visible, method, params):
     if method == "initialize":
-        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "Mellobell documents", "version": "1"}}
+        return {"protocolVersion": "2025-06-18", "capabilities": {"tools": {}}, "serverInfo": {"name": "Mello documents", "version": "1"}}
     if method == "tools/list":
         return {"tools": TOOLS}
     try:

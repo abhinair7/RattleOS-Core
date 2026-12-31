@@ -67,7 +67,7 @@ function documents(w) {
     return new Promise((done, fail) => {
       const r = new XMLHttpRequest(), mine = { name: f.name, what: 'Copying', share: 0 }; sent.set(r, mine); r.open('POST', '/api/desk/documents');
       for (const [k, v] of Object.entries({ 'X-Token': token, 'X-Name': encodeURIComponent(f.name), 'X-Language': navigator.language || '', 'X-Made': String(f.lastModified || ''), 'Content-Type': 'application/octet-stream', ...(replaces ? { 'X-Replaces': String(replaces) } : {}) })) if (v) r.setRequestHeader(k, v);
-      r.upload.onprogress = e => { mine.share = e.total ? e.loaded / e.total : 0; if (mine.share >= 1) sent.delete(r); news(); }; r.onloadend = () => { sent.delete(r); let d; try { d = JSON.parse(r.responseText); } catch { d = null; } r.status === 200 && d ? done(d) : fail(Error(d?.error || 'Mellobell doesn’t answer. Start it again.')); }; r.send(f); setTimeout(pulse, 300);
+      r.upload.onprogress = e => { mine.share = e.total ? e.loaded / e.total : 0; if (mine.share >= 1) sent.delete(r); news(); }; r.onloadend = () => { sent.delete(r); let d; try { d = JSON.parse(r.responseText); } catch { d = null; } r.status === 200 && d ? done(d) : fail(Error(d?.error || 'Mello doesn’t answer. Start it again.')); }; r.send(f); setTimeout(pulse, 300);
     });
   }
   async function add(files, replaces) {
@@ -156,7 +156,7 @@ function documents(w) {
     put(short1(r.name), `Values on page ${got.page}, read by fixed rules and not by a model`, h('div', { class: 'body report', 'data-secret': 'yes' }, grid([['Value', f => f.raw, 'main'], ['What it is', f => ({ Part: 'Part number', Type: 'Kind of document' }[f.kind] || f.kind)], ['In your records', f => f.record ? h('button', { class: 'plain', onclick: () => jump(f.record) }, f.record.name) : f.kind === 'Part' ? 'Not found' : ''], ['', f => f.check && mark('warn', 'Check it on the page')]], got.fields, null, 'wraps')), null, back(r, got));
   }
 
-  /* A summary. A model on this computer writes it, and RattleOS holds each point against the text: what isn't said there gives way to the
+  /* A summary. A model on this computer writes it, and Rattle OS holds each point against the text: what isn't said there gives way to the
      text's own words. So each point leads to its place. `jump1` goes there. */
   function points(r, jump1, changed) {
     const place = h('div', { class: 'gist' }); let timer, state, gone = false;

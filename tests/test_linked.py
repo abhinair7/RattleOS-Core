@@ -1,4 +1,4 @@
-"""Questions that reach across several tables: what RattleOS reads by itself, how the SQL of a model is checked, and what no AI gets to see."""
+"""Questions that reach across several tables: what Rattle OS reads by itself, how the SQL of a model is checked, and what no AI gets to see."""
 
 import csv
 import io

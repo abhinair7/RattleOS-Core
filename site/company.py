@@ -1,4 +1,4 @@
-"""Mellobell with the made-up company, for a page in a browser. It is the same code that answers in RattleOS.
+"""Mello with the made-up company, for a page in a browser. It is the same code that answers in Rattle OS.
 
 A browser has no other programs, no models and no files of its own. What the office asks a desk for stands here, and the answer is that there is none.
 Nothing leaves the page: the company is made when the page opens, and it is gone when the page is closed.
@@ -84,12 +84,12 @@ class Desk:
         if BUILDS.search(text) and (plan := office.do(self, {"do": "plan", "text": text})["plan"]) and plan.get("steps"):
             return {"plan": plan, "by": self.by(["software"])}
         if self.changes(text):
-            return {"say": "On this page I only answer.", "more": "In RattleOS I show you exactly what would change, and nothing happens before you say yes."}
+            return {"say": "On this page I only answer.", "more": "In Rattle OS I show you exactly what would change, and nothing happens before you say yes."}
         to = office.where(self, text, room) or {}
         if str(to.get("room") or "").startswith(experts.GUEST):
             field, by = to["room"][len(experts.GUEST):], self.by([to["room"]])
             if not (notes := [n.split(": ", 1) for n in experts.notes(field, text, 3) if ": " in n and len(set(experts.words(n)) & set(experts.words(text))) > 1]):
-                return {"say": "That takes an AI model, and this page has none.", "more": "RattleOS uses one on your own computer. Here I only say what the records, the notes or a calculation show.", "by": by, "room": to["room"]}
+                return {"say": "That takes an AI model, and this page has none.", "more": "Rattle OS uses one on your own computer. Here I only say what the records, the notes or a calculation show.", "by": by, "room": to["room"]}
             first, _, rest = notes[0][1].partition(". ")
             return {"say": first.rstrip(".") + ".", "more": rest, "table": notes[1:], "how": f"This is what {by[0]['who']} goes by, word for word. An AI model on your own computer applies it to your case. {experts.fields()[field]['never']}", "by": by, "room": to["room"]}
         return {"say": None}

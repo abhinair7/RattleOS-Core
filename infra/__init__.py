@@ -1,1 +1,1 @@
-"""Host-side brokers for the RattleOS private decision port."""
+"""Host-side brokers for the Rattle OS private decision port."""

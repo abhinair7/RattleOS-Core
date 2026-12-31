@@ -26,7 +26,7 @@ A word that no document has gives way to the closest one that some document has,
 
 | 1,768 pages, 400 questions | Right page first | Among the first ten |
 | --- | --- | --- |
-| RattleOS | 52% | 82% |
+| Rattle OS | 52% | 82% |
 | BM25 on the same passages | 40% | 79% |
 | Dirichlet on the same passages | 30% | 70% |
 

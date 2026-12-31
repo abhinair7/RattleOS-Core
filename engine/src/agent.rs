@@ -209,14 +209,14 @@ impl<'a> Run<'a> {
     fn decision(&mut self, id: &str, name: &str, input: &Value, was: &Value) -> Result<Decision, String> {
         let from = Instant::now();
         tell(json!({"ask": {"id": id, "tool": name, "input": input, "label": self.label(name, input), "from": self.from, "was": was, "left": self.unsaid["left"], "doubt": self.unsaid["doubt"]}}));
-        let line = self.input.next().ok_or("RattleOS stopped.")?.map_err(|e| e.to_string())?;
+        let line = self.input.next().ok_or("Rattle OS stopped.")?.map_err(|e| e.to_string())?;
         self.waited += from.elapsed();
         Decision::read(id, &line)
     }
 
     /// What became of a call that the gate refused: nothing if a person sees it now, or why it can't be done.
     fn refused(&mut self, id: &str) -> Result<Option<String>, String> {
-        let line = self.input.next().ok_or("RattleOS stopped.")?.map_err(|e| e.to_string())?;
+        let line = self.input.next().ok_or("Rattle OS stopped.")?.map_err(|e| e.to_string())?;
         let said: Value = serde_json::from_str(&line).map_err(|_| "What became of the call can't be read.")?;
         if said["id"].as_str() != Some(id) { return Err("That was about another call.".into()) }
         Ok(said["why"].as_str().map(String::from))
@@ -256,7 +256,7 @@ impl<'a> Run<'a> {
         Err("That page keeps sending us on.".into())
     }
 
-    /// A call that a person decides. RattleOS then sends exactly that call through a gate that allows nothing else.
+    /// A call that a person decides. Rattle OS then sends exactly that call through a gate that allows nothing else.
     fn once(&mut self, id: &str, name: &str, input: &Value) -> Result<Done, String> {
         match self.decision(id, name, input, &Value::Null)? {
             Decision::Declined(_) => Ok(Done::Refused("A person declined this.".into())),
@@ -527,7 +527,7 @@ pub fn run(program: &Path) -> Result<Value, String> {
                 message["text"] = json!(match run.refused(id)? {
                     Some(why) => format!("{why} Nobody was asked, and nothing changed. If another call does what the person wants, make it now. If not, tell them why it can't be done."),
                     None => format!("Not done yet. It is ready on a card and needs a yes.{}{} Don't call it again. Speak to the person: say in one short sentence what is ready and that it needs their yes.",
-                        if left.is_empty() { String::new() } else { format!(" RattleOS left out what nobody had said ({left}), so don't mention it.") },
+                        if left.is_empty() { String::new() } else { format!(" Rattle OS left out what nobody had said ({left}), so don't mention it.") },
                         if doubt.is_empty() { String::new() } else { format!(" Nobody said this either ({doubt}), so ask the person to check it.") }),
                 });
             }

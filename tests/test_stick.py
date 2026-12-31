@@ -44,7 +44,7 @@ class Case(unittest.TestCase):
         self.sticks = [s for s in self.sticks if s["name"] != name]
 
     def computer(self, name="desk", known="company-test"):
-        """RattleOS on one computer. Starting again gives another one of these."""
+        """Rattle OS on one computer. Starting again gives another one of these."""
         base = self.top / name
         base.mkdir(exist_ok=True)
         gateway.PROFILES = self.top / f"{name}-profiles"
@@ -78,7 +78,7 @@ class Case(unittest.TestCase):
         self.fail(f"It took too long. {self.log}")
 
     def made(self):
-        """A company that was moved to a stick, and RattleOS started again."""
+        """A company that was moved to a stick, and Rattle OS started again."""
         c = self.computer()
         self.fill(c)
         one = self.stick("one")

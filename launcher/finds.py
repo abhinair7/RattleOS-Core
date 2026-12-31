@@ -2,7 +2,7 @@
 
 Predictions are kept honest by replaying the past. For each invoice and delivery that is settled, the prediction is made again from only what was
 known on that day, and counted as right or wrong. How strongly the record speaks for a colleague is a bet against the usual rate that can't be
-won by luck, however often somebody looks. Only who has earned it that way may ask to change something about how RattleOS talks, one change at a
+won by luck, however often somebody looks. Only who has earned it that way may ask to change something about how Rattle OS talks, one change at a
 time, with a yes, out of a fixed list. Rules for AI, the gate and the kernel aren't on that list.
 """
 

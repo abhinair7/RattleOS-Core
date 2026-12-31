@@ -3,11 +3,11 @@
 A copy that opens can still hold encrypted or emptied records, and a copy that nobody can change then keeps the damage for good. So
 each copy, and the records themselves within minutes of a change, are compared with the last copy that was clean. Three findings are
 exact: the records changed and the log has no entry for it, the log isn't the one that the clean copy had, and a table, a column or a
-rule of the file is gone or new without RattleOS having done it, which never takes one away. Three are signs: many
+rule of the file is gone or new without Rattle OS having done it, which never takes one away. Three are signs: many
 rows gone, many rows changed by few entries, and text that no longer reads like the company's own. A copy with a finding is kept and
 marked. The clean one is never thinned out, and only a person can say that a finding is all right.
 
-A list that RattleOS keeps itself, such as the one of all calls to models, gets rows without an entry and lets its oldest go. There a
+A list that Rattle OS keeps itself, such as the one of all calls to models, gets rows without an entry and lets its oldest go. There a
 finding is an old row that changed, or one that is gone from the middle.
 
 Whoever controls this computer can also change what is written here. The copies in another place are for that.
@@ -24,7 +24,7 @@ import sqlite3
 
 FILE = "clean.json"
 OWN = "substr(name, 1, 7) <> 'sqlite_'"  # Names that SQLite keeps for itself. In LIKE, the _ would stand for any letter.
-QUIET = {"changes", "ways_back", "calls", "about"}  # They follow the log, or keep what RattleOS needs: to undo, to not do a thing twice, and where a database lives.
+QUIET = {"changes", "ways_back", "calls", "about"}  # They follow the log, or keep what Rattle OS needs: to undo, to not do a thing twice, and where a database lives.
 FEW, SHARE = 10, 0.3  # Fewer rows than this, or a smaller share of a table, is a normal day.
 ENTRIES = 3  # One logged change touches a few rows: an order and its lines, a job and what it used.
 BITS = 1.5  # How much harder new text is to guess, letter by letter, before it counts as unreadable. Words in new records stay below 1.
@@ -57,12 +57,12 @@ def surprise(counts, text):
 
 
 def grown(db, first, last):
-    """An empty file as the clean one would be after RattleOS's own steps from one version to the next. The number in a file only says which
+    """An empty file as the clean one would be after Rattle OS's own steps from one version to the next. The number in a file only says which
     steps to take. It is never a reason to look away."""
     from . import business, store  # They use this file.
 
     if not first < last <= len(business.MIGRATIONS):
-        raise ValueError("Mellobell has no such version.")
+        raise ValueError("Mello has no such version.")
     out = sqlite3.connect(":memory:", isolation_level=None)
     for (sql,) in db.execute(f"SELECT sql FROM old.sqlite_master WHERE sql IS NOT NULL AND {OWN} ORDER BY CASE type WHEN 'table' THEN 0 ELSE 1 END, rowid"):
         out.execute(sql)
@@ -73,13 +73,13 @@ def grown(db, first, last):
 
 
 def shape(db):
-    """What is different in the file itself: its tables, columns, triggers and indexes. RattleOS adds some when it is updated, which is done
+    """What is different in the file itself: its tables, columns, triggers and indexes. Rattle OS adds some when it is updated, which is done
     again here to compare, and when a person adds a table or a column, which the log then says."""
     held = lambda file, where: {(k, n): s for k, n, s in file.execute(f"SELECT type, name, sql FROM {where}.sqlite_master WHERE {OWN}")}
     columns = lambda file, where, t: [r[1] for r in file.execute(f"PRAGMA {where}.table_info({quoted(t)})")]
     before, was, now = (db, "old"), held(db, "old"), held(db, "main")
     first, last = (db.execute(f"PRAGMA {w}.user_version").fetchone()[0] for w in ("old", "main"))
-    ours, other = ("table", "about") not in was, []  # Whose tables these are: RattleOS's, or a person's own.
+    ours, other = ("table", "about") not in was, []  # Whose tables these are: Rattle OS's, or a person's own.
     if first != last:
         try:
             if not ours:
@@ -113,7 +113,7 @@ def compare(old, new):
         db.execute("ATTACH DATABASE ? AS old", (Path(old).resolve().as_uri() + "?mode=rw",))
         tables = lambda where: {t for t, in db.execute(f"SELECT name FROM {where}.sqlite_master WHERE type='table' AND {OWN}")}
         both, out["shape"] = tables("old") & tables("main"), shape(db)
-        # The clean copy says whether RattleOS keeps this list itself. The new file could say so only to hide something.
+        # The clean copy says whether Rattle OS keeps this list itself. The new file could say so only to hide something.
         about = db.execute("SELECT held FROM old.about").fetchone() if "about" in tables("old") else None
         kept = bool(about and json.loads(about[0]).get("kept"))
         if "changes" in tables("old"):
@@ -171,13 +171,13 @@ def said(found, usual):
     few = lambda names: f"{', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''}"
     for names, words in ((found["shape"]["lost"], "Gone from the file"), (found["shape"]["new"], "New in the file"), (found["shape"]["other"], "Changed in the file itself")):
         if names:
-            out.append(f"{words}: {few(names)}. Mellobell didn't do that.")
+            out.append(f"{words}: {few(names)}. Mello didn't do that.")
     if found["log"] == "other":
         pass
     elif found["log"] == "same" and found["tables"]:
         rows = sum(t["gone"] + t["changed"] + t["added"] for t in found["tables"])
         names = [name(t) for t in sorted(found["tables"], key=lambda t: -(t["gone"] + t["changed"] + t["added"]))]
-        out.append(f"{count(rows, 'row')} changed in {', '.join(names[:3])}{' and more' if len(names) > 3 else ''}, and the change log has no entry for it. Something other than Mellobell wrote to the file.")
+        out.append(f"{count(rows, 'row')} changed in {', '.join(names[:3])}{' and more' if len(names) > 3 else ''}, and the change log has no entry for it. Something other than Mello wrote to the file.")
     by = " and ".join(f"{count(n, 'entry').replace('entrys', 'entries')} by {'the assistant' if who == 'assistant' else 'people'}" for who, n in sorted(found["by"].items()))
     for t in found["tables"]:
         if t["gone"] >= FEW and t["gone"] >= SHARE * t["rows"]:

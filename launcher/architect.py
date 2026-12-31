@@ -40,7 +40,7 @@ JOBS = (
     ("predict", r"(?:predict|forecast|estimat|expect|churn|risk)\w*", "forecast", "Seeing it coming",
      "It is known once it has happened.", "Your past records say which case is at risk, and how sure that is.", "What to do about each case", ("records",), "reports"),
 )
-NEEDS = {"papers": ("Your papers", "documents"), "mail": ("The messages, as a file or through a connection", "connections"), "records": ("Your records in Mellobell", None), "plan": ("Who can do what, and when", "bases")}
+NEEDS = {"papers": ("Your papers", "documents"), "mail": ("The messages, as a file or through a connection", "connections"), "records": ("Your records in Mello", None), "plan": ("Who can do what, and when", "bases")}
 SAYS = {"chase": "Customers pay late and chasing them takes time"}  # The Builder’s own words for a job that it knows well.
 ASK = {"say": "For which trade is it, or what takes too long today?", "ways": ["A dental office", "A law firm", "Sort our emails", "Chase late invoices"]}
 

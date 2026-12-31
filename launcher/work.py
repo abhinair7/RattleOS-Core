@@ -194,7 +194,7 @@ class Work:
         return {**a, "say": "Shall I take it back?", "more": ""} if "act" in a else a
 
     def offer(self, person, may, need):
-        """What Mellobell can do itself about something that needs somebody: the button, and the sentence that it stands for."""
+        """What Mello can do itself about something that needs somebody: the button, and the sentence that it stands for."""
         kind = need["kind"]
         if kind == "stopped" and self.allowed(person, may, ["restart_machine"]):
             return {"label": "It runs again", "text": f"{need['machine']} is running again"}

@@ -127,7 +127,7 @@ class Workbench:
                     for row in db.execute("SELECT id, at, who, operation, arguments, result, hash, EXISTS(SELECT 1 FROM ways_back WHERE change=changes.id) FROM changes ORDER BY id DESC LIMIT 200")]
 
     def keep(self, others=lambda: None):
-        """Make a copy every hour in which something changed, for as long as RattleOS runs. `others` copies the databases that people made."""
+        """Make a copy every hour in which something changed, for as long as Rattle OS runs. `others` copies the databases that people made."""
         while True:
             try:
                 store.due(self.records)

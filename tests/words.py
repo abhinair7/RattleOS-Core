@@ -3,7 +3,7 @@
     python3 tests/words.py qwen3.5:4b FOLDER          makes twelve pages: six wishes, plain and with the words of launcher/craft.py
     node tests/words.mjs FOLDER                       opens each in Chrome and counts what holds
 
-Both get the same room and answer in one go. The words are given all at once here, although one at a time is what RattleOS suggests.
+Both get the same room and answer in one go. The words are given all at once here, although one at a time is what Rattle OS suggests.
 """
 
 import json

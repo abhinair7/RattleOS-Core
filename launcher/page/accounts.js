@@ -1,5 +1,5 @@
 'use strict';
-/* Accounts. Each one signs in on its maker's own page, and RattleOS never sees the password. */
+/* Accounts. Each one signs in on its maker's own page, and Rattle OS never sees the password. */
 const PLACES = [['Email and calendar', [['Gmail', 'https://mail.google.com'], ['Outlook', 'https://outlook.office.com/mail/'], ['Google Calendar', 'https://calendar.google.com']]], ['Work', [['Microsoft Teams', 'https://teams.microsoft.com'], ['Slack', 'https://app.slack.com'], ['Google Drive', 'https://drive.google.com'], ['SharePoint', 'https://www.office.com/launch/sharepoint'], ['SAP', 'https://www.sap.com'], ['Odoo', 'https://www.odoo.com/web/login']]]];
 const visit = url => window.open(url, '_blank', 'noopener,noreferrer');
 const own = () => { try { return JSON.parse(localStorage.getItem('links')) || []; } catch { return []; } };
@@ -11,7 +11,7 @@ function accounts(w) {
   const add = () => sheet(w, 'Add an account', [['name', 'Name', { required: true, maxLength: 40 }], ['url', 'Address', { required: true, type: 'url', placeholder: 'https://', pattern: 'https://.+' }]], async v => { if (!/^https:\/\//.test(v.url)) throw Error('Use an address that starts with https://'); localStorage.setItem('links', JSON.stringify([...own(), [v.name, v.url]])); paint(); }, 'Add');
   function paint() {
     const y = body.scrollTop, column = (title, ...inside) => h('section', {}, h('h2', {}, title), inside);
-    body.replaceChildren(h('header', {}, h('h1', {}, 'Sign in to what you already use.'), h('p', {}, 'Every name opens its maker’s own page, so Mellobell never sees a password.')),
+    body.replaceChildren(h('header', {}, h('h1', {}, 'Sign in to what you already use.'), h('p', {}, 'Every name opens its maker’s own page, so Mello never sees a password.')),
       h('div', { class: 'services' }, ...PLACES.map(([group, sites], i) => column(group, i ? tool('github', 'GitHub') : null, sites.map(site))), column('Yours', own().map(site), h('button', { class: 'service', onclick: add }, h('b', {}, 'Add another'), h('small', {}, 'Any https address')))));
     body.scrollTop = y;
   }

@@ -86,7 +86,7 @@ Tests: [`tests/test_bases.py`](../tests/test_bases.py) and the tests in `stats.r
 Agents run on demand, on a model here or on your own server. [`agent.rs`](../engine/src/agent.rs) runs the loop, and asks the Rattle kernel about each tool of its own. Calls to connections go through the gate.
 
 - A change to a table always waits for a person. So does a web address once company data was read, and a connection's tool that doesn't say it only reads once outside text was read.
-- Changing a document's rule, stopping all AI or closing RattleOS ends a run.
+- Changing a document's rule, stopping all AI or closing Rattle OS ends a run.
 - Search is by words, by meaning with a local embedding model, or both.
 
 What it doesn't do: run on a schedule, keep a setup for later, or use AWS or Azure. A run shows its steps on screen but keeps no lasting log of them. Tests with a stand-in model: [`tests/test_agents.py`](../tests/test_agents.py).

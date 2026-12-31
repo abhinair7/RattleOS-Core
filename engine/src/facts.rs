@@ -1,4 +1,4 @@
-//! What people told RattleOS to remember, in their own words. No model reads any of it here.
+//! What people told Rattle OS to remember, in their own words. No model reads any of it here.
 //!
 //!   {"do": "read", "text", "today"}                    ->  {"way": "keep" | "forget" | "todo" | "maybe" | "", "text", "until", "changes"}
 //!   {"do": "near", "question", "today", "facts"}       ->  {"facts": [{"id", "share", "past"}], "unknown": [...]}

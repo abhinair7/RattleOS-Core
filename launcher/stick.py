@@ -1,7 +1,7 @@
 """The company on a stick: its files are split between this computer and a USB stick, and neither says anything by itself.
 
 `rattleos-engine split` does the splitting. See engine/src/split.rs for how, and kernel/proofs/Split.antt for why one place says nothing.
-Here is the rest. The files are only ever whole in memory. When the stick goes, the memory is given back, and RattleOS starts again and
+Here is the rest. The files are only ever whole in memory. When the stick goes, the memory is given back, and Rattle OS starts again and
 waits for it. A change that a person made counts once it is on both places. What programs write by themselves follows within two seconds.
 """
 
@@ -28,7 +28,7 @@ SPARE = 60  # Seconds between two rounds of bringing a spare up to date that sta
 
 
 def part(folder):
-    """What a place holds, from the names and the first bytes of its lists. None if it holds nothing of RattleOS."""
+    """What a place holds, from the names and the first bytes of its lists. None if it holds nothing of Rattle OS."""
     folder, out = Path(folder), None
     try:
         for held in sorted(p for p in folder.iterdir() if len(p.name) == 32 and p.is_dir()):
@@ -84,14 +84,14 @@ def opened(base, name):
         return base
     files = room(base, name)
     if not guard.mine(files) or not (files / "RattleOS" / COMPANY / "company.sqlite").is_file():
-        raise ValueError("Your records are on a stick. Plug it in with Mellobell running, and try again.")
+        raise ValueError("Your records are on a stick. Plug it in with Mello running, and try again.")
     gateway.PROFILES, gateway.HIDE = files / "profile", unseen(base, gateway.PROFILES, [Path(s["path"]) / FOLDER for s in kit.places()])
     tempfile.tempdir = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(files / "tmp")
     return files / "RattleOS"
 
 
 class Stick:
-    """`opened(home)` starts the desktop on open files, and `closed()` ends it. `again(said)` starts RattleOS anew."""
+    """`opened(home)` starts the desktop on open files, and `closed()` ends it. `again(said)` starts Rattle OS anew."""
 
     def __init__(self, base, name, opened, closed, again, places=kit.places, engine=ENGINE):
         self.base, self.name, self.places, self.engine = Path(base).resolve(), name, places, engine
@@ -112,7 +112,7 @@ class Stick:
             self.anew(given)
 
     def finish(self):
-        """RattleOS was asked to end, and nothing may start it again."""
+        """Rattle OS was asked to end, and nothing may start it again."""
         self.over = self.ending = True
         with self.turn:
             if self.state == "open":
@@ -128,9 +128,9 @@ class Stick:
             try:
                 self.child.stdin.write(json.dumps(given, default=str) + "\n")
                 self.child.stdin.flush()
-                said = json.loads(self.child.stdout.readline() or '{"error": "The part of Mellobell that splits files stopped."}')
+                said = json.loads(self.child.stdout.readline() or '{"error": "The part of Mello that splits files stopped."}')
             except (OSError, ValueError):
-                said = {"error": "The part of Mellobell that splits files stopped."}
+                said = {"error": "The part of Mello that splits files stopped."}
         if "error" in said:
             raise ValueError(said["error"])
         return said
@@ -181,7 +181,7 @@ class Stick:
     # Opening
 
     def furnish(self):
-        """The disk in memory, with the folders that RattleOS works in."""
+        """The disk in memory, with the folders that Rattle OS works in."""
         kept = sum(f.stat().st_size for f in Path(self.pair[0]).rglob("*.parts")) / 2 if self.pair else size([self.base / COMPANY, self.profile], [self.profile / "tools"])
         if kept > memory() / 4:
             raise ValueError(f"The records take {kit.gb(kept)}, which is too much to hold in this computer's memory.")
@@ -220,7 +220,7 @@ class Stick:
             tempfile.tempdir = os.environ["TMPDIR"] = os.environ["SQLITE_TMPDIR"] = str(self.room / "tmp")
             self.disk, self.last, self.count = os.stat(self.pair[1]).st_dev, time.time(), said["save"]
             if said.get("cut"):
-                self.said = "Mellobell was stopped during its last save, so the very last change isn't here."
+                self.said = "Mello was stopped during its last save, so the very last change isn't here."
             self.opened(self.room / "RattleOS")
             self.state = "open"
 
@@ -313,9 +313,9 @@ class Stick:
             self.again({"said": self.said, "waits": waits})
 
     def shut(self):
-        """Before RattleOS ends."""
+        """Before Rattle OS ends."""
         self.ending = True
-        for name, value in self.usual.items():  # The RattleOS that comes next finds this computer's own folder again.
+        for name, value in self.usual.items():  # The Rattle OS that comes next finds this computer's own folder again.
             os.environ.pop(name, None) if value is None else os.environ.update({name: value})
         if self.pair is None:
             return

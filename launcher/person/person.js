@@ -11,7 +11,7 @@ async function post(path, body = {}) {
 let outside = false;
 function welcome(why = '') {
   outside = true; key = ''; localStorage.removeItem('key'); $('field').hidden = false; $('mic').hidden = true; $('need').placeholder = $('need').ariaLabel = 'Your name'; $('need').value = localStorage.getItem('name') || ''; $('need').focus(); mood('rest');
-  show('I’m Mellobell, the colleague who works on this computer.', [why, 'Tell me your name, and I’ll ask whoever runs me here to let you in.'].filter(Boolean).join(' '), [], true);
+  show('I’m Mello, the colleague who works on this computer.', [why, 'Tell me your name, and I’ll ask whoever runs me here to let you in.'].filter(Boolean).join(' '), [], true);
 }
 async function knock(name) {
   try {
@@ -73,10 +73,10 @@ async function start() {
   if (!key && location.hash.length < 2) return welcome();
   try {
     if (location.hash.length > 1) { const code = location.hash.slice(1); history.replaceState(null, '', '/'); key = (await post('/in', { code })).key; localStorage.setItem('key', key); }
-    const me = await post('/start'), hour = new Date().getHours(), first = me.name.split(' ')[0]; document.title = `Mellobell for ${me.name}`;
+    const me = await post('/start'), hour = new Date().getHours(), first = me.name.split(' ')[0]; document.title = `Mello for ${me.name}`;
     take(me.things);
     if (me.new) {  // The first time it gets to know the work of this person, and tries itself before it says that it is ready.
-      $('field').hidden = true; mood('think'); show(`Hello, ${first}. I’m Mellobell, your new colleague.`, 'Give me a moment to learn what your work needs. It never takes longer than 20 minutes.', [], true);
+      $('field').hidden = true; mood('think'); show(`Hello, ${first}. I’m Mello, your new colleague.`, 'Give me a moment to learn what your work needs. It never takes longer than 20 minutes.', [], true);
       const [a] = await Promise.all([post('/settle'), new Promise(r => setTimeout(r, 2600))]); $('field').hidden = false; ring(.6); mood('rest'); place(); return show(a.say, a.more);
     }
     place(); show(`Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}, ${first}.`, things.length ? '' : 'Nothing needs you right now.', [], true);

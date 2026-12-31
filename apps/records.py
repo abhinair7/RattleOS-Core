@@ -262,7 +262,7 @@ def named_in(text, records):
 
 def hushed(value, records):
     """The same without any text that names one of these records, wherever it stands: a product, a batch or an order can be called after
-    a customer, and so can whatever somebody adds to RattleOS later."""
+    a customer, and so can whatever somebody adds to Rattle OS later."""
     if isinstance(value, str):
         return "Stays on this computer" if named_in(value, records) else value
     if isinstance(value, dict):

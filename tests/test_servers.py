@@ -377,7 +377,7 @@ class OnTheStandIn(Both, unittest.TestCase):
         self.assertFalse([sql for sql in self.double.seen if "pg_catalog" not in sql and not sql.startswith(("SHOW ", "SELECT CAST(has_database"))])
 
     def told(self, schema, **held):
-        """Write into a database on the server, past RattleOS."""
+        """Write into a database on the server, past Rattle OS."""
         with closing(sqlite3.connect(self.double.file(schema))) as db:
             now = json.loads(db.execute("SELECT held FROM about").fetchone()[0])
             db.execute("UPDATE about SET held=?", (json.dumps({**now, **held}),))

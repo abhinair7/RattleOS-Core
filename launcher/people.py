@@ -1,4 +1,4 @@
-"""Everybody in the company gets their own Mellobell. It is the same one, and it knows what this person may see.
+"""Everybody in the company gets their own Mello. It is the same one, and it knows what this person may see.
 
 Somebody who isn't the owner holds drawers of the office: an engineer the products, materials and machines, HR the file of the people. Nothing is
 open that wasn't given. The Rattle kernel decides on every drawer at every question, so what is taken away is gone with the next one.
@@ -76,7 +76,7 @@ def offer(name, role, one=None):
     whole = set(may) == set(THINGS)
     more = "It would answer about everything, pay included." if whole else "They decide who sees what of the company, and see none of it by that. Pay and people’s files are opened by you alone." if decides(role) else f"It would answer about {known.listed([THINGS[k].many.lower() for k in may])}" + (", and about their own pay and leave. Nothing else." if one else ". Nothing else.")
     more += f" After their yes each time, it could {known.listed([work.HANDS[k] for k in does])}." if (does := hands(role)) else ""
-    return {**base, "say": f"{name} would get their own Mellobell as {role if decides(role) else role.lower() if role.casefold() != 'ceo' else 'CEO'}.", "more": more, "how": "Nothing is open until you say yes. You can take it away at any time, and it counts from the next question.",
+    return {**base, "say": f"{name} would get their own Mello as {role if decides(role) else role.lower() if role.casefold() != 'ceo' else 'CEO'}.", "more": more, "how": "Nothing is open until you say yes. You can take it away at any time, and it counts from the next question.",
             "act": {"label": f"Let {first} in", "path": "/api/desk/people", "body": {"do": "give", "name": name, "role": role, "may": may, "does": does, "staff": one and one["id"]}}}
 
 

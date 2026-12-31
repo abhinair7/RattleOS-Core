@@ -1,10 +1,10 @@
-"""Carries RattleOS, Ollama, models and AI tools to a computer that never gets online, on a USB stick or any other folder.
+"""Carries Rattle OS, Ollama, models and AI tools to a computer that never gets online, on a USB stick or any other folder.
 
-`make` copies what is on this computer already. Only AI tools have to come from the internet, once, in the versions that RattleOS was
+`make` copies what is on this computer already. Only AI tools have to come from the internet, once, in the versions that Rattle OS was
 tested with. SHA256SUMS lists every file. The kit's mark is the start of that list's own SHA-256, so whoever compares the mark on both
 computers has compared every byte in between. `take` copies a file and checks the copy, so nothing can change it after the check.
 
-Someone without RattleOS checks a kit with two commands that every computer has:  shasum -a 256 SHA256SUMS  and  shasum -a 256 -c SHA256SUMS
+Someone without Rattle OS checks a kit with two commands that every computer has:  shasum -a 256 SHA256SUMS  and  shasum -a 256 -c SHA256SUMS
 """
 
 from datetime import date
@@ -34,16 +34,16 @@ APP = Path("/Applications/Ollama.app")
 MODEL = re.compile(r"[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*){0,2}:[a-z0-9][a-z0-9._-]*", re.I)
 BLOB = re.compile(r"sha256-[0-9a-f]{64}")
 CHUNK = 1 << 22
-SAID = """RattleOS, on a computer without internet
+SAID = """Rattle OS, on a computer without internet
 
 1. Check the kit. In a terminal, in this folder:
        shasum -a 256 SHA256SUMS
    The first characters have to be the mark that the other computer showed: {mark}
        shasum -a 256 -c SHA256SUMS
    Every line has to end in OK.
-2. Copy RattleOS.zip to this computer, open it, and start RattleOS.
-3. In RattleOS, open Connections, then "Models on this computer", then "Take from a stick".
-   Or in a terminal, in the RattleOS folder:  ./rattleos kit take "PATH OF THIS FOLDER"
+2. Copy RattleOS.zip to this computer, open it, and start Rattle OS.
+3. In Rattle OS, open Connections, then "Models on this computer", then "Take from a stick".
+   Or in a terminal, in the Rattle OS folder:  ./rattleos kit take "PATH OF THIS FOLDER"
 """
 
 
@@ -67,7 +67,7 @@ def shipped():
     if not (ROOT / ".git").exists():
         inventory = ROOT / INVENTORY
         if not inventory.is_file() or inventory.is_symlink() or inventory.stat().st_size > 1000000:
-            raise ValueError("Missing release inventory. Use a fresh RattleOS download to make the kit.")
+            raise ValueError("Missing release inventory. Use a fresh Rattle OS download to make the kit.")
         names = json.loads(inventory.read_text())
         if (not isinstance(names, list) or not all(isinstance(n, str) for n in names)
                 or CHECKER not in names or "launch.py" not in names or INVENTORY in names
@@ -200,7 +200,7 @@ def make(folder, models=(), app=True, tools=(), say=lambda text, done=0, total=0
     sums = {}
     size = sum(p.stat().st_size for p in files.values())
     again = sum((folder / n).stat().st_size for n in files if (folder / n).is_file())
-    # Ollama itself is about 0.7 GB, half of that when packed, and RattleOS less than 0.2.
+    # Ollama itself is about 0.7 GB, half of that when packed, and Rattle OS less than 0.2.
     need = size - again + (900_000_000 if app and APP.is_dir() else 300_000_000)
     room = shutil.disk_usage(folder.parent)
     if room.free < need:

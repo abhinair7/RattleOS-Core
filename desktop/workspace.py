@@ -1,4 +1,4 @@
-"""Starts RattleOS for the Mac app: the same one that RattleOS.command starts, with the Assistant and everything else.
+"""Starts Rattle OS for the Mac app: the same one that RattleOS.command starts, with the Assistant and everything else.
 
 If it already runs, the window opens that one. It ends when the app closes this program's input."""
 

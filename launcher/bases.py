@@ -146,7 +146,7 @@ class Bases:
             return {**base, "name": held.get("name") or file.parent.name, "tables": [], "error": str(error)}
 
     def view(self):
-        out = sorted((self.seen(place) for place in sorted(self.folder.glob("*/data.sqlite"))), key=lambda b: bool(b.get("kept")))  # What RattleOS writes itself comes last.
+        out = sorted((self.seen(place) for place in sorted(self.folder.glob("*/data.sqlite"))), key=lambda b: bool(b.get("kept")))  # What Rattle OS writes itself comes last.
         gone = sorted(self.removed.glob("*/data.sqlite"), key=lambda p: p.parent.name.rsplit("-", 1)[-1], reverse=True)
         return {"bases": out, "removed": [p.parent.name for p in gone[:20]], "api": self.address(), "exports": str(self.exports), "trouble": self.trouble}
 
@@ -250,7 +250,7 @@ class Bases:
         """Keep a column from every AI and workflow, or let them see it again."""
         file = self.file(body.get("id"))
         if self.about(file).get("kept"):
-            raise ValueError("Mellobell writes this list itself, and what it holds about AI is there for AI too.")
+            raise ValueError("Mello writes this list itself, and what it holds about AI is there for AI too.")
         return self.ask(file, {"do": "apart", "table": body.get("table"), "column": body.get("column"), "yes": body.get("yes") is True})
 
     def kept_apart(self, file):
@@ -377,7 +377,7 @@ class Bases:
             return self.attach(body)
         file = self.file(body.get("id"))
         if self.about(file).get("kept") and (what in ("delete", "make app") or what == "backups" and body.get("restore")):
-            raise ValueError(f"Mellobell writes {self.about(file).get('name')} itself, so nothing in it can be changed by hand.")
+            raise ValueError(f"Mello writes {self.about(file).get('name')} itself, so nothing in it can be changed by hand.")
         if what in HOMES:
             return self.house(file, what, body)
         if what in ASKS:

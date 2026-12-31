@@ -1,5 +1,5 @@
 'use strict';
-/* Mellobell's living light: thirty rings that breathe and look around. It widens while somebody talks, its rim opens and turns while it works, and it
+/* Mello's living light: thirty rings that breathe and look around. It widens while somebody talks, its rim opens and turns while it works, and it
    swings with its own voice as the rim of a bell does, in five patterns at once, each with its own tone. It is worked out anew for every picture, so
    it never repeats like a film. There is one, and each canvas is only a place where it can be seen. */
 const still = matchMedia('(prefers-reduced-motion: reduce)'), TURN = Math.PI * 2, TONES = [1, 1.2, 1.5, 2, 2.74];

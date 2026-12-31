@@ -40,7 +40,7 @@ class Making:
             return json.loads(json.dumps(held[1]))
 
     def example(self):
-        """Steps and half a year of runs for a made-up company that was set up before RattleOS kept any."""
+        """Steps and half a year of runs for a made-up company that was set up before Rattle OS kept any."""
         with closing(business.connect(self.file)) as db:
             jobs = [tuple(r) for r in db.execute("SELECT j.id, j.product, j.machine, j.good FROM jobs j WHERE j.id<8 AND j.finished IS NULL ORDER BY j.id")]
             if not business.company(db)["sample"] or db.execute("SELECT (SELECT count(*) FROM steps) + (SELECT count(*) FROM shifts)").fetchone()[0]:

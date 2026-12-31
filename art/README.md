@@ -40,8 +40,8 @@ Cinematic still in the manner of Denis Villeneuve with Greig Fraser or Roger Dea
 
 ## `logos/`
 
-The makers' own logos, as drawn by [Simple Icons](https://github.com/simple-icons/simple-icons/tree/16.42.0) 16.42.0, whose files are free to use (CC0). They only show what RattleOS can be
-connected to. The names and logos belong to their owners, and none of them has endorsed RattleOS. A maker whose logo isn't in that set, such as
+The makers' own logos, as drawn by [Simple Icons](https://github.com/simple-icons/simple-icons/tree/16.42.0) 16.42.0, whose files are free to use (CC0). They only show what Rattle OS can be
+connected to. The names and logos belong to their owners, and none of them has endorsed Rattle OS. A maker whose logo isn't in that set, such as
 OpenAI, xAI or Microsoft, is shown with its first letter.
 
 ## `listen.jpg`

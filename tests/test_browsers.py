@@ -1,4 +1,4 @@
-"""Opening RattleOS is enough: a browser that was let in stays in, a second start finds the first, and nobody else gets past the door."""
+"""Opening Rattle OS is enough: a browser that was let in stays in, a second start finds the first, and nobody else gets past the door."""
 
 import http.client
 import json
@@ -48,12 +48,12 @@ class Keys(TestCase):
     def test_another_program_at_this_address_learns_nothing_that_opens_anything(self):
         held = browsers.Browsers(self.root)
         mine = held.let("Chrome/1 Linux", 4180, LINK)
-        # RattleOS had to take another port, and a program at the first one lets the page there write whatever it needs. It counts only there.
+        # Rattle OS had to take another port, and a program at the first one lets the page there write whatever it needs. It counts only there.
         self.assertIsNone(held.hello(5000, mine["id"], "ab" * 16))
         first = held.hello(4180, mine["id"], "ab" * 16)
         for port in (4180, 5000):
             self.assertIsNone(held.enter(5000, mine["id"], first["nonce"], browsers.shown(mine["secret"], "browser", port, "ab" * 16, first["nonce"])))
-        # What RattleOS showed can't be handed back, a number counts once, and it doesn't last.
+        # What Rattle OS showed can't be handed back, a number counts once, and it doesn't last.
         first = held.hello(4180, mine["id"], "ab" * 16)
         self.assertIsNone(held.enter(4180, mine["id"], first["nonce"], first["proof"]))
         right = browsers.shown(mine["secret"], "browser", 4180, "ab" * 16, first["nonce"])
@@ -261,7 +261,7 @@ class Door(TestCase):
         if other:
             with self.assertRaises(OSError):
                 socket.create_connection((other, port), 2)
-        # And nothing in RattleOS turns bytes from outside into objects or code.
+        # And nothing in Rattle OS turns bytes from outside into objects or code.
         for folder in ("launcher", "apps", "infra"):
             for file in (ROOT / folder).glob("*.py"):
                 self.assertNotRegex(file.read_text(), r"(?m)^\s*(?:import|from) (?:pickle|marshal|shelve|dill)\b|yaml\.(?:unsafe_)?load\(|(?<![\w.])(?:eval|exec)\(", file.name)

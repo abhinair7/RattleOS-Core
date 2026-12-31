@@ -1,4 +1,4 @@
-"""Questions to a person's own tables. RattleOS answers what it can read by itself. For the rest, a model on this computer writes the
+"""Questions to a person's own tables. Rattle OS answers what it can read by itself. For the rest, a model on this computer writes the
 question down as SQL, and never touches the data.
 
 The model gets the names of the tables and columns, what leads where, and the values of columns that have only a few. What it writes isn't
@@ -109,7 +109,7 @@ class Asking:
         return out
 
     def ask(self, body):
-        """The answer of a database. RattleOS reads the question by itself, or the SQL that stands beside it, or a model does if one is named."""
+        """The answer of a database. Rattle OS reads the question by itself, or the SQL that stands beside it, or a model does if one is named."""
         bases, question = self.desk.bases, " ".join(str(body.get("question") or "").split())
         file = bases.file(body.get("id"))
         if not 0 < len(question) <= 1000:

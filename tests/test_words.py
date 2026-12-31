@@ -23,7 +23,7 @@ class NothingIsKept(test_agents.Stage, test_documents.Case):
         self.addCleanup(nothing.stop)
 
     def written(self):
-        """Which of the words are in any file that RattleOS wrote, also in what SQLite had deleted."""
+        """Which of the words are in any file that Rattle OS wrote, also in what SQLite had deleted."""
         found = set()
         for place in {Path(self.desk.home), Path(self.desk.profile)}:
             for file in (f for f in place.rglob("*") if f.is_file()):
@@ -42,10 +42,10 @@ class NothingIsKept(test_agents.Stage, test_documents.Case):
         self.assertIn(ANSWERED, said["text"])
         self.assertEqual(self.written(), set())
         ident = said["trace"]["id"]
-        # While RattleOS runs, the person can still look at it.
+        # While Rattle OS runs, the person can still look at it.
         one = self.desk.traces.one({"id": ident})
         self.assertEqual((one["held"], ASKED in one["question"], LOOKED in str(one["spans"])), ("now", True, True))
-        # Another start of RattleOS knows the times and not one word.
+        # Another start of Rattle OS knows the times and not one word.
         later = Traces(self.desk.home).one({"id": ident})
         self.assertEqual((later["held"], later["question"], later["answer"], later["total"]), ("", "", "", one["total"]))
         self.assertNotIn(LOOKED, str(later))

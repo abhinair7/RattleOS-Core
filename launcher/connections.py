@@ -37,7 +37,7 @@ MODES = ("allow", "ask", "off")
 PLACES = ("here", "cloud", "server", "mix")
 RULE = {"place": None, "model": None, "fallback": None, "private": False, "consent": False}
 DAYS = (30, 90, 180, 365)  # How long a key may stay in use. The gate and the kernel hold to it.
-# The packages that RattleOS was tested with, each in one version and with a hash for every file.
+# The packages that Rattle OS was tested with, each in one version and with a hash for every file.
 KNOWN = {**dict.fromkeys(("@modelcontextprotocol/server-filesystem", "@modelcontextprotocol/server-memory", "@modelcontextprotocol/server-sequential-thinking"), "npm"),
          **dict.fromkeys(("mcp-server-git", "mcp-server-fetch", "mcp-grafana", "asyncua", "mcp"), "PyPI")}
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
@@ -301,19 +301,19 @@ def vouched(words, checked):
     for name, version, source in fetched(words):
         if name is None:
             if not checked:
-                raise ValueError("Mellobell can't follow everything that this command starts. Look at what it does, then tick the box. If it fetches a package, write that program first, with one full version.")
+                raise ValueError("Mello can't follow everything that this command starts. Look at what it does, then tick the box. If it fetches a package, write that program first, with one full version.")
             continue
         known = KNOWN.get(name)
         near = [k for k in difflib.get_close_matches(name.lower(), KNOWN, 3, .8) if k != name]
         if not known and near and not checked:
-            raise ValueError(f"Mellobell knows {near[0]}, not {name}. A name that is almost right is a common trap. Correct it, or look up who publishes it and tick the box.")
+            raise ValueError(f"Mello knows {near[0]}, not {name}. A name that is almost right is a common trap. Correct it, or look up who publishes it and tick the box.")
         if not version:
             full = {"docker": "@sha256:… with its whole fingerprint", "npm": "@1.2.3"}.get(source, "==1.2.3")
             raise ValueError(f"This would run whatever is newest under the name {name}, today and at every start. Name one full version, such as {name}{full}.")
         if known and known != source and not checked:
-            raise ValueError(f"Mellobell knows {name} from {known}. This would take it from {source or 'somewhere else'}, where another package can have that name. Look up who publishes it there, then tick the box.")
+            raise ValueError(f"Mello knows {name} from {known}. This would take it from {source or 'somewhere else'}, where another package can have that name. Look up who publishes it there, then tick the box.")
         if not known and not checked:
-            raise ValueError(f"Mellobell doesn't know {name}. Models invent such names, and attackers register them. Look up who publishes it, then tick the box.")
+            raise ValueError(f"Mello doesn't know {name}. Models invent such names, and attackers register them. Look up who publishes it, then tick the box.")
 
 
 class Session:
@@ -335,7 +335,7 @@ class Session:
 
     def __enter__(self):
         try:
-            hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "Mellobell desktop", "version": "1"}}
+            hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "Mello desktop", "version": "1"}}
             self.server = self.ask("initialize", hello).get("serverInfo") or {}
             self.write({"method": "notifications/initialized"})
             return self
@@ -597,7 +597,7 @@ class Connections:
             self.write(held)
 
     def tidy(self):
-        """When RattleOS starts, finish the removals whose time to undo has passed."""
+        """When Rattle OS starts, finish the removals whose time to undo has passed."""
         try:
             with self.lock:
                 held = self.load()
@@ -785,7 +785,7 @@ class Connections:
                     if not folder.is_dir():
                         raise ValueError(f"There is no folder {folder}.")
                     if self.home.resolve() in [folder.resolve(), *folder.resolve().parents] or folder.resolve() in self.home.resolve().parents:
-                        raise ValueError("Pick a folder that doesn't hold Mellobell's own records.")
+                        raise ValueError("Pick a folder that doesn't hold Mello's own records.")
                     c["folder"] = str(folder.resolve())
                 if needs.get("address") and (body.get("target") or not old):
                     target = text(body.get("target"), needs["address"], 500)

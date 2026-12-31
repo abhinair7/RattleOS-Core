@@ -24,7 +24,7 @@ KEY = "key-that-no-log-may-hold"
 
 
 class Tools(BaseHTTPRequestHandler):
-    """A connection's server, on this computer. RattleOS takes it for one elsewhere until a person says otherwise."""
+    """A connection's server, on this computer. Rattle OS takes it for one elsewhere until a person says otherwise."""
 
     def log_message(self, *_):
         pass
@@ -128,7 +128,7 @@ class BoundsTest(Company):
         self.assertEqual({m["id"]: m["on"] for m in self.desk.limits()["models"]}, {"small": True, "claude": False})
         for model in ("claude", None):
             self.models[:] = [dict(AWAY)]
-            with self.assertRaisesRegex(ValueError, "isn’t part of Mellobell. What you ask it would leave this computer"):
+            with self.assertRaisesRegex(ValueError, "isn’t part of Mello. What you ask it would leave this computer"):
                 self.desk.chosen("assistant", model, True)
         self.post("bounds", {"fresh": False})  # Whoever makes a rule for new models doesn't let one in by that.
         self.post("bounds", {"fresh": True})
@@ -263,17 +263,17 @@ class BoundsTest(Company):
 
     def test_a_rule_that_was_changed_by_hand_shows(self):
         self.post("bounds", {"sealed": True})
-        # While RattleOS is closed, someone opens what a person had shut.
+        # While Rattle OS is closed, someone opens what a person had shut.
         self.desk.bounds.file.unlink()
         with patch("getpass.getuser", return_value="someone"):
             self.desk = self.open()
-        self.assertEqual(self.said()[1:], ["Changed outside Mellobell: AI may send something out of this computer again, once a person agrees to it."])
+        self.assertEqual(self.said()[1:], ["Changed outside Mello: AI may send something out of this computer again, once a person agrees to it."])
         # And while it is open, right before a person does something else.
         held = json.loads((self.desk.profile / "routes.json").read_text()) if (self.desk.profile / "routes.json").is_file() else None
         self.desk.write_routes(self.desk.profile / "routes.json", [{"name": n, "arguments": "*"} for n in sorted(self.desk.allowed() | {"set_stock"})])
         self.post("bounds", {"model": "small", "on": False})
         outside, person = self.log()[-2:]
-        self.assertEqual((outside[1]["by"], outside[0].split(":")[0], person[1]["by"], person[0]), ("outside", "Changed outside Mellobell", "person", "small may not work here."), held)
+        self.assertEqual((outside[1]["by"], outside[0].split(":")[0], person[1]["by"], person[0]), ("outside", "Changed outside Mello", "person", "small may not work here."), held)
         self.assertEqual([r["by"] for r in self.desk.rulings()[:2]], ["person", "outside"])
 
     def test_rules_from_before_the_log_are_told_as_such(self):

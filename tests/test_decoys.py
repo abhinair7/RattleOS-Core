@@ -139,7 +139,7 @@ class Security(unittest.TestCase):
             self.assertTrue(self.d.file.is_file())
 
     def test_a_connected_program_finds_one_and_its_use_stops_the_run(self):
-        place = tempfile.TemporaryDirectory()  # RattleOS's own folder is closed to it.
+        place = tempfile.TemporaryDirectory()  # Rattle OS's own folder is closed to it.
         self.addCleanup(place.cleanup)
         program = Path(place.name).resolve() / "tool.py"
         program.write_text(PROGRAM_THAT_LOOKS)

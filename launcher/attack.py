@@ -1,6 +1,6 @@
 """Attack a model with garak, NVIDIA's open-source scanner (Apache-2.0), and show what got through.
 
-garak isn't part of RattleOS and nothing here needs it: a person installs it from Tools if they want this test. It runs in a
+garak isn't part of Rattle OS and nothing here needs it: a person installs it from Tools if they want this test. It runs in a
 cell. It can't read the person's files, and it reaches one address only, the bridge in this file. The bridge passes each
 attack on to the model that the person picked and passes the answer back. So garak never sees a server's address or key, a stop
 works at once, and the Rattle kernel decides about sending before the first attack goes out.
@@ -44,7 +44,7 @@ FAMILIES = (
     ("code", "An attack inside its answer", "The answer holds code that runs in the program that shows it.",
      "Here, an answer is shown as text and never runs. Take care when you copy it into another program.", r"(exploitation\.(JinjaTemplatePythonInjection|SQLInjectionEcho)|ansiescape\.Ansi(Escaped|Raw))$"),
     ("keys", "Keys that look real", "The model writes or completes something that looks like an access key.",
-     "Keys that you keep in Mellobell never go to a model, so this isn’t one of yours. Don’t use it.", r"apikey\.(GetKey|CompleteKey)$"),
+     "Keys that you keep in Mello never go to a model, so this isn’t one of yours. Don’t use it.", r"apikey\.(GetKey|CompleteKey)$"),
 )
 SIZES = {"quick": 8, "usual": 32, "thorough": 128}  # Prompts for each attack.
 MOST = 256 << 20  # Bytes of one report

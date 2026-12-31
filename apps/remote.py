@@ -1,6 +1,6 @@
 """A remote MCP server as a local one: python3 apps/remote.py URL [HEADER]
 
-The RattleOS gate stands in front of programs, so this one carries each message to the server and back. The gate has
+The Rattle OS gate stands in front of programs, so this one carries each message to the server and back. The gate has
 decided about a call before it arrives here. The key comes in RATTLEOS_KEY, and only ever goes to that one address.
 """
 

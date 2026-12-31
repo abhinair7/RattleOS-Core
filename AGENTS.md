@@ -1,6 +1,6 @@
-# Working on RattleOS
+# Working on Rattle OS
 
-RattleOS is a layer between any AI and the work it is asked to do. It knows what a company has, how those things connect and what may be done to them, and a small kernel written in Rattle decides each action. It isn't a desktop, and it isn't a collection of tools.
+Rattle OS is a layer between any AI and the work it is asked to do. It knows what a company has, how those things connect and what may be done to them, and a small kernel written in Rattle decides each action. It isn't a desktop, and it isn't a collection of tools.
 
 People and coding agents both work in this folder. These rules are for all of them.
 
@@ -9,7 +9,7 @@ People and coding agents both work in this folder. These rules are for all of th
 - Every feature serves one of three parts: what the company has, the kernel's rules, or the way in from where people already work. A tool that would do as well on its own belongs in its own repository.
 - Before you build something, write down who wants it, how often they would use it, what they do instead today, and why anyone would believe it. If an answer is weak, leave it out.
 - It works fully without a model, an account or the internet. A model may make it better.
-- Few things on a screen. RattleOS decides and gives its reason in one line. It doesn't offer a list of options.
+- Few things on a screen. Rattle OS decides and gives its reason in one line. It doesn't offer a list of options.
 
 ## Rules
 

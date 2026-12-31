@@ -1,7 +1,7 @@
-// The RattleOS desktop: windows, and the business apps in them. Records reach the page only as text, never as HTML.
+// The Rattle OS desktop: windows, and the business apps in them. Records reach the page only as text, never as HTML.
 'use strict';
-// The link that RattleOS opens by itself signs this browser in for good. It then has a key that scripts can use and can't read, and that is never
-// sent. At each start RattleOS shows first that it has the same key, and then this page does. What the page gets for it ends with that start, so
+// The link that Rattle OS opens by itself signs this browser in for good. It then has a key that scripts can use and can't read, and that is never
+// sent. At each start Rattle OS shows first that it has the same key, and then this page does. What the page gets for it ends with that start, so
 // another program at this address learns nothing that opens anything. The Mac app gets a link of its own each time and keeps nothing.
 let token = '', entering;
 const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), unhex = s => Uint8Array.from(s.match(/../g) || [], x => parseInt(x, 16));
@@ -11,13 +11,13 @@ async function comeBack() {
   const own = await shelf(s => s.get('own')).catch(() => null); if (!own || !crypto.subtle) return false;
   const send = body => fetch('/api/enter', { method: 'POST', body: JSON.stringify({ id: own.id, ...body }) }).then(r => r.ok ? r.json() : null), mine = hex(crypto.getRandomValues(new Uint8Array(16)));
   const first = await send({ mine }); if (!first) return false; const words = side => new TextEncoder().encode(`${side} ${location.port} ${mine} ${first.nonce}`);
-  if (!await crypto.subtle.verify('HMAC', own.key, unhex(String(first.proof)), words('rattleos'))) throw Object.assign(Error('Another program answers at Mellobell’s address. Open Mellobell again, and it takes a new one.'), { stranger: true });
+  if (!await crypto.subtle.verify('HMAC', own.key, unhex(String(first.proof)), words('rattleos'))) throw Object.assign(Error('Another program answers at Mello’s address. Open Mello again, and it takes a new one.'), { stranger: true });
   const said = await send({ nonce: first.nonce, proof: hex(await crypto.subtle.sign('HMAC', own.key, words('browser'))) }); return !!said && pass(said.key);
 }
 const again = () => entering ||= comeBack().finally(() => entering = null);
 const signed = (async () => {
-  // RattleOS leaves no script of its own between its pages. One that is there came from another program that had this address before.
-  const left = await navigator.serviceWorker?.getRegistrations().catch(() => []) || []; if (left.length) { // Asking for its newer one tells RattleOS, which makes the link and all that was given with it worthless.
+  // Rattle OS leaves no script of its own between its pages. One that is there came from another program that had this address before.
+  const left = await navigator.serviceWorker?.getRegistrations().catch(() => []) || []; if (left.length) { // Asking for its newer one tells Rattle OS, which makes the link and all that was given with it worthless.
     await Promise.all(left.map(r => r.update().catch(() => {}).then(() => r.unregister()))); history.replaceState(null, '', location.pathname); location.reload(); await new Promise(() => {});
   }
   const given = location.hash.slice(1); localStorage.removeItem('token'); if (given) history.replaceState(null, '', location.pathname);
@@ -57,8 +57,8 @@ const KINDS = [['machines', 'mill', /mill|machining cent/i], ['machines', 'lathe
   ['materials', 'fiber', /fib(er|re)|prepreg|cloth|fabric/i], ['materials', 'film', /film|foil|tape/i], ['materials', 'amplifier', /amplifier|module/i], ['materials', 'spring', /spring/i], ['materials', 'bearing', /bearing/i], ['materials', 'plate', /plate|sheet|slab/i], ['materials', 'bar', /\bbars?\b|\brods?\b|billet|tube|titanium|steel|alumin/i], ['goods', 'tracker', /tracker|camera/i], ['goods', 'wheel', /wheel|gyro/i], ['goods', 'radio', /radio|transceiver|transmitter/i], ['goods', 'sun', /sensor/i], ['goods', 'battery', /batter|cell/i], ['goods', 'panel', /panel|solar/i], ['goods', 'magnet', /magnet|torque/i], ['goods', 'harness', /harness|cable|wir/i], ['goods', 'blanket', /blanket|insulation|foil/i], ['goods', 'computer', /computer|board|controller/i], ['goods', 'ring', /ring|flange|adapter/i], ['goods', 'antenna', /antenna|dish/i]];
 const photo = (folder, words) => { const found = KINDS.find(([f, , like]) => f === folder && like.test(words)); return found ? `/art/${folder}/${found[1]}.${folder === 'machines' ? 'jpg' : 'webp'}` : null; };
 async function api(path, body, twice) {
-  await signed; const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Object.assign(Error('Mellobell is closed. Open it again and this page goes on by itself.'), { closed: true }); });
-  if (r.status === 401) { if (!twice && !window.rattleApp && await again()) return api(path, body, true); locked(); throw Error('This browser isn’t signed in to Mellobell yet.'); }
+  await signed; const r = await fetch(path, { method: body ? 'POST' : 'GET', headers: { 'X-Token': token }, body: body && JSON.stringify(body) }).catch(() => { throw Object.assign(Error('Mello is closed. Open it again and this page goes on by itself.'), { closed: true }); });
+  if (r.status === 401) { if (!twice && !window.rattleApp && await again()) return api(path, body, true); locked(); throw Error('This browser isn’t signed in to Mello yet.'); }
   const data = await r.json(); if (!r.ok) throw Error(data.error); return data;
 }
 let toastTimer;
@@ -71,7 +71,7 @@ const money = v => new Intl.NumberFormat(undefined, { style: 'currency', currenc
 const counted = (p, words = 'Not counted yet') => p.counted ? p.stock.toLocaleString() : words;
 const day = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: d.slice(0, 4) == new Date().getFullYear() ? undefined : 'numeric' });
 const mark = (kind, text, more = '') => h('span', { class: `mark ${kind} ${more}` }, text);
-// Closed orders of past years stay with Mellobell until somebody looks for one, a customer or a product. What was fetched is still there after a change.
+// Closed orders of past years stay with Mello until somebody looks for one, a customer or a product. What was fetched is still there after a change.
 let looked = []; const same2 = (a, b) => JSON.stringify(a) === JSON.stringify(b), hasAll = ask => !S.older || looked.some(x => same2(x, ask));
 const blend = part => { for (const k of ['orders', 'invoices', 'customers']) { const had = new Set(S[k].map(r => r.id)); S[k] = [...S[k], ...part[k].filter(r => !had.has(r.id))].sort(k === 'customers' ? (a, b) => a.name.localeCompare(b.name) : (a, b) => b.id - a.id); } Object.assign(S.habits, part.habits); };
 async function bringPast(ask) { if (hasAll(ask)) return false; const part = await api('/api/desk/more', ask); if (hasAll(ask)) return false; looked = [...looked, ask].slice(-4); blend(part); return true; }

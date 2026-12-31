@@ -1,6 +1,6 @@
 """Signing in at a service's own page, so that nobody has to look for a key.
 
-Mellobell never sees the password. It opens the service's page in the person's browser, and the browser brings back a code that is good once and only
+Mello never sees the password. It opens the service's page in the person's browser, and the browser brings back a code that is good once and only
 here: for this computer (a loopback address), this try (`state`) and this program (PKCE, S256). The service says itself where its sign-in is, and what
 it says is only believed over https. Follows OAuth 2.1 the way MCP asks for it: RFC 9728, 8414, 7591, 7636, 8707 and 9207.
 """
@@ -19,8 +19,8 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from infra import fence
 from infra.web import LOCAL, Call, Failed, place
 
-NAME, WAIT, EARLY = "Mellobell", 300, 600  # Seconds that a page may stay open, and how long before its end a pass is renewed.
-DONE = ("<!doctype html><meta charset=utf-8><title>Mellobell</title><style>body{{background:#ffffff;color:#0e1830;font:20px/1.5 system-ui;display:grid;place-items:center;height:90vh;text-align:center}}</style><p>{}</p>")
+NAME, WAIT, EARLY = "Mello", 300, 600  # Seconds that a page may stay open, and how long before its end a pass is renewed.
+DONE = ("<!doctype html><meta charset=utf-8><title>Mello</title><style>body{{background:#ffffff;color:#0e1830;font:20px/1.5 system-ui;display:grid;place-items:center;height:90vh;text-align:center}}</style><p>{}</p>")
 
 
 class NoSignIn(ValueError):

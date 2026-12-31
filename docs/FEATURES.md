@@ -10,7 +10,7 @@ Behind the one you talk to lie these tools. Say what you want, or open them from
 | **Bring in a file** | Orders, parts, customers, suppliers or machines from Excel or CSV, in whatever columns your old program gives them. You see what each column means and every row that is unclear before anything is saved, and can take all of it back |
 | **Assistant** | Answers from records and documents. A change waits for your yes, and is void if the records change first |
 | **Documents** | Finds the page, the photo or the second in a recording, in files, notes and folders. A summary's points are held against what was said. Assistants read only what you let them |
-| **Memory** | What you told RattleOS to remember, with its day and what it replaced. Nothing is kept without a yes, and nothing goes to a model elsewhere unless you say so for that fact |
+| **Memory** | What you told Rattle OS to remember, with its day and what it replaced. Nothing is kept without a yes, and nothing goes to a model elsewhere unless you say so for that fact |
 | **Prompt tests** | Two versions of a prompt on your own cases, marked by rules, with a third of the cases kept back |
 | **AI cost and speed** | Every call to a model, from any app or program that uses this meter: its time, tokens and cost, with a monthly limit and one switch that stops all of it |
 | **Decisions** (in Reports) | What was decided, why and what was expected, checked against your own records on the day you set |
@@ -31,7 +31,7 @@ Behind the one you talk to lie these tools. Say what you want, or open them from
 | **Access** | One context for the company, and each person gets answers from their part of it only. Whoever looks after IT opens and closes parts in a sentence, sees nothing more by that, and can't change their own. Pay, people's files and documents are opened by the owner |
 | **Connections** | Which app may use which API, MCP server or model. Accounts with Claude, OpenAI, xAI (Grok), Google (Gemini) or Mistral are a choice, and nothing needs one. None is on board: a model of an outside company stays off until a person lets it in. Factory machines (OPC UA) and Grafana are read-only |
 | **Tools** | 37 production tools, such as Claude Code, Kubernetes, Databricks and vLLM. Install, sign in as yourself, run in your folder |
-| **Permissions** | What AI may do by itself, which models may work here at all, whether anything may leave this computer, and whether customers or suppliers do. Every change to these rules is in the log, also one made behind RattleOS's back |
+| **Permissions** | What AI may do by itself, which models may work here at all, whether anything may leave this computer, and whether customers or suppliers do. Every change to these rules is in the log, also one made behind Rattle OS's back |
 | **Health** | What works, what doesn't, and which records need someone |
 | **USB stick** | Splits the records between this computer and a stick. Pull it out and everything closes; plug it in and everything opens where you left it. Whoever has only one of the two has noise, and [a proof](../kernel/proofs/Split.antt) says why |
 | **Data** | SQL on the records, a log that shows tampering, and encrypted backups that are opened, and compared with the last clean one, before they count |
@@ -55,7 +55,7 @@ Open **Security** and press **Watch it happen**. It plays an assistant that was 
 
 ## Four more things to try
 
-- **Bring in a messy spreadsheet and ask it something.** "Which contracts end in the next 60 days?" is answered without a model. For harder questions across several tables a model writes the SQL, and RattleOS checks it before it runs: a made-up year, a wrong join or a total that counts rows twice goes back. With a small model on a laptop, most answers to such hard questions are still wrong, so the SQL always stands beside them. [The numbers](TABLES.md)
+- **Bring in a messy spreadsheet and ask it something.** "Which contracts end in the next 60 days?" is answered without a model. For harder questions across several tables a model writes the SQL, and Rattle OS checks it before it runs: a made-up year, a wrong join or a total that counts rows twice goes back. With a small model on a laptop, most answers to such hard questions are still wrong, so the SQL always stands beside them. [The numbers](TABLES.md)
 - **Say "Remember that Keller wants pallets, not boxes", and later "Forget it".** Forgotten means that the words are gone from every file here. [Its limits](MEMORY.md)
 - **Change a prompt and ask whether it got better.** Scales show the cases that only one version got right, and "too close to call" when it is chance. [Why the usual way names a false winner](PROMPTS.md)
 - **Drop in a recording of a meeting.** Search leads to the second in which it was said, and each point of a summary is held against the words. [What was measured](RECORDINGS.md)
@@ -78,4 +78,4 @@ None of these is needed to start. Each one is a choice, and every call to it goe
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-30332e?style=flat-square&logo=postgresql&logoColor=white)](../engine/src/postgres.rs)
 [![Parquet](https://img.shields.io/badge/Parquet-30332e?style=flat-square&logo=apacheparquet&logoColor=white)](../engine/src/parquet.rs)
 
-The names and logos belong to their owners, who don't endorse RattleOS. Accounts at OpenAI, Google, Mistral and xAI haven't been tried with a real key yet.
+The names and logos belong to their owners, who don't endorse Rattle OS. Accounts at OpenAI, Google, Mistral and xAI haven't been tried with a real key yet.

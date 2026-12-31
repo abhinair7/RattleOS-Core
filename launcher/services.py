@@ -1,4 +1,4 @@
-"""Services that let Mellobell in at their own page: one click, their sign-in, done. No key to look for, and no password that Mellobell sees.
+"""Services that let Mello in at their own page: one click, their sign-in, done. No key to look for, and no password that Mello sees.
 
 Each of these takes a program on by itself (RFC 7591), which was looked up on December 30, 2026. A service that only lets programs in that its maker has
 registered there, such as Gmail, Outlook or Slack, isn't in the list, because a button that ends in an error helps nobody.

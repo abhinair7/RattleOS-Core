@@ -32,7 +32,7 @@ from .model_queue import models as inference
 from .spend import REPORTS
 from .workbench import replace
 
-PORT = urlsplit(REPORTS).port  # 4181, where other programs find the models. Not 4190: browsers and Node refuse that one. RattleOS's own runs take any free port.
+PORT = urlsplit(REPORTS).port  # 4181, where other programs find the models. Not 4190: browsers and Node refuse that one. Rattle OS's own runs take any free port.
 NAME, TABLE = "AI use", "AI calls"
 WHERE = {"here": "This computer", "server": "Own server", "cloud": "Cloud"}
 ENDS = {"done": "Done", "cut": "Cut short", "stopped": "Stopped", "failed": "Failed"}
@@ -298,7 +298,7 @@ class Meter:
         if path == "v1/logs":  # A session of Claude Code in a terminal tells about its calls. Its key is good for nothing else.
             told = next((s for s in self.settings()["sessions"] if s["hash"] == asks["key"]), None)
             if not told:
-                return {"no": [401, "Mellobell doesn't know this session."]}
+                return {"no": [401, "Mello doesn't know this session."]}
             for one in asks["calls"]:
                 self.heard(told, one)
             return {"says": {}}
@@ -308,9 +308,9 @@ class Meter:
                 who["used"] = time.time()
         who = who or self.program(asks["key"])
         if not who:
-            return {"no": [401, "Mellobell doesn't know this key. A person makes one in the window AI cost and speed."]}
+            return {"no": [401, "Mello doesn't know this key. A person makes one in the window AI cost and speed."]}
         if self.desk.halted():
-            return {"no": [503, "All AI is stopped. Start it again in Mellobell first."]}
+            return {"no": [503, "All AI is stopped. Start it again in Mello first."]}
         held = self.desk.bounds.read()
         may = [who["model"]] if who["model"] else [m for m in self.desk.every() if m["id"] in who["models"] and m["place"] != "cloud"]
         names = [m["id"] for m in may if not self.desk.bounds.against(m, held)]
@@ -334,7 +334,7 @@ class Meter:
                 except ValueError as error:
                     return {"no": [402, str(error)]}  # Payment required, which no library tries again by itself.
         call.update(who=who, model=model)  # From here on it counts. A call that wasn't let through took nothing.
-        if who["model"]:  # A run of RattleOS has its turn already. What it waited for that belongs to its next call.
+        if who["model"]:  # A run of Rattle OS has its turn already. What it waited for that belongs to its next call.
             waited, who["waited"] = who["waited"], who["waited"] if callable(who["waited"]) else 0
             call["before"] = waited() if callable(waited) else waited
         elif ours:
@@ -429,7 +429,7 @@ class Meter:
                     self.rows.task_done()
 
     def place(self, make=True):
-        """The file of the database with all calls. It is one of the company's own databases, but only RattleOS writes it."""
+        """The file of the database with all calls. It is one of the company's own databases, but only Rattle OS writes it."""
         if self.file and self.file.is_file():
             return self.file
         bases = self.desk.bases
@@ -540,7 +540,7 @@ class Meter:
                 self.outer.close()
             self.shut = None
         except ValueError as error:
-            self.shut = str(error)  # The window and Health say so. RattleOS's own calls go on.
+            self.shut = str(error)  # The window and Health say so. Rattle OS's own calls go on.
 
     def review(self):
         """What AI may do has changed. Calls that are under way and wouldn't be let through any more end now."""

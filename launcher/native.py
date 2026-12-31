@@ -1,4 +1,4 @@
-"""The assistant on a model of the company's own, on this computer or its server: RattleOS's agent asks it, so no other program is needed.
+"""The assistant on a model of the company's own, on this computer or its server: Rattle OS's agent asks it, so no other program is needed.
 
 A Claude model is asked through Claude Code. Both go through the same gate, and what the agent does is told in Claude Code's own form,
 so one reader (desk.follow, trials) sees either.

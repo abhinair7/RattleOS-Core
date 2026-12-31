@@ -526,7 +526,7 @@ class Voice(unittest.TestCase):
         self.assertLessEqual(self.score(noisy, "Noisy"), 6)
 
     def test_holdout(self):
-        self.assertEqual(len(HOLDOUT), 33)  # Seven were about the computer's own controls, which RattleOS doesn't touch any more.
+        self.assertEqual(len(HOLDOUT), 33)  # Seven were about the computer's own controls, which Rattle OS doesn't touch any more.
         self.score(HOLDOUT, "Holdout")
 
     def test_partial(self):

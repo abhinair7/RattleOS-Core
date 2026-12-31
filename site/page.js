@@ -1,4 +1,4 @@
-/* One field to ask in, and what comes of it. The answers are made in worker.js by the same code as in RattleOS. */
+/* One field to ask in, and what comes of it. The answers are made in worker.js by the same code as in Rattle OS. */
 const $ = id => document.getElementById(id);
 const h = (tag, given, ...inside) => {
   const e = document.createElement(tag);
@@ -23,7 +23,7 @@ function table(rows, head) {
   return h('div', { class: 'wide' }, h('table', {}, head && h('thead', {}, h('tr', {}, head.map((x, i) => cell('th', x, i)))), h('tbody', {}, rows.map(r => h('tr', {}, r.map((x, i) => cell('td', x, i)))))));
 }
 const list = names => names.length < 2 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
-const by = a => a.by?.length > 0 && h('p', { class: 'dim' }, `Mellobell asked ${list(a.by.map(w => w.guest ? `${w.who} about ${w.for.toLowerCase()}` : `${w.who} in ${w.for}`))}`);
+const by = a => a.by?.length > 0 && h('p', { class: 'dim' }, `Mello asked ${list(a.by.map(w => w.guest ? `${w.who} about ${w.for.toLowerCase()}` : `${w.who} in ${w.for}`))}`);
 const copy = (text, name) => { const b = button(name, async () => { try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch { b.textContent = 'This browser doesn’t let me copy'; } setTimeout(() => { b.textContent = name; }, 2500); }); return b; };
 
 function answer(a) {

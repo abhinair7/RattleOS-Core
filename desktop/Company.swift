@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// Runs RattleOS beside the app and says where it is. It ends with this window. If it stops by itself, it is started again.
+/// Runs Rattle OS beside the app and says where it is. It ends with this window. If it stops by itself, it is started again.
 @MainActor final class CompanySession: ObservableObject {
   @Published var url: URL?
   @Published var trouble: String?
@@ -48,7 +48,7 @@ import WebKit
     } catch { trouble = error.localizedDescription }
   }
 
-  /// Only RattleOS on this computer, with its private key.
+  /// Only Rattle OS on this computer, with its private key.
   nonisolated private static func link(_ line: String) -> URL? {
     guard let url = URL(string: line.trimmingCharacters(in: .whitespaces)), url.scheme == "http",
       url.host == "127.0.0.1", url.port != nil, url.fragment?.count == 32
@@ -197,7 +197,7 @@ struct CompanyWindow: View {
         CompanyView(url: url)
       } else if let trouble = session.trouble {
         VStack(spacing: 14) {
-          Text("RattleOS didn’t start").font(.title2)
+          Text("Rattle OS didn’t start").font(.title2)
           Text(trouble).foregroundStyle(.secondary).textSelection(.enabled).frame(maxWidth: 520)
           Button("Try again") { session.start() }.keyboardShortcut(.defaultAction)
         }.multilineTextAlignment(.center).padding(40)

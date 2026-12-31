@@ -63,7 +63,7 @@ class Maker(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        if "messages" not in body:  # RattleOS knocks once before it takes a server.
+        if "messages" not in body:  # Rattle OS knocks once before it takes a server.
             return self.whole({"error": {"message": "Say something."}}, 400)
         want, claude, ollama = Maker.wants[body.get("user")], self.path == "/v1/messages", self.path.startswith("/api/")
         read, words = sum(tokens(m["content"]) for m in body["messages"]), want["words"].split(" ")
@@ -159,7 +159,7 @@ def calls(dice, models):
 
 
 def set_up(folder, url):
-    """RattleOS in a folder of its own, with the stand-in as its Ollama and as a server that charges."""
+    """Rattle OS in a folder of its own, with the stand-in as its Ollama and as a server that charges."""
     from launcher.desk import Desk
     from launcher.policy import Policy
     desk = Desk(Path(folder), Policy(True), lambda: [{"id": "small", "label": "Small", "cloud": False}], lambda *_: None)

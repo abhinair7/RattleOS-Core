@@ -1,7 +1,7 @@
-"""Makes and removes the disk in memory that holds a company's open files, and removes it when RattleOS ends without doing so itself.
+"""Makes and removes the disk in memory that holds a company's open files, and removes it when Rattle OS ends without doing so itself.
 
-Runs beside RattleOS as a program of its own:  python3 -I launcher/guard.py ROOM STICK
-It waits for the end of its input, which comes when RattleOS ends for whatever reason, or for the stick to be gone.
+Runs beside Rattle OS as a program of its own:  python3 -I launcher/guard.py ROOM STICK
+It waits for the end of its input, which comes when Rattle OS ends for whatever reason, or for the stick to be gone.
 """
 
 import os
@@ -95,7 +95,7 @@ def main(room, stick):
     while True:
         ended = select.select([sys.stdin], [], [], 1)[0]
         gone = None if os.path.isdir(stick) else gone or time.monotonic()
-        # RattleOS removes the room itself when the stick goes. This is for when it doesn't.
+        # Rattle OS removes the room itself when the stick goes. This is for when it doesn't.
         if ended or gone and time.monotonic() - gone > 10:
             return wipe(room)
 

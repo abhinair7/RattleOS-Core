@@ -2,7 +2,7 @@
 
     python3 ci/recordings.py             what the engine finds without a model in the recordings of tests/heard.json
     python3 ci/recordings.py MODEL       the same recordings summed up by a model in two ways: the usual one, which is the whole text and
-                                         LangChain's prompt, and RattleOS's, which holds each point against the text (-v shows them)
+                                         LangChain's prompt, and Rattle OS's, which holds each point against the text (-v shows them)
     python3 ci/recordings.py check       how many true sentences the check lets through, and how many falsified ones it stops (-v names the misses)
     python3 ci/recordings.py speak       on a Mac: says the lines of tests/recordings.json that nobody heard yet, hears them, and writes tests/heard.json
 

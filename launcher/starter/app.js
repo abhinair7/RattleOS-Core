@@ -1,4 +1,4 @@
-// A small app on one table of a RattleOS database. It is yours to change: there is nothing to build and nothing to install.
+// A small app on one table of a Rattle OS database. It is yours to change: there is nothing to build and nothing to install.
 // Its name, table and columns are in app.json. What it may do is set by its key, and the Rattle kernel checks every request.
 
 const $ = id => document.getElementById(id);
@@ -13,7 +13,7 @@ if (location.hash.length > 1) {
 async function ask(path = '', method = 'GET', body) {
   const answer = await fetch(api + path, { method, headers: { Authorization: `Bearer ${localStorage.getItem(keep)}` }, body: body && JSON.stringify(body) });
   const said = await answer.json();
-  if (!answer.ok) throw Error(answer.status === 401 ? 'Open this app from RattleOS once, so that it gets its key.' : said.error);
+  if (!answer.ok) throw Error(answer.status === 401 ? 'Open this app from Rattle OS once, so that it gets its key.' : said.error);
   return said;
 }
 
@@ -73,7 +73,7 @@ function edit(row) {
   $('form').replaceChildren(make('form', { onsubmit: save },
     ...inputs.map(([c, i]) => make('label', {}, c.name, i)), wrong,
     make('div', { className: 'ends' },
-      row && may('remove') && make('button', { type: 'button', onclick: attempt(async () => { await ask(`/${row.id}`, 'DELETE'); say('Removed. Undo in RattleOS brings it back.'); }) }, 'Remove'),
+      row && may('remove') && make('button', { type: 'button', onclick: attempt(async () => { await ask(`/${row.id}`, 'DELETE'); say('Removed. Undo in Rattle OS brings it back.'); }) }, 'Remove'),
       make('button', { type: 'button', onclick: () => $('form').close() }, 'Cancel'),
       (!row || may('edit')) && make('button', { className: 'main' }, row ? 'Save' : 'Add'))));
   $('form').showModal();
@@ -90,7 +90,7 @@ async function follow() {
       if (done) break;
       if (value.includes('data:') && !$('form').open) load();
     }
-  } catch { /* RattleOS was stopped. Try again soon. */ }
+  } catch { /* Rattle OS was stopped. Try again soon. */ }
   setTimeout(follow, 3000);
 }
 

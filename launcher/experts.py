@@ -2,7 +2,7 @@
 
 A question brings the few notes along that fit it, so a small model on this computer can work with them too. The person of a field that isn't
 a department comes as a guest: they know their trade and work things out, and read none of the company's records unless it is its own trade.
-Nobody here has taken an exam, and no maker of one is connected with RattleOS. How well they do is measured by tests/exam.py.
+Nobody here has taken an exam, and no maker of one is connected with Rattle OS. How well they do is measured by tests/exam.py.
 """
 
 from functools import lru_cache

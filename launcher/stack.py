@@ -22,7 +22,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("Python", r"python(?! ?(?:snake|bite))", "src/service", "Everything here is written in it, typed and tested", "Another language is what your team keeps alive"),
     tool("PyTorch", r"py ?torch", "training/lora.py", "You train or change a model yourself", "You only ask one"),
     tool("Transformers", r"(?:hugging ?face|hf)(?: transformers)?|transformers library", "embed.py", "A model has to run in your own house and code", "Ollama or vLLM serves it already"),
-    tool("FastAPI", r"fast ?api", "api.py", "Other programs have to ask the same thing", "Only people ask, for they have Mellobell"),
+    tool("FastAPI", r"fast ?api", "api.py", "Other programs have to ask the same thing", "Only people ask, for they have Mello"),
     tool("pydantic", r"pydantic", "shapes.py", "Data crosses a border: a request, a file, a model’s answer", "It stays inside one function"),
     tool("msgspec", r"msgspec", "pipelines/read_fast.py", "Reading files is what takes the time", "pydantic is quick enough, which it mostly is"),
     tool("FAISS", r"faiss", "stores.py", "The exact search gets slow, and one process searches", "Several services search at once", "passages"),
@@ -56,7 +56,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("REST and GraphQL", r"graph ?ql|rest(?:ful)? apis?|api integrations?|undocumented apis?", "connect.py", "Another system has the data that you need", "It can send a file each night. That breaks less often"),
     tool("Jira, Confluence and SharePoint", r"jira|confluence|share ?point|atlassian", "work_tools.py", "Somebody collects by hand what is late, or looks for a decision in old pages", "The tool’s own filter answers it", ran="it ran against a stand-in, not against the real systems"),
     tool("An agent with a browser", r"(?:web )?brows(?:ing|er) (?:agents?|automation|use)|computer use|web browsing|playwright|selenium|\brpa\b", "browse.py", "The other system has no other door", "It has an interface or can send a file", ran="its rules ran against pages made for the test, not in a real browser"),
-    tool("Palantir Foundry", r"palantir(?: foundry)?", "connect.py", "Your company keeps its things and their rights there already", "Your records fit in here. Mellobell has things, links and actions of its own", ran="its sign-in and paging ran against a stand-in, not against Foundry"),
+    tool("Palantir Foundry", r"palantir(?: foundry)?", "connect.py", "Your company keeps its things and their rights there already", "Your records fit in here. Mello has things, links and actions of its own", ran="its sign-in and paging ran against a stand-in, not against Foundry"),
     tool("Copilot Studio", r"co-?pilot studio|power (?:platform|automate|apps)|agent flows|(?:microsoft|365) co-?pilot(?! studio)", "microsoft/connector.yaml", "It should live in Teams or Microsoft 365, and people without code look after it", "It needs steps of your own, or a test before each release", ran="it’s the description of a connection, checked for form and not in Copilot Studio"),
     tool("Microsoft Foundry", r"(?:microsoft|azure(?: ai)?) foundry|azure open ?ai|azure ai (?:studio|agents?)", "foundry.py", "Copilot Studio isn’t enough: you need your own steps, your own tests or a certain model", "It only looks things up. Copilot Studio does that without code", ran="its calls ran against a stand-in, not in Azure"),
     tool("Azure Functions and Logic Apps", r"azure functions?|logic apps?", "microsoft/function_app.py", "Power Automate or a Logic App has to ask your papers", "Copilot Studio asks them already", ran="it’s checked for form, and never ran in Azure"),
@@ -76,7 +76,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("A2A", r"a2a|agent[- ]to[- ]agent|agent (?:cards?|discovery)", "a2a.py", "An agent that somebody else runs should give yours work, or take some", "Both are yours. Then one is simply a tool of the other", ran="it ran against its own client here, and never with another company’s agent"),
     tool("Agreed metrics", r"semantic (?:layers?|models?|views?)|metrics? (?:definitions?|layers?|stores?)|(?-i:SKOS|RDF|OWL)|linkml|cortex analyst", "metrics.py", "Two reports show two numbers for the same thing, or an agent answers with figures", "One person works out one report"),
     tool("A guarded analysis", r"guarded analys\w+|invalid comparisons?|pseudo-?replicat\w+|scanpy|bioconductor|bioinformatic\w*", "analysis.py", "An agent compares groups for people who will act on it", "It only counts and adds up"),
-    tool("A skill for Claude", r"(?:claude|agent) skills?|skill\.md|skills? for claude", "skills/ask-our-papers/SKILL.md", "People ask the same kind of question in Claude again and again", "They ask in Mellobell", ran="its form was checked, and it never ran in Claude"),
+    tool("A skill for Claude", r"(?:claude|agent) skills?|skill\.md|skills? for claude", "skills/ask-our-papers/SKILL.md", "People ask the same kind of question in Claude again and again", "They ask in Mello", ran="its form was checked, and it never ran in Claude"),
     tool("A knowledge graph", r"knowledge graphs?|graph ?rag|graph[- ](?:backed|database|data)|neo4j", "links.py", "An answer takes several steps, such as which customers hang on one transformer", "It stands in one paper. Then a search finds it"),
     tool("Scoring fields and SQL", r"text[- ]to[- ]sql|structured (?:data )?extraction|extracted fields", "fields.py", "A model fills in forms or writes SQL", "It writes free text. Then evaluate.py does it"),
     tool("A review screen", r"review (?:interfaces?|screens?|queues?)|approval (?:screens?|queues?)", "web/review.html", "A person says yes to what an agent wants to change", "It only reads", ran="the page ran in a browser against a stand-in"),
@@ -93,7 +93,7 @@ TOOLS = (  # Name, the words for it, where its code is, take it when, leave it w
     tool("Snowflake", r"snow ?flake(?: cortex)?|cortex agents?", "pipelines/warehouse.py", "Your company keeps its data there already", "Your records fit on one computer", "rows"),
     tool("Google Cloud", r"big ?query|cloud run|pub ?/? ?sub|google cloud|gcp|vertex(?: ai)?", "pipelines/google_cloud.py", "Your company is there already, or nobody should look after a server", "One computer in the house carries it"),
     tool("Metaflow", r"meta ?flow", "pipelines/nightly_metaflow.py", "The steps of a data scientist should go on where they stopped", "Airflow runs in the house already"),
-    tool("A chat page", r"java ?script|react|chat (?:page|widget|window)|front ?end", "web/index.html", "People outside Mellobell should ask your papers", "They have Mellobell", ran="it’s plain JavaScript, checked for form"),
+    tool("A chat page", r"java ?script|react|chat (?:page|widget|window)|front ?end", "web/index.html", "People outside Mello should ask your papers", "They have Mello", ran="it’s plain JavaScript, checked for form"),
     tool("Coding assistants", r"github co-?pilot|(?<!microsoft )(?<!365 )co-?pilot(?! studio)|claude code|cursor (?:ai|ide|editor)|coding (?:assistants?|agents?)|spec[- ]driven", "AGENTS.md", "A task is small, clear, and has a test", "Nobody would read what it wrote", ran="seven rules, with nothing to run"),
 )
 RAN = {"metrics.py", "analysis.py", "links.py", "fields.py", "clients/ask.ts", "devices.py", "agent.py", "trajectory.py", "trace.py", "router.py", "fair.py", "gate.py", "src/service", "training/lora.py", "embed.py", "shapes.py", "training/table.py", "pipelines/clean_pandas.py", "pipelines/features.py", "tests", "flags.py", "model.py", "connect.py", "background.py"}  # Their tests have run with the real libraries.
@@ -149,7 +149,7 @@ def uses(file):
 def needed(text=""):
     """Only the files that this takes: what was named, what that uses, and the tests of both. Less code is less to look after."""
     if not SOURCE.is_dir():
-        return []  # The page that tries Mellobell in a browser carries no project.
+        return []  # The page that tries Mello in a browser carries no project.
     first = {t["file"] for t in named(str(text or ""))} - {"src/service", "tests"} or {"api.py", "Dockerfile"}
     out = {f if (SOURCE / f).is_file() else f"src/service/{f}" for f in first} | set(ALWAYS)
     tests = {str(p.relative_to(SOURCE)): uses(p) for p in (SOURCE / "tests").glob("test_*.py")}
@@ -243,7 +243,7 @@ def answer(desk, text):
         needless = [spoken(t) for t in shown if (f := fits(t, has)) and f.startswith("Not yet")]
         more = f"You get {len(needed(text))} files, and nothing that this doesn’t need. Your own papers come with it where they are used." + (f" At your size you don’t need {' or '.join([', '.join(needless[:-1]), needless[-1]] if len(needless) > 1 else needless)} yet." if needless and not first else "")
         if not here:
-            return {**base, "say": "The code comes with Mellobell on your own computer.", "more": first, "rows": [[t["name"], t["file"]] for t in shown], "how": "This page carries no files, so there is nothing to take from here."}
+            return {**base, "say": "The code comes with Mello on your own computer.", "more": first, "rows": [[t["name"], t["file"]] for t in shown], "how": "This page carries no files, so there is nothing to take from here."}
         return {**base, "say": "The code is ready to take." if CODE.search(text) or not found else f"All {len(shown)} are in it, each where it belongs.", "more": " ".join(filter(None, (first, more))),
                 "rows": [[t["name"], t["file"]] for t in shown], "how": f"{done or 'None'} of these {len(shown)} {'has' if done == 1 else 'have'} run here with the real library. {'All' if not done else 'The others'} are checked for form only, so run their tests before you rely on them." if done < len(shown) else "All of these have run here with the real library."}
     t = found[0]

@@ -1,8 +1,8 @@
 'use strict';
-/* The way into Mellobell from any page. It asks the Mellobell on this computer and no other address, looks things up and changes nothing. */
+/* The way into Mello from any page. It asks the Mello on this computer and no other address, looks things up and changes nothing. */
 const $ = id => document.getElementById(id), out = $('out');
 const h = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside.flat(3).filter(x => x != null && x !== false && x !== '')); return e; };
-const open_ = () => h('button', { className: 'plain', type: 'button', onclick: () => window.open(`http://127.0.0.1:${own.port}/`) }, 'Open Mellobell');
+const open_ = () => h('button', { className: 'plain', type: 'button', onclick: () => window.open(`http://127.0.0.1:${own.port}/`) }, 'Open Mello');
 const file = t => h('article', {}, h('b', {}, t.name), h('p', {}, t.line), t.links.length > 0 && h('dl', {}, t.links.map(l => [h('dt', {}, l.how), h('dd', {}, l.to.map((x, i) => [i ? ', ' : '', h('button', { className: 'plain', type: 'button', onclick: () => show(x.name, { do: 'around', kind: x.kind, id: x.id }) }, x.name)]))])));
 const answer = a => [a.who && h('p', { className: 'dim' }, `${a.who}, ${a.room}`), h('h1', {}, a.say), a.rows?.length > 0 && h('table', {}, a.rows.map(r => h('tr', {}, r.map(c => h('td', {}, c))))), a.how && h('p', { className: 'dim' }, a.how), a.things?.map(file), a.open && h('p', {}, open_())];
 async function show(title, body) {
@@ -11,12 +11,12 @@ async function show(title, body) {
   catch (e) { if (e.status === 401) { await forget(); return; } box.replaceChildren(h('h2', {}, title), h('p', { className: 'bad' }, e.message)); }
   box.scrollIntoView();
 }
-async function forget() { own = null; pass = ''; await chrome.storage.local.remove('own'); start('Mellobell doesn’t know this panel any more. Pair it again.'); }
+async function forget() { own = null; pass = ''; await chrome.storage.local.remove('own'); start('Mello doesn’t know this panel any more. Pair it again.'); }
 
 function start(note) {
   $('ask').hidden = !own; if (own) { out.replaceChildren(h('section', {}, h('h1', {}, 'What do you want to know?'), h('p', { className: 'dim' }, 'Or select a name or a number on any page, right-click it, and see what your records say. To get help while you write, right-click in the field where you type.'), h('p', { id: 'sites', className: 'dim' }))); allowed(); return $('text').focus(); }
-  const code = h('input', { placeholder: 'Code', ariaLabel: 'Code from Mellobell', maxLength: 20, autocomplete: 'off', spellcheck: false, required: true }), bad = h('p', { className: 'bad', hidden: true });
-  out.replaceChildren(h('section', {}, h('h1', {}, 'Connect to your company'), h('p', {}, note || 'In Mellobell, go to Security, open Rules for AI and then Security. Choose “Connect a browser panel”, and type the code here.'),
+  const code = h('input', { placeholder: 'Code', ariaLabel: 'Code from Mello', maxLength: 20, autocomplete: 'off', spellcheck: false, required: true }), bad = h('p', { className: 'bad', hidden: true });
+  out.replaceChildren(h('section', {}, h('h1', {}, 'Connect to your company'), h('p', {}, note || 'In Mello, go to Security, open Rules for AI and then Security. Choose “Connect a browser panel”, and type the code here.'),
     h('form', { onsubmit: async e => {
       e.preventDefault(); bad.hidden = true; const [word, port] = code.value.trim().toUpperCase().split(':');
       try { const at = Number(port) || HOME, made = await send({ do: 'pair', code: word.replace(/[^A-Z0-9]/g, '') }, at); own = { id: made.id, secret: made.secret, port: at }; pass = made.key; await chrome.storage.local.set({ own }); start(); picked(); placed(); }

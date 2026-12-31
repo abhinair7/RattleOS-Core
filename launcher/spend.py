@@ -41,7 +41,7 @@ def used(db, app, since):
 class Spend:
     def __init__(self, home, policy, apps):
         self.file, self.policy, self.apps = home / "spend.sqlite", policy, apps if callable(apps) else lambda: apps
-        if self.file.is_file():  # Whatever was still running when RattleOS stopped never said what it cost.
+        if self.file.is_file():  # Whatever was still running when Rattle OS stopped never said what it cost.
             with closing(self.open()) as db, db:
                 db.execute("UPDATE spent SET cost=held WHERE cost IS NULL")
 
@@ -111,7 +111,7 @@ class Spend:
             return port.call(65, 0, 1, share) == 1
 
     def settle(self, ident, cost):
-        """What an answer really cost, in dollars, or None if it never said. This also holds if another RattleOS that started on the same
+        """What an answer really cost, in dollars, or None if it never said. This also holds if another Rattle OS that started on the same
         folder meanwhile took it for one that had stopped."""
         with closing(self.open()) as db:
             db.execute("UPDATE spent SET cost=coalesce(?, cost, held) WHERE id=?", (None if cost is None else max(0, round(cost * UNIT)), ident))
@@ -127,7 +127,7 @@ def room(home, policy):
     if not spend.fits(max(0, round((row["limit"] - row["used"]) * UNIT)), LEAST):
         sys.exit(f"The limit of ${row['limit']:,.2f} a month for cloud models is used up, so nothing was started. Raise it in Tools, or make a setup with a model on this computer.")
     counted = os.environ.get("OTEL_EXPORTER_OTLP_LOGS_ENDPOINT") == REPORTS
-    print(f"Your spending limit still has room. {'Mellobell counts what this session costs while it is open. The limit is looked at when a session starts, so it does not stop one that runs.' if counted else 'Mellobell cannot see what this session costs, so the limit does not count it.'}", file=sys.stderr)
+    print(f"Your spending limit still has room. {'Mello counts what this session costs while it is open. The limit is looked at when a session starts, so it does not stop one that runs.' if counted else 'Mello cannot see what this session costs, so the limit does not count it.'}", file=sys.stderr)
 
 
 def estimate(row, price):

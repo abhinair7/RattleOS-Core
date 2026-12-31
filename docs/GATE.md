@@ -2,7 +2,7 @@
 
 <img src="gate.png" width="560" alt="Three rules in plain sentences, and four changes that an AI asked for. One is done and three are stopped, each with its reason.">
 
-RattleOS holds an AI to your rules with a small gate, which you can also use alone. It stands between any AI and the tools you connect to it over MCP, and needs no desktop, no model and no account. See it happen, in about a second:
+Rattle OS holds an AI to your rules with a small gate, which you can also use alone. It stands between any AI and the tools you connect to it over MCP, and needs no desktop, no model and no account. See it happen, in about a second:
 
 ```sh
 git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
@@ -26,7 +26,7 @@ shop, in Claude Code
 Of 3 tools, 1 can delete, 1 can change.
 ```
 
-**2. Let it write your first rules.** The shop here is a small made-up one that comes with RattleOS. Put your own server's command in its place. The decision is made, and each one says why. You only change what you disagree with. If a tool reads files, it is held to the folder you are in, and one that opens web addresses stays closed, because both can leak what you have.
+**2. Let it write your first rules.** The shop here is a small made-up one that comes with Rattle OS. Put your own server's command in its place. The decision is made, and each one says why. You only change what you disagree with. If a tool reads files, it is held to the folder you are in, and one that opens web addresses stays closed, because both can leak what you have.
 
 ```console
 $ python3 gate.py --show rules.txt -- python3 examples/gate/shop.py

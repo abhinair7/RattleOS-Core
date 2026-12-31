@@ -13,7 +13,7 @@
 | Captions, or a transcript copied with its times | the words with their times | the second |
 | A folder | read where it is and never changed. It is looked through again before each search, at most every 5 seconds | the same as above |
 
-YouTube's terms don't allow a program to fetch videos or texts, so RattleOS doesn't. Add the recording that you have, or copy the transcript from the page.
+YouTube's terms don't allow a program to fetch videos or texts, so Rattle OS doesn't. Add the recording that you have, or copy the transcript from the page.
 
 A person picks a folder in the computer's own dialog, so no page and no AI can name one. Links that lead out of it, hidden files and what programs keep are left out. A file that can't be read is named with its reason. One rule for who may read it holds for the whole folder, also for files that come later.
 
@@ -35,7 +35,7 @@ Made-up talks (a dental office, an outage, an orchard, a saw blade), spoken by a
 | | Facts found | Words | Time | Wrong statements, read by hand |
 | --- | --- | --- | --- | --- |
 | The usual way | 23 of 40 | 399 | 120 s | 2: "26 pickers, down from 19 last year" and a limit on planting that nobody mentioned |
-| RattleOS | 25 of 40 | 484 | 134 s | none found |
+| Rattle OS | 25 of 40 | 484 | 134 s | none found |
 
 Two facts more is no real difference. Two wrong statements fewer is the point, though four recordings are few.
 

@@ -224,7 +224,7 @@ fn locked(place: &Path) -> Result<Option<File>, String> {
     let file = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(&path).map_err(trouble(&path))?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
-        Err(fs::TryLockError::WouldBlock) => Err("Another RattleOS on this computer has the records open.".into()),
+        Err(fs::TryLockError::WouldBlock) => Err("Another Rattle OS on this computer has the records open.".into()),
         Err(_) => Ok(None), // Not every kind of disk can say so.
     }
 }
@@ -726,7 +726,7 @@ impl Opened {
                 return Err("Someone changed one of these two. Nothing was opened.".into());
             }
             read.heads.push([x, y]);
-            let bad = "These parts can't be read by this RattleOS.";
+            let bad = "These parts can't be read by this Rattle OS.";
             let size = u32::from_le_bytes(body.get(..4).ok_or(bad)?.try_into().unwrap()) as usize;
             let index: Value = body.get(4..4 + size).and_then(|raw| serde_json::from_slice(raw).ok()).ok_or(bad)?;
             let mut at = 4 + size;

@@ -1,7 +1,7 @@
 """A fleet of devices, from the box to their end. Each step first asks the other side whether it is done already. So a batch that broke off just runs again, and no
 SIM is activated twice. The first few go ahead: if too many of them fail, the rest stay in their boxes.
 
-Every step leaves a line in a table. Paste that into Mellobell, and it says which step holds everything up and what those that failed have in common."""
+Every step leaves a line in a table. Paste that into Mello, and it says which step holds everything up and what those that failed have in common."""
 
 from __future__ import annotations
 

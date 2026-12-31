@@ -1,13 +1,13 @@
-# What RattleOS remembers
+# What Rattle OS remembers
 
-Say "Remember that Keller wants pallets, not boxes" anywhere, and RattleOS keeps the sentence as you said it, with its day. It comes back when somebody asks about it, and an assistant gets it when its question is about it. The window **Memory** shows everything that is kept, what has replaced what, and which facts an assistant reads for a sentence that you type.
+Say "Remember that Keller wants pallets, not boxes" anywhere, and Rattle OS keeps the sentence as you said it, with its day. It comes back when somebody asks about it, and an assistant gets it when its question is about it. The window **Memory** shows everything that is kept, what has replaced what, and which facts an assistant reads for a sentence that you type.
 
 It needs no model and no network.
 
 ## Rules
 
 - **Nothing is kept without a yes.** A sentence that sounds like something worth keeping is offered, never taken.
-- **A newer fact replaces the older one, if you say so.** "Keller moved to Akron" looks like it takes the place of "Keller is in Dayton", so RattleOS asks. The older one stays in its history, marked as past.
+- **A newer fact replaces the older one, if you say so.** "Keller moved to Akron" looks like it takes the place of "Keller is in Dayton", so Rattle OS asks. The older one stays in its history, marked as past.
 - **A fact can have an end.** "We close at noon until January 3" stops counting on January 4.
 - **Forgotten means gone.** The words are overwritten in every file of this computer that held them, with everything that the fact had replaced. The log keeps that a fact was forgotten, and never what it said.
 - **It stays here.** No fact goes to a model elsewhere until a person switches it on for that fact.
@@ -22,9 +22,9 @@ Made-up companies, each with four months of remarks told one after the other, th
 
 | Company | Way | The right fact first | Among those shown | Says nothing when it doesn't know | Shows something outdated or forgotten |
 | --- | --- | --- | --- | --- | --- |
-| Veterinary practice, the first and only run of the finished version | RattleOS | **18 of 28** | 21 | 5 of 12 | 7 times |
+| Veterinary practice, the first and only run of the finished version | Rattle OS | **18 of 28** | 21 | 5 of 12 | 7 times |
 | | Usual way | 13 of 28 | 21 | 0 of 12 | 18 times |
-| Catering company, first run of an earlier version | RattleOS | 14 of 28 | 15 | 6 of 12 | 5 times |
+| Catering company, first run of an earlier version | Rattle OS | 14 of 28 | 15 | 6 of 12 | 5 times |
 | | Usual way | 10 of 28 | 18 | 0 of 12 | 22 times |
 
 So the gain is in what it leaves out, more than in what it finds. In 7 of 12 cases it still shows a fact where it should say that it doesn't know. It shows the fact itself with its day, and never words of its own, so a person sees that it isn't the answer.

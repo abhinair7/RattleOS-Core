@@ -1,13 +1,13 @@
 """Does the assistant's memory hold? Four months of remarks are told one after the other, then questions are asked weeks later.
 
     python3 ci/memory.py                    what is found, without a model
-    python3 ci/memory.py qwen2.5:7b         and the answers of a model: with what RattleOS gives it, with the four remarks that a search finds, and
+    python3 ci/memory.py qwen2.5:7b         and the answers of a model: with what Rattle OS gives it, with the four remarks that a search finds, and
                                             with every remark in its prompt
     python3 ci/memory.py building -v        only one set, with every miss
 
 tests/told.json holds made-up sets. Others wrote them without seeing this program. A third of the questions can't be answered: it was
 forgotten, its time has passed, or it was never told. There, the right answer is to say so. When a new remark may replace an older one,
-RattleOS asks. Here a person answers who knows it: yes to the right one, no to any other.
+Rattle OS asks. Here a person answers who knows it: yes to the right one, no to any other.
 """
 
 import json

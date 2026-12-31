@@ -1,4 +1,4 @@
-"""Folders that RattleOS reads along: notes, manuals or recordings that a person keeps somewhere else.
+"""Folders that Rattle OS reads along: notes, manuals or recordings that a person keeps somewhere else.
 
 A person picks a folder in the computer's own dialog. Its files stay where they are. They are only read, never copied, moved or changed.
 Each time somebody looks for something, or an assistant is asked, the folder is looked through first: what changed is read again, what is
@@ -25,7 +25,7 @@ FILES = 5000
 NEVER = {"node_modules", "__pycache__", "venv", "Library"}
 PACKED = re.compile(r"\.(app|bundle|framework|xcodeproj|photoslibrary|musiclibrary|tvlibrary|aplibrary|fcpbundle|imovielibrary|logicx|band)$", re.I)  # These look like one file to a person.
 AWAY = 0x40000000  # macOS marks a file so whose content is still in iCloud. To read it would fetch it.
-DIALOG = ["activate", 'POSIX path of (choose folder with prompt "Mellobell reads the files in this folder and never changes them.")']
+DIALOG = ["activate", 'POSIX path of (choose folder with prompt "Mello reads the files in this folder and never changes them.")']
 TABLES = """
 CREATE TABLE IF NOT EXISTS folders(id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, stays INTEGER NOT NULL DEFAULT 1, apps TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS placed(document INTEGER PRIMARY KEY, folder INTEGER NOT NULL, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, changed INTEGER NOT NULL);
@@ -107,7 +107,7 @@ class Folders:
         with closing(self.documents.open()) as db:
             folder = db.execute("SELECT * FROM folders WHERE id=?", (body.get("id") if type(body.get("id")) is int else 0,)).fetchone()
         if not folder:
-            raise ValueError("Mellobell doesn't read that folder any more.")
+            raise ValueError("Mello doesn't read that folder any more.")
         if what == "leave":
             return self.leave(folder["id"])
         if what == "rule":
@@ -139,12 +139,12 @@ class Folders:
         if path in (home, *home.parents):
             raise ValueError("That is everything on this computer. Choose one folder inside it.")
         if path == own or own in path.parents or path in own.parents:
-            raise ValueError("Mellobell keeps its own files there. Choose another folder.")
+            raise ValueError("Mello keeps its own files there. Choose another folder.")
         with self.documents.lock, closing(self.documents.open()) as db:
             for f in db.execute("SELECT path FROM folders"):
                 other = Path(f["path"])
                 if path == other or other in path.parents or path in other.parents:
-                    raise ValueError(f"Mellobell already reads {other.name}, and one lies in the other.")
+                    raise ValueError(f"Mello already reads {other.name}, and one lies in the other.")
             files(path, self.documents.kinds())  # Too many files are refused before anything is kept.
             db.execute("INSERT INTO folders(path, apps) VALUES(?, ?)", (str(path), '["assistant"]'))
         self.looked = -REST

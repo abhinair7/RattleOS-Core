@@ -142,7 +142,7 @@ pub fn export(base: &Base, format: &str, folder: &Path, location: Option<&str>) 
             }
         }
         "sqlite" | "iceberg" => {}
-        _ => return Err(format!("{format} isn't a format that RattleOS writes.")),
+        _ => return Err(format!("{format} isn't a format that Rattle OS writes.")),
     }
     let place = |name: &str| -> PathBuf {
         let (stem, end) = name.rsplit_once('.').unwrap_or((name, ""));

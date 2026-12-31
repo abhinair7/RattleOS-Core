@@ -318,7 +318,7 @@ const identity=c=>JSON.stringify([c.started,c.server,c.tool,c.source]);
 const isPair=(c,d)=>c.source===d.source&&nameOf(c)===nameOf(d);
 function explain(c){
   if(c.source==='Policy replay')return 'This replay tests a decision without contacting a tool.';
-  if(!c.admitted)return 'RattleOS blocked the request before it reached the MCP server.';
+  if(!c.admitted)return 'Rattle OS blocked the request before it reached the MCP server.';
   return ({1:'The gate admitted this request. Dispatch is pending.',2:'The gateway sent the request and is waiting for a reply.',3:'The gate admitted this request and the server returned a response.',4:'The gate allowed this request, but the operation failed.'})[c.phase]||'The final result is uncertain. Check the server before retrying.';
 }
 let partner=null,calls=[],pinned=null,paused=false,previous='',visible=[],engine='Runtime information unavailable';
@@ -351,7 +351,7 @@ function inspect(c){
     const [first,last]=pair;
     const seconds=Math.round((last.started-first.started)/1000);
     if(outcome(first)==='Completed'&&!last.admitted){
-      story=first.source+' completed the first request. RattleOS stopped the next one'+(seconds>0&&seconds<120?' '+seconds+' seconds later':'')+' before it reached '+server+'.';
+      story=first.source+' completed the first request. Rattle OS stopped the next one'+(seconds>0&&seconds<120?' '+seconds+' seconds later':'')+' before it reached '+server+'.';
     }
     for(const d of pair){
       const b=tag($('compare'),'button','');
@@ -450,7 +450,7 @@ function setup(data){
   }
   write('engine',engine+' · AnTT checked all four setup outcomes. See Proofs for Linux results.');
 }
-api('preview').then(setup).catch(()=>write('profile',token?'Setup unavailable · Reload to retry':'This page is part of RattleOS. Open RattleOS first.'));
+api('preview').then(setup).catch(()=>write('profile',token?'Setup unavailable · Reload to retry':'This page is part of Rattle OS. Open Rattle OS first.'));
 let latestEvidence;
 const sampled=report=>new Date(report.sampled*1000).toLocaleString();
 async function verification(){

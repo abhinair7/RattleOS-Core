@@ -1,9 +1,9 @@
-"""Who may open the desktop: the browsers in which a person opened RattleOS before, and a RattleOS that is already running.
+"""Who may open the desktop: the browsers in which a person opened Rattle OS before, and a Rattle OS that is already running.
 
 Each browser gets a lasting key of its own the first time, so its pages, tabs and bookmarks go on working after a restart and nobody has to
-look for a link. The key is never sent again. Each start, RattleOS first shows that it has it, and then the browser does, both with a number
-that is used once and with the port in it. Only then the page gets a pass, which ends when this RattleOS does. So a program that takes this
-address while RattleOS is closed is recognized, and what a page sends it opens nothing. A key counts only at the address where it was made,
+look for a link. The key is never sent again. Each start, Rattle OS first shows that it has it, and then the browser does, both with a number
+that is used once and with the port in it. Only then the page gets a pass, which ends when this Rattle OS does. So a program that takes this
+address while Rattle OS is closed is recognized, and what a page sends it opens nothing. A key counts only at the address where it was made,
 so nobody can use the page of one address to get in at another. Security lists the browsers, and a person can sign any of them out.
 """
 
@@ -57,7 +57,7 @@ class Browsers:
         self.asked, self.passes = {}, {}  # Numbers that wait for an answer, and who holds a pass of this start.
 
     def load(self):
-        """Another RattleOS may have written it, so this looks whether the file is a new one."""
+        """Another Rattle OS may have written it, so this looks whether the file is a new one."""
         try:
             facts = self.file.stat()
             stamp = facts.st_mtime_ns, facts.st_size, facts.st_ino
@@ -76,7 +76,7 @@ class Browsers:
         return next((b for b in self.load() if b["id"] == ident), None)
 
     def give(self, ident):
-        """A pass for one page. It is kept nowhere but in memory, so it ends with this RattleOS."""
+        """A pass for one page. It is kept nowhere but in memory, so it ends with this Rattle OS."""
         key = secrets.token_urlsafe(24)
         self.passes[hashlib.sha256(key.encode()).digest()] = ident
         while len(self.passes) > PASSES:
@@ -102,7 +102,7 @@ class Browsers:
             return {**new, "key": self.give(new["id"])}
 
     def hello(self, port, ident, mine):
-        """RattleOS shows first that it is the one that gave the key. Says nothing about a browser that it doesn't know."""
+        """Rattle OS shows first that it is the one that gave the key. Says nothing about a browser that it doesn't know."""
         with self.lock:
             found, now = self.named(ident) if isinstance(ident, str) else None, time.time()
             if not found or found["port"] != port or not isinstance(mine, str) or not re.fullmatch(r"[0-9a-f]{32}", mine):
@@ -144,7 +144,7 @@ class Browsers:
             return self.view(key)
 
 
-# One RattleOS for one folder. A second start finds the first by this file, which only this person can read, and opens that one.
+# One Rattle OS for one folder. A second start finds the first by this file, which only this person can read, and opens that one.
 
 def alive(process):
     try:
@@ -155,7 +155,7 @@ def alive(process):
 
 
 def noted(root):
-    """Where a RattleOS for this folder listens, its key and its process, from its file."""
+    """Where a Rattle OS for this folder listens, its key and its process, from its file."""
     try:
         said = json.loads((Path(root) / "running.json").read_text())
         return int(said["port"]), str(said["key"]), int(said["process"])
@@ -169,7 +169,7 @@ def ask(port, key, body=None):
 
 
 def there(root):
-    """The RattleOS that already has this folder open. The key is only sent while that process lives."""
+    """The Rattle OS that already has this folder open. The key is only sent while that process lives."""
     found = noted(root)
     try:
         if not found or found[2] == os.getpid() or not alive(found[2]):
@@ -181,7 +181,7 @@ def there(root):
 
 
 def window(port, key):
-    """A key of its own for another window of the Mac app, from the RattleOS that runs."""
+    """A key of its own for another window of the Mac app, from the Rattle OS that runs."""
     try:
         return ask(port, key, {"do": "window"})["key"]
     except HTTPError as error:

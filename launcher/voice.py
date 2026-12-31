@@ -690,12 +690,12 @@ def spelt(s):
 
 # What people say to anybody. It gets an answer like from anybody, and never a search, a model or a thing to build.
 TALK = [(re.compile(rf"^(?:{pattern})$"), said) for pattern, said in (
-    (r"(?:hi+|hello+|hey+|hiya|yo|greetings|good (?:morning|afternoon|evening|day)|namaste|hola|bonjour|salut|hallo)(?: (?:there|again|everyone|rattle|rattleos|mellobell|assistant|computer))*", "Hello. What do you need?"),
+    (r"(?:hi+|hello+|hey+|hiya|yo|greetings|good (?:morning|afternoon|evening|day)|namaste|hola|bonjour|salut|hallo)(?: (?:there|again|everyone|rattle|rattle ?os|mello|mellobell|assistant|computer))*", "Hello. What do you need?"),
     (r"(?:hi |hello |hey )?how (?:are|r) (?:you|u)(?: doing| today)?|(?:what is|what s|whats) up|how is it going|how s it going", "Fine, and ready to work. What do you need?"),
     (r"(?:ok |okay )?(?:thanks|thank you|thank u|thx|ty|cheers)(?: (?:a lot|so much|very much|again))?|(?:great|good|nice|perfect|cool|awesome|well done|good job)", "Gladly. What is next?"),
     (r"(?:bye|goodbye|good night|see you|see you later|bye bye)", "Goodbye. Everything is saved."),
-    (r"(?:who|what) are you|what is your name|what s your name|who is this|are you (?:an ai|a bot|a robot|human|real|there|chatgpt|claude)", "I’m Mellobell. I keep your company’s records, answer questions about them, and watch over every AI that works here."),
-    (r"what (?:can|do) you do(?: here| for me| for us)?|(?:can|could|will) you help(?: me| us)?(?: please)?|what can i (?:do|ask)(?: here| you)?|how does (?:this|it) work|what is (?:this|rattleos)|how do i (?:use|start)(?: this| it)?|where do i (?:start|begin)|(?:help|help me)(?: please)?|i need help|what now", "Ask about your orders, stock or money. Say what should change, or what takes too long. Nothing changes before you say yes."),
+    (r"(?:who|what) are you|what is your name|what s your name|who is this|are you (?:an ai|a bot|a robot|human|real|there|chatgpt|claude)", "I’m Mello. I keep your company’s records, answer questions about them, and watch over every AI that works here."),
+    (r"what (?:can|do) you do(?: here| for me| for us)?|(?:can|could|will) you help(?: me| us)?(?: please)?|what can i (?:do|ask)(?: here| you)?|how does (?:this|it) work|what is (?:this|rattle ?os|mello)|how do i (?:use|start)(?: this| it)?|where do i (?:start|begin)|(?:help|help me)(?: please)?|i need help|what now", "Ask about your orders, stock or money. Say what should change, or what takes too long. Nothing changes before you say yes."),
     (r"(?:test|testing|test test|testing testing|hello world|1 2 3|are you listening|can you hear me)", "I can read you. What do you need?"),
     (r"(?:you|this|it|that)(?: is| are| s| re)? (?:so |really |just )?(?:stupid|useless|dumb|bad|terrible|wrong|awful|crap|not helpful|not working)|(?:(?:that|this|it)(?: is| s)? )?(?:not|isn t) what i (?:asked|meant|wanted|said)(?: for)?|(?:wtf|what the hell|this sucks)", "That wasn’t good enough. Tell me in your own words what you expected, and I’ll show what comes closest."),
 )]

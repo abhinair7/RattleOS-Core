@@ -313,7 +313,7 @@ class BasesTest(unittest.TestCase):
         kept = self.do("keep app")["kept"]
         (folder / "app.js").write_text("broken")
         self.do("earlier app", version=kept)
-        self.assertIn("RattleOS", (folder / "app.js").read_text())
+        self.assertIn("Rattle OS", (folder / "app.js").read_text())
         self.do("make app", name="Again")  # A new app gets a new key, and the old one stops working.
         self.assertEqual(self.call(key)[0], 401)
 

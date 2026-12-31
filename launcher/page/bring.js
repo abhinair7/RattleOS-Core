@@ -7,7 +7,7 @@ async function sheetOf(f) {
   if (f.size > 2.8e6) throw Error('This file is too large. Take the rows that are still open, or split it.'); const raw = new Uint8Array(await f.arrayBuffer());
   if (/\.xls\w?$/i.test(f.name) || raw[0] === 80 && raw[1] === 75) { let out = ''; for (let i = 0; i < raw.length; i += 32768) out += String.fromCharCode(...raw.subarray(i, i + 32768)); return api('/api/desk/bring', { do: 'open', file: btoa(out) }); }
   for (const code of raw[0] === 255 && raw[1] === 254 ? ['utf-16le'] : ['utf-8', 'windows-1252']) try { const text = new TextDecoder(code, { fatal: true }).decode(raw); return /^\s*(?:ISA|MSH)[^\w\s]|^\s*\{[^]{0,400}\"resourceType\"\s*:/.test(text) ? { ...await api('/api/desk/bring', { do: 'edi', text }), edi: true } : { text }; } catch (e) { if (!(e instanceof TypeError)) throw e; /* Otherwise the next one. */ }
-  throw Error('This isn’t a table. Mellobell reads Excel and CSV files.');
+  throw Error('This isn’t a table. Mello reads Excel and CSV files.');
 }
 // "open_orders_export.csv" is a file, and "Open orders export" is what a person would call the table.
 const titleOf = file => { const t = file.replace(/\.\w+$/, '').replace(/[_-]+/g, ' ').trim(); return capital(t) || 'Table'; };
@@ -41,7 +41,7 @@ function bring(w) {
     if (!said) { show('Hand it over', `${wish ? LISTS[wish] : 'Orders, customers, appointments or any other list'} from the program you use now, as an Excel or CSV file. You see what comes of it before anything is added.`, other()); return at.chapters([]); }
     const open_ = said.columns.find(c => c.open), odd = open_ && dates(open_), rows = many(said.total, 'row'), from = `${rows} from ${file}${said.others?.length ? `, sheet “${said.sheet}”` : ''}.`;
     const came = said.change || /^Added [1-9]/.test(said.done);
-    // What another program no longer lists has left or was called off. RattleOS doesn't guess which.
+    // What another program no longer lists has left or was called off. Rattle OS doesn't guess which.
     const lost = said.missing > 0 && ` ${many(said.missing, 'order')} ${said.missing === 1 ? 'is' : 'are'} open here and not in the file: ${said.gone.slice(0, 3).join(', ')}${said.missing > 3 ? ' and others' : ''}.`;
     if (said.added) { show(came ? 'It’s in' : 'All here', [said.done, said.out ? ` ${many(said.out, 'row')} stayed out.` : '', lost, said.unpriced ? ` ${many(said.unpriced, 'product')} ${said.unpriced === 1 ? 'has' : 'have'} no price yet, so ${said.unpriced === 1 ? 'it counts' : 'they count'} as 0. A list of your products with prices puts that right.` : ''], button(`Open ${window_()}`, () => launch(said.window), 'main'), said.change && button('Take it back', async () => { await takeBack([said.change]); said = null; paint(); }, ''), other('Another file', '')); }
     else if (!said.kind) show('Your list', `${from} Kept as a table, you can search it, ask it questions and build on it.`, button('Keep it as a table', table, 'main'), other('Another file', ''));
@@ -61,6 +61,6 @@ function bring(w) {
   root.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) e.preventDefault(); }); root.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); if (e.dataTransfer.files[0]) take(e.dataTransfer.files[0]); });
   paint(); return { show: root, update() {}, go: k => { const kind = k.kind || k.find; if (k.file) take(k.file); else if (LISTS[kind]) { wish = kind; said = null; text = ''; paint(); } } };
 }
-// A file that is dropped anywhere is taken by the window that reads its kind, and never opened in place of RattleOS.
+// A file that is dropped anywhere is taken by the window that reads its kind, and never opened in place of Rattle OS.
 let dropped = 0; addEventListener('dragover', e => { if ([...e.dataTransfer?.types || []].includes('Files')) { e.preventDefault(); document.body.classList.add('dropping'); clearTimeout(dropped); dropped = setTimeout(() => document.body.classList.remove('dropping'), 200); } });
 addEventListener('drop', e => { if (e.defaultPrevented || !e.dataTransfer?.files.length) return; e.preventDefault(); const f = e.dataTransfer.files[0]; if (/\.(csv|tsv|txt|xls\w?)$/i.test(f.name)) handed(f); else if (!S.company) toast('Take an Excel or CSV file first.', true); else if (/\.(edi|x12)$/i.test(f.name)) launch('bring', { file: f }); else launch('documents', { files: [...e.dataTransfer.files] }); });

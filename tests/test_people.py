@@ -1,4 +1,4 @@
-"""Everybody gets their own Mellobell: it answers from what this person may see, and what they may not see never reaches the part that answers."""
+"""Everybody gets their own Mello: it answers from what this person may see, and what they may not see never reaches the part that answers."""
 import http.client
 from io import BytesIO
 import json

@@ -1,6 +1,6 @@
 # Before an agent goes out
 
-One page for each agent. Whoever builds it fills it in, and somebody else signs. Ask Mellobell "Is our agent ready to go live?" for what your own records already say.
+One page for each agent. Whoever builds it fills it in, and somebody else signs. Ask Mello "Is our agent ready to go live?" for what your own records already say.
 
 ## 1. Before anybody builds
 

@@ -53,13 +53,13 @@ if (!globalThis.mellobell) {
       if (r.bottom > box.bottom + 2 || r.top < box.top - 2 || !r.width) continue;
       const line = make('div', { className: 'line', title: x.say, onclick: e => e.isTrusted && show(x) }); Object.assign(line.style, { left: `${r.left}px`, top: `${r.bottom - 7}px`, width: `${r.width}px` }); root.append(line); if (x === open) place ||= r;
     }
-    const mark = make('button', { className: 'mark', type: 'button', ariaLabel: `Mellobell: ${found.length} to look at`, onclick: e => e.isTrusted && show(open ? null : found[0]) }, String(found.length));
+    const mark = make('button', { className: 'mark', type: 'button', ariaLabel: `Mello: ${found.length} to look at`, onclick: e => e.isTrusted && show(open ? null : found[0]) }, String(found.length));
     Object.assign(mark.style, { left: `${Math.min(box.right, innerWidth) - 32}px`, top: `${Math.min(box.bottom, innerHeight) - 32}px` }); root.append(mark);
     if (open) card(open, place || box);
   }
   function card(x, by) {
     const next = found[found.indexOf(x) + 1] || null, gone = () => { found = found.filter(y => y !== x); show(next); };
-    const c = make('div', { className: 'card', role: 'dialog', ariaLabel: 'Mellobell' }, make('p', {}, x.say), ...(x.now ? [make('button', { className: 'main', type: 'button', onclick: e => { if (e.isTrusted && put(x)) gone(); } }, x.was.startsWith('??') ? `Put in ${x.now}` : `Change to ${x.now}`)] : []), make('button', { type: 'button', onclick: e => { if (e.isTrusted) { left.add(key(x)); gone(); } } }, 'Leave it'));
+    const c = make('div', { className: 'card', role: 'dialog', ariaLabel: 'Mello' }, make('p', {}, x.say), ...(x.now ? [make('button', { className: 'main', type: 'button', onclick: e => { if (e.isTrusted && put(x)) gone(); } }, x.was.startsWith('??') ? `Put in ${x.now}` : `Change to ${x.now}`)] : []), make('button', { type: 'button', onclick: e => { if (e.isTrusted) { left.add(key(x)); gone(); } } }, 'Leave it'));
     root.append(c); const high = c.offsetHeight, low = by.bottom + 8 + high < innerHeight; Object.assign(c.style, { left: `${Math.max(8, Math.min(by.left, innerWidth - 298))}px`, top: `${Math.max(8, low ? by.bottom + 8 : by.top - 8 - high)}px` });
   }
   function show(x) { open = x; draw(); }
@@ -71,7 +71,7 @@ if (!globalThis.mellobell) {
   }
   async function look() {
     const now = ++turn, e = field, text = e ? read(e).slice(0, 5000) : ''; let said = {};
-    if (TELLS.test(text)) try { said = await chrome.runtime.sendMessage({ do: 'write', text }) || {}; } catch { /* The extension was renewed or Mellobell is closed. Then it just stays quiet. */ }
+    if (TELLS.test(text)) try { said = await chrome.runtime.sendMessage({ do: 'write', text }) || {}; } catch { /* The extension was renewed or Mello is closed. Then it just stays quiet. */ }
     if (now !== turn || e !== field || text !== read(e).slice(0, 5000)) return;
     found = (said.things || []).filter(x => !left.has(key(x))); open = null; draw();
   }

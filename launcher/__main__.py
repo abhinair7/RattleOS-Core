@@ -238,11 +238,11 @@ def start_script(plan, config, home):
     lines = [
         "#!/bin/bash",
         "# Starts Claude Code with this setup's model, MCP servers and skills.",
-        "# It uses only the MCP servers in that file, which run behind the Mellobell gate.",
+        "# It uses only the MCP servers in that file, which run behind the Mello gate.",
         "set -euo pipefail",
         'cd "$(dirname "$0")"',
         f"if [ ! -f {shlex.quote(str(config))} ]; then",
-        '  echo "The Mellobell folder has moved or was deleted. Put it back, or make this setup again." >&2',
+        '  echo "The Mello folder has moved or was deleted. Put it back, or make this setup again." >&2',
         "  exit 1",
         "fi",
         # A skill that changed after a person agreed to it could tell the model anything.
@@ -251,7 +251,7 @@ def start_script(plan, config, home):
     ]
     if plan.get("reports"):
         lines += [
-            "# Claude Code tells Mellobell on this computer what its calls took: times, tokens and cost, and no word of what was said.",
+            "# Claude Code tells Mello on this computer what its calls took: times, tokens and cost, and no word of what was said.",
             "# If you or your company send that somewhere else already, it stays that way.",
             'if [ -z "${CLAUDE_CODE_ENABLE_TELEMETRY:-}${OTEL_LOGS_EXPORTER:-}${OTEL_EXPORTER_OTLP_ENDPOINT:-}${OTEL_EXPORTER_OTLP_LOGS_ENDPOINT:-}" ]; then',
             "  export CLAUDE_CODE_ENABLE_TELEMETRY=1 OTEL_LOGS_EXPORTER=otlp OTEL_EXPORTER_OTLP_LOGS_PROTOCOL=http/json",
@@ -299,7 +299,7 @@ def checked(body):
         isinstance(plan["name"], str) and NAME.fullmatch(plan["name"]),
         "Name the setup with lowercase letters, digits and dashes.",
     )
-    need(plan["name"] != COMPANY, f"Mellobell keeps your company's records under {COMPANY}. Pick another name.")
+    need(plan["name"] != COMPANY, f"Mello keeps your company's records under {COMPANY}. Pick another name.")
     need(
         not (ROOT / plan["name"]).exists()
         and not (gateway.PROFILES / plan["name"]).exists(),
@@ -391,7 +391,7 @@ def checked(body):
     )
     need(
         gateway.available() or len(plan["custom"]) + len(plan["mcps"]) == direct_servers(plan["custom"]),
-        "The kernel is missing, so nothing may use a tool. Start Mellobell again with python3 launch.py.",
+        "The kernel is missing, so nothing may use a tool. Start Mello again with python3 launch.py.",
     )
     plan["direct"] = direct_servers(plan["custom"])
     for key in ("direct_consent", "cloud_consent"):
@@ -419,7 +419,7 @@ class Job:
         if plan["mcps"]:
             self.steps.append(["Install tools", self.install])
         if len(self.direct) > plan["direct"]:
-            self.steps.append(["Connect tools through the Mellobell gate", self.connect])
+            self.steps.append(["Connect tools through the Mello gate", self.connect])
         if plan["provider"] == "local":
             self.steps.append([f"Download and prepare {plan['model']}", self.prepare])
         self.states = [
@@ -709,7 +709,7 @@ def open_page(link):
     """Open the link through a file that only this user can read, since others can see a command's arguments."""
     page = Path(tempfile.mkdtemp(prefix="rattleos-")) / "open.html"
     page.touch(mode=0o600)
-    page.write_text(f"<!DOCTYPE html><title>Mellobell</title><script>location.replace({json.dumps(link)})</script>")
+    page.write_text(f"<!DOCTYPE html><title>Mello</title><script>location.replace({json.dumps(link)})</script>")
     return webbrowser.open(page.as_uri())
 
 
@@ -748,7 +748,7 @@ def known(page):
 def words(error):
     """What went wrong, as a person can read it."""
     if isinstance(error, sqlite3.OperationalError) and "locked" in str(error):
-        return "Mellobell is still busy with something else. Try again in a moment."
+        return "Mello is still busy with something else. Try again in a moment."
     return str(error)
 
 
@@ -864,7 +864,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def let_in(self):
         """A browser without a key asked for one click instead of a link. It is told nothing. The signed-in page opens in the browser of
-        the person at this computer, the same way as when RattleOS starts. Another website can't ask for it."""
+        the person at this computer, the same way as when Rattle OS starts. Another website can't ask for it."""
         if self.headers.get("Origin") != f"http://{self.headers.get('Host')}" or not self.link:
             return self.reply(403, {"error": "Not allowed."})
         with self.lock:
@@ -872,7 +872,7 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(200, {"opened": soon or open_page(self.link)})
 
     def enter(self):
-        """A browser that was here before gets in without a click. Both sides show that they have its key, RattleOS first."""
+        """A browser that was here before gets in without a click. Both sides show that they have its key, Rattle OS first."""
         size = self.headers.get("Content-Length", "")
         if self.headers.get("Origin") != f"http://{self.headers.get('Host')}" or not self.browsers or not size.isdigit() or not 0 < int(size) <= 1000:
             return self.reply(403, {"error": "Not allowed."})
@@ -912,7 +912,7 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("do") in ("let", "window"):  # Only this start's own link gives a key.
             with self.lock:  # Nothing is given for a link while `leave` is making it worthless.
                 if not secrets.compare_digest(key.encode(), TOKEN.encode()):
-                    raise ValueError("Open Mellobell again to sign a browser in.")
+                    raise ValueError("Open Mello again to sign a browser in.")
                 if body["do"] == "window":  # A second window of the Mac app, whose program could read the link in this person's folder.
                     new = {"key": secrets.token_urlsafe(24)}
                     self.windows[new["key"]] = False
@@ -931,7 +931,7 @@ class Handler(BaseHTTPRequestHandler):
             self.desk.documents.player.clear()
 
     def leave(self):
-        """RattleOS never leaves a script in a browser that goes on between its pages, a service worker. If a browser asks for a newer one of
+        """Rattle OS never leaves a script in a browser that goes on between its pages, a service worker. If a browser asks for a newer one of
         those, another program had this address before and left its own, which could read along. The answer is one that takes itself away,
         and nothing that a page got here since this start counts any more. Keys from earlier go on, because they were never sent, so whoever
         else asks for this costs nobody more than a click."""
@@ -1098,7 +1098,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def handed():
-    """What the RattleOS before this one left: the same private link, and what it said last."""
+    """What the Rattle OS before this one left: the same private link, and what it said last."""
     global TOKEN
     pipe = os.environ.pop("RATTLEOS_HANDED", "")
     if pipe.isdigit():
@@ -1118,7 +1118,7 @@ def anew(given, port):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Mellobell launcher")
+    parser = argparse.ArgumentParser(description="Mello launcher")
     parser.add_argument("--port", type=int, help="4180, or another one if that is taken")
     parser.add_argument(
         "--home",
@@ -1160,12 +1160,12 @@ if __name__ == "__main__":
             parser.error("Invalid setup name")
         Handler.preview = snapshot(ROOT / options.preview_cloud, POLICY)
     handed()
-    # One RattleOS for one folder. A second start opens the one that runs, and an app window goes on with it if that one ends.
+    # One Rattle OS for one folder. A second start opens the one that runs, and an app window goes on with it if that one ends.
     if Handler.preview is None and not HANDED and (found := there(ROOT)):
         options.port, key, other = found
         if not options.app:
             link = f"http://127.0.0.1:{options.port}/#{key}"
-            print("Mellobell is already open." if not options.no_open and open_page(link) else f"Mellobell is at {link}", flush=True)
+            print("Mello is already open." if not options.no_open and open_page(link) else f"Mello is at {link}", flush=True)
             sys.exit(0)
         own = window(options.port, key)
         Handler.windows = {own: True}
@@ -1180,13 +1180,13 @@ if __name__ == "__main__":
                     print(f"http://127.0.0.1:{options.port}/#{own}", flush=True)
                 except (OSError, ValueError, KeyError):
                     pass
-        if own == key:  # An older RattleOS gave no key of its own to a window, and its link may have been in a browser.
+        if own == key:  # An older Rattle OS gave no key of its own to a window, and its link may have been in a browser.
             Handler.windows = {}
     try:
         server = Server(("127.0.0.1", options.port or 4180), Handler)
     except OSError:
         if options.port and not options.app:
-            sys.exit(f"Another program uses port {options.port}. Close it, or start Mellobell without --port.")
+            sys.exit(f"Another program uses port {options.port}. Close it, or start Mello without --port.")
         # Whatever has the old address now may have heard the keys that were used there.
         TOKEN, Handler.windows, server = secrets.token_urlsafe(24), {}, Server(("127.0.0.1", 0), Handler)
     if Handler.preview is None:
@@ -1268,7 +1268,7 @@ if __name__ == "__main__":
         print(f"http://127.0.0.1:{server.server_port}/#{next(k for k, own in Handler.windows.items() if own)}", flush=True)
         threading.Thread(target=lambda: (sys.stdin.buffer.read(1), server.shutdown()), daemon=True).start()
     else:
-        print(f"Mellobell is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
+        print(f"Mello is at {link}", "Keep that link private. Press Ctrl+C to stop.", sep="\n", flush=True)
         if not options.no_open:
             open_page(link)
     # So that being asked to quit also ends an assistant that is still working.

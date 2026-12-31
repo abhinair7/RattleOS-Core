@@ -352,7 +352,7 @@ def _summarize(result):
 
 
 def fair(questions, contenders, cost=0):
-    """Ask the one referee of RattleOS, engine/src/fair.rs. The first contender is the one in use."""
+    """Ask the one referee of Rattle OS, engine/src/fair.rs. The first contender is the one in use."""
     if not ENGINE.is_file():
         return None
     asked = json.dumps(dict(questions=questions, contenders=contenders, cost=cost))

@@ -1,6 +1,6 @@
 """The panel in the browser: what somebody sees on any page, looked up in the company's own records.
 
-A panel is paired once with a code that RattleOS shows, and gets a key of its own. It can look things up and ask, and it can change nothing,
+A panel is paired once with a code that Rattle OS shows, and gets a key of its own. It can look things up and ask, and it can change nothing,
 start no agent, and read nothing about people. The text of a page, and what somebody types, is only compared with the names and numbers in the records. It never
 reaches a model, so a page can't tell one what to do.
 """
@@ -26,7 +26,7 @@ class Panel:
         self.keys = Browsers(desk.profile / "panel")
         self.held = None, {}  # Orders and invoices by number, until the records change.
 
-    # What a person does in RattleOS
+    # What a person does in Rattle OS
     def do(self, body, port):
         what = body.get("do")
         if what == "code":
@@ -45,18 +45,18 @@ class Panel:
         with self.lock:
             if not self.code or time.monotonic() > self.code[1]:
                 self.code = None
-                raise ValueError("That code has run out. Get a new one in Mellobell.")
+                raise ValueError("That code has run out. Get a new one in Mello.")
             if not isinstance(given, str) or not secrets.compare_digest(given.encode(), self.code[0].encode()):
                 self.code[2] -= 1
                 self.code = self.code if self.code[2] else None
-                raise ValueError("That isn’t the code that Mellobell shows.")
+                raise ValueError("That isn’t the code that Mello shows.")
             self.code = None  # It works once.
         return self.keys.let(agent, port, "panel")
 
     def answer(self, body):
         what, text = body.get("do"), body.get("text")
         if not self.desk.ready():
-            raise ValueError("Set up the company in Mellobell first.")
+            raise ValueError("Set up the company in Mello first.")
         if what == "write":
             return {"things": beside.look(text, self.one, office.money(self.desk)) if isinstance(text, str) else []}
         read = office.reader(self.desk)
@@ -88,7 +88,7 @@ class Panel:
             return {**by(plan["room"]), "say": f"I’d start with “{p['name']}”." if p.get("name") else p["say"], "how": p.get("why", ""), "open": True}
         to = (office.where(self.desk, text, read=read) or {}).get("room")
         if to and set(office.STAFF) & {d["id"] for d in rooms[to]["drawers"]}:
-            return {**by(to), "say": "I talk about people only inside Mellobell.", "open": True}
+            return {**by(to), "say": "I talk about people only inside Mello.", "open": True}
         if (a := office.known.answer(self.desk, text, read, office.money(self.desk))):
             home = next((i for i, r in rooms.items() if a["drawer"] in {d["id"] for d in r["drawers"]}), None)
             return {**by(home), **{k: a[k] for k in ("say", "rows", "how")}}
@@ -99,8 +99,8 @@ class Panel:
         if meant["kind"] == "answer":
             return {**by(to), "say": meant["say"]}
         if meant["kind"] == "do":
-            return {**by(to), "say": "Here I only look things up. Do that in Mellobell.", "open": True}
-        return {**by(to), "say": "That takes more than looking it up. Ask it in Mellobell.", "open": True, **({"things": self.things(found, read)["things"]} if found else {})}
+            return {**by(to), "say": "Here I only look things up. Do that in Mello.", "open": True}
+        return {**by(to), "say": "That takes more than looking it up. Ask it in Mello.", "open": True, **({"things": self.things(found, read)["things"]} if found else {})}
 
     def things(self, found, read):
         money = office.money(self.desk)

@@ -1,6 +1,6 @@
 # Lines of work, and where AI pays in each
 
-RattleOS isn't made for one industry. These files say what companies do today, where they lose money, and what can be done about it. The window **Where AI pays** reads them, and `engine/src/reach.rs` works out the plan. No AI is asked.
+Rattle OS isn't made for one industry. These files say what companies do today, where they lose money, and what can be done about it. The window **Where AI pays** reads them, and `engine/src/reach.rs` works out the plan. No AI is asked.
 
 - `fields/` sorts companies by what they do in 2026: 16 fields with 135 lines of work. A company has one or several, such as refrigeration and cooling for data centers. Each says what changed, what helps today, what could come next, and what is missing for that.
 - `industries.json` has the official sectors of the United States, Canada and Mexico (NAICS 2022), and the industries below them that people name most. Banks, insurers and offices ask for this code. It has no line for running AI, and neither does the [proposal for 2027](https://www.govinfo.gov/content/pkg/FR-2026-07-13/pdf/2026-14086.pdf).

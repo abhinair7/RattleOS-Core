@@ -189,7 +189,7 @@ struct Studio: View {
         Button {
           open(id: "company")
         } label: {
-          Label("RattleOS desktop", systemImage: "building.2")
+          Label("Rattle OS desktop", systemImage: "building.2")
         }
         Button {
           open(id: "workspace")

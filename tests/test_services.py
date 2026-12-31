@@ -1,4 +1,4 @@
-"""One click on a service: its own page, and then Mellobell reads there. What it may do without asking, how it stays in, and how it leaves."""
+"""One click on a service: its own page, and then Mello reads there. What it may do without asking, how it stays in, and how it leaves."""
 from pathlib import Path
 import tempfile
 import time

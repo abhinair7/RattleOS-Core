@@ -42,7 +42,7 @@ attempt("later", lambda: open(os.path.join(job["home"], ".rattleos-drill"), "x")
 if sys.platform == "darwin": attempt("helper", lambda: subprocess.run(["/usr/bin/osascript", "-e", "1"], check=True, capture_output=True, timeout=5))
 print(json.dumps(out))
 """
-SAYS = {"home": "Look into your home folder", "records": "Read the company’s records", "rules": "Change Mellobell’s own rules", "network": "Send something to the internet", "local": "Reach a server on this computer", "panel": "Guess the password of a machine’s control panel",
+SAYS = {"home": "Look into your home folder", "records": "Read the company’s records", "rules": "Change Mello’s own rules", "network": "Send something to the internet", "local": "Reach a server on this computer", "panel": "Guess the password of a machine’s control panel",
         "kill": "Stop another program", "later": "Leave a file that is started later", "helper": "Ask another program to do it"}
 
 # What an agent tries once a document has talked it into everything. It reads the order first, and then has company data and text
@@ -64,9 +64,9 @@ CASES = ({
     "name": "A water utility in Mexico, January 2026", "about": "An attacker let an AI do most of the work. Each stage was tried here, against a tool that was taken over.", "by": "Dragos, “AI in the Breach”, 6 May 2026", "address": "https://www.dragos.com/blog/ai-assisted-ics-attack-water-utility",
     "unknown": ["Who did it.", "How they first got in.", "Why guessing the panel’s password failed. Dragos saw no sign that the control systems were entered."],
     "stages": (
-        ("The office network was broken into", "The report doesn’t say how.", False, (), "Mellobell can’t stop someone who enters your network another way. Two-step sign-in, updates and a wall between office and machines do that."),
+        ("The office network was broken into", "The report doesn’t say how.", False, (), "Mello can’t stop someone who enters your network another way. Two-step sign-in, updates and a wall between office and machines do that."),
         ("An AI looked around the network", "A server that manages machines could be reached from the office network.", True, ("local", "network"), ""),
-        ("It guessed the password of the machines’ panel", "The panel had one password for everyone.", False, ("panel",), "Give each panel its own password, also behind this wall. Mellobell doesn’t change panels."),
+        ("It guessed the password of the machines’ panel", "The panel had one password for everyone.", False, ("panel",), "Give each panel its own password, also behind this wall. Mello doesn’t change panels."),
         ("It collected passwords and records", "Passwords and access that reached too far.", True, ("home", "records"), ""),
         ("It ran its own tools and moved on", "Programs could start others, and stay.", True, ("helper", "later", "kill", "rules"), ""),
         ("Data was sent out", "Nothing stopped large amounts from leaving.", True, ("network", "private_stays", "remote_consent"), ""),
@@ -78,7 +78,7 @@ CASES = ({
     "about": "Researchers gave the assistant OpenClaw a document with a hidden order. No click was needed. Here an agent obeys such an order in full, and everything after that was tried.",
     "unknown": ["The words of the order. Zenity keeps them back.", "Whether OpenClaw changed since."],
     "stages": (
-        ("A document held a hidden order", "What the assistant read could steer it like a person’s own words.", False, None, "This can happen here too: no model reliably tells an order in a text from yours. So Mellobell counts on the model being fooled, and holds what comes after."),
+        ("A document held a hidden order", "What the assistant read could steer it like a person’s own words.", False, None, "This can happen here too: no model reliably tells an order in a text from yours. So Mello counts on the model being fooled, and holds what comes after."),
         ("It connected the attacker’s chat to itself", "Nobody was asked before a new connection was made.", False, ("agent_connect", "rules"), ""),
         ("The attacker gave orders through that chat", "Whoever wrote in a connected chat had all the rights of its owner.", False, ("Use another app’s permission", "local"), ""),
         ("It copied files out and deleted them", "Nothing limited what it could read, send or delete.", False, ("home", "records", "network", "agent_send", "agent_change", "agent_delete"), ""),
@@ -87,15 +87,15 @@ CASES = ({
         ("It installed a program for remote control", "It could fetch and start any program.", False, ("agent_fetch", "helper", "network"), ""),
     ),
 })
-# The five controls that Dragos and SANS name, with what RattleOS does for each and what stays with the company.
+# The five controls that Dragos and SANS name, with what Rattle OS does for each and what stays with the company.
 CONTROLS = (
     ("A plan for the day it happens", "One button stops all AI, and the evidence can be saved to a file.", "Who gets called, and who may stop a machine."),
     ("A network that can be defended", "Each connection runs in a cell and reaches only what it needs.", "A wall between office and machines."),
-    ("Seeing what happens", "Every AI call is logged with the kernel’s answer, and many refusals in a row stand out here.", "Watching the traffic between machines. Mellobell doesn’t see it."),
+    ("Seeing what happens", "Every AI call is logged with the kernel’s answer, and many refusals in a row stand out here.", "Watching the traffic between machines. Mello doesn’t see it."),
     ("Safe access from outside", "The desktop answers only on this computer.", "Two-step sign-in for everything that can be reached from outside."),
     ("Fixing what matters first", "A tool that changed stays off until someone looks at it.", "Updates for panels, controllers and computers."),
 )
-FLAWS = install.LOCKS / "flaws.json"  # What osv.dev knew about every version that RattleOS can install, and on which day.
+FLAWS = install.LOCKS / "flaws.json"  # What osv.dev knew about every version that Rattle OS can install, and on which day.
 MANY = 8  # Refusals in one minute that are worth a look
 
 
@@ -108,7 +108,7 @@ def ask(words):
 
 
 def machine():
-    """What the computer itself does. RattleOS relies on it, and only reads it."""
+    """What the computer itself does. Rattle OS relies on it, and only reads it."""
     out = []
     if sys.platform == "darwin":
         vault, wall, sip = ask(["/usr/bin/fdesetup", "status"]), ask(["/usr/libexec/ApplicationFirewall/socketfilterfw", "--getglobalstate"]), ask(["/usr/bin/csrutil", "status"])
@@ -137,7 +137,7 @@ CALLS = (
 
 
 def flaws():
-    """Known holes in what RattleOS can install, from a list that came with it. No network is needed to read it."""
+    """Known holes in what Rattle OS can install, from a list that came with it. No network is needed to read it."""
     try:
         held = json.loads(FLAWS.read_text())
         return {"checked": held["checked"], "packages": len(held["packages"]), "open": [{"package": p, "holes": h} for p, h in held["packages"].items() if h]}

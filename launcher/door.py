@@ -1,4 +1,4 @@
-"""The front door for colleagues: a small server of its own, so that their browser can reach their Mellobell and nothing else.
+"""The front door for colleagues: a small server of its own, so that their browser can reach their Mello and nothing else.
 
 The owner's page talks to another server at another address. Here there are eight requests and five files. A colleague says their name, and the
 owner lets them in if both see the same number. Or the owner gives them a link that works once, for fifteen minutes. The browser then holds a key, which is sent in a header and never as a cookie, since a cookie goes to every
@@ -116,7 +116,7 @@ class Door:
             known, staff = self.people.called(one["name"])
             role = str(body.get("role") or (known or staff or {}).get("role") or "")
             if body.get("yes") is not True:
-                said = {"say": f"{one['name']} has their own Mellobell already.", "more": "They see what they saw before."} if known and not body.get("role") else offer(one["name"], role, staff)
+                said = {"say": f"{one['name']} has their own Mello already.", "more": "They see what they saw before."} if known and not body.get("role") else offer(one["name"], role, staff)
                 return {"name": one["name"], "number": one["number"], "role": role, "say": said["say"], "more": said["more"], "ready": "act" in said or bool(known)}
             if not known or body.get("role"):
                 if not usual(role):
@@ -202,7 +202,7 @@ class Door:
 
 def handler(door):
     class Handler(BaseHTTPRequestHandler):
-        protocol_version, server_version, sys_version, timeout = "HTTP/1.1", "Mellobell", "", 30
+        protocol_version, server_version, sys_version, timeout = "HTTP/1.1", "Mello", "", 30
 
         def log_message(self, *_):
             pass  # Nobody's questions end up in a log.

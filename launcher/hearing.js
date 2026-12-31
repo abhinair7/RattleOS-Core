@@ -1,6 +1,6 @@
 'use strict';
 /* Voice. Hold Space, or press Ctrl+Shift+Space or the microphone, and speak. In a text field the words are typed there.
-   Sound goes only to the RattleOS that serves this page. A change is shown first, and done only after yes. */
+   Sound goes only to the Rattle OS that serves this page. A change is shown first, and done only after yes. */
 const hear = { on: false, held: false, chain: Promise.resolve() }, spoken = { get on() { return localStorage.getItem('speak') !== 'off'; } };
 const MIC = 'M12 15a3.500 3.500 0 0 0 3.500-3.500v-5a3.500 3.500 0 0 0-7 0v5A3.500 3.500 0 0 0 12 15zM5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3.500M8.500 21.500h7';
 const EXAMPLES = ['Stop mill 2, spindle too hot', 'Seven star trackers left', 'Show overdue invoices', 'Search manuals for pump pressure', 'Open the orders'];
@@ -26,7 +26,7 @@ async function speak(text, goesOn) {
   await voices(); if (text && spoken.on && !goesOn) nod(); return new Promise(done => { const s = window.speechSynthesis, voice = spoken.on && s?.getVoices().filter(v => v.localService).sort((a, b) => (b.lang === navigator.language) - (a.lang === navigator.language) || b.default - a.default)[0]; if (!voice || !text) return done(); if (!goesOn) s.cancel(); const u = new SpeechSynthesisUtterance(text.slice(0, 400)); u.voice = voice; u.lang = voice.lang; u.rate = 1.050; const end = () => { if (sight.mood === 'speak') mood('rest'); done(); }; u.onboundary = () => { sight.word = 1; }; u.onstart = () => { if (sight.mood !== 'wait') mood('speak'); }; u.onend = u.onerror = end; setTimeout(end, 25000); s.speak(u); });
 }
 
-/* A question of Mellobell's own. It asks aloud and takes what is said or typed. Gives {text, voice}, one of `offers`, or null if the person leaves. */
+/* A question of Mello's own. It asks aloud and takes what is said or typed. Gives {text, voice}, one of `offers`, or null if the person leaves. */
 function wonder(question, about, placeholder, offers = {}) {
   return new Promise(done => {
     hear.asks?.(null); const end = given => { if (hear.asks !== end) return; hear.asks = null; drop(); speechSynthesis?.cancel(); done(given); }; hear.asks = end;
@@ -42,7 +42,7 @@ const nameIn = text => text.trim().replace(/[.!?,\s]+$/, '').replace(/^(?:(?:wel
 // The first day. Like any new colleague it says who it is, asks where it is and what is done there, and then what to do first.
 async function meet() {
   const example = { example: true }, spell = { spell: true };
-  let given = await wonder('Hello. I’m Mellobell, your new colleague. What is your company called?', 'What you tell me stays on this computer.', 'The name of your company', { 'Show me an example first': example });
+  let given = await wonder('Hello. I’m Mello, your new colleague. What is your company called?', 'What you tell me stays on this computer.', 'The name of your company', { 'Show me an example first': example });
   if (!given) return; if (given === example || /\b(?:an|the) example\b/i.test(given.text)) { leave(); return sample(); }
   try { S = await api('/api/desk/start', { name: nameIn(given.text) || given.text, currency: money5(), tax: '0', sample: false }); } catch (e) { return show(e.message); }
   $('hello').hidden = true; localStorage.setItem('spoke', new Date().toDateString()); await ready();

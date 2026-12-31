@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mellobell setup</title>
+<title>Mello setup</title>
 <style>
 :root{--small:12px;--small-line:16px;--body:14px;--body-line:20px;--lead:17px;--lead-line:24px;--title:26px;--title-line:32px}
 :root{color-scheme:dark;--bg:#0e1830;--panel:#14203b;--raise:#253556;--well:#0b1327;--line:#2a3a5c;--edge:#7d8bab;--cyan:#f7efdf;--amber:#ff9d7a;--red:#ff9d7a;--go:#b3bdd3;--on:#0e1830;--sel:#2a3b60;--hero:40px;--hero-line:48px;
@@ -133,7 +133,7 @@ footer{margin-top:20px;color:var(--dim)}footer a{color:var(--cyan)}
       <section><h2>GitHub repository</h2><p class="why" id="repowhy"></p>
         <input type="search" id="repo" placeholder="Search yours, or type owner/name" aria-label="GitHub repository" autocomplete="off" spellcheck="false">
         <div id="repos" role="radiogroup" aria-label="Your repositories"></div></section>
-      <section><h2>Tools (MCP servers)</h2><p class="why">What the model can use besides talking. Every call goes through the Mellobell gate, and after setup you choose which ones are allowed.</p>
+      <section><h2>Tools (MCP servers)</h2><p class="why">What the model can use besides talking. Every call goes through the Mello gate, and after setup you choose which ones are allowed.</p>
         <div class="grid" id="mcps"></div>
         <form class="row" id="addmcp"><input type="text" id="mname" placeholder="Name, such as jira" aria-label="MCP server name"><input type="text" id="mtarget" placeholder="Command, or https address" aria-label="MCP server command or address"><button class="btn">Add server</button><label><input type="checkbox" id="mknown"> I looked up who publishes it</label></form>
         <p class="msg bad" id="merr" role="alert"></p><ul class="items" id="customs"></ul></section>
@@ -151,7 +151,7 @@ footer{margin-top:20px;color:var(--dim)}footer a{color:var(--cyan)}
       <div id="review"><dl id="summary"></dl>
         <label class="name">Setup name<input type="text" id="name" value="my-ai" spellcheck="false" autocomplete="off"></label>
         <label class="name" id="cloudLabel" hidden><input type="checkbox" id="cloudConsent"> I approve sending work to Anthropic with this model. Usage may incur charges.</label>
-        <label class="name" id="directLabel" hidden><input type="checkbox" id="directConsent"> I trust <span id="directNames"></span> without the Mellobell gate. It can’t check servers at web addresses.</label>
+        <label class="name" id="directLabel" hidden><input type="checkbox" id="directConsent"> I trust <span id="directNames"></span> without the Mello gate. It can’t check servers at web addresses.</label>
         <button class="btn go" id="go">Set up</button><p class="msg" id="note"></p></div>
       <div id="progress" hidden><ul class="steps" id="steps" aria-live="polite"></ul>
         <button class="btn go" id="open" hidden>Start it</button><p class="msg" id="after"></p>
@@ -168,7 +168,7 @@ footer{margin-top:20px;color:var(--dim)}footer a{color:var(--cyan)}
 const $ = id => document.getElementById(id);
 // The launcher's link carries the token after its #, which browsers never send. This tab keeps it for reloads.
 if (location.hash.length > 1) { sessionStorage.setItem('token', location.hash.slice(1)); history.replaceState(null, '', location.pathname); }
-const token = sessionStorage.getItem('token') || '', needsLink = 'This page is part of Mellobell. Open Mellobell first.';
+const token = sessionStorage.getItem('token') || '', needsLink = 'This page is part of Mello. Open Mello first.';
 const pick = { provider: null, model: null, accelerator: null, repo: '', mcps: new Set(), custom: [], skills: [] };
 let sys;
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };

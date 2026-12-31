@@ -4,7 +4,7 @@
     python3 tests/exam.py report                  compares what was kept, question by question
 
 There are three ways: `bare` is the model alone, `notes` adds what experts/ says about the question, and `known` also lets code do the
-arithmetic, as in RattleOS. With `fast` at the end the model has to answer without a word of reasoning.
+arithmetic, as in Rattle OS. With `fast` at the end the model has to answer without a word of reasoning.
 
 The questions are in exam.json. They were written for this by the same hand as the notes, so they show whether knowledge gets through to a
 model, and not how anybody would do in a real exam. The order of the answers is shuffled, the same way in every run.
