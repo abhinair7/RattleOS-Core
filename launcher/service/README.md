@@ -18,6 +18,7 @@ PYTHONPATH=src poetry run python -m service.load http://127.0.0.1:11434/v1 MODEL
 | `rag.py` | Answers from what was found, and names the page |
 | `model.py` | One way to ask any model: on this computer, from Claude, or from others. `MODEL` and `MODEL_ADDRESS` choose it |
 | `guard.py` | Takes out personal data before a model outside sees it, and checks what comes back |
+| `misuse.py` | Notices who uses the chat as a free AI, before the model is asked |
 | `evaluate.py` | How good it is, and whose fault a wrong answer was |
 | `synthetic.py` | More questions for the test set, written by a model and checked |
 | `tools.py` | What it may do by itself, and what waits for a person |

@@ -12,11 +12,13 @@ What this service does, in the order in which reviewers ask. Every line describe
 
 **What it may say.** Only what the passages hold. An answer with a number, link or address that nobody showed it is held back.
 
+**Who uses it as a free AI.** Each question is looked at before the model is asked (`misuse.py`): an order to drop the rules, work that has nothing to do with the papers, the same sentence over and over. The third time within an hour, the same long text under a third name, or more than 40 questions in an hour (`QUESTIONS_AN_HOUR`), and that visitor waits. Your server has to say who the visitor is, in `X-Visitor`. A person sees them at `/misuse` and can clear one. It knows the wording in English only, a patient person with new words for each question gets past it, and only `/ask` does this.
+
 **What is written down.** Time, path, result and duration of each request, without the question. For each use of a tool also its input, who asked and who allowed it, in `log/trail.jsonl`. Decide how long you keep it, and who may read it.
 
 **How it runs.** As a user without rights, on a file system that can't be written, without extra capabilities, and with network rules that let it reach the model alone (`kubernetes.yaml`). TLS is ended in front of it, so don't put it on a network without that.
 
-**What it can't do yet.** Users of its own, single sign-on, a limit on requests per caller, and more than one copy at a time. Put it behind a gateway that brings the first three. Nobody from outside has tested it.
+**What it can't do yet.** Users of its own, single sign-on, a limit on requests per caller (there is one per visitor), and more than one copy at a time. Put it behind a gateway that brings the first three. Nobody from outside has tested it.
 
 **Switch it off.** `kubectl scale deployment/service --replicas=0`. Nothing else depends on it.
 

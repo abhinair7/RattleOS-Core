@@ -18,12 +18,13 @@ It opens in your browser and asks for one thing.
 
 ## Give it a list. It tells you what needs you
 
-Open invoices, orders, stock, contracts, tasks or sign-ins, as you have them in Excel or as CSV. Choose the file, drop it, or paste the rows.
+Open invoices, orders, stock, contracts, tasks, sign-ins or the log of your support chat, as you have them in Excel or as CSV. Choose the file, drop it, or paste the rows.
 
 ![A list of invoices was dropped in. The answer says how many are overdue and how much money that is, which one to start with and why, and which columns it read](docs/screens/list.jpg)
 
 - **It says how it read the list**: which column it took for the day, which for the money, and what counts as done. If a day such as 03/04 can be read in two ways, it asks.
 - **It guesses nothing.** It counts and compares. If no column says what is due, it says so.
+- **A chat log shows who uses your chat as a free AI**, also under made-up names. An angry customer isn't taken for one.
 - **Keep it with one click**, and it looks at the list again each day, because what is on time today may be late tomorrow.
 - **The file stays on your computer.** It works without internet and without an AI model.
 

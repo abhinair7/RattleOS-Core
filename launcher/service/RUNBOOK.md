@@ -10,6 +10,7 @@ Stop the harm first, then look for the cause. Write down the time of each step.
 | Many answers are held back | The same with `--model`, and look for "held back" | The model changed, or a paper tells it to say something. Go back to the old model, and read the newest papers |
 | 401 for everybody | Whether `TOKEN` is set, and the same on both sides | Set it again. The service never lets anybody in without one |
 | A change was allowed that shouldn't have been | `log/trail.jsonl`: who asked, who allowed it, and when | Undo it in the system where it happened, and give that person a new token |
+| Customers say they have to wait for an hour | `/misuse` with `PERSON_TOKEN`: who, and why | Clear them at `/misuse/clear`. If it happens often, raise `QUESTIONS_AN_HOUR` |
 | Something new makes trouble | `flags.json` | Set its number to 0. It counts at once |
 
 **Wake somebody up when** `/health` fails for five minutes, or a change was allowed that nobody can explain. Everything else can wait for the morning.
