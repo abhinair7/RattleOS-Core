@@ -1,17 +1,19 @@
-"""The company's own ERP with one key: read every quarter of an hour, never written to.
+"""The company's own ERP, or its Salesforce, with one key: read every quarter of an hour, never written to.
 
 What it holds goes the way of any file from another program (launcher/bring.py): read, shown, and added after a yes. After that yes it stays up to date by
 itself. The key lies in this computer's keychain and is sent to that one address only. Only the reading requests stand in this file, but whoever has
 the key could do more with it, so the page asks for a key of somebody there who may only read.
 """
 
+import base64
 import csv
+from datetime import datetime, timezone
 import io
 import json
 import re
 import threading
 import time
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote, urlencode, urlsplit
 
 from infra import fence, vault
 from infra.web import Call, Failed, place
@@ -28,11 +30,23 @@ KINDS = {
              "where": "In Odoo, open your profile, then Account Security, then New API Key. Best as somebody who may only read."},
     "erpnext": {"name": "ERPNext", "about": "Your own server or Frappe Cloud", "key": "API key and secret, with a colon between them", "example": "https://company.erpnext.com",
                 "where": "In ERPNext, open the user, then Settings, then API Access, then Generate Keys. Best a user who may only read."},
+    "sap": {"name": "SAP S/4HANA", "about": "In the cloud or in your own building", "key": "name and password of the user, with a colon between them", "example": "https://my000000-api.s4hana.cloud.sap",
+            "where": "Your SAP team makes one communication user that may only read orders, purchases, stock movements, customers and suppliers. Prices are those of the last order."},
+    "salesforce": {"name": "Salesforce", "about": "With your own address, My Domain", "key": "consumer key and secret, with a colon between them", "example": "https://company.my.salesforce.com",
+                   "where": "Your Salesforce administrator makes an app with the client credentials flow and runs it as a user who may only read. It has accounts, products and orders, but no stock."},
 }
+PAIRS = {"erpnext", "sap", "salesforce"}  # Their key has two parts.
+SENT = re.compile(r"(?i)ship|deliver|fulfil|complete|closed")
 
 
 def day(v):
     return str(v)[:10] if v else ""
+
+
+def tick(v):
+    """SAP writes a day as /Date(milliseconds)/."""
+    m = re.match(r"/Date\((-?\d+)", str(v or ""))
+    return str(datetime.fromtimestamp(int(m[1]) / 1000, timezone.utc).date()) if m else day(v)
 
 
 def arrived(there, ident):
@@ -50,15 +64,16 @@ class Reads:
     """One ERP at one address."""
 
     def __init__(self, kind, address, key):
-        self.kind, self.address, self.key = kind, address, key
+        self.kind, self.address, self.key, self.pass_ = kind, address, key, None
 
     def ask(self, method, path, body=None):
-        head = {"Accept": "application/json", "Authorization": f"bearer {self.key}" if self.kind == "odoo" else f"token {self.key}"}
+        way = {"odoo": f"bearer {self.key}", "erpnext": f"token {self.key}", "sap": "Basic " + base64.b64encode(self.key.encode()).decode(), "salesforce": f"Bearer {self.pass_}"}[self.kind]
+        head = {"Accept": "application/json", **({"Authorization": way} if self.kind != "salesforce" or self.pass_ else {})}
         if body is not None:
-            head["Content-Type"] = "application/json"
-        with fence.way(urlsplit(self.address).hostname), Call(method, self.address + path, head, None if body is None else json.dumps(body).encode(), 60) as call:
-            if call.status in (401, 403):
-                raise ValueError(f"{KINDS[self.kind]['name']} didn’t take this key, or it may not read this.")
+            head["Content-Type"] = "application/json" if isinstance(body, dict) else "application/x-www-form-urlencoded"
+        with fence.way(urlsplit(self.address).hostname), Call(method, self.address + path, head, None if body is None else json.dumps(body).encode() if isinstance(body, dict) else body.encode(), 60) as call:
+            if call.status in (401, 403) or call.status == 400 and self.kind == "salesforce" and not self.pass_:
+                raise ValueError(f"{KINDS[self.kind]['name']} didn’t take this key, or it may not read " + (f"{path.split('/')[5].split('?')[0]}. Ask your SAP team for that service." if self.kind == "sap" else "this."))
             if call.status == 404:
                 raise ValueError(f"There is no {KINDS[self.kind]['name']} at this address" + (", or it is older than version 19." if self.kind == "odoo" else "."))
             try:
@@ -89,7 +104,74 @@ class Reads:
 
     def tables(self):
         """{kind: rows with the headings that the reader of files knows}."""
-        return self.from_odoo() if self.kind == "odoo" else self.from_erpnext()
+        return {"odoo": self.from_odoo, "erpnext": self.from_erpnext, "sap": self.from_sap, "salesforce": self.from_salesforce}[self.kind]()
+
+    def sap(self, service, entity, *fields):
+        """All rows of one released service. SAP may give fewer rows than asked for, so only an empty page is the end."""
+        out = []
+        while len(out) < MOST:
+            found = self.ask("GET", f"/sap/opu/odata/sap/{service}/{entity}?" + urlencode({"$format": "json", "$select": ",".join(fields), "$orderby": fields[0], "$top": PAGE, "$skip": len(out)}, quote_via=quote))
+            if not (got := found["d"]["results"]):
+                return out
+            out += got
+        raise ValueError(f"That is more than {MOST:,} rows. I can’t look after that many yet.")
+
+    def from_sap(self):
+        name = {r["Customer"]: r["CustomerName"] for r in self.sap("API_BUSINESS_PARTNER", "A_Customer", "Customer", "CustomerName")}
+        maker = {r["Supplier"]: r["SupplierName"] for r in self.sap("API_BUSINESS_PARTNER", "A_Supplier", "Supplier", "SupplierName")}
+        sales = {r["SalesOrder"]: r for r in self.sap("API_SALES_ORDER_SRV", "A_SalesOrder", "SalesOrder", "SoldToParty", "SalesOrderDate", "RequestedDeliveryDate")}
+        orders, goods, stock, came = [], {}, {}, {}
+        for r in self.sap("API_SALES_ORDER_SRV", "A_SalesOrderItem", "SalesOrder", "SalesOrderItem", "Material", "SalesOrderItemText", "RequestedQuantity", "NetAmount", "SalesDocumentRjcnReason", "DeliveryStatus"):
+            sale, many = sales.get(r["SalesOrder"]), float(r["RequestedQuantity"] or 0)
+            if sale and many and r["Material"]:
+                price = round(float(r["NetAmount"] or 0) / many, 4)
+                goods[r["Material"]] = {"Part No": r["Material"], "Description": r["SalesOrderItemText"], "Price": price}
+                orders.append({"Order No": r["SalesOrder"], "Customer": name.get(sale["SoldToParty"], sale["SoldToParty"]), "Part No": r["Material"], "Description": r["SalesOrderItemText"], "Qty": many, "Unit Price": price, "Order Date": tick(sale["SalesOrderDate"]),
+                               "Due Date": tick(sale["RequestedDeliveryDate"]), "Status": "Cancelled" if r["SalesDocumentRjcnReason"] else "Shipped" if r["DeliveryStatus"] == "C" else "Open"})
+        for r in self.sap("API_MATERIAL_STOCK_SRV", "A_MatlStkInAcctMod", "Material", "InventoryStockType", "MatlWrhsStkQtyInMatlBaseUnit"):
+            if r["InventoryStockType"] == "01":  # Free to use. What is blocked or being checked can't be promised.
+                stock[r["Material"]] = stock.get(r["Material"], 0) + float(r["MatlWrhsStkQtyInMatlBaseUnit"] or 0)
+        posted = {(r["MaterialDocumentYear"], r["MaterialDocument"]): tick(r["PostingDate"]) for r in self.sap("API_MATERIAL_DOCUMENT_SRV", "A_MaterialDocumentHeader", "MaterialDocument", "MaterialDocumentYear", "PostingDate")}
+        for r in self.sap("API_MATERIAL_DOCUMENT_SRV", "A_MaterialDocumentItem", "MaterialDocument", "MaterialDocumentYear", "GoodsMovementType", "PurchaseOrder", "PurchaseOrderItem", "QuantityInBaseUnit"):
+            if r["PurchaseOrder"] and (sign := {"101": 1, "102": -1, "122": -1, "123": 1}.get(r["GoodsMovementType"])):  # Received, taken back, returned, return taken back.
+                came.setdefault((r["PurchaseOrder"], r["PurchaseOrderItem"].lstrip("0")), []).append((sign * float(r["QuantityInBaseUnit"] or 0), posted.get((r["MaterialDocumentYear"], r["MaterialDocument"]), "")))
+        bought = {r["PurchaseOrder"]: r for r in self.sap("API_PURCHASEORDER_PROCESS_SRV", "A_PurchaseOrder", "PurchaseOrder", "Supplier", "PurchaseOrderDate", "PurchasingDocumentDeletionCode")}
+        due = {}
+        for r in self.sap("API_PURCHASEORDER_PROCESS_SRV", "A_PurchaseOrderScheduleLine", "PurchasingDocument", "PurchasingDocumentItem", "ScheduleLineDeliveryDate"):
+            at = r["PurchasingDocument"], r["PurchasingDocumentItem"].lstrip("0")
+            due[at] = max(due.get(at, ""), tick(r["ScheduleLineDeliveryDate"]))
+        purchases = []
+        for r in self.sap("API_PURCHASEORDER_PROCESS_SRV", "A_PurchaseOrderItem", "PurchaseOrder", "PurchaseOrderItem", "PurchaseOrderItemText", "OrderQuantity", "NetPriceAmount", "NetPriceQuantity", "PurchasingDocumentDeletionCode"):
+            order, at = bought.get(r["PurchaseOrder"]), (r["PurchaseOrder"], r["PurchaseOrderItem"].lstrip("0"))
+            if order and not order["PurchasingDocumentDeletionCode"] and not r["PurchasingDocumentDeletionCode"]:
+                purchases.append({"Supplier": maker.get(order["Supplier"], order["Supplier"]), "Description": r["PurchaseOrderItemText"], "Qty": float(r["OrderQuantity"] or 0), "Price": round(float(r["NetPriceAmount"] or 0) / (float(r["NetPriceQuantity"] or 0) or 1), 4),
+                                  "Order Date": tick(order["PurchaseOrderDate"]), "Due Date": due.get(at, ""), **arrived(came, at)})
+        return {"customers": [{"Customer": n, "Email": "", "Phone": ""} for n in name.values() if n], "suppliers": [{"Supplier": n, "Email": "", "Phone": ""} for n in maker.values() if n], "products": [{**g, "Stock": stock.get(k, 0)} for k, g in goods.items()], "orders": orders, "purchases": purchases}
+
+    def soql(self, words):
+        """All rows of one question. The next page is asked for only where the first one was."""
+        out, path = [], f"{self.newest}/query?q={quote(words)}"
+        while path:
+            found = self.ask("GET", path)
+            out += found["records"]
+            path = "" if found["done"] else found["nextRecordsUrl"]
+            if path and not path.startswith("/services/data/") or len(out) > MOST:
+                raise ValueError(f"That is more than {MOST:,} rows. I can’t look after that many yet." if len(out) > MOST else "Salesforce gave an answer that I can’t read. Check the address.")
+        return out
+
+    def from_salesforce(self):
+        name, secret = self.key.split(":")
+        self.pass_ = self.ask("POST", "/services/oauth2/token", urlencode({"grant_type": "client_credentials", "client_id": name, "client_secret": secret}))["access_token"]
+        self.newest = max(self.ask("GET", "/services/data/"), key=lambda v: float(v["version"]))["url"]
+        mail = {r["AccountId"]: r["Email"] for r in self.soql("SELECT AccountId, Email FROM Contact WHERE Email != null AND AccountId != null ORDER BY CreatedDate DESC")}  # The contact who has been there longest.
+        accounts = {r["Id"]: r for r in self.soql("SELECT Id, Name, Phone FROM Account")}
+        price = {r["Product2Id"]: r["UnitPrice"] for r in self.soql("SELECT Product2Id, UnitPrice FROM PricebookEntry WHERE Pricebook2.IsStandard = true AND IsActive = true")}
+        goods = {r["Id"]: {"Part No": r["ProductCode"] or f"SF-{r['Id']}", "Description": r["Name"], "Price": price.get(r["Id"]) or 0} for r in self.soql("SELECT Id, ProductCode, Name FROM Product2")}
+        sales = {r["Id"]: r for r in self.soql("SELECT Id, OrderNumber, AccountId, EffectiveDate, EndDate, Status FROM Order WHERE Status != 'Draft'")}
+        orders = [{"Order No": o["OrderNumber"], "Customer": accounts[o["AccountId"]]["Name"], **{k: goods[r["Product2Id"]][k] for k in ("Part No", "Description")}, "Qty": r["Quantity"], "Unit Price": r["UnitPrice"], "Order Date": day(o["EffectiveDate"]), "Due Date": day(o["EndDate"]),
+                   "Status": "Cancelled" if "cancel" in o["Status"].lower() else "Shipped" if SENT.search(o["Status"]) else "Open"}
+                  for r in self.soql("SELECT OrderId, Product2Id, Quantity, UnitPrice FROM OrderItem") if (o := sales.get(r["OrderId"])) and r["Product2Id"] in goods and o["AccountId"] in accounts]
+        return {"customers": [{"Customer": a["Name"], "Email": mail.get(k) or "", "Phone": a["Phone"] or ""} for k, a in accounts.items()], "products": list(goods.values()), "orders": orders}
 
     def from_odoo(self):
         person = lambda who, r: {who: r["name"], "Email": r.get("email") or "", "Phone": r.get("phone") or ""}  # noqa: E731
@@ -134,7 +216,7 @@ class Reads:
                               for r in self.frappe("Purchase Order", ["supplier_name", "transaction_date", "`tabPurchase Order Item`.name as line", *of("Purchase Order Item", "item_name", "qty", "rate", "schedule_date")], [["docstatus", "=", 1]])]}
 
 
-ASKED = re.compile(r"(?i)^(?:please )?(?:connect|sign (?:me )?in (?:to|with)|log (?:me )?in (?:to|with)|link|hook up)(?: (?:me )?(?:to|with))? (?:my |our |the )?(?P<what>erp(?: system)?|odoo|erp ?next|sap|netsuite|dynamics|epicor|infor)[.!]?$")
+ASKED = re.compile(r"(?i)^(?:please )?(?:connect|sign (?:me )?in (?:to|with)|log (?:me )?in (?:to|with)|link|hook up)(?: (?:me )?(?:to|with))? (?:my |our |the )?(?P<what>erp(?: system)?|odoo|erp ?next|sap(?: s/?4 ?hana)?|sales ?force|netsuite|dynamics|epicor|infor)[.!]?$")
 
 
 def asked(text):
@@ -142,9 +224,10 @@ def asked(text):
     if not (m := ASKED.match(" ".join(str(text).split()))):
         return None
     what, base = m["what"].lower().replace(" ", ""), {"id": "erp", "drawer": None, "rows": [], "how": "", "asks": []}
-    if what in ("sap", "netsuite", "dynamics", "epicor", "infor"):
-        return {**base, "say": f"I can’t read {m['what'] if what != 'sap' else 'SAP'} by itself yet.", "more": "Hand me its lists as Excel or CSV files, or connect the database behind it. I read those today."}
-    return {**base, "say": "I need its address and one key.", "more": "A key of somebody who may only read is best. I keep it in this computer’s keychain, send it to that address only, and never write there.", "erp": what if what in KINDS else ""}
+    what = "sap" if what.startswith("sap") else what
+    if what in ("netsuite", "dynamics", "epicor", "infor"):
+        return {**base, "say": f"I can’t read {m['what']} by itself yet.", "more": "Hand me its lists as Excel or CSV files, or connect the database behind it. I read those today."}
+    return {**base, "say": "I need its address and one key." if what not in PAIRS else f"I need its address and the {KINDS[what]['key']}.", "more": "A key of somebody who may only read is best. I keep it in this computer’s keychain, send it to that address only, and never write there.", "erp": what if what in KINDS else ""}
 
 
 def sheet(rows):
@@ -188,13 +271,13 @@ class Erp:
         """Try the key by reading once. Only if that works is it kept, and nothing is in the records before the next yes."""
         kind, key = body.get("kind"), str(body.get("key") or "").strip()
         if kind not in KINDS:
-            raise ValueError("Pick your ERP.")
-        address = str(body.get("address") or "").strip().rstrip("/")
+            raise ValueError("Pick your ERP, or Salesforce.")
+        address = str(body.get("address") or "").split("#")[0].strip().rstrip("/")
         address = address if "://" in address else f"https://{address}"
         place(address)
         if urlsplit(address).path or urlsplit(address).query:
             address = "{0.scheme}://{0.netloc}".format(urlsplit(address))  # Most people copy the address of the page they are on.
-        if not key or kind == "erpnext" and key.count(":") != 1:
+        if not key or kind in PAIRS and not (all(key.partition(":")) and (kind == "sap" or key.count(":") == 1)):
             raise ValueError(f"I need the {KINDS[kind]['key']}.")
         found = self.read(Reads(kind, address, key).tables)
         reference = f"{self.desk.links.tag}/erp/KEY"
@@ -210,7 +293,7 @@ class Erp:
         except Failed as error:
             raise ValueError(str(error)) from None
         except (KeyError, TypeError, IndexError):
-            raise ValueError("The ERP names its fields differently from what I know. I took nothing.") from None
+            raise ValueError(f"{KINDS[work.__self__.kind]['name']} names its fields differently from what I know. I took nothing.") from None
 
     def take(self, tables, keep):
         """Add or show what is new. The rows that don't fit stay out, and are named."""

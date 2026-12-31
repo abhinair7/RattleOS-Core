@@ -51,9 +51,9 @@ NEW = Colleague("", "", "Friendly and clear.", "", "Changes wait for a person.")
 
 
 def of(room):
-    """The colleague of a department, as its people have set them up."""
+    """Who looks after a department for Mello. People see the department, or the name that they gave it themselves: the names above stay inside."""
     base = TEAM.get(room["id"], NEW)
-    return base._replace(name=room.get("who") or base.name or f"{room['name']} colleague", good=base.good or f"What lies in the drawers of {room['name']}")
+    return base._replace(name=room.get("who") or room["name"], good=base.good or f"What lies in the drawers of {room['name']}")
 
 
 # People talk to one, who asks the others and says what they know in one voice. The product is Rattle OS, and this is who answers in it.
@@ -68,7 +68,7 @@ BEARING = ("You have the calm of the person whom others in the field call when i
 def brief(room, text=""):
     """What a model is told before it answers as this colleague: how to carry itself, how to judge, and what of the trade fits the question."""
     c = of(room)
-    return "\n".join(filter(None, [f"{ONE} You have just asked {c.name} of {room['name']}, and you say what they know. {BEARING}", experts.told(room["id"], text), " ".join(filter(None, [c.knows, c.habit and f"Your habit, which shows in every answer: {c.habit}", room.get("brief"), c.never, "If it takes another department to answer, say which."]))]))
+    return "\n".join(filter(None, [f"{ONE} You have just asked {room.get('who') or 'your specialist'} for {room['name']}, and you say what they know. {BEARING}", experts.told(room["id"], text), " ".join(filter(None, [c.knows, c.habit and f"Your habit, which shows in every answer: {c.habit}", room.get("brief"), c.never, "If it takes another department to answer, say which."]))]))
 
 
 def count(n, one, many=None):

@@ -298,6 +298,20 @@ def weekdays(text, today=None):
     return out + [m[0] for m in re.finditer(rf"(?i)\btoday(?:,| is| being)? (?:a )?({'|'.join(DAYS)})\b", text) if m[1].capitalize() != DAYS[today.weekday()]]
 
 
+FIGURE = r"([$€£]?)(\d[\d,]*(?:\.\d+)?)(\s?%)?"
+MORE = re.compile(FIGURE + r"(?: [a-z]+){0,3}? (?:(exceeds?|(?:is|are) (?:more|greater|higher|larger) than|(?:is|are) above)|(?:is|are) (?:less|lower|smaller|fewer) than|(?:is|are) (?:below|under)) (?:[a-z]+ ){0,3}?" + FIGURE + r"(?![\d,.]*\d)")
+
+
+def upside(said):
+    """Comparisons in an answer that are the wrong way round, such as 19,800 that exceeds 24,000."""
+    out = []
+    for m in MORE.finditer(said):
+        a, b = (float(m[i].replace(",", "")) for i in (2, 6))
+        if (m[1], bool(m[3])) == (m[5], bool(m[7])) and a != b and (a > b) != bool(m[4]):
+            out.append(m[0])
+    return out
+
+
 def turned(text, called, asked=""):
     """Debts that point the wrong way. A small model that is asked in another language says "You owe Halcyon" of a customer who owes the company."""
     out = []
@@ -372,13 +386,11 @@ def at(desk, text):
 
 
 def notes(text, most=3):
-    """What the trades know about this, from all of them: only notes that share a good part of the question's rarer words."""
+    """What the trades know about this, from all of them: only notes that share half of the question's rarer words, and that fit
+    nearly as well as the best one."""
     from . import experts
-    rows, weight = experts.every()
-    asked = set(experts.words(text)) - experts.QUIET
-    whole = sum(weight.get(w, 0) for w in asked)
-    best = sorted(((sum(weight[w] * (1.5 if w in head else 1) for w in asked & has), -i) for i, (_, _, has, head) in enumerate(rows)), reverse=True)[:most]
-    return [rows[-i][1] for s, i in best if whole and s > .4 * whole]
+    near = experts.near(text, most)
+    return [n for share, _, n in near if share >= max(.5, .7 * near[0][0])]
 
 
 MEASURES = {"dollar", "euro", "pound", "hour", "day", "week", "month", "year", "percent", "kilo", "km", "mile", "degree", "o’clock"}
@@ -403,13 +415,20 @@ def compared(own, text):
 
 
 SILENT = re.compile(r"(?i)\b(?:do(?:es)?|did)(?: not|n['’]t) (?:\w+ ){0,2}?(?:state|contain|mention|list|include|say|specify|provide|address|cover|settle|have (?:that|this|any|the|enough) (?:\w+ )?(?:information|rules?|polic\w+|data|figures?))\b"
-                    r"|\b(?:is|are|was)(?: not|n['’]t) (?:\w+ )?(?:stated|listed|mentioned|specified|covered|recorded|written down)\b|\bno (?:such|information|mention)\b|\bnothing (?:here|about|on)\b|\bcontains? no\b")
+                    r"|\b(?:is|are|was)(?: not|n['’]t) (?:\w+ )?(?:stated|listed|mentioned|specified|covered|recorded|written down)\b|\bno (?:such|information|mention)\b|\bnothing (?:here|about|on)\b|\bcontains? no\b"
+                    r"|\b(?:no|none of the|nothing in the) (?:company |provided |house )?(?:rules?|polic(?:y|ies)|papers?|documents?|records?|notes?)\b(?: \w+){0,5} (?:address(?:es)?|covers?|mentions?|settles?|says?|states?|permits?|allows?|forbids?|contains?)\b")
 
 
 def general(desk, text):
     """The same question put to somebody of the trade: (rules, facts). For when nothing here settles it."""
     trade = notes(text)
     return TRADE.format(company=desk.ready()["name"], today=date.today().strftime("%A, %B %-d, %Y")), "Notes of the trade, if they fit:\n" + "\n".join(trade) if trade else " "
+
+
+def whom(facts):
+    """The specialists whose notes went into an answer, by field, for whoever wants to see how it came about."""
+    from . import experts, office
+    return list(dict.fromkeys(office.called_field(k) for k, note, *_ in experts.every()[0] if note in facts))
 
 
 def close(own, text):

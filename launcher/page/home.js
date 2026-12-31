@@ -160,12 +160,12 @@ async function tell(text, aloud_) {
     if (talk.crew) { const t = plainly(text); if (REST.test(t)) return await crewed({ text: talk.crew.text, given: talk.crew.given, rest: true }, show, told); if (YES.test(t)) text = talk.crew.ask.usual; if (!/^(stop|cancel|never ?mind|forget it)[.!]?$/i.test(text)) return await crewed({ text: talk.crew.text, given: { ...talk.crew.given, [talk.crew.ask.id]: text } }, show, told); talk.crew = null; return show(h('p', {}, 'All right. Nothing was started.')); }
     const t = plainly(text), chosen = talk.options && (YES.test(t) || NO.test(t) || /^(?:the )?(?:\d|first|second|third|last)(?: one)?$/.test(t) || talk.options.some(o => plainly(o.label) === t));  // A word that answers the question on the screen isn't a new one.
     const free = !talk.pending && !talk.into && !chosen, me = here(), own = me && free && small(text, me); if (own) { show(h('h1', {}, own)); return told(own); }
-    // Hestipuff's answers about people are never passed on to another colleague.
+    // What HR says about people is never passed on to another colleague.
     const staff = free && await api('/api/desk/office', { do: 'ask', text, room: at_(), job: talk.job, before: talk.before?.answer }).catch(() => null);
     if (staff?.crew) { return crewShown(staff.crew, show, told); }
     if (staff?.enter) { talk.with = staff.room; paintOffice(); show(h('h1', { class: 'long' }, staff.say)); credit(root, [staff.room]); return told(staff.say); }
     if (staff?.say) { talk.options = null; return spoke(staff, text, show, told, root); }
-    // Athenclaw says how it would be built before anything is.
+    // First comes how it would be built, before anything is.
     const built = free && !staff?.say && (me?.drawers.some(d => d.id === 'pages:agents') || /\b(agents?|assistant|(chat)?bot|copilot|automation|worker)\b/i.test(text)) && await api('/api/desk/office', { do: 'plan', text, room: at_() }).catch(() => null);
     if (built?.plan) { if (built.plan.steps) talk.job = text; credit(root, [built.room]); show(planned(built.plan)); return told(built.plan.say || `I would start with ${built.plan.name}. ${built.plan.why}`); }
     const { before, options, into, pending } = talk; Object.assign(talk, { options: null, into: null });
@@ -213,12 +213,12 @@ function crewShown(c, show, told) {
     h('div', { class: 'ends' }, button('Save the plan', file, 'main'), button('Copy it for a coding AI', oops(async () => { await navigator.clipboard.writeText(c.brief); toast('Copied. It holds every test that has to pass.'); }), ''))); told(c.verdict.say);
 }
 // What anybody asks a colleague first. It needs no model.
-function small(text, r) { const q = text.toLowerCase().trim().replace(/[.!?]+$/, ''); return /^(hi|hello|hey|good (morning|afternoon|evening)|what'?s (up|new|going on)|how is it going|how are things)( there| \w+)?$/.test(q) ? r.hello : /^(who are you|what (do|can) you do|what do you know|how can you help( me)?)$/.test(q) ? `I am ${r.who}, for ${r.name}. I know ${r.good[0].toLowerCase()}${r.good.slice(1)}. ${r.never}` : null; }
+function small(text, r) { const q = text.toLowerCase().trim().replace(/[.!?]+$/, ''); return /^(hi|hello|hey|good (morning|afternoon|evening)|what'?s (up|new|going on)|how is it going|how are things)( there| \w+)?$/.test(q) ? r.hello : /^(who are you|what (do|can) you do|what do you know|how can you help( me)?)$/.test(q) ? `I am ${office.one}. Here I look after ${r.name}. I know ${r.good[0].toLowerCase()}${r.good.slice(1)}. ${r.never}` : null; }
 // Everybody talks to one, and to nobody else. Whoever was asked behind it stands in one quiet line, which leads to where the answer lies.
 const at_ = () => office.room || talk.with;
 function credit(root, ids, drawer) {
   const all = ids.map(roomOf).filter(Boolean); talk.room = all.length === 1 ? all[0].id : null; if (all[0]?.guest) talk.lean = [all[0].id]; root?.querySelector('.by')?.remove(); if (!all.length || !root) return;
-  root.insertBefore(h('p', { class: 'dim by' }, `${office.one} asked `, all.flatMap((r, i) => [i ? i === all.length - 1 ? ' and ' : ', ' : '', r.guest ? `${r.who} about ${r.name.toLowerCase()}` : h('button', { type: 'button', class: 'plain', onclick: () => walk(r.id, drawer) }, `${r.who} in ${r.name}`)])), root.lastChild);
+  root.insertBefore(h('p', { class: 'dim by' }, `${office.one} asked `, all.flatMap((r, i) => [i ? i === all.length - 1 ? ' and ' : ', ' : '', r.guest ? r.name : h('button', { type: 'button', class: 'plain', onclick: () => walk(r.id, drawer) }, r.name)])), root.lastChild);
 }
 async function escort(text, root) {
   const to = await api('/api/desk/office', { do: 'where', text, room: at_() }).catch(() => null), ids = to?.room ? [to.room] : to?.also || []; credit(root, ids, to?.drawer); if (ids.length > 1) talk.room = `team:${ids.join(',')}`;
@@ -282,13 +282,13 @@ async function agentHere(a, text, show, told) {
     return show(facts_ || h('h1', {}, 'The records don’t say.'), h('p', {}, near || found.length ? close ? 'A model could read it for you.' : 'That is what your records say. A model could read more into it.' : 'A model could read your documents and records for this.'), more && advised(more, load), h('div', { class: 'ends' }, button('Build something for it', () => solveFor(text), '')));
   }
   // At the front desk it reads all that this person may see, whoever is asked. Inside a department it reads that department's, and the gate holds it to that.
-  const at = here() || roomOf(talk.room), team = !at && talk.room, inside = here(), reads = [...a.reads.filter(r => !inside || inside.reads?.includes(r.name)).map(r => r.label.toLowerCase()), a.documents.length && (!inside || inside.drawers.some(d => d.id === 'documents')) && 'your documents'].filter(Boolean); show(words, limits, state, basis, acts); state.textContent = 'Starting…';
+  const at = here() || roomOf(talk.room), team = !at && talk.room, inside = here(), reads = [...a.reads.filter(r => !inside || inside.reads?.includes(r.name)).map(r => r.label.toLowerCase()), a.documents.length && (!inside || inside.drawers.some(d => d.id === 'documents')) && 'your documents'].filter(Boolean); show(words, limits, state, basis, acts); state.textContent = 'Starting…'; sight.heard = 0;
   if (talk.run?.busy) await api('/api/desk/agents', { do: 'stop' });
   let run; for (let n = 0; ; n++) try { ({ run } = await api('/api/desk/agents', { do: 'spawn', text, before: talk.before, story: talk.story, whole: !here(), ...(at || team ? { room: at?.id || talk.room } : {}) })); break; } catch (e) { if (n > 20 || !/still working/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); }
-  const mine = run.id, began = Date.now(); clearInterval(talk.timer); let asking = false;
+  const mine = run.id, began = Date.now(), asked = () => { const who = run.heard || []; sight.heard = Math.min(4, who.length); return who.length && `Listening to ${list3(who)}`; }; clearInterval(talk.timer); let asking = false;
   const paint = () => {
     talk.run = run; const passed = Math.round((Date.now() - began) / 1000), open = !run.busy && OPEN_ENDS[run.end]; words.textContent = run.busy ? '' : run.answer || ''; words.classList.toggle('bad', !!run.failed); limits.textContent = [open, !run.busy && run.trade && !/^Your papers/.test(run.answer) && 'That is general knowledge of the trade, not from your records'].filter(Boolean).map(t => t.replace(/[.]?$/, '.')).join(' ');
-    state.textContent = run.busy ? `${run.answer ? 'Writing' : run.queued ? 'Waiting until the model is free' : reads.length ? `Reading ${list3(reads)}` : 'Thinking'}… ${passed > 3 ? `${passed} s. ` : ''}It can’t change anything.` : [`${run.model}, ${Math.round(run.took || passed)} s.`].join('. ');
+    state.textContent = run.busy ? `${run.answer ? 'Writing' : run.queued ? 'Waiting until the model is free' : asked() || (reads.length ? `Reading ${list3(reads)}` : 'Thinking')}… ${passed > 3 ? `${passed} s. ` : ''}It can’t change anything.` : [`${run.model}, ${Math.round(run.took || passed)} s.`].join('. ');
     const key = run.busy ? 'busy' : 'done'; if (acts.dataset.key === key) return; acts.dataset.key = key;
     acts.replaceChildren(...run.busy ? [button('Stop', () => api('/api/desk/agents', { do: 'stop' }).catch(() => {}), '')] : [button('Build this for good', () => solveFor(text), ''), ...(run.failed ? [button('Ask the Assistant', () => launch('assistant', text), '')] : [])]);
     if (!run.busy) { clearInterval(talk.timer); basis.replaceChildren(...run.working && !run.failed ? [h('details', {}, h('summary', {}, 'How I worked it out'), h('p', {}, run.working))] : []); if (!run.failed) { talk.before = { ask: text, answer: run.answer.slice(0, 1500) }; told(run.answer); } }

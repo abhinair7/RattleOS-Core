@@ -227,7 +227,7 @@ class Industry:
         if NAMED.search(text) and not HOW.search(text):  # It names what it wants, and that is for the Builder.
             return None
         said = self.hear(text)
-        return said if said["code"] or re.search(r"\b(?:where|how) (?:do|should|could|can|would|does|will) (?:we|i|ai|a company)\b", text, re.I) else None
+        return said if said["code"] or re.search(r"\b(?:where|how) (?:do|should|could|can|would|does|will) (?:we|i|ai|a company)(?: \w+)? (?:start|begin|use|using|get|bring|introduce|adopt|put|apply|add|go|pay|help|fit|make|save)\b", text, re.I) else None
 
     def do(self, body):
         what = body.get("do")

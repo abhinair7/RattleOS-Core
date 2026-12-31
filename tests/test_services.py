@@ -126,7 +126,8 @@ class OneClick(test_entry.Somewhere):
         self.assertIn("not registered yet", services.asked("sign in to Gmail")["more"])
         self.assertIsNone(services.asked("Connect the pump to the tank"))
         self.assertEqual((erp.asked("Connect our ERP")["erp"], erp.asked("connect Odoo")["erp"]), ("", "odoo"))
-        self.assertIn("yet", erp.asked("Connect SAP")["say"])
+        self.assertIn("yet", erp.asked("Connect NetSuite")["say"])
+        self.assertEqual([erp.asked(f"Connect our {w}")["erp"] for w in ("SAP", "SAP S/4HANA", "Salesforce")], ["sap", "sap", "salesforce"])
 
 
 if __name__ == "__main__":

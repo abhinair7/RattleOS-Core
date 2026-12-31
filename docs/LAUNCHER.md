@@ -37,6 +37,8 @@ The launcher opens at `/` with the light, one message and one field. Behind the 
 - Mello answers in one message, which comes word by word. It says what it would do next, and a word is enough: yes, no, or something else. There are no buttons to choose from (`launcher/page/reply.js`, `gist` and `pressed` in `launcher/page/home.js`). "Show me" brings the rows and how it was worked out.
 - A change of the records still waits for a yes, with its exact values in the message.
 - Whoever is at the door gets in only if somebody types the number on their screen. `launcher/door.py` checks it, so that a yes meant for something else lets nobody in.
+- Behind Mello stand its specialists, one for each department and trade in `experts/`. Nobody has to know them or pick one. For a question of a trade Mello looks through what they know, takes the notes whose title and words fit it (`notes` in `launcher/ground.py`), and answers in its own words. If none fits, nobody is asked. "Show me" says which fields were heard.
+- Mello is a light with a seat at the table (`launcher/page/light.js`). It hovers over the table of a modern meeting room, looks around, comes closer when somebody speaks, and its surface moves with its words. While it thinks, the room goes dim. For each specialist that it really asks, a smaller light takes a seat at the table. When it answers, they are one light again. By day the room is bright, and from seven in the evening it looks out on a city at night. Each picture is worked out on the computer’s graphics chip, with no film and no download. Where a browser can’t do that, a plain round light takes its place.
 - Colleagues have the same page without the corner. It has no way to Rattle OS, and says who looks after it. What they may not see is refused as before.
 - What Mello speaks of first is what differs from the usual (`launcher/unusual.py`): a customer who fell silent, a machine that stops more than before, somebody late who never was. Each has an exact chance, multiplied by the number of things that were looked at, and above one in ten it isn't mentioned. Then comes what needs somebody, as before. This is counting, and no model is trained for it.
 
@@ -308,6 +310,19 @@ The Board designer reads a description by fixed rules: which blocks, how many, a
 The desktop is set in five sizes and two weights, in the system's own typeface, and never spaces letters by hand. The sizes are at the top of `launcher/desk.html`. `python3 ci/check.py type` refuses anything else.
 
 ### Accounts
+
+### The company's own system, with one key
+
+"Connect our SAP", "Connect Salesforce", "Connect Odoo" or "Connect ERPNext" asks for an address and one key (`launcher/erp.py`). Rattle OS reads once, says how many customers, products and orders it found, and takes them in after a yes. From then on it reads every quarter of an hour. It never writes there. The key lies in the computer's keychain and goes to that address only.
+
+| System | The key | What is read |
+|---|---|---|
+| SAP S/4HANA | Name and password of a communication user that may only read | Customers, suppliers, sales orders, purchase orders, goods receipts and free stock, through the services that SAP releases for them. A product's price is that of its last order. |
+| Salesforce | Consumer key and secret of an app with the client credentials flow, run as a user who may only read | Accounts with their first contact, products with the standard price, and orders. Salesforce holds no stock. |
+| Odoo 19 or newer | API key | Customers, suppliers, products, orders, purchases and receipts |
+| ERPNext | API key and secret | The same |
+
+The tests run against made-up servers that answer as the makers describe it. None of the four was tried on a company's real system yet. SAP names a service that the user may not read, so whoever looks after SAP knows what to release.
 
 `launcher/signin.py` opens the makers' own sign-in pages and shows whether a program is signed in. Rattle OS never receives a password.
 

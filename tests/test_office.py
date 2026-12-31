@@ -42,7 +42,7 @@ class Office(unittest.TestCase):
     def test_every_department_has_somebody_who_says_what_waits(self):
         rooms = office.view(self.desk)["rooms"]
         self.assertEqual([r["name"] for r in rooms], ["Sales", "Stock", "Production", "Purchasing", "Finance", "HR", "Data", "Software", "Security"])
-        self.assertEqual(len({r["who"] for r in rooms}), 9)
+        self.assertEqual([r["who"] for r in rooms], [r["name"] for r in rooms])  # people talk to Mello, so no inner name shows
         for r in rooms:
             self.assertTrue(r["hello"] and r["good"] and r["never"], r["name"])
         overdue = sum(i["total"] for i in business.run(self.desk.file, "invoices", {}) if i["status"] in ("late", "overdue"))
@@ -98,7 +98,7 @@ class Office(unittest.TestCase):
         told = {r["id"]: office.reads(self.desk, r["id"], ask) for r in office.rooms(self.desk)}
         self.assertIn("$31.50", told["people"][3])
         for room, (reads, _, brief, private) in told.items():
-            self.assertTrue(brief.startswith(f"You are {colleagues.NAME}") and f"asked {colleagues.TEAM[room].name}" in brief, room)
+            self.assertTrue(brief.startswith(f"You are {colleagues.NAME}") and "asked your specialist for" in brief and colleagues.TEAM[room].name not in brief, room)
             if room != "people":
                 self.assertEqual(private, "")
                 self.assertNotIn("Okafor", brief)
@@ -172,7 +172,7 @@ class Office(unittest.TestCase):
         self.addCleanup((self.desk.home / "office.json").unlink, missing_ok=True)
         rooms = {r["name"]: r for r in self.do("add", name="Quality")["rooms"]}
         new = rooms["Quality"]["id"]
-        self.assertEqual(rooms["Quality"]["who"], "Quality colleague")
+        self.assertEqual(rooms["Quality"]["who"], "Quality")
         self.do("move", drawer="machine", room=new)
         self.assertEqual(self.do("where", text="Which machine stops most?")["room"], new)
         self.do("who", room=new, name="Ada")

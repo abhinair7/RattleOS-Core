@@ -1,6 +1,7 @@
 """One key for the ERP: it is read and shown, comes in after a yes, stays up to date, and nothing is ever written there."""
+import base64
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
@@ -34,6 +35,29 @@ def erpnext():
             "Purchase Receipt": [{"posting_date": TODAY, "purchase_order_item": "L3", "qty": 60.0}], "Purchase Order": [{"line": "L3", "rate": 0.4, "supplier_name": "Nordic Steel", "transaction_date": TODAY, "item_name": "Seal", "qty": 100.0, "schedule_date": DUE}]}
 
 
+def tick(day_):
+    return f"/Date({int(datetime.fromisoformat(day_ + 'T00:00:00+00:00').timestamp() * 1000)})/"
+
+
+def sap():
+    line = {"SalesOrder": "17", "SalesOrderItemText": "Pump head", "Material": "P-10", "NetAmount": "100.00", "RequestedQuantity": "8", "SalesDocumentRjcnReason": "", "DeliveryStatus": "A"}
+    came = {"MaterialDocumentYear": "2026", "PurchaseOrder": "45", "PurchaseOrderItem": "10"}
+    return {"A_Customer": [{"Customer": "K1", "CustomerName": "Keller Pumps"}], "A_Supplier": [{"Supplier": "S1", "SupplierName": "Nordic Steel"}], "A_SalesOrder": [{"SalesOrder": "17", "SoldToParty": "K1", "SalesOrderDate": tick(TODAY), "RequestedDeliveryDate": tick(DUE)}],
+            "A_SalesOrderItem": [{**line, "SalesOrderItem": "10"}, {**line, "SalesOrderItem": "20", "Material": "P-11", "SalesOrderItemText": "Seal", "SalesDocumentRjcnReason": "61"}],
+            "A_MatlStkInAcctMod": [{"Material": "P-10", "InventoryStockType": k, "MatlWrhsStkQtyInMatlBaseUnit": n} for k, n in (("01", "30.000"), ("01", "10.000"), ("07", "500.000"))],
+            "A_MaterialDocumentHeader": [{"MaterialDocument": d, "MaterialDocumentYear": "2026", "PostingDate": tick(TODAY)} for d in ("1", "2")],
+            "A_MaterialDocumentItem": [{**came, "MaterialDocument": "1", "GoodsMovementType": "101", "QuantityInBaseUnit": "60"}, {**came, "MaterialDocument": "2", "GoodsMovementType": "102", "QuantityInBaseUnit": "20"}, {**came, "MaterialDocument": "2", "GoodsMovementType": "601", "QuantityInBaseUnit": "7"}],
+            "A_PurchaseOrder": [{"PurchaseOrder": "45", "Supplier": "S1", "PurchaseOrderDate": tick(TODAY), "PurchasingDocumentDeletionCode": ""}], "A_PurchaseOrderScheduleLine": [{"PurchasingDocument": "45", "PurchasingDocumentItem": "00010", "ScheduleLineDeliveryDate": tick(DUE)}],
+            "A_PurchaseOrderItem": [{"PurchaseOrder": "45", "PurchaseOrderItem": i, "PurchaseOrderItemText": "Seal", "OrderQuantity": "100", "NetPriceAmount": "40.00", "NetPriceQuantity": "100", "PurchasingDocumentDeletionCode": gone} for i, gone in (("10", ""), ("20", "L"))]}
+
+
+def salesforce():
+    order = {"AccountId": "a1", "EffectiveDate": TODAY, "EndDate": DUE}
+    return {"Contact": [{"AccountId": "a1", "Email": "new@keller.example"}, {"AccountId": "a1", "Email": "hello@keller.example"}], "Account": [{"Id": "a1", "Name": "Keller Pumps", "Phone": None}], "PricebookEntry": [{"Product2Id": "p1", "UnitPrice": 12.5}],
+            "Product2": [{"Id": "p1", "ProductCode": "P-10", "Name": "Pump head"}, {"Id": "p2", "ProductCode": None, "Name": "Seal"}], "Order": [{**order, "Id": "o1", "OrderNumber": "00000100", "Status": "Activated"}, {**order, "Id": "o2", "OrderNumber": "00000101", "Status": "Shipped"}],
+            "OrderItem": [{"OrderId": "o1", "Product2Id": "p1", "Quantity": 8.0, "UnitPrice": 12.5}, {"OrderId": "o2", "Product2Id": "p2", "Quantity": 3.0, "UnitPrice": 2.0}, {"OrderId": "draft", "Product2Id": "p2", "Quantity": 9.0, "UnitPrice": 2.0}]}
+
+
 class There(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
@@ -56,6 +80,37 @@ class There(BaseHTTPRequestHandler):
         parts = urlsplit(self.path)
         asked = parse_qs(parts.query)
         self.answer(unquote(parts.path.split("/")[-1]), int(asked["limit_start"][0]), int(asked["limit_page_length"][0]), lambda r: {"data": r})
+
+
+class Sap(There):
+    def do_GET(self):
+        parts, asked = urlsplit(self.path), parse_qs(urlsplit(self.path).query)
+        # Fewer rows than were asked for, as SAP may do.
+        self.answer(parts.path.split("/")[-1], int(asked["$skip"][0]), 1, lambda r: {"d": {"results": [{k: v for k, v in x.items() if k in asked["$select"][0].split(",")} for x in r]}})
+
+
+class Salesforce(There):
+    def say(self, status, said):
+        self.server.seen.append((self.command, self.path.split("?")[0]))
+        data = json.dumps(said).encode()
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        body = parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        right = self.path == "/services/oauth2/token" and (body["grant_type"], body["client_id"], body["client_secret"]) == (["client_credentials"], ["app"], ["s+3&x"])
+        self.say(200 if right else 400, {"access_token": "t9", "instance_url": "https://elsewhere.example"} if right else {"error": "invalid_client"})
+
+    def do_GET(self):
+        if self.path == "/services/data/":
+            return self.say(200, [{"version": v, "url": f"/services/data/v{v}"} for v in ("9.0", "68.0", "67.0")])
+        if self.headers["Authorization"] != "Bearer t9" or not self.path.startswith("/services/data/v68.0/query"):
+            return self.say(401, [])
+        kind, at = (parse_qs(urlsplit(self.path).query)["q"][0].split(" FROM ")[1].split()[0], 0) if "?" in self.path else (self.path.split("/")[-1].split("-")[0], int(self.path.split("-")[-1]))
+        rows = self.server.holds[kind]
+        self.say(200, {"done": at + 1 >= len(rows), "records": rows[at:at + 1], "nextRecordsUrl": self.server.next or f"/services/data/v68.0/query/{kind}-{at + 1}"})
 
 
 class OneKey(unittest.TestCase):
@@ -108,6 +163,26 @@ class OneKey(unittest.TestCase):
         self.erp.do({"do": "connect", "kind": "erpnext", "address": self.address, "key": "a:b"})
         self.assertEqual(self.erp.do({"do": "add"})["out"], [])
         self.assertEqual((self.count("SELECT stock FROM products WHERE sku='P-10'"), self.count("SELECT count(*) FROM orders WHERE status='open'") + self.count("SELECT sum(good) FROM receipts") - 60, {m for m, _ in self.there.seen}), (40, 1, {"GET"}))
+
+    def test_sap(self):
+        self.there.RequestHandlerClass, self.there.key, self.there.holds = Sap, "Basic " + base64.b64encode(b"READER:a:b").decode(), sap()
+        self.assertRaisesRegex(ValueError, "colon", self.erp.do, {"do": "connect", "kind": "sap", "address": self.address, "key": "READER"})
+        self.assertRaisesRegex(ValueError, "may not read API_BUSINESS_PARTNER", self.erp.do, {"do": "connect", "kind": "sap", "address": self.address, "key": "READER:x"})
+        said = self.erp.do({"do": "connect", "kind": "sap", "address": self.address + "/ui#home", "key": "READER:a:b"})
+        self.assertEqual(said["found"], {"customers": 1, "suppliers": 1, "products": 2, "order lines": 2, "purchase lines": 1})  # The deleted purchase line stays out.
+        self.assertEqual(self.erp.do({"do": "add"})["out"], [])
+        self.assertEqual((self.count("SELECT stock FROM products WHERE sku='P-10'"), self.count("SELECT price FROM products WHERE sku='P-10'"), self.count("SELECT sum(good) FROM receipts"), self.count("SELECT due FROM purchase_lines"), {m for m, _ in self.there.seen}), (40, 1250, 40, DUE, {"GET"}))
+
+    def test_salesforce(self):
+        self.there.RequestHandlerClass, self.there.holds, self.there.next = Salesforce, salesforce(), None
+        self.assertRaisesRegex(ValueError, "didn’t take this key", self.erp.do, {"do": "connect", "kind": "salesforce", "address": self.address, "key": "app:wrong"})
+        said = self.erp.do({"do": "connect", "kind": "salesforce", "address": self.address, "key": "app:s+3&x"})
+        self.assertEqual(said["found"], {"customers": 1, "products": 2, "order lines": 2})
+        self.assertNotIn("s+3", self.erp.file.read_text() + json.dumps(said))
+        self.assertEqual(self.erp.do({"do": "add"})["out"], [])
+        self.assertEqual((self.count("SELECT count(*) FROM orders WHERE status='open'"), self.count("SELECT count(*) FROM orders WHERE status='shipped'"), self.count("SELECT email FROM customers"), {p for m, p in self.there.seen if m == "POST"}), (1, 1, "hello@keller.example", {"/services/oauth2/token"}))
+        self.there.next = "https://elsewhere.example/services/data/"  # The next page is asked for nowhere else.
+        self.assertRaisesRegex(ValueError, "can’t read", self.erp.fresh)
 
     def test_a_wrong_key_is_not_kept(self):
         self.assertRaisesRegex(ValueError, "didn’t take this key", self.erp.do, {"do": "connect", "kind": "odoo", "address": self.address, "key": "bad"})

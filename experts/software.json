@@ -3,7 +3,9 @@
   "Claude Certified Architect (Anthropic)",
   "Generative AI Engineer (Databricks)",
   "Machine Learning Engineer (AWS)",
-  "Professional Machine Learning Engineer (Google Cloud)"
+  "Professional Machine Learning Engineer (Google Cloud)",
+  "Salesforce Certified Platform Developer",
+  "SAP S/4HANA, by SAP’s own learning journeys"
  ],
  "notes": [
   "Workflow or agent: If the steps are known, write them as code with single model calls in it. Use an agent only if the path can’t be known before. An agent costs more, takes longer and is harder to test.",
@@ -47,7 +49,11 @@
   "Taking back what an agent did: Each change needs its own way back before it is allowed at all. Take them back newest first. What was cut off in the middle isn’t repeated, since nobody knows whether it happened: look at the other system, or ask. A mail can’t be taken back, so it comes last and waits for a yes.",
   "A list of all agents: For each one its name, a person who answers for it, whose rights it uses, what it reads, what it may change, its limit, its last test and its switch. If one isn’t in the list, its key doesn’t work. Go through it every three months, and switch off whatever nobody misses.",
   "Known patterns: Take them in this order, and stop at the first that does it. One call. A chain, if each step is known. A fork, if there are kinds of cases. Side by side, if parts don’t need each other. A second look, if you can say what good is. An agent, only if nobody can say the steps beforehand. Whatever has to be exactly right stays in code.",
-  "Agents of two companies: In your own house a second agent is simply a tool. A2A is for one that somebody else runs: a card says what it can do, it takes a job, and tells how far it is. MCP is for tools. Give each caller a key of its own that shows only its own jobs, let nothing leave the house without a yes, and never take a yes from another agent."
+  "Agents of two companies: In your own house a second agent is simply a tool. A2A is for one that somebody else runs: a card says what it can do, it takes a job, and tells how far it is. MCP is for tools. Give each caller a key of its own that shows only its own jobs, let nothing leave the house without a yes, and never take a yes from another agent.",
+  "From SAP ECC to S/4HANA: The regular support of ECC 6 ends with 2027 for its last versions. What goes wrong is rarely SAP itself. It is old programs of your own, data with doubles and gaps, and too few test runs. Find the programs that nobody runs and drop them, clean customers and suppliers before they become business partners, and rehearse the move with real data at least twice.",
+  "Connecting to SAP: Read through the services that SAP releases for orders, purchases, stock and partners, with a user of its own that may only display. Going straight into the tables skips the rights and breaks with an update. Writing comes later, for one kind of document, after a yes, and with a number of its own so that nothing is posted twice.",
+  "Rights in SAP: Roles are built in PFCG, and SU53 shows which check stopped somebody last. Whoever creates a supplier mustn’t be able to pay it, and whoever orders mustn’t book the receipt alone. Look for such pairs before you add a role, since one more role is how they come about.",
+  "Changes in SAP: A change is made in development, tried in the test system and moved to production as a transport. Nobody changes production by hand, and the order of the transports matters. Keep the standard as it is and put what is your own beside it."
  ],
  "asked": {
   "Tests": "unit integration functional qa coverage many",
@@ -76,6 +82,10 @@
   "Taking back what an agent did": "undo take back rollback agent did reverse compensate partial failure",
   "A list of all agents": "list registry all our agents inventory catalog belongs hold kill switch",
   "Known patterns": "chaining routing orchestrator parallel evaluator optimizer pattern patterns workflow which",
-  "Agents of two companies": "a2a another company's agent protocol partner together work"
+  "Agents of two companies": "a2a another company's agent protocol partner together work",
+  "From SAP ECC to S/4HANA": "sap move migrate ecc s/4hana biggest risk upgrade",
+  "Connecting to SAP": "sap integration api odata connect interface agent read data",
+  "Rights in SAP": "sap authorization role missing access segregation of duties pfcg su53",
+  "Changes in SAP": "sap transport development production customizing clean core change"
  }
 }

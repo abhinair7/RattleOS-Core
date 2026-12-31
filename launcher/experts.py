@@ -38,7 +38,8 @@ def words(text):
 
 @lru_cache(None)
 def index(id_):
-    notes = [(n, set(words(n)), set(words(n.split(":")[0]))) for n in all_()[id_]["notes"]]
+    more = all_()[id_].get("asked", {})  # The words that people ask with, where the note has others.
+    notes = [(n, set(words(f"{n} {more.get(t, '')}")), set(words(f"{t} {more.get(t, '')}"))) for n in all_()[id_]["notes"] for t in [n.split(":")[0]]]
     often = {}
     for _, all_words, _ in notes:
         for w in all_words:
@@ -76,6 +77,16 @@ def every():
         for w in has:
             often[w] = often.get(w, 0) + 1
     return rows, {w: log(1 + len(rows) / n) for w, n in often.items()}
+
+
+def near(text, most):
+    """The notes nearest to a question, from all trades: [(how much of its rarer words the note shares, field, note)]. A note counts only if the question hits its
+    title and one more word. Otherwise somebody who wants to leave the company brings up a note about trading."""
+    rows, weight = every()
+    asked = set(words(text)) - QUIET
+    whole = sum(weight.get(w, 0) for w in asked)
+    best = sorted(((sum(weight[w] * (1.5 if w in head else 1) for w in asked & has), -i) for i, (_, _, has, head) in enumerate(rows) if asked & head and len(asked & has) > 1), reverse=True)[:most]
+    return [(s / whole, *rows[-i][:2]) for s, i in best if s > 0]
 
 
 def knows(text, names=(), lean=(), strict=False):
@@ -133,16 +144,16 @@ def entered(text):
 
 def guest(k, ours=False):
     e = fields()[k]
-    return {"id": GUEST + k, "name": e["name"], "who": e["who"], "thing": e.get("thing", ""), "good": e["good"], "never": e["never"], "covers": e["covers"], "hello": e["first"], "limits": e.get("limits", []), "ours": ours, "drawers": [], "guest": True}
+    return {"id": GUEST + k, "name": e["name"], "who": e["name"], "thing": e.get("thing", ""), "good": e["good"], "never": e["never"], "covers": e["covers"], "hello": e["first"], "limits": e.get("limits", []), "ours": ours, "drawers": [], "guest": True}
 
 
 def welcome(k, new):
     e = fields()[k]
-    return f"{'Welcome to the trade. ' if new else 'Good. '}{e['who']}, who knows {e['name'].lower()} better than anybody here, is with us now. “{e['habit']}” {e['first']}" + (" Take your time, and ask anything. The basics are where the good ones are made." if new else "")
+    return f"{'Welcome to the trade. ' if new else 'Good. '}I look after {e['name'].lower()} from now on. {e['habit']} {e['first']}" + (" Take your time, and ask anything. The basics are where the good ones are made." if new else "")
 
 
 def brief(k, text, ours):
     from .colleagues import BEARING, ONE
     e = fields()[k]
     best = " What nothing gets around: " + " ".join(e["limits"]) if "limits" in e else ""
-    return f"{ONE} You have just asked {e['who']}, whose field is {e['name'].lower()}, and you say what they know. {BEARING}{best}\n{told(k, text)}\nTheir habit, which shows in every answer: {e['habit']} {e['never']} " + ("" if ours else "They see none of this company\u2019s records, so ask for the facts that are missing. ") + "Rules and prices change: say what has to be checked before anybody relies on it."
+    return f"{ONE} You have just asked your specialist for {e['name'].lower()}, and you say what they know. {BEARING}{best}\n{told(k, text)}\nTheir habit, which shows in every answer: {e['habit']} {e['never']} " + ("" if ours else "They see none of this company\u2019s records, so ask for the facts that are missing. ") + "Rules and prices change: say what has to be checked before anybody relies on it."

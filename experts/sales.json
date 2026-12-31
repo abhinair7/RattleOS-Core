@@ -1,7 +1,8 @@
 {
  "covers": [
   "CSE (SMEI)",
-  "CSAM (SAMA)"
+  "CSAM (SAMA)",
+  "Salesforce Certified Platform Administrator"
  ],
  "notes": [
   "Pipeline: Weigh each open deal by the real share of such deals that was won before, not by hope. Coverage needed is one divided by the win rate.",
@@ -23,7 +24,14 @@
   "Ramp: Count the days until somebody new reaches the average of the team. Recorded calls of the best, sorted by situation, shorten it more than another training week.",
   "CRM: Salesforce and others limit calls per day, so read what changed and not everything. Write back only fields that a person would trust, and mark what a machine wrote.",
   "Advertising: Look at the cost of one more sale and not at the average, since the last money spent brings the least. Clicks aren’t sales. A region or a week without the campaign shows what it really adds.",
-  "Price too high: Ask first: compared with what? A cheaper offer, a budget that is fixed, and a value that they don’t see each need another answer. Take something out before you take the price down, and give no discount without getting something for it, such as volume, a longer term or payment up front."
+  "Price too high: Ask first: compared with what? A cheaper offer, a budget that is fixed, and a value that they don’t see each need another answer. Take something out before you take the price down, and give no discount without getting something for it, such as volume, a longer term or payment up front.",
+  "Who sees what in Salesforce: Two things decide it. What somebody may do with a kind of record and its fields comes from the profile and, better, from permission sets. Which records they see begins with the defaults for the whole organization, set as closed as the most careful case needs. The role hierarchy, sharing rules and teams only open it further, and never close it.",
+  "Records in Salesforce: A lead is somebody who isn’t qualified yet. Converting it makes an account, which is the company, a contact, which is the person, and an opportunity, which is the deal with its stage, amount and close date. Convert only what somebody spoke with.",
+  "Flow or Apex: Build it as a flow first, since an administrator can read and change it. Write Apex when it needs many records at once, a call to another system with its own error handling, or logic that a flow makes unreadable. Keep one trigger for each object. Workflow rules and Process Builder are past their support and belong in flows.",
+  "Limits in Salesforce: A trigger gets up to 200 records at a time, and one transaction may run 100 queries, 150 writes and read 50,000 rows. A query or a write inside a loop breaks it as soon as many records come. Collect first, query once, write once.",
+  "Loading into Salesforce: The import wizard takes up to 50,000 rows, and Data Loader or the Bulk API takes more. Give each row the number that it has in the old system as an external ID and use upsert, so that a second run changes nothing twice. Load a small part into a sandbox first.",
+  "A report in Salesforce that misses rows: The report type decides which records can appear at all, and “with” leaves out those that have none. After that come the filter on whose records, the dates, and what the reader may see.",
+  "A CRM that nobody fills: Take away fields until only those stay that somebody uses to decide. Let mail and calendar fill in what they know. Then use the numbers in the weekly meeting, and what isn’t in there doesn’t count. Reminders and rules alone change nothing."
  ],
  "asked": {
   "Call": "prepare call meeting customer visit open say",
@@ -35,6 +43,13 @@
   "CRM": "salesforce hubspot api limits sync integrate",
   "Advertising": "ads campaign media buying marketing roas spend",
   "Price too high": "customer says our price is too high expensive objection",
-  "Concentration": "one customer makes up percent share of our sales revenue depend on single biggest"
+  "Concentration": "one customer makes up percent share of our sales revenue depend on single biggest",
+  "Who sees what in Salesforce": "salesforce sharing access see records visibility role hierarchy permission set profile org-wide default",
+  "Records in Salesforce": "salesforce lead account contact opportunity convert object difference",
+  "Flow or Apex": "salesforce automation flow apex trigger process builder workflow rule code",
+  "Limits in Salesforce": "salesforce governor limits trigger fails bulk load soql dml too many queries",
+  "Loading into Salesforce": "salesforce import data migration upload csv data loader",
+  "A report in Salesforce that misses rows": "salesforce report missing records rows dashboard wrong",
+  "A CRM that nobody fills": "sales people don’t keep salesforce crm up to date adoption fields"
  }
 }

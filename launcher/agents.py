@@ -31,6 +31,7 @@ from .tower import claims
 from .workbench import replace
 
 APP, SILENT = "agents", 60
+SAID = "\n\nWhat the records say:\n"
 SITE = re.compile(r"(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}")
 BASE = "You work for {company} and keep politics out of it. Answer in plain, short sentences. Never guess a fact or a figure."
 # Each: what it is, the words that point to it, its instructions, and the settings that differ from USUAL.
@@ -289,7 +290,7 @@ class Agents:
         if facts and chosen["remote"] and (names := self.desk.names(facts)):
             raise ValueError(f"What the records say about this names {names[0]}, which stays on this computer. Use a model here.")
         holds = bool(self.desk.carried(body, chosen["remote"], text, rules)) or bool(facts)
-        job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}\n\nWhat the records say:\n{facts}" if facts else text.strip(), "rules": rules.strip() if body.get("ground") else f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
+        job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}{SAID}{facts}" if facts else text.strip(), "rules": rules.strip() if body.get("ground") else f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
                "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": {"model": chosen["id"], **self.model(chosen, body)}}
         job["bases"] = self.tables(body.get("tables") or {})
         if body.get("hosts"):
@@ -331,7 +332,9 @@ class Agents:
             job["history"], job["holds"] = list(self.turns), holds
             job["records"], job["others"] = sorted(set(records)), [m for m in self.models() if m["id"] in others and not m["remote"]]
             job["ground"] = body.get("ground") if isinstance(body.get("ground"), dict) else None
-            run = self.run = {"check": check, "reads": job["records"], "id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
+            run = self.run = {"check": check, "reads": job["records"], "id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows,
+                              # Whose notes are weighed, for whoever watches: only the ones that were really asked.
+                              "heard": ground.whom(facts) if (g := body.get("ground")) and not g["ours"] else []}
         threading.Thread(target=self.work, args=(job, run, body, chosen, sorted(wanted)), daemon=True).start()
         return {"run": run}
 
@@ -500,24 +503,29 @@ class Agents:
             said, more, also = ground.sums(said)
             odd = [x for x in ground.loose(run.get("unseen"), " ".join([asked, job["rules"], *(f"{x:.4f}" for x in right + more)])) if x in said] + ground.weekdays(said)
             wrong_way = ground.turned(said, self.owes, asked) if basis["ours"] else []
-            odd += wrong_way
+            upside = ground.upside(said)
+            odd += wrong_way + upside
             run.update(answer=said, working=work, unseen=odd)
             again = "Working, with its sums corrected, so use it as it stands:\n" + work if wrong and not last else \
-                f"An earlier answer said {wrong_way[0]}. That is the wrong way round: this is a customer, who owes the company." if wrong_way else f"An earlier answer used {', '.join(odd)}, which stands nowhere above. Use only figures from above, write down each calculation, or say that you don't have it." if odd and basis["ours"] else ""
+                f"An earlier answer said {wrong_way[0]}. That is the wrong way round: this is a customer, who owes the company." if wrong_way else f"An earlier answer said “{upside[0]}”, and that is the wrong way round. Compare again, and let the answer follow from it." if upside else f"An earlier answer used {', '.join(odd)}, which stands nowhere above. Use only figures from above, write down each calculation, or say that you don't have it." if odd and basis["ours"] else ""
             if not again:
                 break
             if last:
-                run.update(answer="I’m not sure enough of the figures to say it. This is what the records hold:\n" + "\n".join(basis["near"][:3]), unseen=[])
+                run.update(answer="I’m not sure enough of the figures to say it." + (" This is what the records hold:\n" + "\n".join(basis["near"][:3]) if basis["ours"] else " Give them to me once more, one to a line."), unseen=[])
                 break
             job["ask"] = f"{asked}\n\n{again}"
             if not self.attempt(one, job, run, body, wanted, turn) or self.why or run.get("failed"):
                 return
-        if basis.get("else") and ground.SILENT.search(run["answer"]):  # Nothing here settles it, so it is asked as a question of the trade, and says so.
-            job["ask"], job["rules"], job["facts"] = asked, *basis["else"]
+        if basis.get("else") and any(ground.SILENT.search(t) for t in (run["answer"], run["working"])):  # Nothing here settles it, so it is asked as a question of the trade, and says so.
+            job["rules"], facts = basis["else"]
+            job["ask"] = f"{asked.split(SAID)[0]}{SAID}{facts}"
+            run.update(heard=ground.whom(facts))
             if not self.attempt(one, job, run, body, wanted, turn) or self.why or run.get("failed"):
                 return
             work, said = ground.parted(run["answer"])
             run.update(answer="Your papers and records say nothing about it. In general: " + said, working=work, unseen=[], trade=True)
+        if run["trade"] and (heard := ground.whom(job["ask"])):
+            run["working"] = f"I asked my {'specialist' if len(heard) == 1 else 'specialists'} for {' and '.join(heard)}.\n{run['working']}".strip()
         with self.lock:
             self.turns = [*self.turns[:-2], {"role": "user", "text": asked}, {"role": "assistant", "text": run["answer"]}]
 

@@ -1,12 +1,14 @@
 """What an answer stands on: exact figures from the records, sums that are worked out here, and a model that is held to both."""
 
 from datetime import date
+import json
 from pathlib import Path
+import re
 import tempfile
 import unittest
 from unittest import mock
 
-from launcher import atonce, earlier, everyday, exact, experts, front, gateway, ground, memory, office, people, reckon
+from launcher import architect, atonce, earlier, everyday, exact, experts, front, gateway, ground, memory, office, people, reckon
 from launcher.desk import Desk
 from launcher.ontology import THINGS
 from launcher.policy import Policy
@@ -212,6 +214,24 @@ class Grounds(unittest.TestCase):
             self.assertNotEqual(self.desk.say({"text": text})["kind"], "solve", text)
         self.assertEqual(self.desk.say({"text": "Every morning, check the inbox and sort the orders into a table"})["kind"], "solve")
 
+    def test_what_happened_to_somebody_is_no_wish(self):
+        """A story about an assistant that is there gets an answer. It opens no window, and nobody offers to build another one."""
+        for text in ("Our assistant quoted last year's price to a customer. What now?", "The agent has stopped answering since Monday, why?"):
+            self.assertIsNone(architect.plan(self.desk, text), text)
+        self.assertIsNotNone(architect.plan(self.desk, "I want an assistant for a law firm"))
+        self.assertEqual(self.desk.say({"text": "A supplier got a mail in our name with a new bank account in it. How do we protect them and all the others from that?"})["kind"], "agent")
+        self.assertIsNone(self.desk.industry.meant("We pay twice as much for the AI since May. Where should we look?"))
+        self.assertIsNotNone(self.desk.industry.meant("We are a bakery and want to use AI. Where should we start?"))
+
+    def test_the_specialists_are_heard_and_not_seen(self):
+        """The page shows a light for each specialist whose note went in, by field. The model is told the notes and no names."""
+        ask = "When does a settlement cost less than the case?"
+        rules, facts = ground.general(self.desk, ask)
+        self.assertEqual(ground.whom(facts), ["Law"], facts)
+        self.assertFalse({"Themindor", "Plutherin"} & set(re.findall(r"\w+", rules + facts)))
+        self.assertEqual(ground.notes("My best technician wants to leave for more money. What do I do today?"), [])  # Nobody from trading or security has a say in it.
+        self.assertEqual((ground.whom(" "), ground.whom("Notes of the trade, if they fit:\nnothing of ours")), ([], []))
+
     def test_memory_answers_only_what_was_asked(self):
         self.assertIn("dock 7", self.desk.say({"text": "Where do deliveries for Vanguard Radar go?"})["say"])
         self.assertNotIn("packing list", str(self.desk.say({"text": "Wie viel schuldet uns Halcyon Orbital?"}).get("say")))
@@ -284,6 +304,32 @@ class Grounds(unittest.TestCase):
         self.assertIn("777", told[0])
         self.assertIn("Polar owes $5.", run["answer"])
         self.assertNotIn("778", run["answer"])
+
+    def test_a_comparison_that_is_upside_down(self):
+        for bad in ("the annual savings of $19,800 exceed the $24,000 cost", "35 is less than 21", "$5 is above $7.50", "3% is higher than 4%"):
+            self.assertTrue(ground.upside(bad), bad)
+        for fine in ("$24,000 exceeds $19,800", "35 degrees is more than 21 degrees", "$5 is less than 7%", "21 is below 35.", "Sales of 2026 exceed plan by 12", "4 exceeds 4"):
+            self.assertEqual(ground.upside(fine), [], fine)
+
+    def test_what_the_papers_leave_open_goes_to_the_trade(self):
+        agents, told, said, note = self.desk.agents, [], "\n\nWhat the records say:\n", ground.notes("When does a settlement cost less than the case?")[0]
+        run = {"answer": "Answer: The papers do not mention it.", "unseen": []}
+
+        def again(one, job, run_, *_):
+            told.append((job["ask"], job["rules"]))
+            run_.update(answer="Working: the rule of settlement\nAnswer: Settle before the hearing.", unseen=[])
+            return True
+        with mock.patch.object(agents, "attempt", again):
+            agents.stands({}, {"ask": f"When do we settle?{said}Polar owes $5.", "rules": "of the house"}, run, {}, [], None,
+                          {"near": ["Polar owes $5."], "ours": True, "writes": False, "else": ("of the trade", note)})
+        for silent in ("You cannot, because no company policy permits it.", "No rule in the provided documents addresses recording.", "None of the papers says when."):
+            self.assertTrue(ground.SILENT.search(silent), silent)
+        for says in ("No customer may be called after eight.", "The rules say that no visitor enters alone.", "No, the policy says two people."):
+            self.assertFalse(ground.SILENT.search(says), says)
+        self.assertEqual(told, [(f"When do we settle?{said}{note}", "of the trade")])
+        self.assertTrue(run["trade"] and run["answer"].endswith("Settle before the hearing."))
+        self.assertTrue(run["working"].startswith("I asked my specialist for Law."), run["working"])
+        self.assertEqual(run["heard"], ["Law"])  # The page shows a light for each one that was asked, and no other.
 
     def test_the_whole_conversation_goes_along(self):
         talk = [{"ask": "The big press is broken until Friday", "answer": "Noted."}, {"ask": "Who owes us money?", "answer": "Polar."}, {"ask": "What is 2 + 2?", "answer": "4."}, {"ask": 7, "answer": None}]

@@ -15,9 +15,15 @@
   "Contracts: Firm fixed price puts cost risk on the supplier, cost plus puts it on the buyer. Cost plus a percentage of cost rewards waste, and US federal buying forbids it.",
   "Supplier score: On time and in full, rejected parts per million, response and total cost. Measure on time against the first confirmed date.",
   "Ethics: Conflicts of interest are disclosed before the bid, and all bidders get the same facts at the same time.",
-  "UCC: For goods, a contract needs a quantity in writing at $500 or more. Perfect tender lets a buyer reject goods that don’t conform, but the seller can often cure."
+  "UCC: For goods, a contract needs a quantity in writing at $500 or more. Perfect tender lets a buyer reject goods that don’t conform, but the seller can often cure.",
+  "Goods receipt in SAP: MIGO books it against the purchase order with movement type 101. 102 takes it back, and 122 returns goods to the supplier. Whether it was booked stands in the history of the order in ME23N, and MB51 lists all movements of a material.",
+  "An invoice that SAP blocks: SAP holds the invoice in MIRO against the order and the goods receipt. A price, an amount or a day outside the tolerance blocks the payment. Find out which of the three papers is wrong before anybody releases it in MRBR.",
+  "Purchase orders in SAP: ME51N asks for something, ME21N orders it, ME22N changes it, and ME2N lists what is open. An order that waits is mostly missing a release, which its status tab names."
  ],
  "asked": {
-  "Dual sourcing": "one supplier stop stopping whole line second source depend on single supplier"
+  "Dual sourcing": "one supplier stop stopping whole line second source depend on single supplier",
+  "Goods receipt in SAP": "sap booked in delivery arrived migo receipt goods supplier me23n",
+  "An invoice that SAP blocks": "sap supplier invoice blocked payment three-way match miro mrbr release",
+  "Purchase orders in SAP": "sap create purchase order requisition open orders release me21n"
  }
 }

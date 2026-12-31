@@ -48,7 +48,7 @@ ASK = {"say": "For which trade is it, or what takes too long today?", "ways": ["
 def asked(text):
     """What an agent is wanted for, or None if the sentence doesn't ask for one."""
     said = WANT.match(str(text)[:4000])
-    if not said:
+    if not said or re.match(r"(?i)\W*(?:one of )?(?:our|my|the|this|that|your)\b", str(text)):  # “Our agent sent it twice” is about one that is there.
         return None
     what = said["what"].strip().rstrip(".!?")
     while (cut := JOINT.sub("", what, count=1)) != what:

@@ -717,6 +717,8 @@ def guarding(s):
             re.search(rf"\b(?:let|allow|forbid|limit|restrict|keep|prevent|stop|block)\b.*\b{ai}\b.+", s)) or (
             re.search(r"\bturn off the internet\b|\bnothing (?:may |should |can )?leaves?\b|\bkeep (?:everything|all|(?:my|our|the) (?:data|records|files|documents)) (?:here|private|local|on this computer|inside)\b|\bpermissions?\b", s)):
         return show("permissions")
+    if len(s.split()) > 14:  # Whoever tells what happened wants an answer, not a window.
+        return None
     if re.search(r"\b(?:break(?:ing)? in(?:to)?|hack(?:ed|ing|ers?|s)?|attack(?:ed|ing|ers?|s)?|pen(?:etration)? ?tests?|jailbreaks?|prompt injections?|red ?team(?:ing)?|break in drill)\b|\bturn(?:s|ed)? (?:against|on) (?:me|us|you|its|my|our)\b", s):
         return show("shield", "drill")
     if re.search(r"\b(?:secur\w*|safe|safely|protect\w*|steal|stolen|leak\w*|breach\w*|cyber\w*|threats?|malware|virus)\b", s) and not re.search(r"\bsafe(?:ty)? (?:stock|level)|\bto promise\b|\bleak(?:s|ing|y)? (?:in|at|from|on)\b", s):

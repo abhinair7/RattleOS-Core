@@ -173,6 +173,10 @@ def guess(desk, text, found=None):
     return {"room": who, "drawer": max(room["drawers"], key=lambda d: score.get(d, 0)), "by": here[0]["label"]}
 
 
+def called_field(k):
+    return next((name for i, name, _ in USUAL if i == k), None) or experts.all_()[k]["name"]
+
+
 def card(kind, r):
     return {"kind": kind, "id": r["id"], "name": called(kind, r)}
 

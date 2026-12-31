@@ -18,6 +18,12 @@
   "Audit: Materiality is what would change a reader’s decision. Assertions are existence, completeness, accuracy, valuation, rights and cut-off. Existence is the usual risk for assets and completeness for liabilities.",
   "Credit losses: Under CECL, expected losses over the whole life are booked at once, not only when a loss is likely.",
   "Leverage: Return on equity is margin times asset turnover times leverage. If it rises only through leverage, risk rose, not the business.",
-  "Contribution: For a scarce machine, rank products by contribution per hour of that machine, not per piece."
- ]
+  "Contribution: For a scarce machine, rank products by contribution per hour of that machine, not per piece.",
+  "Open items in SAP: FBL5N shows what customers owe, and FBL1N what suppliers are owed. F110 pays the due ones in one run, after somebody else than the person who proposed it has looked through the list. In S/4HANA every posting stands in one journal, so finance and controlling can’t differ any more.",
+  "Closing a month in SAP: First stock and deliveries, then invoices that are still missing, then accruals and depreciation, then the bank. OB52 closes the period for postings, and MMPV moves the materials on. Write down who does what on which day, since what takes long is waiting and not SAP."
+ ],
+ "asked": {
+  "Open items in SAP": "sap open items customers owe overdue payment run f110 fbl5n acdoca",
+  "Closing a month in SAP": "sap month end close period ob52 mmpv posting"
+ }
 }

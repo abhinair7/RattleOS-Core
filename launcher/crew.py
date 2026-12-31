@@ -101,9 +101,11 @@ def lead(text):
 
 
 def who(id_, text):
+    """People talk to Mello alone, so its specialists go by their field."""
+    from . import office
     if id_ == "field":
         id_ = lead(text) or "data"
-    return experts.fields()[id_]["who"] if id_ in experts.fields() else colleagues.TEAM[id_].name
+    return experts.fields()[id_]["name"] if id_ in experts.fields() else next(name for i, name, _ in office.USUAL if i == id_)
 
 
 def asks(text):
@@ -210,7 +212,7 @@ def talk(text, given=None, rest=False):
     out = {"text": text, "given": given, "lead": who("manager", text), "people": list(dict.fromkeys(who(p.who, text) for p in now)), "count": len(now)}
     if began:
         head = lead(text)
-        first = f"{who('field', text)} sets the foundation, since {experts.fields()[head]['name'].lower()} decides here." if head else f"{who('data', text)} sets the foundation."
+        first = f"The foundation comes first, and {experts.fields()[head]['name'].lower()} decides what it has to hold." if head else "The foundation comes first, and that is the data."
         out.update(say=f"Good. Before anybody builds, I talk it through with those who know this. {first} I ask you a few things, one at a time.", rounds=told(text, [next(p for p in now if p.who == w) for w in ("field", "critic", "vision", "mind") if any(p.who == w for p in now)][:3]))
     else:
         out.update(say=f"That adds {colleagues.count(len(new), 'point')}." if new else "The design stays as it is." if more else "That changes nothing in the design, which is good to know.", rounds=[*more, *told(text, new)])
