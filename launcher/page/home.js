@@ -123,7 +123,7 @@ function turn(title, aloud_) {
     if (!aloud_) return; if (!alone()) return speak(words);  // What is on the screen is what is said, and then it listens, so that a yes needs no hand.
     speak(gist(out, text) || words).then(() => { if (!alone() || !spoken.on || hear.on || hear.why || document.hidden || talk.turns.lastElementChild !== root) return; need.placeholder = LISTENS; mood('listen'); listen({ answer: true, more: true }); });
   };
-  if (alone()) mood('think'); new MutationObserver(() => reply(say, gist(out, text), alone() && !hear.on)).observe(out, { childList: true, subtree: true, characterData: true });
+  if (alone()) mood('think'); new MutationObserver(() => { say.dataset.with = out.querySelector('[data-with]')?.dataset.with || ''; reply(say, gist(out, text), alone() && !hear.on); }).observe(out, { childList: true, subtree: true, characterData: true });
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
 }
 /* At the front there is the light, one message and the field. Nobody has to choose: Mello says what it would do, and a word is enough. The tables, the
@@ -288,7 +288,7 @@ async function agentHere(a, text, show, told) {
   const mine = run.id, began = Date.now(), asked = () => { const who = run.heard || []; sight.heard = Math.min(4, who.length); return who.length && `Listening to ${list3(who)}`; }; clearInterval(talk.timer); let asking = false;
   const paint = () => {
     talk.run = run; const passed = Math.round((Date.now() - began) / 1000), open = !run.busy && OPEN_ENDS[run.end]; words.textContent = run.busy ? '' : run.answer || ''; words.classList.toggle('bad', !!run.failed); limits.textContent = [open, !run.busy && run.trade && !/^Your papers/.test(run.answer) && 'That is general knowledge of the trade, not from your records'].filter(Boolean).map(t => t.replace(/[.]?$/, '.')).join(' ');
-    state.textContent = run.busy ? `${run.answer ? 'Writing' : run.queued ? 'Waiting until the model is free' : asked() || (reads.length ? `Reading ${list3(reads)}` : 'Thinking')}… ${passed > 3 ? `${passed} s. ` : ''}It can’t change anything.` : [`${run.model}, ${Math.round(run.took || passed)} s.`].join('. ');
+    state.dataset.with = run.busy && asked() || ''; state.textContent = run.busy ? `${run.answer ? 'Writing' : run.queued ? 'Waiting until the model is free' : asked() || (reads.length ? `Reading ${list3(reads)}` : 'Thinking')}… ${passed > 3 ? `${passed} s. ` : ''}It can’t change anything.` : [`${run.model}, ${Math.round(run.took || passed)} s.`].join('. ');
     const key = run.busy ? 'busy' : 'done'; if (acts.dataset.key === key) return; acts.dataset.key = key;
     acts.replaceChildren(...run.busy ? [button('Stop', () => api('/api/desk/agents', { do: 'stop' }).catch(() => {}), '')] : [button('Build this for good', () => solveFor(text), ''), ...(run.failed ? [button('Ask the Assistant', () => launch('assistant', text), '')] : [])]);
     if (!run.busy) { clearInterval(talk.timer); basis.replaceChildren(...run.working && !run.failed ? [h('details', {}, h('summary', {}, 'How I worked it out'), h('p', {}, run.working))] : []); if (!run.failed) { talk.before = { ask: text, answer: run.answer.slice(0, 1500) }; told(run.answer); } }

@@ -230,6 +230,8 @@ class Grounds(unittest.TestCase):
         self.assertEqual(ground.whom(facts), ["Law"], facts)
         self.assertFalse({"Themindor", "Plutherin"} & set(re.findall(r"\w+", rules + facts)))
         self.assertEqual(ground.notes("My best technician wants to leave for more money. What do I do today?"), [])  # Nobody from trading or security has a say in it.
+        page = Path(front.__file__).parent
+        self.assertTrue("state.dataset.with" in (page / "page/home.js").read_text() and "content:attr(data-with)" in (page / "desk.html").read_text())  # And one line says which.
         self.assertEqual((ground.whom(" "), ground.whom("Notes of the trade, if they fit:\nnothing of ours")), ([], []))
 
     def test_memory_answers_only_what_was_asked(self):
