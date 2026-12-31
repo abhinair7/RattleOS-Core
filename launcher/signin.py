@@ -3,7 +3,6 @@
 import base64
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
-import json
 from pathlib import Path
 import plistlib
 import shutil
@@ -12,9 +11,9 @@ import sys
 import tempfile
 
 MAC = sys.platform == "darwin"
-MAKERS = {"Claude": "Claude", "GitHub": "GitHub Desktop", "ChatGPT": "ChatGPT", "Codex": "Codex", "Outlook": "Microsoft Outlook",
+MAKERS = {"GitHub": "GitHub Desktop", "Outlook": "Microsoft Outlook",
           "Microsoft Teams": "Microsoft Teams", "Slack": "Slack", "Google Drive": "Google Drive"}
-SIGN_IN = {"claude": ("claude", "auth", "login"), "github": ("gh", "auth", "login", "--web")}
+SIGN_IN = {"github": ("gh", "auth", "login", "--web")}
 
 
 def ask(*words, seconds=6):
@@ -59,16 +58,7 @@ def pictures():
 
 def accounts():
     """Which sign-ins are saved on this computer. The names behind them stay with those programs."""
-    def saved(tool, *words):
-        return "missing" if not shutil.which(tool) else "in" if ask(tool, *words, seconds=12) is not None else "out"
-
-    with ThreadPoolExecutor(2) as pool:
-        claude, github = pool.submit(ask, "claude", "auth", "status", seconds=12), pool.submit(saved, "gh", "auth", "status")
-        try:
-            signed = json.loads(claude.result() or "{}").get("loggedIn") is True
-        except ValueError:
-            signed = False
-        return {"claude": "missing" if not shutil.which("claude") else "in" if signed else "out", "github": github.result(), "icons": pictures()}
+    return {"github": "missing" if not shutil.which("gh") else "in" if ask("gh", "auth", "status", seconds=12) is not None else "out", "icons": pictures()}
 
 
 def sign_in(body):

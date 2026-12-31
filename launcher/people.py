@@ -27,8 +27,10 @@ KINDS_OF = {"sold": "lines", "works": "jobs", "deliveries": "purchase_lines"}  #
 LISTS = {**{name: kind for kind, (name, _, _) in KINDS.items()}, "stops": "machine"}
 NEEDS = {"ship": "order", "promised": "order", "missing": "order", "owed": "invoice", "delivery": "purchase", "part": "material", "stopped": "machine"}  # Whose work it is.
 SHARED = ("holiday",)  # What everybody in a company knows.
+IT = r"it|information technology|cio|cto|sysadmin|systems? administrator"  # Whoever looks after IT decides who sees what, and sees nothing more by that.
 ROLES = (  # What somebody usually sees, and what of it they change, by the words for their work. The owner reads it before it counts, and can change it.
     (r"chief executive|ceo|owner|managing director|president", tuple(k for k in THINGS), tuple(work.HANDS)),
+    (IT, ("holiday",), ()),
     (r"hr|human resources|people (?:partner|director|manager)|payroll", (*office.STAFF, "documents"), ()),
     (r"hardware|electronics?|pcb|design|mechanical|process|engineer\w*", ("product", "material", "machine", "job", "supplier"), ("machine", "job")),
     (r"customer service|support|service|field", ("customer", "order", "product", "machine"), ("customer", "order")),
@@ -72,9 +74,9 @@ def offer(name, role, one=None):
     if not (may := usual(role)):
         return {**base, "say": f"What does {first} do here?", "more": "Then I know what they need for their work.", "asks": [f"Let {name} in as {r}" for r in ("hardware engineer", "service rep", "accountant")]}
     whole = set(may) == set(THINGS)
-    more = "It would answer about everything, pay included." if whole else f"It would answer about {known.listed([THINGS[k].many.lower() for k in may])}" + (", and about their own pay and leave. Nothing else." if one else ". Nothing else.")
+    more = "It would answer about everything, pay included." if whole else "They decide who sees what of the company, and see none of it by that. Pay and people’s files are opened by you alone." if decides(role) else f"It would answer about {known.listed([THINGS[k].many.lower() for k in may])}" + (", and about their own pay and leave. Nothing else." if one else ". Nothing else.")
     more += f" After their yes each time, it could {known.listed([work.HANDS[k] for k in does])}." if (does := hands(role)) else ""
-    return {**base, "say": f"{name} would get their own Mellobell as {role.lower() if role.casefold() != 'ceo' else 'CEO'}.", "more": more, "how": "Nothing is open until you say yes. You can take it away at any time, and it counts from the next question.",
+    return {**base, "say": f"{name} would get their own Mellobell as {role if decides(role) else role.lower() if role.casefold() != 'ceo' else 'CEO'}.", "more": more, "how": "Nothing is open until you say yes. You can take it away at any time, and it counts from the next question.",
             "act": {"label": f"Let {first} in", "path": "/api/desk/people", "body": {"do": "give", "name": name, "role": role, "may": may, "does": does, "staff": one and one["id"]}}}
 
 
@@ -92,6 +94,11 @@ def usual(role):
     return next((list(may) for words, may, _ in ROLES if re.search(rf"(?i)\b(?:{words})\b", str(role))), [])
 
 
+def decides(role):
+    """Whether somebody with this work usually says who sees what."""
+    return bool(re.search(rf"(?i)\b(?:{IT})\b", str(role)))
+
+
 def hands(role):
     """What of it they change in their work, each time after a yes."""
     return next((list(does) for words, _, does in ROLES if re.search(rf"(?i)\b(?:{words})\b", str(role))), [])
@@ -103,6 +110,8 @@ class People:
     def __init__(self, desk):
         self.desk, self.file, self.talks = desk, desk.home / "access.json", {}
         self.work = work.Work(self)
+        from .rights import Rights  # It needs this file itself.
+        self.rights = Rights(self)
 
     def load(self):
         try:
@@ -139,7 +148,7 @@ class People:
             held, was = [p for p in all_ if p["name"].casefold() != name.casefold()], next((p for p in all_ if p["name"].casefold() == name.casefold()), {})
             if len(held) >= MOST:
                 raise ValueError(f"I can look after {MOST} people here.")
-            one = {**was, "id": was.get("id") or secrets.token_hex(8), "name": name, "role": role, "may": sorted(set(may)), "does": sorted(set(does)), "papers": papers, "staff": staff}
+            one = {**was, "id": was.get("id") or secrets.token_hex(8), "name": name, "role": role, "may": sorted(set(may)), "does": sorted(set(does)), "papers": papers, "staff": staff, "lets": body.get("lets", decides(role)) is True}
             self.save([*held, one])
         return one
 
@@ -232,7 +241,7 @@ class People:
             raise ValueError("I found a gap in what I may tell you, so I have closed everything. Please tell whoever let you in.")
         self.mark(ident, met=date.today().isoformat())
         things = self.start(ident)["things"]
-        more = f"I can work with {known.listed(knows)}." if knows else "Nothing of the company’s records is open to you, so I help with what you bring me."
+        more = f"I can work with {known.listed(knows)}." if knows else "You decide who sees what here. Ask me who sees invoices, or tell me that somebody may see orders." if person.get("lets") else "Nothing of the company’s records is open to you, so I help with what you bring me."
         more += f" I asked myself {right + len(wrong)} questions and got {'all of them' if not wrong else right} right." if right + len(wrong) else ""
         more += f" I also tried {shut} that I must not answer for you, and refused every one." if shut else ""
         more += f" After your yes I can {known.listed([work.HANDS[k] for k in person.get('does', []) if k in may])}." if person.get("does") else ""
@@ -244,6 +253,8 @@ class People:
             self.save([{**p, **new} if p["id"] == ident else p for p in self.load()])
 
     def look(self, person, may, text, talk):
+        if person.get("lets") and (a := self.rights.hear(text, person["id"])):
+            return a
         if a := self.own(person, text):
             return a
         if a := printed.answer(self.desk.policy, text):
@@ -313,9 +324,8 @@ class People:
         return Records(read)
 
     def refuse(self, text):
-        room = next((r["name"] for r in office.rooms(self.desk) if set(r["drawers"]) & about(text)), None)
-        return {"say": NOT_YOU, "more": f"{room} looks after it, so ask there. If you need it for your work, the person who let you in can open it for you." if room
-                else "If you need it for your work, the person who let you in can open it for you.", "rows": [], "how": "", "refused": True}
+        room, keeper = next((r["name"] for r in office.rooms(self.desk) if set(r["drawers"]) & about(text)), None), next((p["name"] for p in self.load() if p.get("lets")), "the person who let you in")
+        return {"say": NOT_YOU, "more": f"{f'{room} looks after it, so ask there. ' if room else ''}If you need it for your work, {keeper} can open it for you.", "rows": [], "how": "", "refused": True}
 
 
 class Only:

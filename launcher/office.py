@@ -340,7 +340,7 @@ def do(desk, body):
             return {**jobs.answer(desk, whole), "room": None}
         text = whole[:4000]
         from . import people  # It needs the office itself.
-        if a := people.invited(desk, text) or people.People(desk).work.did(text) or desk.goes_out(text):
+        if a := people.invited(desk, text) or (those := people.People(desk)).rights.hear(text) or those.work.did(text) or desk.goes_out(text):
             return {**a, "room": None}
         if (job := body.get("job")) and (a := architect.follow(desk, job, text)):  # Whoever got the job answers what is asked about it.
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}

@@ -164,6 +164,8 @@ class Work:
             return said("Then I leave it as it is.")
         if time.monotonic() >= held["until"]:
             return said("That waited too long, so I did nothing. Tell me again.")
+        if "run" in held:
+            return held["run"]()
         if a := self.closed(person, may, held["rights"]):
             return a
         try:

@@ -28,7 +28,6 @@ import select
 import shlex
 import shutil
 import signal
-import socket
 import subprocess
 import sys
 import tempfile
@@ -722,25 +721,15 @@ def assistant_models():
     return kept[1]
 
 
-def routed():
-    """Whether this computer has any network to send something over. This looks at its own routes and sends nothing."""
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as way:
-            way.connect(("192.0.2.1", 9))  # An address that is kept for examples, so nobody has it.
-            return True
-    except OSError:
-        return False
-
-
 def list_assistant_models():
     """Models that are already on this computer and Claude's, with what suits this computer first."""
     device = POLICY.devices()[0]
     # Measured on a 16 GB M4: a small model needs 10 seconds to several minutes, depending on what else is open.
     slow = device["id"] == "cpu" or device["gb"] < 20
     here = [dict(id=m["id"], label=m["label"], cloud=False, slow=slow, gb=m["gb"], **({"tools": False} if m.get("tools") is False else {})) for m in local_models() if m.get("installed")]
-    # The quickest first, which suits short questions. Claude answers through Claude Code, so without that there is only what is here.
+    # Claude answers through Claude Code, and only once a person let it in (see bounds.py).
     away = [dict(id=m["id"], label=m["label"], cloud=True, price=m["price"]) for m in reversed(CLOUD)] if shutil.which("claude") else []
-    return away + here if slow and routed() else here + away
+    return here + away  # Nothing outside is ever the first choice.
 
 
 def admit_assistant(model, consent):
@@ -1215,8 +1204,8 @@ if __name__ == "__main__":
             threading.Thread(target=Handler.desk.bench.keep, args=(Handler.desk.copies,), daemon=True).start()
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
-            Handler.desk.services.show = open_page
-            for keep in (Handler.desk.erp.keep, Handler.desk.services.keep):
+            Handler.desk.services.show = Handler.desk.mail.show = open_page
+            for keep in (Handler.desk.erp.keep, Handler.desk.services.keep, Handler.desk.mail.keep):
                 threading.Thread(target=keep, daemon=True).start()
             Handler.desk.door.open()  # Whoever was let in before gets in again, and whoever wasn’t can ask.
 

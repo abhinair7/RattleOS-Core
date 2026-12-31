@@ -149,6 +149,8 @@ class Door:
         if what == "give":
             one = self.people.give(body)
             return {"id": one["id"], "name": one["name"], "link": self.link(one["id"])}
+        if what == "rights":
+            return self.people.rights.change(body)
         if what == "open":
             return {"link": self.link(body.get("id"))}
         if what == "take":

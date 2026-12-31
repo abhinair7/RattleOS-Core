@@ -73,12 +73,12 @@ from .connections import APPS, Connections, Session, openapi
 from .model_queue import models as inference
 from .policy import PROJECT
 from .workbench import Workbench, replace
-from . import bounds, erp, parts, services
+from . import bounds, erp, mail, parts, services
 from .first import First
 from .heads import Heads
 
 NAME = "company"
-LATE = "The model on this computer took longer than five minutes. Close apps that use a lot of graphics or memory, or pick a Claude model."
+LATE = "The model on this computer took longer than five minutes. Close apps that use a lot of graphics or memory, or ask for a smaller model."
 LONGEST = 300  # Seconds for one answer.
 CONTEXT = 16384  # Tokens. A summary of a few hundred records and the tools fit in this.
 DENIED = "RattleOS sys_mcp_call denied"
@@ -153,7 +153,7 @@ class Desk:
         self.links = Connections(self.home, self.name, policy, self.relinked, self.bounds.sealed)
         self.bench = Workbench(home, self.file, policy, self.links.profile.folder / "tools", (base or home) / NAME / "company.sqlite")
         self.panel, self.door = Panel(self), Door(self)
-        self.erp, self.services, self.parts = erp.Erp(self), services.Services(self.links), parts.Parts(self)
+        self.erp, self.services, self.parts, self.mail = erp.Erp(self), services.Services(self.links), parts.Parts(self), mail.Mail(self)
         self.first, self.heads = First(self), Heads(self.home)
         self.staff = Staff(self.home / "staff" / "staff.sqlite")
         self.documents = Documents(self.home, policy, self.interrupt, self.forgotten)
@@ -342,13 +342,15 @@ class Desk:
 
     def goes_out(self, text):
         """What has to do with other places: signing in to one, or what is sent there."""
-        return self.heads.owner(text) or services.asked(text) or erp.asked(text) or self.parts.answer(text) or leaves(self, text)
+        return self.heads.owner(text) or mail.asked(text) or services.asked(text) or erp.asked(text) or self.parts.answer(text) or leaves(self, text)
 
     def signed_in(self):
         """Where this program may go: the places that somebody signed in to, and what they are."""
         held = self.links.load()
         found = {urlsplit(u).hostname: c["name"] for c in held["connections"] if c["kind"] in ("remote", "api") for u in (c["target"], c.get("signin", {}).get("token")) if u}
         found.update({urlsplit(e["address"]).hostname: erp.KINDS[e["kind"]]["name"] for e in [self.erp.load()] if e})
+        if box := self.mail.load():
+            found.update({urlsplit(mail.MAKERS[box["maker"]][k]).hostname: mail.MAKERS[box["maker"]]["name"] for k in ("graph", "token")})
         return {k: v for k, v in {**found, **{urlsplit(s["url"]).hostname: s["name"] for s in held["servers"]}}.items() if k and not fence.here(k)}
 
     def asked(self, body):
@@ -503,7 +505,7 @@ class Desk:
         rest = [{"id": i, "label": i, "place": None, "remote": False} for i in held["models"] if i not in {m["id"] for m in every}]
         links = self.links.view()
         return {"sealed": held["sealed"], "fresh": held["fresh"], "trouble": held["trouble"] or self.unlogged, "models": [
-                    {**{k: m[k] for k in ("id", "label", "place", "remote")}, "on": held["models"].get(m["id"], held["fresh"]), "why": self.bounds.against(m, held)} for m in (*every, *rest)],
+                    {**{k: m[k] for k in ("id", "label", "place", "remote")}, "on": self.bounds.on(m, held), "why": self.bounds.against(m, held)} for m in (*every, *rest)],
                 "elsewhere": [{"id": c["id"], "name": c["name"], "apps": c["apps"]} for c in links["connections"] if c["remote"]], "kept": {"customer": "none", "supplier": "none", **self.holds_back()}}
 
     def rulings(self):
@@ -1147,6 +1149,7 @@ class Desk:
         self.door.close()
         self.erp.stop.set()
         self.services.close()
+        self.mail.close()
         if self.child:
             end(self.child)
         self.meter.close()
@@ -1439,7 +1442,7 @@ class Desk:
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
-            "/api/desk/voice": self.ears.hear, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
+            "/api/desk/voice": self.ears.hear, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/mail": self.mail.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or self.talked(body, office.do(self, body)), "/api/desk/pins": self.pins.do,

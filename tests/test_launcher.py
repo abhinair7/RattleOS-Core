@@ -56,17 +56,16 @@ class SetupTests(TestCase):
         for source in ui.GUIDE["sources"].values():
             self.assertRegex(source["url"], r"^https://(arxiv\.org|huggingface\.co)/")
 
-    def test_assistant_lists_what_suits_the_computer_first(self):
+    def test_what_is_here_comes_before_anything_outside(self):
         found = [dict(ui.LOCAL[0], installed=True)]
-        for memory, online, first in ((12, True, True), (12, False, False), (64, True, False), (64, False, False)):
+        for memory in (12, 64):
             with (
                 patch.object(ui.shutil, "which", return_value="claude"),
-                patch.object(ui, "routed", return_value=online),
                 patch.object(ui, "local_models", return_value=found),
                 patch.object(ui.POLICY, "devices", return_value=[{"id": "metal", "gb": memory}]),
             ):
                 models = ui.list_assistant_models()
-            self.assertEqual(models[0]["cloud"], first)
+            self.assertFalse(models[0]["cloud"])
             self.assertEqual(len(models), 1 + len(ui.CLOUD))
 
     def test_assistant_has_models_from_the_start(self):

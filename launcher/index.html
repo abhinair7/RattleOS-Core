@@ -239,12 +239,12 @@ function advise() {
   fill('jobs', sys.guide.jobs.map(j => option('radio', 'job', j.label, [[j.note]], pick.job === j.id, () => { pick.job = j.id; })));
   const job = sys.guide.jobs.find(j => j.id === pick.job), stay = $('stay').checked, out = $('advice'); if (!job) return out.replaceChildren();
   const here = missing('claude') || missing('ollama') ? null : job.local.map(id => sys.local.find(m => m.id === id)).find(m => m && room(m) !== null && room(m) >= 0);
-  const cloud = stay || missing('claude') ? null : sys.cloud.find(m => m.id === job.cloud), first = here && !slow() || !cloud ? 'local' : 'cloud';
+  const cloud = stay || missing('claude') ? null : sys.cloud.find(m => m.id === job.cloud), first = here || !cloud ? 'local' : 'cloud';
   const use = (kind, m) => { const b = el('button', 'btn' + (kind === first ? ' best' : ''), `Use ${m.label}`); b.setAttribute('aria-pressed', pick.model === m.id); b.onclick = () => { choose(kind, m.id); render(); $('advice').querySelector('[aria-pressed=true]')?.focus(); }; return b; };
   const choices = [here && ['local', here], cloud && ['cloud', cloud]].filter(Boolean).sort((a, b) => (b[0] === first) - (a[0] === first)), words = el('p');
   words.textContent = !choices.length ? (missing('claude') ? 'Install Claude Code first, then this page can suggest a model.' : missing('ollama') ? 'Install Ollama to run a model here.' : 'None of the suggested models fits this computer.')
     : !here ? 'None of the suggested local models can run here yet, so this one runs in the cloud.' : !cloud ? `${here.label} runs here.${slow() ? ' Its first answer can take minutes on this computer.' : ''}`
-    : first === 'cloud' ? `Start with ${cloud.label}, because a local model is slow on this computer. ${here.label} keeps the work here.` : `Start with ${here.label}, which keeps the work here. ${cloud.label} is the cloud choice.`;
+    : `Start with ${here.label}, which keeps the work here.${slow() ? ' Its first answer can take minutes on this computer.' : ''} ${cloud.label} is the cloud choice.`;
   const list = el('ul'); list.append(...job.why.map(([text, id]) => { const s = sys.guide.sources[id], li = el('li', '', text), by = el('small'), a = el('a', '', s.title); a.href = s.url; a.target = '_blank'; a.rel = 'noreferrer noopener'; by.append(a, `. ${s.by}.`); li.append(by); return li; }));
   const row = el('p'); row.append(...choices.map(c => use(...c)));
   out.replaceChildren(words, row, el('p', '', job.tip), el('h3', '', 'What the research shows'), list, el('p', 'msg', sys.guide.limits));
@@ -352,7 +352,7 @@ $('again').onclick = () => { $('map').hidden = true; document.querySelector('mai
     item.append(title); return item;
   }));
   if (!sys.reviews.length) $('foot').querySelector('p').textContent = 'No setups found in ' + sys.home;
-  const m = bestLocal(); if (!missing('claude')) { if (m && !missing('ollama') && m.installed && !slow()) choose('local', m.id); else choose('cloud', sys.cloud[0].id); }
+  const m = bestLocal(); if (!missing('claude')) { if (m && !missing('ollama') && m.installed) choose('local', m.id); }
   const lacks = [['claude', 'Claude Code'], ['ollama', 'Ollama']].filter(([t]) => missing(t)).map(x => x[1]);
   $('found').textContent = `Found ${sys.system} on ${sys.accelerators[0]?.label || 'a host without detected local devices'}` + (lacks.length ? `. Install ${lacks.join(' and ')} to unlock more choices.` : ', with Ollama and Claude Code installed. Change what you like, then press Set up.');
   while (sys.setups.includes($('name').value)) $('name').value = 'my-ai-' + (+($('name').value.split('-')[2] || 1) + 1);

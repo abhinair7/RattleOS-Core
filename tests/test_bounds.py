@@ -76,6 +76,7 @@ class BoundsTest(Company):
     # Nothing leaves
 
     def test_nothing_leaves_whatever_the_apps_say(self):
+        self.desk.bounds.change({"model": "claude", "on": True}, self.desk.every())
         self.assertEqual({m["id"] for m in self.desk.choices()}, {"small", "claude"})
         self.post("bounds", {"sealed": True})
         self.assertEqual([m["id"] for m in self.desk.choices()], ["small"])
@@ -122,7 +123,22 @@ class BoundsTest(Company):
 
     # Single models
 
+    def test_no_outside_model_is_on_board(self):
+        self.assertEqual([m["id"] for m in self.desk.choices()], ["small"])
+        self.assertEqual({m["id"]: m["on"] for m in self.desk.limits()["models"]}, {"small": True, "claude": False})
+        for model in ("claude", None):
+            self.models[:] = [dict(AWAY)]
+            with self.assertRaisesRegex(ValueError, "isn’t part of Mellobell. What you ask it would leave this computer"):
+                self.desk.chosen("assistant", model, True)
+        self.post("bounds", {"fresh": False})  # Whoever makes a rule for new models doesn't let one in by that.
+        self.post("bounds", {"fresh": True})
+        self.assertEqual(self.desk.choices(), [])
+        self.post("bounds", {"model": "claude", "on": True})
+        self.assertEqual([m["id"] for m in self.desk.choices()], ["claude"])
+        self.assertIn("claude may work here.", self.said())
+
     def test_a_model_that_is_off_works_nowhere(self):
+        self.desk.bounds.change({"model": "claude", "on": True}, self.desk.every())
         self.post("bounds", {"model": "small", "on": False})
         self.assertEqual([m["id"] for m in self.desk.choices()], ["claude"])
         self.assertEqual(self.desk.agents.models(), [])
@@ -140,6 +156,7 @@ class BoundsTest(Company):
                 self.desk.bounds.change(bad, self.desk.every())
 
     def test_a_new_model_waits_if_a_person_wants_that(self):
+        self.desk.bounds.change({"model": "claude", "on": True}, self.desk.every())
         self.post("bounds", {"fresh": False})
         self.models.append({"id": "late", "label": "Late", "cloud": False})
         self.assertEqual({m["id"] for m in self.desk.choices()}, {"small", "claude"})

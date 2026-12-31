@@ -60,6 +60,7 @@ class Case(unittest.TestCase):
         models = [{"id": "here", "label": "Here", "cloud": False}, {"id": "away", "label": "Away", "cloud": True}]
         self.desk = desk.Desk(self.base, Policy(True), lambda: models, lambda model, consent: None)
         self.desk.start({"name": "Orion", "sample": True})
+        self.desk.bounds.change({"model": "away", "on": True}, self.desk.every())  # An outside model is only there once a person let it in.
         self.docs = self.desk.documents
 
     def add(self, name="alloy.txt", raw=SECRET.encode()):

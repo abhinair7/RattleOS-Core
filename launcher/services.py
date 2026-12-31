@@ -30,7 +30,7 @@ ALL = [dict(zip(("id", "name", "about", "target", "work"), s)) for s in (
     ("airtable", "Airtable", "Tables", "https://mcp.airtable.com/mcp", r"operations|supply|purchas|buyer|data|market"),
     ("canva", "Canva", "Designs", "https://mcp.canva.com/mcp", r"market|design|sales"),
 )]
-CLOSED = {"gmail": "Google", "google calendar": "Google", "google drive": "Google", "outlook": "Microsoft", "teams": "Microsoft", "slack": "Slack", "hubspot": "HubSpot", "asana": "Asana", "box": "Box", "altium": "Altium", "xero": "Xero"}
+CLOSED = {"gmail": "Google", "google calendar": "Google", "google drive": "Google", "teams": "Microsoft", "slack": "Slack", "hubspot": "HubSpot", "asana": "Asana", "box": "Box", "altium": "Altium", "xero": "Xero"}
 ASKED = re.compile(r"(?i)^(?:please )?(?:connect|sign (?:me )?in (?:to|with)|log (?:me )?in (?:to|with)|link|hook up)(?: (?:me )?(?:to|with))? (?:my |our |the )?(?P<what>[\w. ]{2,40}?)(?: account)?[.!]?$")
 
 

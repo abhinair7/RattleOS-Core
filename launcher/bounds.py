@@ -42,6 +42,11 @@ class Bounds:
     def sealed(self):
         return self.read()["sealed"]
 
+    @staticmethod
+    def on(model, held):
+        """Whether a person let this model in. One of an outside company never is by itself, not even if its program is on this computer."""
+        return held["models"].get(model["id"], held["fresh"] and not model.get("cloud"))
+
     def against(self, model, held=None):
         """Why this model may not work here, in words, or None."""
         held = held or self.read()
@@ -50,7 +55,9 @@ class Bounds:
         name = model.get("label") or model["id"]
         if held["sealed"] and model["remote"]:
             return f"{OUT}, and {name} runs elsewhere. Pick a model here, or change that in Permissions."
-        if not held["models"].get(model["id"], held["fresh"]):
+        if not self.on(model, held):
+            if model.get("cloud") and model["id"] not in held["models"]:
+                return f"{name} isn’t part of Mellobell. What you ask it would leave this computer. If you want that, let it in, in Permissions."
             return f"{name} is turned off. Turn it on in Permissions." if model["id"] in held["models"] else f"{name} is new. It waits until you let it in, in Permissions."
         return None
 
@@ -65,7 +72,7 @@ class Bounds:
                 held["sealed"] = body["sealed"]
             elif what == {"fresh"} and type(body["fresh"]) is bool:
                 if held["fresh"] and not body["fresh"]:  # What is here now goes on working. Only what comes later waits.
-                    held["models"] = {**{m["id"]: True for m in models}, **held["models"]}
+                    held["models"] = {**{m["id"]: True for m in models if not m.get("cloud")}, **held["models"]}
                 held["fresh"] = body["fresh"]
             elif what == {"model", "on"} and type(body["on"]) is bool and body["model"] in {m["id"] for m in models} | set(held["models"]):
                 held["models"][body["model"]] = body["on"]
@@ -75,8 +82,7 @@ class Bounds:
                 raise ValueError(f"Mellobell keeps rules for at most {MOST} models.")
             self.file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             replace(self.file, held)
-            may = lambda rules, m: rules["models"].get(m["id"], rules["fresh"])
-            return held["sealed"] > was["sealed"] or held["fresh"] < was["fresh"] or any(may(was, m) and not may(held, m) for m in models)
+            return held["sealed"] > was["sealed"] or held["fresh"] < was["fresh"] or any(self.on(m, was) and not self.on(m, held) for m in models)
 
 
 def alone(home):
@@ -156,7 +162,7 @@ def decided(desk):
         out["leaves"] = f"{OUT}."
     if not held["fresh"]:
         out["fresh"] = "A new AI model waits until a person lets it in."
-    out.update({f"model/{ident}": f"{ident} may {'' if on else 'not '}work here." for ident, on in held["models"].items() if on != held["fresh"]})
+    out.update({f"model/{ident}": f"{ident} may {'' if on else 'not '}work here." for ident, on in held["models"].items()})
     allowed = desk.allowed()
     for name, (_, changes, label, *_) in business.OPERATIONS.items():
         if changes and name in allowed:

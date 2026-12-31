@@ -147,6 +147,7 @@ class ConnectionsTest(unittest.TestCase):
         self.assertEqual(self.links.config("stock"), {})
         models = [{"id": "away", "label": "Away", "cloud": True}, {"id": "near", "label": "Near", "cloud": False}]
         self.desk.models = lambda: models
+        self.desk.bounds.change({"model": "away", "on": True}, self.desk.every())  # An outside model is only there once a person let it in.
         self.assertEqual(self.desk.chosen("stock")["id"], "near")
         with self.assertRaises(ValueError):
             self.desk.chosen("stock", "away", True)

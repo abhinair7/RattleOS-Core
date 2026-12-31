@@ -26,7 +26,7 @@ async function firstDay(work, aloud_) {
   const again = async () => { d = await api('/api/desk/first', {}); paint(); }, later = () => setTimeout(again, 1600);
   const line = s => {
     const said = h('small'), act = h('span'), press = label => act.replaceChildren(button(label, oops(async () => {
-      if (s.kind === 'erp') return erpHere(show, '', later); if (s.kind === 'parts') return partsHere(s, show, later);
+      if (s.kind === 'erp') return erpHere(show, '', later); if (s.kind === 'parts') return partsHere(s, show, later); if (s.kind === 'mail') return mailHere(show, 'connect');
       await signIn(s.id, (words, stop) => { said.textContent = words; act.replaceChildren(...stop ? [stop] : []); }) ? await again() : press('Try again');
     }), '')); s.done ? act.append(h('small', { class: 'ok' }, 'Connected')) : press(s.kind === 'service' ? 'Sign in' : 'Connect'); return h('li', { title: s.about }, h('b', {}, s.name), said, act);
   };

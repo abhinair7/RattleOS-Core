@@ -159,6 +159,7 @@ class Assistant(unittest.TestCase):
         models = [{"id": "here", "label": "Here", "cloud": False}, {"id": "away", "label": "Away", "cloud": True}]
         self.desk = desk.Desk(base, Policy(True), lambda: models, lambda model, consent: None)
         self.desk.start({"name": "Orion", "sample": True})
+        self.desk.bounds.change({"model": "away", "on": True}, self.desk.every())  # An outside model is only there once a person let it in.
 
     def test_a_tool_that_an_update_brings_is_as_on_the_first_day(self):
         self.desk.allow(["products", "customers"])

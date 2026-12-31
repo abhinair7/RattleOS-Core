@@ -104,6 +104,7 @@ class Talk(Case):
     def test_nobody_picked_a_model_so_the_one_on_this_computer_answers(self):
         away, here = {"id": "c", "label": "Claude", "cloud": True, "maker": "Anthropic"}, {"id": "s", "label": "Small", "cloud": False, "gb": 4}
         self.desk.models = lambda: [away, here]
+        self.desk.bounds.change({"model": "c", "on": True}, self.desk.every())
         self.assertEqual(self.desk.chosen("orders")["id"], "s")
         self.desk.models = lambda: [away]
         with self.assertRaisesRegex(ValueError, "Tick the box"):  # Nothing leaves without a yes.

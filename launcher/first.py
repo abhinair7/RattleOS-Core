@@ -42,6 +42,7 @@ class First:
         """What this work usually rests on, and what of it is there already."""
         fits, erp, now = lambda words: re.search(rf"(?i)\b(?:{words})", work), self.desk.erp.view()["held"], self.desk.services.view()
         out = [{"kind": "erp", "name": erp["name"] if erp else "Your ERP", "about": "Orders, stock and purchases, with one key that may only read", "done": bool(erp and erp["on"])}] if erp or fits(ERP) else []
+        out += [{"kind": "mail", "id": m["id"], "name": m["name"], "about": m["about"], "done": self.desk.mail.load() is not None} for m in self.desk.mail.view()["makers"] if m["ready"] or self.desk.mail.load()]  # Nothing is offered that can’t be done yet.
         held = self.desk.parts.load()
         out += [{"kind": "parts", "id": k, "name": s["name"], "about": "Stock, prices and replacements for a part", "keys": s["keys"], "where": s["where"], "done": k in held} for k, s in SOURCES.items()] if fits(PARTS) else []
         state = {s["id"]: s["state"] for s in now["services"]}

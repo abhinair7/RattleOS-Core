@@ -165,17 +165,16 @@ class Models(unittest.TestCase):
     ROWS = [{"name": "qwen2.5:7b", "size": 10**9, "capabilities": ["completion", "tools"]}, {"name": "tiny:1b", "size": 10**9, "capabilities": ["completion"]},
             {"name": "embed:1b", "size": 10**9, "capabilities": ["embedding"]}, {"name": "far:cloud", "size": 10**9, "remote_host": "https://ollama.com", "capabilities": ["completion"]}]
 
-    def listed(self, programs, routed=True):
+    def listed(self, programs):
         policy = type("Policy", (), {"devices": staticmethod(lambda: [{"id": "metal", "gb": 16}])})
-        with patch.object(launcher, "POLICY", policy), patch.object(launcher, "routed", lambda: routed), patch.object(placement, "_models", lambda kind: self.ROWS), patch.object(launcher.shutil, "which", lambda name, **_: f"/bin/{name}" if name in programs else None):
+        with patch.object(launcher, "POLICY", policy), patch.object(placement, "_models", lambda kind: self.ROWS), patch.object(launcher.shutil, "which", lambda name, **_: f"/bin/{name}" if name in programs else None):
             return launcher.list_assistant_models()
 
     def test_models_here_need_no_other_program(self):
         found = self.listed([])
         self.assertEqual([m["id"] for m in found], ["qwen2.5:7b", "tiny:1b"])
         self.assertEqual([m.get("tools", True) for m in found], [True, False])
-        self.assertTrue(self.listed(["claude"])[0]["cloud"])
-        self.assertEqual(self.listed(["claude"], routed=False)[0]["id"], "qwen2.5:7b")  # Without a network, a model here comes first.
+        self.assertEqual([m["cloud"] for m in self.listed(["claude"])], [False, False, True, True, True])  # What is here comes first, also on a slow computer.
 
     def test_ollama_that_is_off_is_no_error(self):
         def off(kind):

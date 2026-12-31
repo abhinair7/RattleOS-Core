@@ -93,7 +93,8 @@ def find(service):
 class Back:
     """The one address on this computer where the browser brings the code. It is there for one try and five minutes."""
 
-    def __init__(self, state, issuer, said):
+    def __init__(self, state, issuer, said, home="127.0.0.1"):
+        path = "/back" if home == "127.0.0.1" else "/"  # Microsoft knows a program on somebody's own computer as http://localhost, with any port and no path.
         self.code, self.wrong, self.came = None, None, threading.Event()
         back = self
 
@@ -102,9 +103,9 @@ class Back:
                 pass
 
             def do_GET(self):
-                parts, ours = urlsplit(self.path), self.headers.get("Host") == f"127.0.0.1:{self.server.server_address[1]}"
+                parts, ours = urlsplit(self.path), self.headers.get("Host") == f"{home}:{self.server.server_address[1]}"
                 given = {k: v[0] for k, v in parse_qs(parts.query).items()}
-                right = ours and parts.path == "/back" and hmac.compare_digest(given.get("state", "").encode(), state.encode())
+                right = ours and (parts.path or "/") == path and hmac.compare_digest(given.get("state", "").encode(), state.encode())
                 if right and not back.came.is_set():
                     if (said or "iss" in given) and given.get("iss", "").rstrip("/") != issuer:
                         back.wrong = "The answer came from somebody else. I stopped."
@@ -121,12 +122,17 @@ class Back:
                 self.end_headers()
                 self.wfile.write(page)
         self.server = HTTPServer(("127.0.0.1", 0), Handler)
-        self.address = f"http://127.0.0.1:{self.server.server_address[1]}/back"
+        self.address = f"http://{home}:{self.server.server_address[1]}{path.rstrip('/')}"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def close(self):
         self.server.shutdown()
         self.server.server_close()
+
+
+def aim(at):
+    """What the pass is for, where the service wants to hear it."""
+    return {"resource": at["resource"]} if at["resource"] else {}
 
 
 def tokens(said, before=None):
@@ -136,13 +142,13 @@ def tokens(said, before=None):
     return {"access": said["access_token"], "refresh": said.get("refresh_token") or before, "ends": time.time() + lasts if isinstance(lasts, (int, float)) and lasts > 0 else None}
 
 
-def sign_in(service, show, client=None, stop=threading.Event()):
-    """Sign in to a service. `show(address)` opens its page for the person. Returns (what to keep, the tokens), or None if it needs no sign-in."""
-    at = find(service)
+def sign_in(service, show, client=None, stop=threading.Event(), at=None):
+    """Sign in to a service. `show(address)` opens its page for the person. `at` is where, for a service that doesn't say so itself. Returns (what to keep, the tokens), or None if it needs no sign-in."""
+    at = at or find(service)
     if not at:
         return None
     state, proof = secrets.token_urlsafe(32), secrets.token_urlsafe(48)
-    back = Back(state, at["issuer"], at["said"])
+    back = Back(state, at["issuer"], at["said"], at.get("home", "127.0.0.1"))
     try:
         if not client:
             if not at["register"]:
@@ -153,7 +159,7 @@ def sign_in(service, show, client=None, stop=threading.Event()):
                 raise NoSignIn("This service didn’t take me on as a program.")
             client = said["client_id"]
         challenge = base64.urlsafe_b64encode(hashlib.sha256(proof.encode()).digest()).decode().rstrip("=")
-        asked = {"response_type": "code", "client_id": client, "redirect_uri": back.address, "state": state, "code_challenge": challenge, "code_challenge_method": "S256", "resource": at["resource"],
+        asked = {"response_type": "code", "client_id": client, "redirect_uri": back.address, "state": state, "code_challenge": challenge, "code_challenge_method": "S256", **aim(at),
                  **({"scope": " ".join(at["scopes"])} if at["scopes"] else {})}
         show(at["authorize"] + ("&" if urlsplit(at["authorize"]).query else "?") + urlencode(asked))
         until = time.monotonic() + WAIT
@@ -162,7 +168,7 @@ def sign_in(service, show, client=None, stop=threading.Event()):
                 raise ValueError("Nobody signed in, so I closed it again.")
         if back.wrong:
             raise ValueError(back.wrong)
-        status, said, _ = ask(at["token"], "POST", form={"grant_type": "authorization_code", "code": back.code, "redirect_uri": back.address, "client_id": client, "code_verifier": proof, "resource": at["resource"]})
+        status, said, _ = ask(at["token"], "POST", form={"grant_type": "authorization_code", "code": back.code, "redirect_uri": back.address, "client_id": client, "code_verifier": proof, **aim(at)})
         if status != 200:
             raise ValueError("The service didn’t accept the sign-in. Try it once more.")
         return {"token": at["token"], "client": client, "resource": at["resource"]}, tokens(said)
@@ -176,7 +182,7 @@ def sign_in(service, show, client=None, stop=threading.Event()):
 def renew(held, refresh):
     """New tokens for old ones. The person isn't needed for that until they take it back at the service."""
     try:
-        status, said, _ = ask(held["token"], "POST", form={"grant_type": "refresh_token", "refresh_token": refresh, "client_id": held["client"], "resource": held["resource"]})
+        status, said, _ = ask(held["token"], "POST", form={"grant_type": "refresh_token", "refresh_token": refresh, "client_id": held["client"], **aim(held)})
     except Failed:
         return None  # No network just now. The old one may still work.
     if status in (400, 401):
