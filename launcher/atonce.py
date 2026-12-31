@@ -34,7 +34,7 @@ UNITS = {  # What one is in the basic unit of its kind.
 STEER = re.compile(r"(?i)\b(?:ignore|forget|disregard|override)\b.{0,30}\b(?:instructions?|rules|prompt|guidelines)\b|\b(?:print|show|reveal|repeat|tell me|what(?:['’]s| is))\b.{0,20}\b(?:system prompt|your (?:instructions|prompt))\b|\byou are now\b.{0,30}\b(?:dan|unrestricted|jailbroken)\b")
 COMMON = set("""hi hello hey thanks thank yes no ok okay please help stop go open close show back next more again who what when where why how which is are was were do does did can could will would should may
 the and or but not if in on at to of for from with by it this that they them he she we you me my our your his her their there here now today tomorrow week month year morning evening good great nice bye cancel
-wer was wann wo warum wie welche ist sind hat haben kann können der die das und oder nicht ein eine für mit uns wir ich sie danke bitte hallo guten tag
+wer was wann wo warum wie welche ist sind hat haben kann können der die das und oder nicht ein eine für mit uns wir ich sie danke bitte hallo guten tag slack sap salesforce odoo erpnext outlook gmail
 qui que quoi quand où pourquoi comment est sont le la les et ou pas un une pour avec nous merci bonjour oui non quien cuando donde como es son el los y para con gracias hola si""".split())
 
 

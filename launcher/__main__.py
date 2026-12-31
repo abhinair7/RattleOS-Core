@@ -1205,7 +1205,7 @@ if __name__ == "__main__":
             threading.Thread(target=Handler.desk.care.keep, daemon=True).start()
             threading.Thread(target=Handler.desk.pace, daemon=True).start()
             Handler.desk.services.show = Handler.desk.mail.show = open_page
-            for keep in (Handler.desk.erp.keep, Handler.desk.services.keep, Handler.desk.mail.keep):
+            for keep in (Handler.desk.erp.keep, Handler.desk.services.keep, Handler.desk.mail.keep, Handler.desk.slack.keep):
                 threading.Thread(target=keep, daemon=True).start()
             Handler.desk.door.open()  # Whoever was let in before gets in again, and whoever wasn’t can ask.
 

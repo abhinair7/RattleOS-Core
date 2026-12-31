@@ -9,9 +9,10 @@ from datetime import date
 import json
 import re
 import secrets
+import time
 
 from apps import business
-from . import ads, aiwork, architect, atonce, colleagues, craft, crew, earlier, experts, factcheck, finds, formula, ground, instinct, jobs, known, lab, limits, ontology, reckon, release, sales, signins, stack, steps, trouble, usage
+from . import ads, aiwork, architect, atonce, colleagues, complaint, contacts, craft, crew, earlier, experts, factcheck, finds, formula, ground, instinct, jobs, known, lab, limits, ontology, paper, reckon, release, sales, signins, stack, standing, steps, trouble, usage
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -134,6 +135,8 @@ def where(desk, text, at=None, read=None):
         score["person"] = score.get("person", 0) + 3
         if score.pop("invoice", 0):  # What a colleague is paid isn't an invoice.
             score["payroll"] = score.get("payroll", 0) + 3
+    if score.get("payroll") and re.search(r"(?i)\b(?:salar\w+|wages?|pay ?roll)\b", str(text)):
+        score.pop("invoice", 0)  # Nor is what everybody is paid.
     for name, t in tables(desk).items():
         if re.search(rf"(?<!\w){re.escape(t['name'].casefold())}(?!\w)", str(text).casefold()):
             score[name] = 6
@@ -295,6 +298,11 @@ def judged(desk, whole):
 
 def do(desk, body):
     what = body.get("do")
+    if what == "due":
+        if body.get("hidden") is True and (desk.slack.load() or {}).get("person") and not desk.bounds.sealed():
+            return {"told": []}  # Nobody looks at the page, so it's told in Slack.
+        desk.seen = time.time() if body.get("hidden") is not True else desk.seen
+        return {"told": standing.due(desk)}
     if what == "around":
         return around(desk, body.get("kind"), body.get("id"))
     if what == "look":
@@ -338,6 +346,9 @@ def do(desk, body):
         whole, at = earlier.spelled(str(body.get("text") or "")[:30_000]), body.get("room")
         if a := atonce.answer(desk, whole, body.get("before")):
             return a
+        followed = body.get("job") and architect.follow(desk, body["job"], whole)  # What is asked about the job at hand is about that.
+        if not followed and hasattr(desk, "hold") and (a := complaint.answer(desk, whole, body.get("before")) or standing.answer(desk, whole, body.get("before")) or paper.answer(desk, whole) or contacts.answer(desk, whole)):
+            return a  # Where nothing can be changed, as in the public demo, none of this is offered.
         if a := judged(desk, whole):
             return a
         if a := trouble.answer(whole) or factcheck.answer(desk, whole) or formula.answer(whole) or limits.answer(desk, whole, body.get("before")):

@@ -155,7 +155,7 @@ def near(desk, text, about, may):
 
 def spawn(desk, body):
     """Start the agent for a sentence. What a person took away from it stays away."""
-    from . import agents, office
+    from . import agents, office, standing
 
     text = body.get("text")
     if not isinstance(text, str) or not text.strip() or len(text) > 4000:
@@ -192,6 +192,8 @@ def spawn(desk, body):
         sheets = set(desk.documents.readable("assistant", False)) - away if papers or body.get("whole") is True else set()
         said = memory.told(desk, full, False, 6, True)[0] if "facts" not in away else ""
         rules, facts, near_, ours, writes = ground.job(desk, text, full, known[0], ops, sheets, private, said)
+        if standing.held(desk)["short"]:
+            rules += "\nThis person wants short answers: two short sentences at most, with what matters first."
         story = [x for x in talk(body.get("story")) if full == text or x != before(body.get("before"))]
         story = ground.recalled(story, full)
         facts = "\n\n".join(filter(None, [facts, story]))

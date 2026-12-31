@@ -24,7 +24,7 @@ WHICH = re.compile(r"(?:what|which) (?:ai )?(?:model|llm|ai) (?:are|is|do|runs?|
 YES = re.compile(r"(?:(?:yes|yeah|yep|yup|ok|okay|sure|please|go ahead|proceed|do it|do that|go on|write it|please do|alright|all right|of course|and) ?)+$")
 NO = re.compile(r"(?:no|nope|nah|not now|no thanks|no thank you)$")
 
-LETTER = r"(?:payment |friendly |polite |short |first |second |formal |another |new )*(?:reminders?|payment requests?|dunning letters?|chasers?)"
+LETTER = r"(?:payment |friendly |polite |short |first |second |formal |another |new )*(?:reminders?|payment requests?|dunning letters?|chasers?|follow ?ups?(?: letters?| emails?| mails?)?)"
 REMIND = re.compile(rf"^(?:(?:yes|ok|okay|now|then|and|so|hi|please|can you|could you|would you|will you|i want you to|i need you to|lets|you should|how (?:do|can|should|would) (?:i|we|you)) )*(?:(?:write|draft|make|prepare|create|send|compose|generate|give|do|need|i need|we need|want|i want|get) (?:(?:me|us|them|him|her|it|up|out|a|an|the|that|those|this|some) )*{LETTER}|{LETTER})\b(?P<rest>.*)$")
 CHASE = re.compile(r"^(?:(?:ok|now|then|and|please|can you|could you) )*(?:remind|chase|nudge)(?: up)? (?!me\b|us\b|myself\b)(?P<rest>.+)$")
 MONEY = re.compile(r"\b(?:pay|pays|paid|payment|money|invoices?|bills?|overdue|late|due|owes?|owed|them|they|him|her|it|all|every|everyone|everybody|each|customers?|debtors?|please|now|today)\b")
@@ -46,7 +46,7 @@ def back(desk, text, before=""):
         return {"kind": "help", "say": said, "talk": True}
     if not desk.ready():
         return None
-    if (m := REMIND.match(s) or CHASE.match(s)) and (letter := reminder(desk, m["rest"], before, CHASE.match(s))):
+    if (m := REMIND.match(s) or CHASE.match(s)) and (letter := reminder(desk, m["rest"], before, CHASE.match(s), bool(re.search(r"\b(?:every ?one|every ?body|every customer|all|each|reminders|follow ?ups)\b", s)))):
         return letter
     offered = re.search(r"(?i)\breminders?\b[^.?!]*\?", str(before or ""))
     if YES.fullmatch(s) and offered:
@@ -92,7 +92,18 @@ def paced(desk):
     return f"My last answer took {seconds} seconds. I asked {last['model']}{' on this computer' if here else ''}, and it has to read everything before it writes. {at_once}"
 
 
-def reminder(desk, rest, before="", chase=None):
+def note(desk, who, bills, money):
+    """The letter about what is late, as it is read here and as an email that is ready to go."""
+    bills = sorted(bills, key=lambda b: b["due"])
+    many, contact, address = len(bills) > 1, bills[0]["contact"], bills[0]["email"]
+    head = f"{'Invoices' if many else 'Invoice'} {listed([str(b['id']) for b in bills])}: payment is late"
+    lines = [f"Invoice {b['id']} of {day(b['day'])}: {money(b['total'])}, due on {day(b['due'])}" for b in bills]
+    text = "\n".join([f"Dear {contact or who},", "", "According to our records, " + ("these invoices haven’t been paid yet:" if many else "this invoice hasn’t been paid yet:"), "", *lines, *([f"Together: {money(sum(b['total'] for b in bills))}"] if many else []), "",
+                      f"Please pay {'them' if many else 'it'} by {day(date.today() + timedelta(WEEK))}, or tell us what is holding it up. If you have paid already, please ignore this letter.", "", "Kind regards", desk.ready()["name"]])
+    return "\n".join([*([f"To: {address}"] if address else []), f"Subject: {head}", "", text]), {"to": address, "subject": head, "text": text, "who": who}
+
+
+def reminder(desk, rest, before="", chase=None, every_=False):
     """A letter to the customer who is meant, or to the one who owes most that is late. None if the sentence is about another reminder."""
     today = date.today()
     with closing(business.connect(desk.file)) as db:
@@ -115,19 +126,16 @@ def reminder(desk, rest, before="", chase=None):
     if who not in late:
         due = min((b["due"] for b in every[who]), default=None)
         return {**say, "say": f"{who} isn’t late. " + (f"The next payment is due on {day(due)}." if due else "No invoice is open.")}
+    if every_ and not named and len(late) > 1:  # Each gets a letter, and the one that owes most comes first.
+        notes = [note(desk, c, late[c], money) for c in order]
+        return {**say, "say": f"Here are {len(notes)} reminders, over {money(sum(b['total'] for all_ in late.values() for b in all_))} together: {listed(order)}.", "more": "I gave them a week to pay.", "letter": "\n\n\n".join(n[0] for n in notes), "copy": "\n\n\n".join(n[0] for n in notes),
+                "press": ["Copy the letters", "Copied."], "post": [n[1] for n in notes], "label": "Open the emails"}
     mine = sorted(late[who], key=lambda b: b["due"])
     total, others = sum(b["total"] for b in mine), [c for c in (whom if len(whom) > 1 else order) if c in late and c != who]
-    many = len(mine) > 1
-    by = today + timedelta(WEEK)
-    head = f"{'Invoices' if many else 'Invoice'} {listed([str(b['id']) for b in mine])}: payment is late"
-    lines = [f"Invoice {b['id']} of {day(b['day'])}: {money(b['total'])}, due on {day(b['due'])}" for b in mine]
-    contact, address = mine[0]["contact"], mine[0]["email"]
-    letter = "\n".join([*([f"To: {address}"] if address else []), f"Subject: {head}", "", f"Dear {contact or who},", "",
-                        "According to our records, " + ("these invoices haven’t been paid yet:" if many else "this invoice hasn’t been paid yet:"), "", *lines, *([f"Together: {money(total)}"] if many else []), "",
-                        f"Please pay {'them' if many else 'it'} by {day(by)}, or tell us what is holding it up. If you have paid already, please ignore this letter.", "", "Kind regards", desk.ready()["name"]])
+    letter, post = note(desk, who, mine, money)
     since = (today - date.fromisoformat(mine[0]["due"])).days
     why = "" if named else ", because they owe most of what is late" if len(whom) > 1 else ""
-    return {**say, "say": f"Here is the reminder to {who}{why}.", "letter": letter, "copy": letter, "press": ["Copy the letter", "Copied."],
+    return {**say, "say": f"Here is the reminder to {who}{why}.", "letter": letter, "copy": letter, "press": ["Copy the letter", "Copied."], "post": post, "label": "Open the email",
             "more": f"{money(total)} is late, by up to {since} {'day' if since == 1 else 'days'}. I gave them a week to pay." + (f" {listed(others[:3])} {'is' if len(others) == 1 else 'are'} late as well." if others and not named else ""),
             "asks": [f"Write a reminder to {c}" for c in others[:3]] if not named else []}
 

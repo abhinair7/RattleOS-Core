@@ -42,6 +42,29 @@ The launcher opens at `/` with the light, one message and one field. Behind the 
 - Colleagues have the same page without the corner. It has no way to Rattle OS, and says who looks after it. What they may not see is refused as before.
 - What Mello speaks of first is what differs from the usual (`launcher/unusual.py`): a customer who fell silent, a machine that stops more than before, somebody late who never was. Each has an exact chance, multiplied by the number of things that were looked at, and above one in ten it isn't mentioned. Then comes what needs somebody, as before. This is counting, and no model is trained for it.
 
+### Work it takes over
+
+One sentence is enough for each of these. Nothing has to be built first, and no model is asked.
+
+- **A customer isn't happy** (`launcher/complaint.py`). "The star tracker they got last week doesn't work" finds the order, says what to do, writes the letter and prepares the changes. One yes does all of them, and they can be taken back. If it has to guess which customer it is, it says so. If it can't know which part is meant, it asks once. It never promises what isn't in stock, and never moves money.
+- **Briefings, checks and reminders** (`launcher/standing.py`). "Give me a briefing every morning at 8", "Tell me when an invoice gets overdue", "Remind me on Tuesday to call Halcyon". Each thing is told once, with the reason when somebody asks. "What do you check on your own?" lists them, and "Stop the morning briefing" ends one. They run only while Mello runs.
+- **A page to hand on** (`launcher/paper.py`). "Make me a report on this month's sales" gives a PDF with the figures from the records. "Prepare my meeting with Polar Ground Stations" says what to bring up.
+
+- **The list of customers** (`launcher/contacts.py`). "Clean up our customer list" says who is in there twice and who has no address. "Halcyon's email is now ..." is written down after a yes. It can't join two entries into one yet.
+
+A letter opens in the person's own mail program. Mello doesn't send it.
+
+### Mello in Slack
+
+"Connect Slack" shows three steps (`launcher/slack.py`). The company makes its own Slack app from a link that has everything filled in, and Mello keeps the key in the computer's keychain. This computer looks for new messages itself, so it needs no public address.
+
+- Only the person who sent the code from Mello's page is answered, in that one conversation. The key can read only what is written to Mello, and no channel.
+- It is the same Mello (`launcher/messenger.py`): one message, a word for a yes, "show me" and "undo". A yes in Slack does only what can be taken back. For anything else Mello asks for a yes at the computer.
+- What is written there goes through Slack. So Mello says nothing about employees from the HR file there, and nothing that names a record which a person keeps on this computer. "Nothing leaves this computer" stops it completely.
+- When the page isn't open, briefings and reminders come there.
+
+The tests run against a made-up Slack that answers as Slack's documentation describes it. It hasn't been tried in a real Slack yet.
+
 ### The records and who changes them
 
 - `apps/business.py` holds every operation. The page calls them for the person at the screen, in two steps: the first says exactly what would happen, and the second does all of it, once, or nothing if the records changed in between. What can't be taken back is shown before the second step. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
