@@ -8,5 +8,5 @@ const aloudNow = () => !!window.speechSynthesis?.speaking; let beat = 0;
 function reply(at, words, moves = true) {
   if (at.dataset.words === words) return; at.dataset.words = words; clearInterval(beat); if (!words) { at.replaceChildren(); if (moves) mood('think'); return; }
   const parts = words.split(/(?<=\s)/); at.replaceChildren(...parts.map((w, i) => { const one = document.createElement('span'); one.textContent = w; one.style.setProperty('--i', Math.min(i, 70)); return one; })); at.scrollIntoView({ block: 'nearest' });
-  if (!moves || aloudNow()) return; let n = Math.min(parts.length, 70) / 5; mood('speak'); beat = setInterval(() => { sight.word = 1; if (--n > 0) return; clearInterval(beat); if (sight.mood === 'speak' && !aloudNow()) mood('rest'); }, 175);
+  if (!moves || aloudNow()) return; let n = Math.min(parts.length, 70) / 5; mood('speak'); beat = setInterval(() => { sight.word = 1; if (--n > 0) return; clearInterval(beat); if (sight.mood === 'speak' && !aloudNow()) mood(/\?$/.test(words.trim()) ? 'wait' : 'rest'); }, 175);
 }

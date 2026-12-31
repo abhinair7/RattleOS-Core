@@ -140,7 +140,7 @@ function gist(out, asked_) {
 }
 // A word stands for what Mello offered. What is asked for a change of the records goes its own way, with the change that was shown.
 function pressed(text) {
-  const root = talk.turns.lastElementChild, out = root?.querySelector('.out'), t = plainly(text); if (!root && (SHOW.test(t) || NO.test(t) || YES.test(t) && !talk.offer)) { const { show } = turn(text); show(h('p', {}, SHOW.test(t) ? 'What would you like to see?' : 'There is nothing to decide right now.')); return true; } if (!out || !t || talk.pending || talk.options || talk.into || talk.crew) return false;
+  const root = talk.turns.lastElementChild, out = root?.querySelector('.out'), t = plainly(text); if (root && YES.test(t)) nod(); if (!root && (SHOW.test(t) || NO.test(t) || YES.test(t) && !talk.offer)) { const { show } = turn(text); show(h('p', {}, SHOW.test(t) ? 'What would you like to see?' : 'There is nothing to decide right now.')); return true; } if (!out || !t || talk.pending || talk.options || talk.into || talk.crew) return false;
   if (SHOW.test(t)) { root.classList.add('whole'); if (/how|why/.test(t)) out.querySelectorAll('details').forEach(d => { d.open = true; }); need.value = ''; inSight(root); return true; }
   const all = [...out.querySelectorAll('button')].filter(b => !b.disabled && b.type === 'button'), main = offered(out), one = all.find(b => plainly(b.textContent) === t) || YES.test(t) && wouldDo(main) && main || NO.test(t) && all.find(b => /^No\b/.test(b.textContent));
   if (one) { need.value = ''; under(); root.querySelector('h2').textContent = text; one.click(); return true; }
