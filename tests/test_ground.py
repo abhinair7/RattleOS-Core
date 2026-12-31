@@ -285,11 +285,23 @@ class Grounds(unittest.TestCase):
         self.assertIn("Polar owes $5.", run["answer"])
         self.assertNotIn("778", run["answer"])
 
+    def test_the_whole_conversation_goes_along(self):
+        talk = [{"ask": "The big press is broken until Friday", "answer": "Noted."}, {"ask": "Who owes us money?", "answer": "Polar."}, {"ask": "What is 2 + 2?", "answer": "4."}, {"ask": 7, "answer": None}]
+        told = {}
+        with mock.patch.object(self.desk.agents, "start", side_effect=told.update):
+            front.spawn(self.desk, {"text": "Can we promise the big press to somebody for Thursday?", "story": talk, "whole": True})
+        self.assertIn("They: The big press is broken until Friday", told["facts"])
+        self.assertNotIn("2 + 2", told["facts"])  # Only what has to do with it, since a small model gets lost in the rest.
+        self.assertNotIn("Said earlier", ground.recalled(front.talk("nonsense"), "Who owes us money?"))
+
     def test_a_debt_points_the_right_way(self):
         owes = self.desk.agents.owes
         self.assertEqual(ground.turned("You owe Halcyon Orbital $97,727.50.", owes), ["“You owe Halcyon Orbital”"])
         for fine in ("Halcyon Orbital owes you $97,727.50.", "We owe Calder Titanium $21,624.", "You owe Halcyon Orbital a refund of $40."):
             self.assertEqual(ground.turned(fine, owes), [], fine)
+        self.assertTrue(ground.turned("You owe nothing yet.", owes, "Wie viel schuldet uns Halcyon Orbital?"))
+        self.assertFalse(ground.turned("You owe nothing yet.", owes, "Do we owe Halcyon Orbital anything?"))
+        self.assertFalse(ground.turned("You owe $21,624.", owes, "Wie viel schulden wir Calder Titanium?"))
         run, told = {"answer": "Answer: You owe Halcyon Orbital $5.", "unseen": []}, []
 
         def again(one, job, run_, *_):

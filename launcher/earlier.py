@@ -21,6 +21,11 @@ def before(said):
     return (ask_[:4000], answer[:1500]) if isinstance(ask_, str) and isinstance(answer, str) and ask_.strip() else None
 
 
+def talk(said):
+    """The whole conversation so far, as [(asked, answered)], as far as the page sent it in a form that makes sense."""
+    return [pair for one in (said if isinstance(said, list) else [])[-20:] if (pair := before(one))]
+
+
 def things(desk, text):
     """The records that the sentence calls by name, as they are written there, and what each is. "The lathe" is Lathe 3 if there is one lathe."""
     found = desk.called(text)

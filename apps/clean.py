@@ -116,7 +116,9 @@ def compare(old, new):
         # The clean copy says whether Rattle OS keeps this list itself. The new file could say so only to hide something.
         about = db.execute("SELECT held FROM old.about").fetchone() if "about" in tables("old") else None
         kept = bool(about and json.loads(about[0]).get("kept"))
-        if "changes" in tables("old"):
+        if "changes" not in tables("old"):
+            out["log"] = "none"  # It keeps no log, so a change without an entry says nothing.
+        else:
             last = db.execute("SELECT id, hash FROM old.changes ORDER BY id DESC LIMIT 1").fetchone() or (0, None)
             there = db.execute("SELECT hash FROM main.changes WHERE id=?", (last[0],)).fetchone() if "changes" in both else None
             if last[0] and (not there or there[0] != last[1]):

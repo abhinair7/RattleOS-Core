@@ -152,8 +152,12 @@ class CleanTests(unittest.TestCase):
         care = Care(home, self.file, bases.Bases(home, None))
         care.round(everything=True)
         self.assertEqual([(s["id"], s["odd"]) for s in care.view()["stores"]], [("company", []), ("heads", []), ("documents", [])])
-        care.note("heads", odd=["The file was swapped."])  # What an older version wrote down by mistake isn't told any more.
-        self.assertEqual([s["odd"] for s in care.view()["stores"]], [[], [], []])
+        Heads(home).note("owner", "And who is late?", True)
+        care.held["heads"] = {"checked": time.time(), "stamp": care.stamp(home / "heads.sqlite"), "odd": ["The file was swapped."]}  # What an older version wrote down by mistake.
+        care.round()
+        notes = next(s for s in care.view()["stores"] if s["id"] == "heads")
+        self.assertEqual((notes["odd"], notes["copies"]), ([], 1))
+        self.assertNotEqual(store.folder(home / "heads.sqlite"), store.folder(self.file))
         self.straight("UPDATE customers SET email=lock(email)")
         care.round(everything=True)
         self.assertEqual([bool(s["odd"]) for s in care.view()["stores"]], [True, False, False])

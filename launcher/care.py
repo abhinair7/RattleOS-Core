@@ -54,7 +54,7 @@ class Care:
 
     def stores(self):
         """Every file that holds data, as [id, name, file, if it has copies]."""
-        out = [("company", "Company records", self.records, True), ("staff", "People and pay", self.home / "staff" / "staff.sqlite", True), ("heads", "What people told Mello", self.home / "heads.sqlite", False), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "AI answers", self.home / "traces.sqlite", False), ("prompts", "Prompt tests", self.home / "prompts.sqlite", False)]
+        out = [("company", "Company records", self.records, True), ("staff", "People and pay", self.home / "staff" / "staff.sqlite", True), ("heads", "What people told Mello", self.home / "heads.sqlite", True), ("documents", "Documents", self.home / "documents.sqlite", False), ("traces", "AI answers", self.home / "traces.sqlite", False), ("prompts", "Prompt tests", self.home / "prompts.sqlite", False)]
         names = {b["id"]: b["name"] for b in self.bases.view()["bases"]}
         # One that lives on a server is checked whenever a backup of it is made. Its file here only says where it is.
         out += [(f"base:{f.parent.name}", names.get(f.parent.name, f.parent.name), f, True) for f in sorted(self.bases.folder.glob("[!.]*/data.sqlite")) if not self.bases.away(f)]
@@ -78,7 +78,12 @@ class Care:
         with self.busy:
             now = time.time()
             for ident, _, file, copied in self.stores():
+                if ident == "heads" and ((made := store.backups(file)[:1]) == [] or now - datetime.fromisoformat(made[0]["at"]).timestamp() > DAY):
+                    store.due(file)
                 seen = self.held.get(ident, {})
+                if ident == "heads" and seen.get("against") != str(store.folder(file)):  # Before, it was compared with a copy of the records.
+                    seen = {}
+                    self.held[ident] = {"against": str(store.folder(file))}
                 passed = now - seen.get("checked", 0)
                 if everything or passed > DAY or (passed > max(SOON, SHARE * seen.get("seconds", 0)) and seen.get("stamp") != self.stamp(file)):
                     self.check(ident, file, copied)
@@ -120,7 +125,7 @@ class Care:
             seen, copies = self.held.get(ident, {}), store.backups(file) if copied else []
             opened = seen.get("copies", {})
             out.append({
-                "id": ident, "name": name, "size": file.stat().st_size, "changed": self.stamp(file), "checked": seen.get("checked"), "rows": seen.get("rows"), "trouble": seen.get("trouble"), "odd": copied and seen.get("odd") or [], "clean": next((c["at"] for c in copies if c["clean"]), None), "whole": seen.get("whole"),
+                "id": ident, "name": name, "size": file.stat().st_size, "changed": self.stamp(file), "checked": seen.get("checked"), "rows": seen.get("rows"), "trouble": seen.get("trouble"), "odd": seen.get("odd") or [], "clean": next((c["at"] for c in copies if c["clean"]), None), "whole": seen.get("whole"),
                 "copied": copied, "copies": len(copies), "newest": copies[0]["at"] if copies else None, "opened": sum(c["name"] in opened and not opened[c["name"]]["trouble"] for c in copies),
                 "broken": [c["name"] for c in copies if opened.get(c["name"], {}).get("trouble")],
             })

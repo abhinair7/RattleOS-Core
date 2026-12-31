@@ -298,13 +298,17 @@ def weekdays(text, today=None):
     return out + [m[0] for m in re.finditer(rf"(?i)\btoday(?:,| is| being)? (?:a )?({'|'.join(DAYS)})\b", text) if m[1].capitalize() != DAYS[today.weekday()]]
 
 
-def turned(text, called):
+def turned(text, called, asked=""):
     """Debts that point the wrong way. A small model that is asked in another language says "You owe Halcyon" of a customer who owes the company."""
     out = []
     for m in re.finditer(r"(?i)\b(?:you|we) (?:still |currently )?owe (.{2,80})", text):
         first = next(((kind, name) for kind, name in called(m[1]) if name.split()[0].casefold() in m[1][:len(name) + 5].casefold()), None)
         if first and first[0] == "customer" and not re.search(r"(?i)\b(?:refund|credit|reply|answer|apology|explanation|delivery)\b", m[1]):
             out.append(f"“{m[0].split(' owe ')[0]} owe {first[1]}”")
+    if not out and (m := re.search(r"(?i)\b(?:you|we) (?:still |currently )?owe (?=nothing|no |\$|€|£|\d)", text)) and not re.search(r"(?i)\b(?:do|did|will) we\b|\bwe owe\b|\bschulden wir\b", asked):
+        who = called(asked)
+        if who and all(kind == "customer" for kind, _ in who):  # "You owe nothing", when the question was what a customer owes.
+            out.append(f"“{m[0].strip()}” about {who[0][1]}")
     return out
 
 
@@ -412,6 +416,16 @@ def close(own, text):
     """Whether a sentence of the papers speaks of what is asked."""
     asked = words(text)
     return any(len(hit := asked & words(line)) >= 3 or len(hit) >= 2 and len(hit) >= .4 * len(asked) for _, paper in own for line in re.split(r"(?<=[.!?])\s+|\n", paper))
+
+
+def recalled(talk, about, most=3):
+    """What was said earlier in this conversation and has to do with the question. A model takes in all of it badly, and forgets what isn't told again."""
+    ask, scored = words(about) - TIMES, []
+    for i, (asked, answer) in enumerate(talk):
+        if hit := ask & (words(asked) | words(answer[:400])):
+            scored.append((len(hit) / len(ask), i, asked, answer))
+    best = sorted(sorted(scored, reverse=True)[:most], key=lambda x: x[1])
+    return "Said earlier in this conversation. What the person said counts, and your own answers only if the figures above agree:\n" + "\n".join(f"They: {a[:400]}\nYou: {b[:400]}" for _, _, a, b in best) if best else ""
 
 
 def job(desk, text, about, names, may, papers_, private="", known=""):

@@ -14,7 +14,7 @@ from apps.ask import QUESTION
 
 from . import ground, memory
 from .bases import ask as engine
-from .earlier import before, corrected, referred, spelled, things  # noqa: F401
+from .earlier import before, corrected, referred, spelled, talk, things  # noqa: F401
 
 READS = [name for name, op in business.OPERATIONS.items() if not op[1]]
 ORDERS = re.compile(r"(?:please |can you |could you )?(?:(?:do not|don['’]?t|never|no|cancel|stop|wait|halt|undo|forget)\b|(?:ship|mark|new|add|set|restart|resume|record|move|turn|put|book|pay|close|open|start|switch|change|delete|remove|take|show)\b)", re.I)
@@ -192,8 +192,11 @@ def spawn(desk, body):
         sheets = set(desk.documents.readable("assistant", False)) - away if papers or body.get("whole") is True else set()
         said = memory.told(desk, full, False, 6, True)[0] if "facts" not in away else ""
         rules, facts, near_, ours, writes = ground.job(desk, text, full, known[0], ops, sheets, private, said)
+        story = [x for x in talk(body.get("story")) if full == text or x != before(body.get("before"))]
+        story = ground.recalled(story, full)
+        facts = "\n\n".join(filter(None, [facts, story]))
         return desk.agents.start({**settings, "steps": 0, "max_tokens": 700, "temperature": 0, "ask": ground.clocks(text if full == text else earlier), "rules": rules, "model": picked, "facts": facts or " ", "others": [] if body.get("model") else [m["id"] for m in here[1:]],
-                                  "records": [], "documents": [], "ground": {"near": near_, "ours": ours, "writes": writes, "else": ground.general(desk, text) if ours and not known[0] and not private and not ground.HOUSE.search(text) else None}})
+                                  "records": [], "documents": [], "ground": {"near": near_, "ours": ours, "talk": bool(story), "writes": writes, "else": ground.general(desk, text) if ours and not known[0] and not private and not ground.HOUSE.search(text) else None}})
     return desk.agents.start({
         **settings, "ask": text if full == text else earlier, "rules": f"{brief or case['rules']}\n{works(desk, records)}", "model": picked, "veil": veil,
         "facts": "\n\n".join(filter(None, [private, told(found, ready["about"], desk.ready()["currency"]), "" if "facts" in without else memory.told(desk, full, veil or remote, 6)[0]])), "others": [] if body.get("model") else [m["id"] for m in here[1:]],

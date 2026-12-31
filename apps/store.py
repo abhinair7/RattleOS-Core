@@ -127,7 +127,8 @@ def flush(path):
 
 
 def folder(path):
-    return Path(path).parent / "backups"
+    path = Path(path)  # What people told Mello lies beside the records, and has copies of its own.
+    return path.parent / ("backups-heads" if path.name == "heads.sqlite" else "backups")
 
 
 def backup(path, source=None):

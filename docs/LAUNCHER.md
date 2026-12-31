@@ -229,6 +229,8 @@ How good that is, with Qwen 3.5 4B on an M4 with 16 GB. The questions, the answe
 
 So it is right about half the time on what it has never seen. Most of what it gets wrong are questions of judgment and trade knowledge, where the small model reaches its limit.
 
+The conversation goes along too. From everything that was said since the page was opened, the model gets the three parts that have to do with the question (`recalled` in `launcher/ground.py`), also what somebody chose not to keep. What HR answered is never among them.
+
 ### From a sentence to a change
 
 "I counted the shelf, 340 aluminium blanks are there" has to become one exact change, with nothing invented. A small model on this computer needs help with that, and gets it from rules in the engine:

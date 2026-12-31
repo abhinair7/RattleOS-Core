@@ -493,13 +493,13 @@ class Agents:
     def stands(self, one, job, run, body, wanted, turn, basis):
         """Hold an answer against what it was given. Its sums are worked out again here, and a wrong one, or a figure that stands on nothing, sends
         it back once. After that the person gets the records in its place."""
-        asked, run["near"], run["trade"] = job["ask"], basis["near"], not basis["ours"]
+        asked, run["near"], run["trade"] = job["ask"], basis["near"], not basis["ours"] and not basis.get("talk")
         for last in (False, True):
             work, said = ground.parted(run["answer"])
             work, right, wrong = ground.sums(work)
             said, more, also = ground.sums(said)
             odd = [x for x in ground.loose(run.get("unseen"), " ".join([asked, job["rules"], *(f"{x:.4f}" for x in right + more)])) if x in said] + ground.weekdays(said)
-            wrong_way = ground.turned(said, self.owes) if basis["ours"] else []
+            wrong_way = ground.turned(said, self.owes, asked) if basis["ours"] else []
             odd += wrong_way
             run.update(answer=said, working=work, unseen=odd)
             again = "Working, with its sums corrected, so use it as it stands:\n" + work if wrong and not last else \
