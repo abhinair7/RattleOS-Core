@@ -146,6 +146,15 @@ class TheirsTests(unittest.TestCase):
         for text, left in {f"host=h user=a password={WORD} dbname=x": "host=h user=a password=… dbname=x", f"Server=h; Pwd = '{WORD} ;x'; Database=y": "Server=h; Pwd = …; Database=y", f"PGPASSWORD={WORD} psql": "PGPASSWORD=… psql",
                            f'password="{WORD} x" sslmode=require': "password=… sslmode=require", f"PWD={{{WORD};1}};UID=a": "PWD=…;UID=a"}.items():
             self.assertEqual(theirs.hushed(text), left)
+        for odd in ("{a}}b;c}", "'a''b c'", '"a""b;c"', "a&b;c", "a b", "'a b", "{a b", "a;b;", r"'a\'b c'"):
+            for text in (f"Server=h;Password={odd};Database=y", f"Server=h;Password={odd}"):
+                left = theirs.hushed(text)
+                self.assertTrue(left.startswith("Server=h;Password=…"), left)
+                self.assertRegex(left, r"^Server=h;Password=…(?:;Database=y| b)?$" if odd == "a b" else r"^Server=h;Password=…(?:;Database=y)?$", odd)
+        began = datetime.now()
+        for long in ("password=" + "&" * 40_000, "password='" + "a\\" * 20_000, "password={" + "}}" * 20_000, "password=" + "a b;" * 10_000):
+            theirs.hushed(long)
+        self.assertLess((datetime.now() - began).total_seconds(), 3)
         self.assertEqual(theirs.hushed({"before": [{"ask": server("d")}], "n": 1, "on": True}), {"before": [{"ask": gone("d")}], "n": 1, "on": True})
         for plain in ("Who owes us money?", "See http://host:8080/a?mail=ann@b.c", "a = b", "if password == x", "Mail ann@example.com: is it 5:30?"):
             self.assertEqual(theirs.hushed(plain), plain)

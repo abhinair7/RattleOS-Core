@@ -59,6 +59,12 @@ def said(desk, at, body):
     return desk.bases.ask("-", {**body, "server": at}, at, 90)
 
 
+# A password in quotes or brackets may hold them doubled, and one without may hold spaces, "&" and ";". It ends where the next "name=" begins, and
+# a quote that never closes takes the rest of the line. Better a word too many than half a password.
+NEXT = r"[&;]\s{0,9}[\w .-]{1,40}="
+SAID = re.compile(rf"""(?i)((?:password|passwd|pwd)\s{{0,9}}=(?!=)\s{{0,9}})(?:(?:'(?:\\.|''|[^'\\])*'|"(?:\\.|""|[^"\\])*"|\{{(?:\}}\}}|[^}}])*\}})(?:(?!{NEXT})\S)*|['"{{][^\n]*|[^;\n]{{1,200}}(?=;\s{{0,9}}[\w .-]{{1,40}}=)|(?:(?!{NEXT})\S)+)""")
+
+
 def hushed(said):
     """The same without the passwords in it, as they stand in an address or in "password=...". Also in what lies deeper."""
     if isinstance(said, dict):
@@ -69,7 +75,7 @@ def hushed(said):
         return said
     said = re.sub(r"(?i)\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|mssql|sqlserver|amqps?)://[^\s:@/]{0,200}):\S{0,400}@", r"\1:…@", said)
     said = re.sub(r"(?i)\b([a-z][a-z0-9+.-]{0,20}://[^\s:@/]{0,200}):[^\s/]{0,400}@", r"\1:…@", said)
-    return re.sub(r"""(?i)((?:password|passwd|pwd)\s{0,9}=(?!=)\s{0,9})(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\{[^}]*\}|[^\s&;]+)""", r"\1…", said)
+    return SAID.sub(r"\1…", said)
 
 
 def words(name):
