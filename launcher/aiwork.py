@@ -342,5 +342,5 @@ SAY = {"map": map_, "case": case, "guard": guard, "papers": papers, "cut": cut, 
 
 def answer(desk, text):
     """What an AI engineer would say and do here, or None if the sentence is about something else."""
-    kind = wanted(text)
+    kind = None if re.match(r"(?i)\W*(?:when|why) (?:should|would|do|does|is|are)\b|\W*what(?:['’]s| is) the difference\b", str(text)) else wanted(text)  # Asked in general, it is no order.
     return {"id": "aiwork", "drawer": None, "rows": [], "how": "", **(SAY[kind](desk, str(text)) if kind in ("map", "guard", "case") else SAY[kind](desk))} if kind else None

@@ -216,7 +216,7 @@ def talk(text, given=None, rest=False):
         out.update(say=f"That adds {colleagues.count(len(new), 'point')}." if new else "The design stays as it is." if more else "That changes nothing in the design, which is good to know.", rounds=[*more, *told(text, new)])
     if open_:
         a = open_[0]
-        out["ask"] = {"id": a.id, "who": who(a.who, text), "asks": a.asks, "ways": list(a.ways), "left": len(open_)}
+        out["ask"] = {"id": a.id, "who": who(a.who, text), "asks": a.asks, "ways": list(a.ways), "usual": a.usual, "left": len(open_)}
         return out
     steps = order(text, given)
     hours = sum(s["hours"] for s in steps)

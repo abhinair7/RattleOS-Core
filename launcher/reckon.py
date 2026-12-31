@@ -14,7 +14,7 @@ import operator
 import re
 from statistics import NormalDist, mean
 
-from . import books, chance, circuits
+from . import books, chance, circuits, everyday
 
 NORMAL = NormalDist()
 Sum = namedtuple("Sum", "id room asks fields work")
@@ -455,7 +455,7 @@ SUMS = (
     Sum("enough", "data", r"sequential test|(?:stop|enough|decided?).*(?:test|trial|pilot)|(?:test|trial|pilot).*(?:stop|enough|decided?)", (F("floor", "the rate to beat", r"beat|floor|old|worse|today|baseline|instead of", "share"), F("goal", "the rate you hope for", r"goal|hope\w*|target|new|want", "share")), enough),
 )
 NUMBER = re.compile(r"(?<![\w.])(-?)[$€£]?\s?(\d+(?:,\d{3})+|\d+)(\.\d+)?\s*(%|percent\b|thousand\b|million\b|k\b|m\b(?!m))?", re.I)
-PAIR = re.compile(r"(\d[\d,]*)\s*(?:of|out of|/)\s*(\d[\d,]*)")
+PAIR = re.compile(r"(\d[\d,]*)(?: [a-z]+)?\s*(?:of|out of|from|/)\s*(\d[\d,]*)")
 TIMES = {"thousand": 1e3, "k": 1e3, "million": 1e6, "m": 1e6}
 
 
@@ -571,9 +571,9 @@ def answer(text):
     """What a question with numbers comes to: which colleague, what is said, the steps, and the formula with what it takes for granted. None if
     it isn't one of these, or has no number in it."""
     text = " ".join(str(text)[:4000].split())
-    if done := chance.answer(text) or books.answer(text) or circuits.answer(text):
+    if done := chance.answer(text) or books.answer(text) or circuits.answer(text) or everyday.answer(text):
         return done
-    if not numbers(text):
+    if not numbers(text) or re.search(r"(?i)\bwhat (?:does|do|is) .*\bmeans?\b|\bmeaning of\b", text):  # What a number means is no sum.
         return None
     try:
         if done := special(text):
@@ -583,6 +583,12 @@ def answer(text):
             if not re.search(s.asks, text, re.I):
                 continue
             given = fill(s.fields, text)
+            if s.id == "lot" and (rate := re.search(r"(?i)(?:hold|carry|keep|stor)\w*[^.;]{0,30}?(\d+(?:\.\d+)?) ?(?:%|percent)", text)):  # A share of the price, not an amount.
+                if not (each := re.search(r"(?i)[$€£]?(\d[\d,]*(?:\.\d+)?) ?(?:dollars?|euros?|pounds?|[$€£])? ?(?:each|apiece|a piece|per piece|per unit|a unit)\b|\b(?:price|of|costs?) (?:is |of )?[$€£]?(\d[\d,]*(?:\.\d+)?)\b(?! ?(?:%|percent|per order|an order|a year))(?=[^%]*$)", text)):
+                    raise Missing("what one piece costs, since holding is a share of it")
+                given["holding"] = float(rate[1]) / 100 * float((each[1] or each[2]).replace(",", ""))
+            if s.id == "capability" and "high" not in given and (span := re.search(r"(?i)(?:limits?|tolerance|spec\w*)[^\d-]{0,30}(-?\d+(?:\.\d+)?)\s*(?:and|to|-|–)\s*(-?\d+(?:\.\d+)?)", text)):
+                given.update(zip(("low", "high"), sorted(map(float, span.groups()))))
             if s.id == "enough" and (pair := PAIR.search(text)):
                 given = {**fill(s.fields, text.replace(pair[0], " ")), "good": int(pair[1].replace(",", "")), "n": int(pair[2].replace(",", ""))}
             elif s.id == "enough":
@@ -591,7 +597,7 @@ def answer(text):
                 given["months"] *= 12
             missing = [f.name for f in s.fields if f.key not in given and not f.kind.endswith("?")]
             if missing:
-                if not given:
+                if not given or len(numbers(text)) > len(given) + 1:  # There is more in the question than this sum has room for, so it is another one.
                     continue
                 raise Missing(", ".join(missing[:-1]) + (" and " if len(missing) > 1 else "") + missing[-1])
             say, rows, how = s.work(**given)

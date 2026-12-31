@@ -10,7 +10,7 @@
   "Value: Price against what the customer’s next best alternative costs them plus what is different about yours, and not against your own cost.",
   "Promise: Promise a date only from stock and capacity that nobody else was promised. Available to promise is what is there plus what is planned, less what is already sold.",
   "Lifetime value: Margin per period divided by the share of customers lost per period, discounted if it takes years. Compare it with what winning one costs; three to one is a common rule of thumb, not a law.",
-  "Concentration: If one customer is more than a quarter of revenue, losing them is a risk to the company, so credit and capacity for them are decisions for the whole company.",
+  "Concentration: If one customer is more than a quarter of revenue, losing them is a risk to the company, so credit and capacity for them are decisions for the whole company. First find out how sure they are: when the contract ends, who decides, how they pay, and what they could replace you with. Then look for the next customers.",
   "Loss review: Ask lost customers, not sales people, why. The two often name different reasons, and price is the comfortable one.",
   "Negotiate: Know your best alternative to a deal before you talk, and theirs. Whoever has the better alternative can wait.",
   "Contract: The order form, general terms and later emails can contradict each other. Say which one goes first. Under the UCC between merchants, added terms can become part of the contract unless they change it materially.",
@@ -22,7 +22,8 @@
   "Forecast accuracy: Hold last quarter’s forecast against what came, by person and by stage. Whoever is always too high by the same share is useful, and whoever swings isn’t.",
   "Ramp: Count the days until somebody new reaches the average of the team. Recorded calls of the best, sorted by situation, shorten it more than another training week.",
   "CRM: Salesforce and others limit calls per day, so read what changed and not everything. Write back only fields that a person would trust, and mark what a machine wrote.",
-  "Advertising: Look at the cost of one more sale and not at the average, since the last money spent brings the least. Clicks aren’t sales. A region or a week without the campaign shows what it really adds."
+  "Advertising: Look at the cost of one more sale and not at the average, since the last money spent brings the least. Clicks aren’t sales. A region or a week without the campaign shows what it really adds.",
+  "Price too high: Ask first: compared with what? A cheaper offer, a budget that is fixed, and a value that they don’t see each need another answer. Take something out before you take the price down, and give no discount without getting something for it, such as volume, a longer term or payment up front."
  ],
  "asked": {
   "Call": "prepare call meeting customer visit open say",
@@ -32,6 +33,8 @@
   "Forecast accuracy": "accurate check quarter",
   "Ramp": "new rep onboard train sales people hire",
   "CRM": "salesforce hubspot api limits sync integrate",
-  "Advertising": "ads campaign media buying marketing roas spend"
+  "Advertising": "ads campaign media buying marketing roas spend",
+  "Price too high": "customer says our price is too high expensive objection",
+  "Concentration": "one customer makes up percent share of our sales revenue depend on single biggest"
  }
 }

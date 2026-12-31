@@ -294,14 +294,24 @@ class Desk:
 
     def talked(self, body, out):
         """What the owner says is context too. It is noted once, by whichever part knew something to it."""
-        if body.get("do", "ask") == "ask" and isinstance(body.get("text"), str) and out and not body.get("into") and not (body.get("context") or {}).get("options"):
+        if body.get("do", "ask") == "ask" and isinstance(body.get("text"), str) and out and not out.get("private") and not body.get("into") and not (body.get("context") or {}).get("options"):
             self.heads.note("owner", body["text"], out.get("kind") != "help")
         return out
 
     def say(self, body):
         """What the spoken words mean. A change is only prepared here, and shown. `confirm` does it."""
+        open_ = (body.get("context") or {}).get("options")
+        if open_ and (word := front.bare(body.get("text"))):  # A yes takes the first of what was offered, and a no takes none.
+            if word in ("yes", "yes please", "yes remember it", "sure", "ok", "okay", "do it", "please do"):
+                body = {**body, "text": "1"}
+            elif word in ("no", "no thanks", "no thank you", "never mind", "nevermind", "cancel", "neither", "none"):
+                both = next((i for i, o in enumerate(open_, 1) if isinstance(o, dict) and o.get("label") == "Keep both"), None)  # "Does it take its place?" No, so both stay.
+                if both is None:
+                    return {"kind": "help", "say": "All right, nothing was kept."}
+                body = {**body, "text": str(both)}
         # The answer to "What is the new count?" completes the change that the question was about.
         asked, meant, context = body.get("into"), None, body.get("context") or {}
+        body = {**body, "text": front.corrected(front.spelled(body.get("text") or ""), context.get("before"))}
         if isinstance(asked, dict) and asked.get("name") in WRITES and isinstance(asked.get("arguments"), dict):
             count = voice.number(voice.clean(str(body.get("text"))[:200]))
             if count is not None:
@@ -309,23 +319,29 @@ class Desk:
         if not meant and not (body.get("context") or {}).get("options") and not body.get("into"):
             meant = memory.heard(self, body.get("text")) or (None if context.get("waiting") else talk.back(self, body.get("text"), (context.get("before") or {}).get("answer")))
         meant = meant or self.ears.meaning(body)
+        if meant.get("say") == "Which one?" and context.get("options"):  # A question that nobody answers doesn't hold up what somebody says next.
+            return self.say({**body, "context": {**context, "options": None}})
+        if meant["kind"] == "solve" and re.match(r"(?i)\s*(?:please )?forget\b", str(body.get("text"))):
+            return {"kind": "help", "say": "I don’t remember anything like that."}
         if meant["kind"] in ("ask", "solve"):  # The records and documents come before any model, and before building something.
-            found = self.asked({"text": meant.get("text") or body.get("text")})
+            found = self.asked({"text": front.referred(self, meant.get("text") or body.get("text"), context.get("before"))})
             if found["records"]:
                 return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
-            if found["question"] and (told := memory.answer(found["facts"])):
+            if found["question"] and (told := memory.answer(found["facts"], self, found["text"])):
                 return {"kind": "answer", "say": told, "text": found["text"]}
             if found["documents"] and not found["documents"][0]["missing"] and (meant["kind"] == "ask" or found["question"]):
                 return {"kind": "answer", "say": found["documents"][0]["quote"], "text": found["text"]}
         if meant["kind"] == "open" and not meant.get("sure") and QUESTION.match(str(body.get("text")).strip()) and (found := self.asked({"text": body["text"]}))["records"]:
             return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
+        if front.asks(str(body.get("text")).strip(), meant):  # It was taken for a window or an order, and is a question.
+            meant = {"kind": "ask", "text": str(body["text"]).strip()}
         if not body.get("into"):
             was, said = meant, str(body.get("text")).strip()
             meant = front.needs(self, said, meant, (body.get("context") or {}).get("before"))
             if meant["kind"] != "industry" and (was["kind"] in ("ask", "solve") or meant is not was):
                 meant = memory.maybe(self, said, meant) or meant
             # The records and papers don't settle it. If it's a question of the trade, one of the experts knows, without a model.
-            if (meant["kind"] in ("agent", "solve") or meant["kind"] == "industry" and not self.industry.hear(said)["code"] or meant["kind"] == "open" and not meant.get("sure")) and (k := experts.knows(said, self.called(said) if self.ready() else (), [str(x).removeprefix(experts.GUEST) for x in (body.get("context") or {}).get("lean") or []][:6])):
+            if (meant["kind"] in ("agent", "solve") or meant["kind"] == "industry" and not self.industry.hear(said)["code"] or meant["kind"] == "open" and not meant.get("sure")) and (k := experts.knows(said, self.called(said) if self.ready() else (), [str(x).removeprefix(experts.GUEST) for x in (body.get("context") or {}).get("lean") or []][:6], bool(meant.get("models")))):
                 field, title, first, rest = k
                 return {"kind": "known", "say": first, "more": rest, "rows": [], "text": said, "room": field if field not in experts.fields() else experts.GUEST + field,
                         "how": f"This is what the trade says about “{title[0].lower() + title[1:] if title[1:2].islower() else title}”. It isn’t from your records or papers."}
@@ -339,7 +355,7 @@ class Desk:
             with self.lock:
                 self.waiting.pop(self.spoken, None)  # A yes is only ever for what was said last.
                 self.spoken = ident
-            meant.update(id=ident, label=business.OPERATIONS[name][2], details=shown, touched=touched, final=business.final(name, exact), back=name not in business.STAYS_DONE)
+            meant.update(sure=bool(open_) and name == "remember", id=ident, label=business.OPERATIONS[name][2], details=shown, touched=touched, final=business.final(name, exact), back=name not in business.STAYS_DONE)
         return meant
 
     def goes_out(self, text):
@@ -356,7 +372,7 @@ class Desk:
         return {k: v for k, v in {**found, **{urlsplit(s["url"]).hostname: s["name"] for s in held["servers"]}}.items() if k and not fence.here(k)}
 
     def asked(self, body):
-        said = ask.everywhere(self.file, lambda text: self.documents.answer({"text": text})["near"], body.get("text"), lambda text: watch.answers(self.bases, text))
+        said = ask.everywhere(self.file, lambda text: self.documents.answer({"text": text})["near"], body.get("text"), lambda text: watch.answers(self.bases, text) if re.search(r"(?i)\b(?:ais?|models?|tokens?|calls?)\b", text) else [a for a in watch.answers(self.bases, text) if a["go"]["table"] != "AI calls"])
         return {**said, "facts": memory.found(self, said["text"])}
 
     def pinned(self, pin):

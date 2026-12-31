@@ -20,6 +20,8 @@ WORK = (
 
 
 def wanted(text):
+    if re.search(r"(?i)\d ?(?:%|percent)|^\W*how (?:do|can|should|would|to)\b.*\ba (?:\w+ )?(?:customer|client)\b", str(text)):  # It brings its own numbers, or asks how it is done.
+        return None
     return next((kind for kind, words in WORK if re.search(rf"(?i)(?<!\w)(?:{words})", str(text))), None)
 
 

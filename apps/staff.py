@@ -217,6 +217,9 @@ class Staff:
         """The days that a question is about, and how they are called."""
         t, monday = self.today(), self.today() - timedelta(self.today().weekday())
         month = next((n for n in range(1, 13) if re.search(rf"\b{date(2000, n, 1):%B}\b".lower() if n != 5 else r"\bin may\b", text)), None)
+        if month and (n := re.search(rf"\b{date(2000, month, 1):%B} (\d{{1,2}})\b(?:,? (\d{{4}}))?".lower(), text)) and not re.search(r"\bweek\b", text):
+            one = date(int(n[2]) if n[2] else t.year + ((month, int(n[1])) < (t.month, t.day)), month, int(n[1]))
+            return one, one, f"on {said(one, t)}"
         start = date(t.year + (t.month == 12), t.month % 12 + 1, 1) if "next month" in text else date(t.year + (month < t.month), month, 1) if month else t.replace(day=1)
         whole = (start, date(start.year + start.month // 12, start.month % 12 + 1, 1) - timedelta(1))
         for words, first, last in (("tomorrow", t + timedelta(1), t + timedelta(1)), ("today", t, t), ("next week", monday + timedelta(7), monday + timedelta(13)), ("this week", monday, monday + timedelta(6)), ("next month", *whole), ("this month", *whole)):
@@ -277,7 +280,7 @@ class Staff:
                 p = named[0]
                 row = next((r for r in self.payroll(db)["rows"] if r["id"] == p["id"]), None)
                 return {"drawer": "payroll", "say": f"{p['name']} earns {money(p['pay'])} {'an hour' if p['paid'] == 'hourly' else 'a year'}.", "rows": self.slip(row, money) if row else [], "how": "Before tax, for the pay period that is paid next."}
-            if re.search(r"\bpay ?(?:roll|days?|checks?|slips?)\b|\bwages\b|\bsalar\w+|\bovertime\b|\bget paid\b", q):
+            if re.search(r"\bpay ?(?:days?|checks?|slips?)\b|\bovertime\b|\bget paid\b|(?:^|\b(?:how (?:much|high)|what|when|show|open|see|run|total|sum|next|our|the)\b[^.?!,]{0,24})\bpay ?roll\b(?! records?)|\b(?:how (?:much|high)|total|sum|what)\b[^.?!,]{0,30}\b(?:wages|salar\w+)\b", q):
                 r = self.payroll(db)
                 over = [x for x in r["rows"] if x["over"] and (not named or x["id"] in {p["id"] for p in named})]
                 if "overtime" in q:

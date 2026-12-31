@@ -17,6 +17,12 @@
   "Records: Medical papers are kept apart from the personnel file. I-9 forms are kept three years after hiring or one year after leaving, whichever is later. Payroll records are kept three years.",
   "Union: The NLRA protects talking about pay and conditions together, also without a union. Managers may not threaten, interrogate, promise or spy.",
   "Turnover: Regretted losses matter more than the total. The first 90 days show hiring and onboarding, later ones show managers and pay.",
-  "WARN: Employers with 100 or more give 60 days’ notice of a plant closing or mass layoff."
- ]
+  "WARN: Employers with 100 or more give 60 days’ notice of a plant closing or mass layoff.",
+  "Ill and dismissed: Nobody should be dismissed for having been ill. In the US the ADA and the FMLA can protect them, and in most of Europe the law does. Look at the real reason, how long it went on, what is written down and whether a change at work would help, treat everybody alike, and let a lawyer look before anything is said.",
+  "Job offer: In most of the US a job can end on any day, so a spoken offer seldom binds an employer to keep somebody. Whoever gave up a job because of it can still have a claim. In much of Europe a spoken contract of employment holds. So put every offer in writing, with pay, start and what it depends on, and take none back without advice."
+ ],
+ "asked": {
+  "Ill and dismissed": "fire fired dismiss terminate let go because he she was sick ill illness",
+  "Job offer": "verbal spoken oral job offer binding withdraw take back offer letter"
+ }
 }

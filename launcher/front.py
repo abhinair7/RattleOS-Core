@@ -12,8 +12,9 @@ import time
 from apps import business, server
 from apps.ask import QUESTION
 
-from . import memory
+from . import ground, memory
 from .bases import ask as engine
+from .earlier import before, corrected, referred, spelled, things  # noqa: F401
 
 READS = [name for name, op in business.OPERATIONS.items() if not op[1]]
 ORDERS = re.compile(r"(?:please |can you |could you )?(?:(?:do not|don['’]?t|never|no|cancel|stop|wait|halt|undo|forget)\b|(?:ship|mark|new|add|set|restart|resume|record|move|turn|put|book|pay|close|open|start|switch|change|delete|remove|take|show)\b)", re.I)
@@ -27,18 +28,13 @@ SHOWN = {
 }
 UNITS = {"minutes": "min", "minutes_lost": "min lost", "each": "min each"}
 BUY = re.compile(r"\b(?:buy|reorder|purchas\w*|order (?:next|now|this|soon)|run(?:ning)? out|short of)\b", re.I)
+AGAIN = re.compile(r"(?i)\b(?:every (?:day|morning|evening|night|week|month|quarter|year|hour|shift|time|monday|tuesday|wednesday|thursday|friday)|each (?:day|week|month|time|morning|shift)|daily|weekly|monthly|nightly|whenever|always|constantly|regularly|keeps?|automat\w*|build|workflow|agent|(?:chat)?bot|app|program|script|dashboard|tool)\b")
+ONCE = re.compile(r"(?i)(?:please |can you |could you |just |now )*(?:who|what|whats|when|where|why|how|which|is|are|was|were|do|does|did|can|could|may|should|would|will|give|tell|explain|write|draft|translate|summari[sz]e|sum|show|find|list|compare|calculate|say|help|i think|i feel)\b")  # A question, or something to do once.
 LONG = 5  # Fewer words than this, and an order that wasn't understood is better repeated.
 WORDS = {"ok": 0, "warn": 1, "bad": 2}
 
 
-FOLLOWS = re.compile(r"\s*(?:and\b|but\b|also\b|why(?: is that| not)?\b.{0,24}$|what about\b|how about\b|which (?:one|of)\b|(?:what|who|when|how|is|are|does|do|can)\b.{0,40}\b(?:it|that|this|they|them|those|these)\b)", re.I)
-
-
-def before(said):
-    """What was asked and answered just before, if the page sent it in a form that makes sense."""
-    said = said if isinstance(said, dict) else {}
-    ask_, answer = said.get("ask"), said.get("answer")
-    return (ask_[:4000], answer[:1500]) if isinstance(ask_, str) and isinstance(answer, str) and ask_.strip() else None
+FOLLOWS = re.compile(r"\s*(?:and\b|but\b|also\b|why(?: is that| not)?\b.{0,24}$|(?:no|nope|really|wrong|that['’]?s (?:wrong|not right)|are you sure|i don['’]?t think)\b|what about\b|how about\b|which (?:one|of)\b|(?:what|who|when|how|is|are|does|do|can)\b.{0,40}\b(?:it|that|this|they|them|those|these)\b)", re.I)
 
 
 def whole(text, said):
@@ -50,6 +46,8 @@ def whole(text, said):
 def needs(desk, text, meant, said=None):
     """What a sentence needs when the records and the documents don't settle it. What was understood already stays as it is.
     `said` is what was asked and answered just before."""
+    if meant.get("say") in ("Try again.", "Could you repeat one command?") and len(text.split()) >= 4:
+        meant = {"kind": "ask", "text": text}
     unclear = meant["kind"] == "stop" and meant.get("say") == "No change." or meant["kind"] == "more" and meant.get("field") == "text"
     if meant["kind"] not in ("ask", "solve") and not (unclear and len(text.split()) >= LONG and not ORDERS.match(text.strip())):
         return meant
@@ -58,14 +56,20 @@ def needs(desk, text, meant, said=None):
     full = whole(text, said)
     way = engine("front", {"text": full, "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": (known := things(desk, full))[1]})
     if way["way"] == "build" and full == text:
-        return {"kind": "solve", "say": "Opening the Builder.", "text": text}
-    return {"kind": "agent", "say": "This takes reading. An agent can do it.", "text": text, **plan(desk, full, way["reads"], known[0])}
+        once = text.endswith("?") or ONCE.match(text) or known[0]
+        if not once or AGAIN.search(text) and (not text.endswith("?") or re.search(r"(?i)\b(?:build|automat\w*|set up|create|make)\b", text)):  # It comes back, or they ask for something to be built. Anything else wants an answer.
+            return {"kind": "solve", "say": "Opening the Builder.", "text": text}
+        way = engine("front", {"text": f"check {text}", "reads": [{"name": n, "about": business.OPERATIONS[n][3]} for n in READS], "named": known[1]})
+    return {"kind": "agent", "say": "This takes reading. An agent can do it.", "text": text, **plan(desk, full, way.get("reads") or [], known[0])}
 
 
-def things(desk, text):
-    """The records that the sentence calls by name, as they are written there, and what each is. "The lathe" is Lathe 3 if there is one lathe."""
-    found = desk.called(text)
-    return [name for f in found for name in f["names"]], list(dict.fromkeys(f["kind"] for f in found))
+def bare(text):
+    return re.sub(r"[^a-z ]", "", str(text).lower()).strip()
+
+
+def asks(text, meant):
+    """Whether a whole question was taken for a window to open, or for an order that nobody understood."""
+    return meant["kind"] in ("open", "more") and not meant.get("sure") and len(text.split()) >= 6 and text.endswith("?") and not re.search(r"(?i)\b(?:ais?|assistants?|agents?|mello|bots?|models?)\b", text)
 
 
 def due(desk):
@@ -140,8 +144,13 @@ def plan(desk, text, reads, about=(), veil=False):
         "reads": [{"name": n, "label": SHOWN[n][1] if n in SHOWN else business.OPERATIONS[n][2]} for n in reads if n in allowed], "about": list(about), "facts": [*(due(desk) if BUY.search(text) and not about and not veil and "materials" in allowed else []), *facts(desk, [n for n in reads if n in allowed], about, veil)],
         "kept": [business.OPERATIONS[n][2] for n in reads if n not in allowed],
         "documents": [{"id": i, "name": n} for i, n in readable.items()], "case": case["name"], "models": [{"id": m["id"], "label": m["label"]} for m in here],
-        "stopped": desk.halted(),
+        "stopped": desk.halted(), "near": [] if veil else near(desk, text, about, allowed),
     }
+
+
+def near(desk, text, about, may):
+    """What the records say that comes closest, in whole sentences, for whoever has no model."""
+    return ground.fitting(ground.lines(desk.file), text, set(may), about)[:3]
 
 
 def spawn(desk, body):
@@ -161,9 +170,10 @@ def spawn(desk, body):
         raise ValueError("No model answers on this computer. Start one, or pick one in Connections.")
     remote = next((m["remote"] for m in all_ if m["id"] == picked), True)
     veil = desk.veiled(remote)
-    ready = plan(desk, full, said["reads"], known[0], veil)
+    ready = plan(desk, full, said.get("reads") or [], known[0], veil)
     earlier = earlier and (f"Asked just before: {earlier[0]}\n" + ("" if veil else f"The answer was: {earlier[1]}\n") + f"\nNow: {text}")  # The answer may rest on records that stay here.
     without = body.get("without") or []
+    away = set(without) if isinstance(without, list) else set()
     if not isinstance(without, list):
         raise ValueError("Say what it may not read as a list.")
     case = agents.suggest(text)["cases"][0]
@@ -177,6 +187,13 @@ def spawn(desk, body):
     # A model on this computer reads slowly. What the facts already hold isn't offered to it a second time.
     held = set() if remote else {f["name"] for f in found}
     records = [r["name"] for r in ready["reads"] if r["name"] not in without and r["name"] not in held]
+    if not veil and not remote:  # What the company's records come to, worked out here, and its papers. The model has only to pick and to say.
+        ops = (set(READS) if body.get("whole") is True and not private else reach) & desk.allowed() - away
+        sheets = set(desk.documents.readable("assistant", False)) - away if papers or body.get("whole") is True else set()
+        said = memory.told(desk, full, False, 6, True)[0] if "facts" not in away else ""
+        rules, facts, near_, ours, writes = ground.job(desk, text, full, known[0], ops, sheets, private, said)
+        return desk.agents.start({**settings, "steps": 0, "max_tokens": 700, "temperature": 0, "ask": ground.clocks(text if full == text else earlier), "rules": rules, "model": picked, "facts": facts or " ", "others": [] if body.get("model") else [m["id"] for m in here[1:]],
+                                  "records": [], "documents": [], "ground": {"near": near_, "ours": ours, "writes": writes, "else": ground.general(desk, text) if ours and not known[0] and not private and not ground.HOUSE.search(text) else None}})
     return desk.agents.start({
         **settings, "ask": text if full == text else earlier, "rules": f"{brief or case['rules']}\n{works(desk, records)}", "model": picked, "veil": veil,
         "facts": "\n\n".join(filter(None, [private, told(found, ready["about"], desk.ready()["currency"]), "" if "facts" in without else memory.told(desk, full, veil or remote, 6)[0]])), "others": [] if body.get("model") else [m["id"] for m in here[1:]],
@@ -203,7 +220,7 @@ def works(desk, more=True):
 def view(desk, health):
     """One line for each part, with what its test found just now. The worst finding of a part is the one that is told."""
     if not desk.ready():
-        return {"parts": []}
+        return {"first": None, "parts": []}
     seen = health.view()
     by = {c["name"]: c for c in seen["checks"]}
 
@@ -227,5 +244,7 @@ def view(desk, health):
     # No approval tokens, task descriptions or client data on the unattended home screen.
     pending = desk.tower.waiting(reconcile=False)
     unsure = sum(item["deed"] == "unsure" for item in pending)
-    return {"parts": parts, "checked": seen["checked"],
+    from . import office, unusual
+
+    return {"first": unusual.first(office.reader(desk)), "parts": parts, "checked": seen["checked"],
             "attention": {"uncertain": unsure, "decisions": len(pending) - unsure, "stopped": desk.halted()}}

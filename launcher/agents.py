@@ -20,7 +20,7 @@ import urllib.request
 from apps.business import OPERATIONS
 from infra.decoys import STOP
 
-from . import builder, front
+from . import builder, front, ground
 from .bases import ENGINE, ask as engine
 from .connections import APPS
 from .meter import here
@@ -289,7 +289,7 @@ class Agents:
         if facts and chosen["remote"] and (names := self.desk.names(facts)):
             raise ValueError(f"What the records say about this names {names[0]}, which stays on this computer. Use a model here.")
         holds = bool(self.desk.carried(body, chosen["remote"], text, rules)) or bool(facts)
-        job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}\n\nWhat the records say:\n{facts}" if facts else text.strip(), "rules": f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
+        job = {"name": "Agent", "subject": APPS[APP], "ask": f"{text.strip()}\n\nWhat the records say:\n{facts}" if facts else text.strip(), "rules": rules.strip() if body.get("ground") else f"{BASE.format(company=company['name'])}\n{rules.strip()}", "approve": "changes",
                "limits": {"steps": between(body, "steps", 0, 40), "seconds": between(body, "seconds", 30, 3600), "context": between(body, "context", 2048, 262_144)}, "model": {"model": chosen["id"], **self.model(chosen, body)}}
         job["bases"] = self.tables(body.get("tables") or {})
         if body.get("hosts"):
@@ -330,6 +330,7 @@ class Agents:
             self.same, self.why = same, None
             job["history"], job["holds"] = list(self.turns), holds
             job["records"], job["others"] = sorted(set(records)), [m for m in self.models() if m["id"] in others and not m["remote"]]
+            job["ground"] = body.get("ground") if isinstance(body.get("ground"), dict) else None
             run = self.run = {"check": check, "reads": job["records"], "id": secrets.token_hex(8), "ask": text.strip(), "model": chosen["label"], "busy": True, "steps": [], "waiting": None, "answer": "", "sources": [], "began": time.time(), "follows": follows}
         threading.Thread(target=self.work, args=(job, run, body, chosen, sorted(wanted)), daemon=True).start()
         return {"run": run}
@@ -444,13 +445,15 @@ class Agents:
                 # A tool skips the wait only if it said that it reads when a person allowed it. The gate hides it once it says anything else.
                 reading = self.desk.links.reading()
                 job["servers"] = [*job.get("servers", []), *({"id": ident, "name": self.desk.named(ident), "words": words, **reading[ident]} for ident, words in self.desk.links.config(APP, talk).items())]
-            silent = []
+            silent, basis = [], job.pop("ground", None)
             for one in [chosen, *others]:
                 run["model"] = one["label"]
                 if silent:
                     run.update(answer="", failed=False)
                     run["steps"].append({"id": "", "label": f"{both(silent)} didn’t answer, so {one['label']} does it.", "state": "note"})
                 if self.attempt(one, job, run, body, wanted, turn) or self.why:
+                    if basis and not self.why and not run.get("failed"):
+                        self.stands(one, job, run, body, wanted, turn, basis)
                     break
                 silent.append(one["label"])
             else:
@@ -482,6 +485,41 @@ class Agents:
                 run.update(busy=False, queued=False, waiting=None, took=time.time() - run["began"])
             run["end"] = "stopped" if self.why else "failed" if run.get("failed") else self.desk.tower.proof(run)
             self.desk.tower.over(kept, run["end"])
+
+    def owes(self, text):
+        """Which customers and suppliers a sentence names, as (kind, name)."""
+        return [(c["kind"], c["names"][0]) for c in self.desk.called(text) if c["kind"] in ("customer", "supplier")]
+
+    def stands(self, one, job, run, body, wanted, turn, basis):
+        """Hold an answer against what it was given. Its sums are worked out again here, and a wrong one, or a figure that stands on nothing, sends
+        it back once. After that the person gets the records in its place."""
+        asked, run["near"], run["trade"] = job["ask"], basis["near"], not basis["ours"]
+        for last in (False, True):
+            work, said = ground.parted(run["answer"])
+            work, right, wrong = ground.sums(work)
+            said, more, also = ground.sums(said)
+            odd = [x for x in ground.loose(run.get("unseen"), " ".join([asked, job["rules"], *(f"{x:.4f}" for x in right + more)])) if x in said] + ground.weekdays(said)
+            wrong_way = ground.turned(said, self.owes) if basis["ours"] else []
+            odd += wrong_way
+            run.update(answer=said, working=work, unseen=odd)
+            again = "Working, with its sums corrected, so use it as it stands:\n" + work if wrong and not last else \
+                f"An earlier answer said {wrong_way[0]}. That is the wrong way round: this is a customer, who owes the company." if wrong_way else f"An earlier answer used {', '.join(odd)}, which stands nowhere above. Use only figures from above, write down each calculation, or say that you don't have it." if odd and basis["ours"] else ""
+            if not again:
+                break
+            if last:
+                run.update(answer="I’m not sure enough of the figures to say it. This is what the records hold:\n" + "\n".join(basis["near"][:3]), unseen=[])
+                break
+            job["ask"] = f"{asked}\n\n{again}"
+            if not self.attempt(one, job, run, body, wanted, turn) or self.why or run.get("failed"):
+                return
+        if basis.get("else") and ground.SILENT.search(run["answer"]):  # Nothing here settles it, so it is asked as a question of the trade, and says so.
+            job["ask"], job["rules"], job["facts"] = asked, *basis["else"]
+            if not self.attempt(one, job, run, body, wanted, turn) or self.why or run.get("failed"):
+                return
+            work, said = ground.parted(run["answer"])
+            run.update(answer="Your papers and records say nothing about it. In general: " + said, working=work, unseen=[], trade=True)
+        with self.lock:
+            self.turns = [*self.turns[:-2], {"role": "user", "text": asked}, {"role": "assistant", "text": run["answer"]}]
 
     def once(self, job, run, wanted, turn):
         """The engine works on the job until it has an answer or gives up."""

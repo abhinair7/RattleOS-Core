@@ -1,6 +1,6 @@
 """The front door for colleagues: a small server of its own, so that their browser can reach their Mello and nothing else.
 
-The owner's page talks to another server at another address. Here there are eight requests and five files. A colleague says their name, and the
+The owner's page talks to another server at another address. Here there are eight requests and six files. A colleague says their name, and the
 owner lets them in if both see the same number. Or the owner gives them a link that works once, for fifteen minutes. The browser then holds a key, which is sent in a header and never as a cookie, since a cookie goes to every
 program on the same computer. Only a digest of the key is kept here. It listens on this computer only.
 """
@@ -19,7 +19,7 @@ from .people import People, offer, usual
 
 HERE, PAGE = Path(__file__).parent, Path(__file__).parent / "page"
 SCRIPT = "text/javascript"
-FILES = {"/": (HERE / "person/person.html", "text/html; charset=utf-8"), "/person.js": (HERE / "person/person.js", SCRIPT), "/light.js": (PAGE / "light.js", SCRIPT), "/pace.js": (PAGE / "pace.js", SCRIPT), "/ears.js": (HERE / "ears.js", SCRIPT)}
+FILES = {"/": (HERE / "person/person.html", "text/html; charset=utf-8"), "/person.js": (HERE / "person/person.js", SCRIPT), "/light.js": (PAGE / "light.js", SCRIPT), "/reply.js": (PAGE / "reply.js", SCRIPT), "/pace.js": (PAGE / "pace.js", SCRIPT), "/ears.js": (HERE / "ears.js", SCRIPT)}
 ASKS = ("/in", "/knock", "/start", "/settle", "/ask", "/do", "/voice", "/out")
 SOON, DAYS, MOST, SMALL, SOUND = 900, 30 * 86400, 1000, 20_000, 1_000_000
 KNOCKS = 5  # Who may stand at the door at the same time.
@@ -118,6 +118,8 @@ class Door:
             if body.get("yes") is not True:
                 said = {"say": f"{one['name']} has their own Mello already.", "more": "They see what they saw before."} if known and not body.get("role") else offer(one["name"], role, staff)
                 return {"name": one["name"], "number": one["number"], "role": role, "say": said["say"], "more": said["more"], "ready": "act" in said or bool(known)}
+            if str(body.get("number")).strip() != str(one["number"]):  # A yes alone could have been meant for something else.
+                raise ValueError("That isn’t the number on their screen. Nobody was let in.")
             if not known or body.get("role"):
                 if not usual(role):
                     raise ValueError(f"What does {one['name'].split()[0]} do here?")

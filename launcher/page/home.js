@@ -37,11 +37,11 @@ function home() {
 let hailed = null; const hail = () => { if (hailed === null) { const day_ = new Date().toDateString(), hour = new Date().getHours(); hailed = localStorage.getItem('met') === day_ ? '' : `Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}. `; localStorage.setItem('met', day_); } return hailed; };
 async function index() {
   let d, post; try { [d, post] = await Promise.all([api('/api/desk/front'), api('/api/desk/mail', {}).then(p => p.letters.length, () => 0)]); } catch { return; }
-  const open_ = d.parts.filter(p => p.state !== 'ok'), first = S.summary?.needs?.[0], list = !first && pins.all.find(p => p.list && !p.gone), news = first ? problem(null, first) : list && { head: list.text, go: () => tell(list.question) };
+  const open_ = d.parts.filter(p => p.state !== 'ok'), grave = open_.find(p => p.state === 'bad'), first = S.summary?.needs?.[0], odd = !grave && d.first, list = !first && pins.all.find(p => p.list && !p.gone), news = grave ? { head: grave.said.replace(/[.]?$/, '. Shall I show it?'), go: () => launch(grave.app, grave.go || undefined) } : odd ? { head: `${odd.head} ${odd.so}`, go: () => tell(odd.ask) } : first ? problem(null, first) : list && { head: list.text, go: () => tell(list.question) };
   // The day in a sentence, before anything else.
-  const blank = document.body.dataset.blank = !news && !['machines', 'products', 'customers', 'orders'].some(k => S[k]?.length) && !pins.all.length; talk.today.hidden = office.open; document.body.classList.toggle('told', !!news || blank); if (blank && !here()) need.placeholder = 'Such as supply chain'; else if (need.placeholder === 'Such as supply chain') need.placeholder = 'Ask anything';
-  // One sentence is enough. It opens what it speaks of.
-  const head = blank ? FIRST : news ? hail() + news.head : hail().trim() || 'Nothing needs you.';
+  const blank = document.body.dataset.blank = !news && !['machines', 'products', 'customers', 'orders'].some(k => S[k]?.length) && !pins.all.length; talk.today.hidden = office.open; talk.offer = grave ? news.go : odd ? odd.ask : null; document.body.classList.toggle('told', !!news || blank); if (blank && !here()) need.placeholder = 'Such as supply chain'; else if (need.placeholder === 'Such as supply chain') need.placeholder = 'Ask anything';
+  // One sentence is enough. Something wrong with the system itself comes before everything else.
+  const head = blank ? FIRST : news ? `${hail()}${news.head}${odd ? ` ${odd.offer}` : ''}` : hail().trim() || 'Nothing needs you.';
   if (talk.today.dataset.said !== head) { talk.today.dataset.said = head; talk.today.replaceChildren(h('h1', {}, news ? h('button', { type: 'button', onclick: news.go || (() => launch('overview')) }, head) : head)); under(); }
   // Whatever else needs somebody is a point of gold around the light. Its words come when somebody looks closer.
   talk.around.replaceChildren(...post ? [h('button', { type: 'button', onclick: () => tell('Which emails need me?') }, h('b', {}, many(post, 'email')), h('span', {}, 'Each with an answer, where I have one'))] : [], ...(S.summary?.needs || []).slice(1, post ? 6 : 7).map(n => { const p = problem(null, n); return h('button', { type: 'button', onclick: () => launch('overview', { need: n }) }, h('b', {}, p.title), h('span', {}, p.sum)); }));
@@ -117,26 +117,52 @@ const nameIt = () => sheet({ el: $('world') }, 'What is your company called?', [
 /* One thing that was said, and what came of it */
 function turn(title, aloud_) {
   need.value = ''; need.placeholder = 'Ask anything'; talk.at = -1; under(); document.body.classList.add('talking');
-  const text = title, out = h('div', { class: 'out' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); inSight(root); }, told = words => { if (aloud_) speak(words); };
+  const text = title, out = h('div', { class: 'out' }), say = h('div', { class: 'say' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), say, out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); inSight(root); }, told = words => {
+    if (!aloud_) return; if (!alone()) return speak(words);  // What is on the screen is what is said, and then it listens, so that a yes needs no hand.
+    speak(gist(out, text) || words).then(() => { if (!alone() || !spoken.on || hear.on || hear.why || document.hidden || talk.turns.lastElementChild !== root) return; need.placeholder = LISTENS; mood('listen'); listen({ answer: true, more: true }); });
+  };
+  if (alone()) mood('think'); new MutationObserver(() => reply(say, gist(out, text), alone() && !hear.on)).observe(out, { childList: true, subtree: true, characterData: true });
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
+}
+/* At the front there is the light, one message and the field. Nobody has to choose: Mello says what it would do, and a word is enough. The tables, the
+   reasons and everything that can be set lie behind it, in Rattle OS, which is for whoever looks after it. "Show me" brings those of one answer. */
+const alone = () => !office.open && !here(); const LISTENS = 'I’m listening';
+const OFFERS = { 'Name your company': 'Do you want to give your company its name?', 'Start my own company with it': 'Shall I start your own company with it?', 'Keep looking for me': 'Shall I keep looking?', 'Choose a file': '', 'Another list': '', 'Enter them': 'Do you have them at hand?' };
+const offered = out => [...out.querySelectorAll('.ends .main')].find(b => !b.closest('form')), wouldDo = b => b ? OFFERS[b.textContent] ?? `Shall I ${b.textContent[0].toLowerCase()}${b.textContent.slice(1)}?` : '';
+function gist(out, asked_) {
+  const text = x => { const c = x.cloneNode(true); c.querySelectorAll('button').forEach(b => b.remove()); return c.textContent.trim(); }, only = [...out.querySelectorAll('.said-only')], all = only.length ? only : [...out.children].filter(x => x.matches('h1,p:not(.dim),.verdict'));
+  const parts = all.map(text).filter(Boolean), names = /\b(?:which|who|whom|list|what are|all)\b/i.test(asked_) ? [...out.querySelectorAll(':scope>table tr')].map(r => r.cells[0]?.textContent.trim()).filter(Boolean) : [];
+  let words = parts.reduce((so, p, i) => !so || only.length || i === 1 || so.length + p.length < 400 ? `${so} ${p}`.trim() : so, ''); if (!words) return '';
+  if (names.length && !names.some(n => words.includes(n))) words += ` ${list3(names.length > 5 ? [...names.slice(0, 4), `${names.length - 4} more`] : names)}.`;
+  const next = /\?$/.test(words) ? '' : wouldDo(offered(out)); return next ? `${words} ${next}` : words;
+}
+// A word stands for what Mello offered. What is asked for a change of the records goes its own way, with the change that was shown.
+function pressed(text) {
+  const root = talk.turns.lastElementChild, out = root?.querySelector('.out'), t = plainly(text); if (!root && (SHOW.test(t) || NO.test(t) || YES.test(t) && !talk.offer)) { const { show } = turn(text); show(h('p', {}, SHOW.test(t) ? 'What would you like to see?' : 'There is nothing to decide right now.')); return true; } if (!out || !t || talk.pending || talk.options || talk.into || talk.crew) return false;
+  if (SHOW.test(t)) { root.classList.add('whole'); if (/how/.test(t)) out.querySelectorAll('details').forEach(d => { d.open = true; }); need.value = ''; inSight(root); return true; }
+  const all = [...out.querySelectorAll('button')].filter(b => !b.disabled && b.type === 'button'), main = offered(out), one = all.find(b => plainly(b.textContent) === t) || YES.test(t) && wouldDo(main) && main || NO.test(t) && all.find(b => /^No\b/.test(b.textContent));
+  if (one) { need.value = ''; under(); root.querySelector('h2').textContent = text; one.click(); return true; }
+  if (NO.test(t) && wouldDo(main)) { const { show } = turn(text); show(h('p', {}, 'All right.')); return true; } return false;
 }
 // The end of an answer is shown, unless that would cut off its beginning.
 const inSight = root => root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' });
 async function tell(text, aloud_) {
   const address = addressIn(text); if (address || wantsBase(text)) return theirs(address ? { address } : {}); // Before it is written down anywhere, because a password can be in it.
+  if (alone() && pressed(text)) return; if (alone() && talk.offer && !talk.turns.children.length && YES.test(plainly(text))) { if (typeof talk.offer === 'function') { need.value = ''; return talk.offer(); } text = talk.offer; }
   if (isWork(text)) try { return await firstDay(text, aloud_); } catch { talk.turns.lastChild?.remove(); /* It was something else. */ }
   talk.last = text; const { root, show, told } = turn(text, aloud_);
   if (wantsIn(text)) return show(h('h1', {}, 'Choose the file, and I’ll read it.'), h('p', {}, 'Excel or CSV. You can also drop it anywhere here, or paste the rows. Nothing is kept before you say so.'), h('div', { class: 'ends' }, button('Choose a file', chooseList, 'main')));
   try {
     if (/^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text)) { const last = undoable; undoable = []; if (!last.length) return show(h('p', {}, 'There is nothing to take back.')); await takeBack(last); return show(h('p', {}, 'Taken back.')); }
     const to = !talk.pending && !talk.into && roomNamed(text); if (to) { await walk(to.id); return show(h('p', {}, to.id ? `This is ${to.name}.` : 'Back at the front desk.')); }
-    if (talk.crew) { if (!/^(stop|cancel|never ?mind|forget it)[.!]?$/i.test(text)) return await crewed({ text: talk.crew.text, given: { ...talk.crew.given, [talk.crew.ask.id]: text } }, show, told); talk.crew = null; return show(h('p', {}, 'All right. Nothing was started.')); }
-    const free = !talk.pending && !talk.into, me = here(), own = me && free && small(text, me); if (own) { show(h('h1', {}, own)); return told(own); }
+    if (talk.crew) { const t = plainly(text); if (REST.test(t)) return await crewed({ text: talk.crew.text, given: talk.crew.given, rest: true }, show, told); if (YES.test(t)) text = talk.crew.ask.usual; if (!/^(stop|cancel|never ?mind|forget it)[.!]?$/i.test(text)) return await crewed({ text: talk.crew.text, given: { ...talk.crew.given, [talk.crew.ask.id]: text } }, show, told); talk.crew = null; return show(h('p', {}, 'All right. Nothing was started.')); }
+    const t = plainly(text), chosen = talk.options && (YES.test(t) || NO.test(t) || /^(?:the )?(?:\d|first|second|third|last)(?: one)?$/.test(t) || talk.options.some(o => plainly(o.label) === t));  // A word that answers the question on the screen isn't a new one.
+    const free = !talk.pending && !talk.into && !chosen, me = here(), own = me && free && small(text, me); if (own) { show(h('h1', {}, own)); return told(own); }
     // Hestipuff's answers about people are never passed on to another colleague.
     const staff = free && await api('/api/desk/office', { do: 'ask', text, room: at_(), job: talk.job, before: talk.before?.answer }).catch(() => null);
     if (staff?.crew) { return crewShown(staff.crew, show, told); }
     if (staff?.enter) { talk.with = staff.room; paintOffice(); show(h('h1', { class: 'long' }, staff.say)); credit(root, [staff.room]); return told(staff.say); }
-    if (staff?.say) return spoke(staff, text, show, told, root);
+    if (staff?.say) { talk.options = null; return spoke(staff, text, show, told, root); }
     // Athenclaw says how it would be built before anything is.
     const built = free && !staff?.say && (me?.drawers.some(d => d.id === 'pages:agents') || /\b(agents?|assistant|(chat)?bot|copilot|automation|worker)\b/i.test(text)) && await api('/api/desk/office', { do: 'plan', text, room: at_() }).catch(() => null);
     if (built?.plan) { if (built.plan.steps) talk.job = text; credit(root, [built.room]); show(planned(built.plan)); return told(built.plan.say || `I would start with ${built.plan.name}. ${built.plan.why}`); }
@@ -176,7 +202,7 @@ function crewShown(c, show, told) {
   talk.crew = c.ask ? c : null; const says = all => h('dl', { class: 'round' }, all.flatMap(r => [h('dt', {}, r.who), h('dd', {}, r.says, r.so && h('b', {}, ` ${r.so}`))]));
   // The one that people talk to says the first thing. What the others said to each other lies behind it.
   const [first, ...rest] = c.rounds, behind = all => all.length > 0 && h('details', {}, h('summary', {}, `${list3([...new Set(all.map(r => r.who))])} looked at it too`), says(all));
-  if (c.ask) { show(h('p', {}, c.say), first && h('p', {}, first.says, ' ', h('b', {}, first.so)), behind(rest), h('h1', {}, c.ask.asks), h('div', { class: 'ends' }, c.ask.ways.map(w => button(w, () => tell(w), '')), button('Decide the rest for me', oops(() => crewed({ text: c.text, given: c.given, rest: true }, show, told)), 'plain')), h('p', { class: 'dim' }, c.ask.left === 1 ? 'This is the last question.' : `${c.ask.left} questions at most, and then there is a plan.`)); need.focus(); return told(c.ask.asks); }
+  if (c.ask) { show(h('p', { class: 'said-only' }, `${Object.keys(c.given || {}).length ? '' : 'A few questions first, one at a time. '}${c.ask.asks} ${c.ask.ways.length > 1 ? `I would say: ${c.ask.usual[0].toLowerCase()}${c.ask.usual.slice(1)}. Yes, or tell me yours.` : ''}`), h('p', {}, c.say), first && h('p', {}, first.says, ' ', h('b', {}, first.so)), behind(rest), h('h1', {}, c.ask.asks), h('div', { class: 'ends' }, c.ask.ways.map(w => button(w, () => tell(w), '')), button('Decide the rest for me', oops(() => crewed({ text: c.text, given: c.given, rest: true }, show, told)), 'plain')), h('p', { class: 'dim' }, c.ask.left === 1 ? 'This is the last question.' : `${c.ask.left} questions at most, and then there is a plan.`)); need.focus(); return told(c.ask.asks); }
   const file = () => { const a = h('a', { href: URL.createObjectURL(new Blob([c.brief], { type: 'text/markdown' })), download: `${c.text.slice(0, 60).replace(/[^\w ]/g, '').trim()}.md` }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
   show(h('h1', {}, c.verdict.say), ...c.verdict.against.map(t => h('p', {}, t)), h('p', {}, c.verdict.lasts), h('details', {}, h('summary', {}, 'Where they disagreed'), says(c.instincts)),
     c.money && h('p', {}, `It brings about ${c.money.month} a month and costs roughly ${c.money.cost} to build, so it is paid back after ${c.money.back}. `, h('span', { class: 'dim' }, `${c.money.how[0].toUpperCase()}${c.money.how.slice(1)}. Data, servers and models cost extra.`)),
@@ -204,9 +230,11 @@ function theirOwn(act) {
 // Somebody stands at the door. Both see the same number, so that nobody comes in under the name of another.
 async function atDoor(id) {
   const act = more => api('/api/desk/people', { do: 'let', id, ...more }); let one = await act({}); const first = one.name.split(' ')[0]; toast(`${first} is at the door.`); const { show, told } = turn(`${one.name} is at the door`);
-  const paint = () => { const role = h('input', { 'aria-label': `What ${first} does here`, placeholder: 'Their work, such as accountant', maxLength: 60, autocomplete: 'off' });
-    show(h('h1', {}, `Do they see the number ${one.number}?`), h('p', {}, `${one.say} ${one.more}`), one.ready ? h('div', { class: 'ends' }, button('Yes, let them in', oops(async () => { await act({ yes: true, role: one.role }); show(h('p', {}, `${first} is in. Their page opened by itself.`)); }), 'main'), button('No', oops(async () => { await act({ yes: false }); show(h('p', {}, `${first} stays outside.`)); }), ''))
-      : h('form', { onsubmit: oops(async e => { e.preventDefault(); one = await act({ role: role.value }); paint(); }) }, role, h('div', { class: 'ends' }, h('button', { class: 'do main' }, 'Go on'), button('No', oops(async () => { await act({ yes: false }); show(h('p', {}, `${first} stays outside.`)); }), '')))); }; paint(); told(`${first} is at the door.`);
+  const no = button('No', oops(async () => { await act({ yes: false }); show(h('p', {}, `${first} stays outside.`)); }), ''), form = (box, go, next) => h('form', { onsubmit: oops(async e => { e.preventDefault(); await go(box.value.trim()); }) }, box, h('div', { class: 'ends' }, h('button', { class: 'do main' }, next), no));
+  const paint = () => {
+    if (!one.ready) return show(h('h1', {}, `${first} is at the door. What do they do here?`), one.say && h('p', {}, `${one.say} ${one.more || ''}`), form(h('input', { 'aria-label': `What ${first} does here`, placeholder: 'Their work, such as accountant', maxLength: 60, autocomplete: 'off', required: true }), async role => { one = await act({ role }); paint(); }, 'Go on'));
+    show(h('h1', {}, `${first} is at the door.`), h('p', {}, `${one.say} ${one.more}`), h('p', {}, 'Ask them for the number on their screen, and type it here.'), form(h('input', { 'aria-label': 'The number on their screen', placeholder: 'Their number', inputMode: 'numeric', maxLength: 8, autocomplete: 'off', required: true }), async number => { await act({ yes: true, role: one.role, number }); show(h('p', {}, `${first} is in. Their page opened by itself.`)); }, 'Let them in'));
+  }; paint(); told(`${first} is at the door.`);
 }
 // What somebody of the staff said, with what they worked out below it, and what can be done with it.
 function spoke(staff, text, show, told, root) {
@@ -216,48 +244,52 @@ function spoke(staff, text, show, told, root) {
 async function answerTo(a, text, show, told) {
   if (a.kind === 'known') return spoke(a, text, show, told, talk.turns.lastChild);
   if (a.kind === 'answer' || a.kind === 'agent') await escort(text, talk.turns.lastChild);
-  if (a.kind === 'answer') { const r = await api('/api/desk/answer', { text: a.text }); talk.before = { ask: text, answer: a.say }; show(replies(r, text)); touching(text, a.say, talk.turns.lastChild); return told(a.say); }
+  if (a.kind === 'answer') { const r = await api('/api/desk/answer', { text: a.text }); talk.before = { ask: text, answer: a.say }; show(h('p', { class: 'said-only' }, a.say), replies(r, text)); touching(text, a.say, talk.turns.lastChild); return told(a.say); }
   if (a.kind === 'do') return proposed(a, show, told);
   if (a.kind === 'agent') return agentHere(a, text, show, told);
   if (a.kind === 'choose' || a.kind === 'more') {
-    const words = a.question || a.say; talk.options = a.options || null; if (a.kind === 'more' && a.then?.kind === 'do') talk.into = { name: a.then.name, arguments: a.then.arguments, field: a.field };
-    show(h('h1', {}, words), a.options && h('div', { class: 'ends' }, a.options.map(o => button(o.label, async () => { talk.options = null; try { await answerTo(o.then.kind === 'do' ? await api('/api/desk/say', { text: '1', context: { options: [{ label: '1', then: o.then }] } }) : o.then, text, show, told); } catch (e) { show(h('p', { class: 'bad' }, e.message)); } }, '')))); return told(words);
+    const words = a.question || a.say; talk.options = a.options || null; talk.before = { ask: text, answer: words };  // So that a yes is a yes to this.
+    if (a.kind === 'more' && a.then?.kind === 'do') talk.into = { name: a.then.name, arguments: a.then.arguments, field: a.field };
+    const open_ = a.options && !/(?:^|[.!?][”"']? )(?:do|does|did|is|are|should|shall|may|can|will)\b[^.!?]*\?$/i.test(words); if (a.options) under();
+    show(open_ && h('p', { class: 'said-only' }, `${words.replace(/[?.:]\s*$/, '')}: ${anyOf(a.options.map(o => o.label))}?`), h('h1', {}, words), a.options && h('div', { class: 'ends' }, a.options.map(o => button(o.label, async () => { talk.options = null; try { await answerTo(o.then.kind === 'do' ? await api('/api/desk/say', { text: '1', context: { options: [{ label: '1', then: o.then }] } }) : o.then, text, show, told); } catch (e) { show(h('p', { class: 'bad' }, e.message)); } }, '')))); return told(words);
   }
   if (a.kind === 'ask') { show(h('p', {}, 'The Assistant looks at it.')); return launch('assistant', a.text || text); }
+  if (a.kind === 'solve' && alone()) { const words = 'I don’t have that yet.'; show(h('h1', {}, words), h('div', { class: 'ends' }, button('Build something for it', () => solveFor(a.text || text), 'main'))); return told(`${words} Shall I build something for it?`); }  // It opens only after a yes.
   if (a.kind === 'solve' || a.kind === 'industry') { show(h('p', {}, a.kind === 'solve' ? 'This is worth building once, so that it runs by itself. The Builder has it.' : 'Where AI pays has it.')); return a.kind === 'solve' ? solveFor(a.text || text) : launch('industry', { text: a.text || text }); }
-  if (a.kind === 'help' || a.kind === 'yes' || a.kind === 'no') return show(h('h1', {}, a.kind === 'help' ? a.say || 'I didn’t get that.' : 'There is nothing to decide right now.'), h('div', { class: 'ends' }, tries().map(t => button(t, () => tell(t), ''))));
+  if (a.kind === 'help' || a.kind === 'yes' || a.kind === 'no') return show(a.kind === 'help' && !a.say && h('p', { class: 'said-only' }, `I didn’t get that. You could ask me: ${tries()[0]}`), h('h1', {}, a.kind === 'help' ? a.say || 'I didn’t get that.' : 'There is nothing to decide right now.'), h('div', { class: 'ends' }, tries().map(t => button(t, () => tell(t), ''))));
   show(h('p', {}, a.kind === 'open' && APPS[a.app] ? `Opening ${APPS[a.app].name}.` : a.say || 'Done.')); return perform(a, text, false);
 }
 // A change is shown whole, and nothing happens before the yes.
 function proposed(a, show, told) {
   if (!a.id) { show(h('h1', {}, a.say)); return told(a.say); }
   talk.pending = a.id; talk.decide = async (yes, show_ = show, told_ = told) => { talk.pending = null; const r = await api('/api/desk/confirm', { id: a.id, yes }); if (yes) { undoable = ways(r.all); await refresh(); } talk.before = null; show(h('p', {}, `${a.label}: ${yes ? 'yes' : 'no'}.`)); show_(h('h1', {}, yes ? r.done : 'Nothing was changed.'), yes && undoable.length > 0 && h('div', { class: 'ends' }, button('Undo', async () => { const last = undoable; undoable = []; await takeBack(last); show_(h('p', {}, 'Taken back.')); }, ''))); told_(yes ? r.done : 'Nothing was changed.'); };
+  if (a.sure) return talk.decide(true);  // It was asked and answered just now, and it can be taken back.
   const tap = yes => async () => { try { await talk.decide(yes); } catch (e) { show(h('p', { class: 'bad' }, e.message)); } need.focus(); };
-  show(h('h1', {}, `${a.label}?`), asked(a.touched, a.details), h('div', { class: 'ends' }, button('Yes, do it', tap(true), 'main'), button('No', tap(false), ''))); told(`${a.label}. Yes or no?`);
+  show(h('p', { class: 'said-only' }, `${a.label}? ${a.details?.length ? `${a.details.length === 1 ? a.details[0][1] : a.details.map(([k, v]) => `${k}: ${v}`).join(', ')}`.replace(/[.]?$/, '. ') : ''}Yes or no?`), h('h1', {}, `${a.label}?`), asked(a.touched, a.details), h('div', { class: 'ends' }, button('Yes, do it', tap(true), 'main'), button('No', tap(false), ''))); told(`${a.label}. Yes or no?`);
 }
 // The facts stand there at once. The agent reads them and what else it may, says what it thinks, and is gone.
 async function agentHere(a, text, show, told) {
   const found = a.facts.map(f => { const sum = v => v == null ? '' : f.unit === 'money' ? money(v) : `${v.toLocaleString()} ${f.unit}`; return h('section', { class: 'found' }, h('p', {}, h('button', { class: 'plain', type: 'button', onclick: () => launch(f.window) }, f.label), h('span', { class: 'dim' }, `${f.of.toLocaleString()}${f.since ? ` since ${day(f.since)}` : ''}`)), h('table', {}, h('tbody', {}, f.most.map(([what, times, much]) => h('tr', {}, h('td', {}, what), h('td', { class: 'num' }, times ? times === 1 ? 'once' : `${times} times` : ''), h('td', { class: 'num' }, sum(much))))))); });
   // What stands out in the records is said at once. Reading more into it can take a model a while.
   const [top] = a.facts, most = top?.most[0], close = !a.about?.length, plain = close ? 'The records don’t answer that directly.' : most && most[1] > 1 && top.of > most[1] ? `${capital(most[0])}, ${most[1]} of ${top.of} times${top.since ? ` since ${day(top.since)}` : ''}.` : null;
-  const facts_ = found.length > 0 && [plain && h('h1', {}, plain), close && h('p', {}, 'This is what they hold that comes closest.'), h('div', { class: 'founds' }, found)], state = h('p', { class: 'dim' }), words = h('div', { class: 'verdict' }), acts = h('div', { class: 'ends' });
+  const near = a.near?.length > 0 && a.near.map((line, i) => h(i ? 'p' : 'h1', {}, line)), facts_ = near || found.length > 0 && [plain && h('h1', {}, plain), close && h('p', {}, 'This is what they hold that comes closest.'), h('div', { class: 'founds' }, found)], state = h('p', { class: 'dim' }), words = h('div', { class: 'verdict' }), limits = h('p'), basis = h('div'), acts = h('div', { class: 'ends' });
   if (a.stopped) return show(facts_, h('p', {}, 'All AI is stopped, so this is what the records say.'), h('div', { class: 'ends' }, button('Let AI work again', () => halt(false), '')));
   if (!a.models.length) {
     // The records come first. Then what a model would add, and which one suits this computer.
     const more = await api('/api/desk/advice').catch(() => null), load = async id => { try { await api('/api/desk/pulls', { name: id }); launch('connections', { at: 'here' }); } catch (e) { toast(e.message, true); } };
-    return show(facts_ || h('h1', {}, 'The records don’t say.'), h('p', {}, found.length ? close ? 'A model could read it for you.' : 'That is what your records say. A model could read more into it.' : 'A model could read your documents and records for this.'), more && advised(more, load), h('div', { class: 'ends' }, button('Build something for it', () => solveFor(text), '')));
+    return show(facts_ || h('h1', {}, 'The records don’t say.'), h('p', {}, near || found.length ? close ? 'A model could read it for you.' : 'That is what your records say. A model could read more into it.' : 'A model could read your documents and records for this.'), more && advised(more, load), h('div', { class: 'ends' }, button('Build something for it', () => solveFor(text), '')));
   }
-  // In a department it reads the records of that department and no others. The gate holds it to that.
-  const at = here() || roomOf(talk.room), team = !at && talk.room, reads = [...a.reads.filter(r => !at || at.reads?.includes(r.name)).map(r => r.label.toLowerCase()), a.documents.length && (!at && !team || at?.drawers.some(d => d.id === 'documents')) && 'your documents'].filter(Boolean); show(facts_, words, state, acts); state.textContent = 'Starting…';
+  // At the front desk it reads all that this person may see, whoever is asked. Inside a department it reads that department's, and the gate holds it to that.
+  const at = here() || roomOf(talk.room), team = !at && talk.room, inside = here(), reads = [...a.reads.filter(r => !inside || inside.reads?.includes(r.name)).map(r => r.label.toLowerCase()), a.documents.length && (!inside || inside.drawers.some(d => d.id === 'documents')) && 'your documents'].filter(Boolean); show(words, limits, state, basis, acts); state.textContent = 'Starting…';
   if (talk.run?.busy) await api('/api/desk/agents', { do: 'stop' });
-  let run; for (let n = 0; ; n++) try { ({ run } = await api('/api/desk/agents', { do: 'spawn', text, before: talk.before, ...(at || team ? { room: at?.id || talk.room } : {}) })); break; } catch (e) { if (n > 20 || !/still working/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); }
+  let run; for (let n = 0; ; n++) try { ({ run } = await api('/api/desk/agents', { do: 'spawn', text, before: talk.before, whole: !here(), ...(at || team ? { room: at?.id || talk.room } : {}) })); break; } catch (e) { if (n > 20 || !/still working/.test(e.message)) throw e; await new Promise(r => setTimeout(r, 200)); }
   const mine = run.id, began = Date.now(); clearInterval(talk.timer); let asking = false;
   const paint = () => {
-    talk.run = run; const passed = Math.round((Date.now() - began) / 1000), open = !run.busy && OPEN_ENDS[run.end]; words.textContent = run.answer || ''; words.classList.toggle('bad', !!run.failed);
-    state.textContent = run.busy ? `${run.answer ? 'Writing' : run.queued ? 'Waiting until the model is free' : reads.length ? `Reading ${list3(reads)}` : 'Thinking'}… ${passed > 3 ? `${passed} s. ` : ''}It can’t change anything.` : [open, `${run.model}, ${Math.round(run.took || passed)} s.`].filter(Boolean).join('. ');
+    talk.run = run; const passed = Math.round((Date.now() - began) / 1000), open = !run.busy && OPEN_ENDS[run.end]; words.textContent = run.busy ? '' : run.answer || ''; words.classList.toggle('bad', !!run.failed); limits.textContent = [open, !run.busy && run.trade && !/^Your papers/.test(run.answer) && 'That is general knowledge of the trade, not from your records'].filter(Boolean).map(t => t.replace(/[.]?$/, '.')).join(' ');
+    state.textContent = run.busy ? `${run.answer ? 'Writing' : run.queued ? 'Waiting until the model is free' : reads.length ? `Reading ${list3(reads)}` : 'Thinking'}… ${passed > 3 ? `${passed} s. ` : ''}It can’t change anything.` : [`${run.model}, ${Math.round(run.took || passed)} s.`].join('. ');
     const key = run.busy ? 'busy' : 'done'; if (acts.dataset.key === key) return; acts.dataset.key = key;
-    acts.replaceChildren(...run.busy ? [button('Stop', () => api('/api/desk/agents', { do: 'stop' }).catch(() => {}), '')] : [button('Build this for good', () => solveFor(text), run.failed ? '' : 'main'), ...(run.failed ? [button('Ask the Assistant', () => launch('assistant', text), '')] : [])]);
-    if (!run.busy) { clearInterval(talk.timer); if (!run.failed) { talk.before = { ask: text, answer: run.answer.slice(0, 1500) }; told(run.answer); } }
+    acts.replaceChildren(...run.busy ? [button('Stop', () => api('/api/desk/agents', { do: 'stop' }).catch(() => {}), '')] : [button('Build this for good', () => solveFor(text), ''), ...(run.failed ? [button('Ask the Assistant', () => launch('assistant', text), '')] : [])]);
+    if (!run.busy) { clearInterval(talk.timer); basis.replaceChildren(...run.working && !run.failed ? [h('details', {}, h('summary', {}, 'How I worked it out'), h('p', {}, run.working))] : []); if (!run.failed) { talk.before = { ask: text, answer: run.answer.slice(0, 1500) }; told(run.answer); } }
   };
   paint(); talk.timer = setInterval(async () => { if (asking) return; asking = true; try { const got = (await api('/api/desk/agents', { do: 'run' })).run; if (!got || got.id !== mine) { clearInterval(talk.timer); state.textContent = 'Another agent took over. Ask again if you still need this.'; } else { const grew = got.answer !== run.answer; run = got; paint(); if (grew) words.scrollIntoView({ block: 'nearest' }); } } catch (e) { state.textContent = e.message; } finally { asking = false; } }, 400);
 }

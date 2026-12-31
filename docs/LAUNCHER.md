@@ -30,7 +30,17 @@ A setup needs this folder. If it moves, `start.sh` says so and stops.
 
 ## The desktop
 
-The launcher opens a desktop at `/` with apps for production, customers, orders, stock and invoices, an assistant and its permissions. It starts with one field that finds apps and records, answers questions and takes a problem to solve. The setup page is one of its windows, at `/setup`.
+The launcher opens at `/` with the light, one message and one field. Behind the words "Rattle OS" in the corner lie the records, the departments, the permissions and the models, for whoever looks after them. The setup page is one of its windows, at `/setup`.
+
+### One message, and a word
+
+- Mello answers in one message, which comes word by word. It says what it would do next, and a word is enough: yes, no, or something else. There are no buttons to choose from (`launcher/page/reply.js`, `gist` and `pressed` in `launcher/page/home.js`). "Show me" brings the rows and how it was worked out.
+- A change of the records still waits for a yes, with its exact values in the message.
+- Whoever is at the door gets in only if somebody types the number on their screen. `launcher/door.py` checks it, so that a yes meant for something else lets nobody in.
+- Colleagues have the same page without the corner. It has no way to Rattle OS, and says who looks after it. What they may not see is refused as before.
+- What Mello speaks of first is what differs from the usual (`launcher/unusual.py`): a customer who fell silent, a machine that stops more than before, somebody late who never was. Each has an exact chance, multiplied by the number of things that were looked at, and above one in ten it isn't mentioned. Then comes what needs somebody, as before. This is counting, and no model is trained for it.
+
+### The records and who changes them
 
 - `apps/business.py` holds every operation. The page calls them for the person at the screen, in two steps: the first says exactly what would happen, and the second does all of it, once, or nothing if the records changed in between. What can't be taken back is shown before the second step. `apps/server.py` offers the same ones over MCP, and only the gate starts it.
 - Records are in `company/company.sqlite` in the folder where setups are kept, which is `~/RattleOS` unless `--home` says otherwise. Back up that file.
@@ -198,6 +208,26 @@ Whatever asks a model goes through one door on this computer (`engine/src/door.r
 | Cost | $1.1703 | $1.1735 (0.3% off) | $1.3014 (11.2% off) |
 
 The other 73 calls ended before the model could say what they took. With six other mixes of calls the meter was off by 1.1% at most, the usual way by 10.3% to 13.3%. The door takes 0.8 ms for a call. What the usual way misses is that tokens read from a cache cost less, and that a stream often brings no `usage` unless it is asked for.
+
+### What an answer stands on
+
+A question first goes to what can be worked out exactly, and only then to a model on this computer, if there is one.
+
+- **Danger first.** `launcher/atonce.py` answers at once and without a model when somebody is hurt, something burns, a password was given away or a supplier's bank account has changed. It pays nobody and changes nothing in bulk, whoever says that it was approved.
+- **Exact answers.** `launcher/exact.py`, `launcher/ground.py` and `launcher/everyday.py` work out what is owed, what can be delivered or built, what is late, and the sums of each trade, in a few thousandths of a second. A colleague gets only what comes from lists that they may see.
+- **A model gets facts, not freedom.** It is given the lines of the records and papers that fit, and the figures of a rule already compared, since a small model takes 3 pm to be before 2 pm. Its sums are worked out again. A figure that stands nowhere sends the answer back once, and after that the person sees the records in its place.
+- **Silence isn't an answer.** If the papers don't settle a question of the trade, Mello says so and answers in general, marked as such. If something about the company isn't there, it says that.
+- **It learns facts, and no weights.** "Refunds above 2,000 dollars need Dana's signature" is known in the next question, after a yes. "No, it's 12" becomes a change of the count that waits for a yes. The model itself is never changed by use.
+
+How good that is, with Qwen 3.5 4B on an M4 with 16 GB. The questions, the answer keys and the marks come from the AI that built this, so it is no independent exam. Each set was new to the program when it was asked, and half right counts as wrong:
+
+| Questions of a working day, never seen before | Right |
+| --- | --- |
+| 44 questions, the release before | 5 |
+| The same 44, after the first round of repairs | 20 |
+| 40 others, after the second round | 21 |
+
+So it is right about half the time on what it has never seen. Most of what it gets wrong are questions of judgment and trade knowledge, where the small model reaches its limit.
 
 ### From a sentence to a change
 

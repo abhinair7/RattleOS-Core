@@ -202,7 +202,7 @@ class Front(unittest.TestCase):
         with mock.patch("launcher.door.time.time", return_value=time.time() + 901):
             self.assertEqual(self.send("/in", {"code": late})[0], 401)
 
-    def test_somebody_without_a_link_is_let_in_after_a_yes(self):
+    def test_somebody_without_a_link_is_let_in_with_their_number(self):
         owner = lambda **body: self.desk.post("/api/desk/people", {"do": "let", **body})  # noqa: E731
         self.assertEqual(self.send("/knock", {"name": "  "})[1]["error"], "What is your name?")
         mine = self.send("/knock", {"name": "Eve Stone"})[1]
@@ -210,9 +210,12 @@ class Front(unittest.TestCase):
         self.assertEqual((len(at), self.send("/knock", {"wait": mine["wait"]})[1]), (1, {"waiting": True}))
         seen = owner(id=at[0])
         self.assertEqual((seen["number"], seen["ready"]), (mine["number"], False))
-        self.assertRaisesRegex(ValueError, "What does Eve do", owner, id=at[0], yes=True)
+        self.assertRaisesRegex(ValueError, "Nobody was let in", owner, id=at[0], yes=True, role="accountant")  # A yes alone could have been meant for something else.
+        self.assertRaisesRegex(ValueError, "Nobody was let in", owner, id=at[0], yes=True, role="accountant", number=str(int(mine["number"]) + 1))
+        self.assertEqual(self.send("/knock", {"wait": mine["wait"]})[1], {"waiting": True})
+        self.assertRaisesRegex(ValueError, "What does Eve do", owner, id=at[0], yes=True, number=mine["number"])
         self.assertIn("Nothing else.", owner(id=at[0], role="accountant")["more"])
-        owner(id=at[0], role="accountant", yes=True)
+        owner(id=at[0], role="accountant", yes=True, number=f" {mine['number']} ")
         key = self.send("/knock", {"wait": mine["wait"]})[1]["key"]
         self.assertEqual(self.send("/ask", {"text": "Which machine stops most often?"}, key)[1]["say"], people.NOT_YOU)
         self.assertEqual((self.send("/knock", {"wait": mine["wait"]})[0], self.desk.changed()["door"]), (401, []))

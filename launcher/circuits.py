@@ -129,7 +129,8 @@ def track(q, t):
     if long:
         drop = COPPER * long / (w * ounces * OZ) * amps
         rows += [("Lost on the way", f"{show(drop, 'V')}, {show(drop * amps, 'W')}")]
-    return f"Make it at least {length(w)} wide.", rows, "IPC-2221, which is careful for tracks near a plane. " + ("" if re.search(r"\binner|internal|outer|external|outside|inside", t) else "I took an outer layer; inside it has to be about 2.6 times as wide.")
+    has = q.take("meter", r"trace|track|wide|width", other=0)
+    return (f"No, it has to be at least {length(w)} wide." if 0 < has < w else f"Yes. {length(w)} would be enough." if has else f"Make it at least {length(w)} wide."), rows, "IPC-2221, which is careful for tracks near a plane. " + ("" if re.search(r"\binner|internal|outer|external|outside|inside", t) else "I took an outer layer; inside it has to be about 2.6 times as wide.")
 
 
 def via(q, t):
@@ -250,11 +251,11 @@ SUMS = (
     ("via", r"\bvias?\b.*(?:current|carry|amps?|(?-i:\bA\b)|many)|(?:current|carry|many).*\bvias?\b", via),
     ("impedance", r"impedance|microstrip|stripline|\b(?:50|75|90|100|120) ?(?:ohms?|Ω).*(?:trace|track|pair|line)|(?:trace|track|pair).*\b(?:50|75|90|100|120) ?(?:ohms?|Ω)", impedance),
     ("edge", r"rise time|(?:trace|track).*(?:transmission line|too long|critical length|terminat)", edge),
-    ("track", r"(?:trace|track|copper).*(?:wide|width|current|carry|amps?|(?-i:\bA\b))|(?:wide|width).*(?:trace|track)", track),
+    ("track", r"(?:trace|track|copper).*(?:wide|width|current|carry|amps?|(?-i:\bA\b))|(?:wide|width|\d ?(?:amps?|(?-i:A))\b).*(?:trace|track)", track),
     ("led", r"\bleds?\b.*(?:resistor|ohm|limit|series)|(?:resistor|limit).*\bleds?\b", led),
     ("crystal", r"crystal|load cap", crystal), ("pullup", r"pull-?\s?ups?|\bi2c\b|\bi²c\b", pullup),
     ("buck", r"\bbuck\b|step.?down|switching regulator", buck), ("linear", r"\bldo\b|linear regulator", linear),
-    ("divider", r"voltage divider|divid\w+ .*\bV\b|resistor divider", divider), ("battery", r"batter\w+.*(?:last|life|long|run)|(?:last|long|run).*batter", battery),
+    ("divider", r"voltage divider|divid\w+ .*\bV\b|resistor divider", divider), ("battery", r"^(?!.*\b(?:how (?:big|large)|what size|which)\b).*batter\w+.*(?:last|life|long|run)|(?:last|long|run).*batter", battery),
     ("filter", r"cut-?\s?off|low.?pass|high.?pass|\brc\b|\blc\b|resonan|time constant|corner frequency", filter_),
 )
 

@@ -16,5 +16,8 @@
   "Supplier score: On time and in full, rejected parts per million, response and total cost. Measure on time against the first confirmed date.",
   "Ethics: Conflicts of interest are disclosed before the bid, and all bidders get the same facts at the same time.",
   "UCC: For goods, a contract needs a quantity in writing at $500 or more. Perfect tender lets a buyer reject goods that don’t conform, but the seller can often cure."
- ]
+ ],
+ "asked": {
+  "Dual sourcing": "one supplier stop stopping whole line second source depend on single supplier"
+ }
 }

@@ -57,7 +57,7 @@ def notes(id_, text, most=4):
 
 
 KNOWHOW = re.compile(r"(?i)^\W*(?:(?:and|so|ok|okay|hi|hello|please|tell me|explain(?: to me)?|i wonder|remind me)\W+)*(?:how\b|what(?:['\u2019]s| is| are| does| do| if| should| makes| counts| goes| \w+ (?:for|do|does|should))\b|when (?:is|are|do|does|should|to|would)\b|why\b|which\b|should\b|is\b|are\b|do (?:we|i|you)\b|does\b|can\b|explain\b|\S+(?: \S+){0,3} or (?:\S+ ?){1,4}\?|\S+(?: \S+){0,2} (?:vs\.?|versus)\b)")
-OURS = re.compile(r"(?i)\b(?:today|yesterday|this (?:week|month|year|morning|quarter)|last (?:week|month|year|night|quarter)|right now|currently|so far)\b|\bhow many (?:\S+ ){1,3}(?:do|did|have|are) (?:we|i|there)\b|\b(?:we|us|our|it)\b.*\b(?:say|promise)s?\b|^which (?:\w+ ){1,2}(?:is|are|has|have|was|were|did)\b|\b(?:order|invoice|purchase|mill|lathe|machine|job) #?\d|^what(?:'s| is| does| do| are) in (?:the|our|my)\b|^what if\b|^(?:is|are) (?:my|our|we|this|it|that|you)\b|^how (?:are|is) (?:we|it|this|safe|secure)\b|^how much money\b|^(?:can|may) i\b|^(?:can|could) you (?!explain|tell)|\bcode for\b")
+OURS = re.compile(r"(?i)\b(?:outstanding|overdue|owe[sd]?|on the shelf|today|yesterday|this (?:week|month|year|morning|quarter)|last (?:week|month|year|night|quarter)|right now|currently|so far)\b|\bhow many (?:\S+ ){1,3}(?:do|did|have|are) (?:we|i|there)\b|\b(?:we|us|our|it)\b.*\b(?:say|promise)s?\b|^which (?:\w+ ){1,2}(?:is|are|has|have|was|were|did)\b|\b(?:order|invoice|purchase|mill|lathe|machine|job) #?\d|^what(?:'s| is| does| do| are) in (?:the|our|my)\b|^what if\b|^(?:is|are) (?:my|our|we|this|it|that|you)\b|^how (?:are|is) (?:we|it|this|safe|secure)\b|^how much money\b|^(?:can|may) i\b|^(?:can|could) you (?!explain|tell)|\bcode for\b")
 
 QUIET = set(words("big large long good best better need needed make making use used using get take put thing things way work many much between happen mean means tell belong go goes give small short right new"))
 
@@ -78,10 +78,10 @@ def every():
     return rows, {w: log(1 + len(rows) / n) for w, n in often.items()}
 
 
-def knows(text, names=(), lean=()):
+def knows(text, names=(), lean=(), strict=False):
     """What somebody of the trade says to a question about how a thing is done: (field, title, first sentence, the rest), or None. It takes a question
     whose words mostly stand in one note, and one of them in its title. `names` are the records that it calls by name: those aren't for a book. `lean` are the fields
-    that the talk is about, which go first where two know it equally well."""
+    that the talk is about, which go first where two know it equally well. `strict` asks for a note with the whole question in it, for when a model is there to answer the rest."""
     said = " ".join(str(text).split())
     if names or len(said) > 300 or not KNOWHOW.match(said) or OURS.search(said):
         return None
@@ -96,6 +96,8 @@ def knows(text, names=(), lean=()):
     rare = any(weight[w] > log(1 + len(rows) / 5) for w in held)  # Stands in four notes at most.
     # One word alone can mean anything, unless it's a rare one and nearly the whole question.
     if worth < .5 * whole or len(held & best[3]) < (1 if len(held) > 1 else 2) and not (rare and held & best[3] and len(asked) == 1):
+        return None
+    if strict and sum(weight.get(w, most) for w in asked - best[2]) > .25 * whole or re.search(r"(?i)\b(?:are|do|did|can|could|will) you\b", said):
         return None
     title, note = best[1].split(": ", 1)
     first, *rest = re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", note)

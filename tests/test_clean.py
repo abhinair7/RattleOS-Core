@@ -141,18 +141,22 @@ class CleanTests(unittest.TestCase):
     def test_what_is_found_reaches_a_person(self):
         """Within minutes, before the next copy, and only for files that have copies of their own."""
         from launcher.care import Care
+        from launcher.heads import Heads
         from launcher import bases
         home = self.file.parent
         business.run(self.file, "add_customer", {"name": "Ada"})
         with closing(sqlite3.connect(home / "documents.sqlite")) as db:
             db.execute("CREATE TABLE changes(id INTEGER PRIMARY KEY, at, who, operation, arguments, result, hash)")
             db.commit()
+        Heads(home).note("owner", "Who owes us money?", True)  # It lies beside the records, and was once compared with their copy.
         care = Care(home, self.file, bases.Bases(home, None))
         care.round(everything=True)
-        self.assertEqual([s["odd"] for s in care.view()["stores"]], [[], []])
+        self.assertEqual([(s["id"], s["odd"]) for s in care.view()["stores"]], [("company", []), ("heads", []), ("documents", [])])
+        care.note("heads", odd=["The file was swapped."])  # What an older version wrote down by mistake isn't told any more.
+        self.assertEqual([s["odd"] for s in care.view()["stores"]], [[], [], []])
         self.straight("UPDATE customers SET email=lock(email)")
         care.round(everything=True)
-        self.assertEqual([bool(s["odd"]) for s in care.view()["stores"]], [True, False])
+        self.assertEqual([bool(s["odd"]) for s in care.view()["stores"]], [True, False, False])
 
     def test_it_is_quick(self):
         began = time.perf_counter()

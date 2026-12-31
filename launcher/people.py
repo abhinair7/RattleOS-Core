@@ -15,7 +15,7 @@ import time
 from types import SimpleNamespace
 
 from apps import ask as records
-from . import experts, formula, known, limits, office, printed, reckon, trouble, work
+from . import experts, formula, ground, known, limits, memory, office, printed, reckon, trouble, unusual, work
 from .ontology import THINGS
 from .pointing import KINDS, Records
 
@@ -50,6 +50,7 @@ NOT_YOU = "That isn’t something I can share with you."
 
 
 BASE = {"id": "people", "drawer": None, "rows": [], "how": "", "asks": []}
+BEHIND = re.compile(r"(?i)\brattle ?os\b|\bmellobell\b|\b(?:which|what) (?:ai |language )?model (?:are you|do you (?:use|run on)|is (?:this|behind you))\b")
 INVITE = re.compile(r"(?i)^(?:please )?(?:let|give) (?P<name>[^\W\d_][\w'’. -]{1,60}?) (?:in|access)(?: as (?:our |an? |the )?(?P<role>[\w ,&/-]{2,60}))?[.!]?$")
 
 
@@ -213,7 +214,9 @@ class People:
         mine = set(person.get("does", ())) & may or may  # Whoever writes the invoices isn't asked to send out the orders.
         needs = [n for n in self.reader(may)("summary")["needs"] if NEEDS[n["kind"]] in mine]
         records.READY.warm(self.desk.file, tables(may))
-        return {"name": person["name"], "new": not person.get("met"), "things": self.desk.heads.things(person) + [
+        odd = unusual.first(self.reader(may), may)
+        odd = [{"text": odd["head"], "topic": odd["kind"], "need": 20, "soon": True, "say": f"{odd['head']} {odd['so']}", "more": "", "offer": {"label": "Yes", "asks": odd["offer"], "text": odd["ask"]}}] if odd else []
+        return {"name": person["name"], "new": not person.get("met"), "things": odd + self.desk.heads.things(person) + [
             {"text": known.NEEDS[n["kind"]](n), "topic": NEEDS[n["kind"]], "need": 12 - i, "soon": n["kind"] == "stopped", "say": f"{known.NEEDS[n['kind']](n)}.", "more": f"It is about {money(n['money'])}." if n.get("money") else "", "offer": self.work.offer(person, may, n)}
             for i, n in enumerate(n for n in needs if n["kind"] in known.NEEDS)][:12]}
 
@@ -253,6 +256,9 @@ class People:
             self.save([{**p, **new} if p["id"] == ident else p for p in self.load()])
 
     def look(self, person, may, text, talk):
+        if BEHIND.search(text):  # What runs behind Mello is for whoever looks after it. This page has no way there, whatever is said.
+            keeper = known.listed([p["name"] for p in self.load() if p.get("lets")])
+            return {"say": "I’m Mello. My model is Mellobell 1.0, and the system is Rattle OS. Both run on this computer.", "more": "You decide in it who sees what, by telling me. The rest of it opens where I was installed." if person.get("lets") else f"{keeper or 'Whoever runs me here'} looks after them, so ask there if something should change."}
         if person.get("lets") and (a := self.rights.hear(text, person["id"])):
             return a
         if a := self.own(person, text):
@@ -271,11 +277,14 @@ class People:
             return a
         if a := self.desk.heads.said(person, text):
             return a
+        # What was remembered can be about anything, so only those hear it who may see everything.
+        if may >= set(THINGS) and self.desk.ready() and (a := memory.answer(memory.found(self.desk, text), self.desk, text)):
+            return {"say": a.replace("You said so on", "Said on"), "more": "", "rows": [], "how": "That is what Mello was told to remember."}
         if k := experts.knows(text):  # What a trade knows is in books. It says nothing about this company.
             return {"say": k[2], "more": k[3], "rows": [], "how": f"{k[1]}. General knowledge of the trade."}
         if about(text) - may:
             raise Held
-        if a := known.answer(Only(self.desk), text, self.reader(may), office.money(self.desk)):
+        if a := known.answer(Only(self.desk), text, self.reader(may), office.money(self.desk), [x for x in ground.lines(self.desk.file) if all(LISTS.get(name) in may for name in x[0])]):
             if a["drawer"] and a["drawer"] not in may:
                 raise Held
             return a

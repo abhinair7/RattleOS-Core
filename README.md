@@ -4,7 +4,7 @@
 
 **[Try it in your browser](https://abhinair7.github.io/RattleOS-Core/).** It has a made-up company. There is nothing to install, and nothing you type leaves the page. [How that works](site/README.md)
 
-![Somebody asks: What am I missing? The answer names one machine whose runs are cut off far more often, says what to do and what would prove it wrong, and shows four guesses that broke](docs/screens/missing.jpg)
+![Somebody asks: What am I missing? One message names the machine whose runs are cut off far more often, says what to do and what would prove it wrong](docs/screens/missing.jpg)
 
 It runs on your computer. No account, no key, no cloud, and no AI model of another company on board.
 
@@ -22,12 +22,12 @@ It opens in your browser and asks for one thing.
 
 Open invoices, orders, stock, contracts, tasks, sign-ins or the log of your support chat, as you have them in Excel or as CSV. Choose the file, drop it, or paste the rows.
 
-![A list of invoices was dropped in. The answer says how many are overdue and how much money that is, which one to start with and why, and which columns it read](docs/screens/list.jpg)
+![A list of invoices was dropped in. One message says how many are overdue and how much money that is, and which one to start with and why](docs/screens/list.jpg)
 
-- **It says how it read the list**: which column it took for the day, which for the money, and what counts as done. If a day such as 03/04 can be read in two ways, it asks.
+- **Say "show me", and it says how it read the list**: which column it took for the day, which for the money, and what counts as done. If a day such as 03/04 can be read in two ways, it asks.
 - **It guesses nothing.** It counts and compares. If no column says what is due, it says so.
 - **A chat log shows who uses your chat as a free AI**, also under made-up names. An angry customer isn't taken for one.
-- **Keep it with one click**, and it looks at the list again each day, because what is on time today may be late tomorrow.
+- **Keep it with one word**, and it looks at the list again each day, because what is on time today may be late tomorrow.
 - **The file stays on your computer.** It works without internet and without an AI model.
 
 ### Too big for a list? It asks your database where it is
@@ -40,7 +40,7 @@ Give it the address of a PostgreSQL database, or an SQLite file. It only reads, 
 
 That is from 10 million made-up payments. With an index on the time it took 0.4 seconds in an SQLite file on an M4 Mac and 0.5 seconds on a PostgreSQL server at GitHub, and 6.3 seconds without an index in the SQLite file. It names a cause only if chance hardly explains it, and says when it finds none.
 
-No list at hand? "Look at an example" opens a made-up company, and from there one click starts your own.
+No list at hand? "Look at an example" opens a made-up company, and from there one yes starts your own.
 
 An Apple silicon Mac needs only Python 3.9. Other computers build the kernel first, which needs Rust. The Linux desktop hasn't been tested yet, and Windows isn't supported.
 
@@ -55,7 +55,7 @@ An Apple silicon Mac needs only Python 3.9. Other computers build the kernel fir
 | **We had 30 defects in 12,000 units with 4 opportunities each. What is our sigma level?** | 4.7, worked out exactly, with how. The same for loans, stock, chips, wings and orbits |
 | **What are the right words for a landing page?** | What an expert would say to an AI: each usual weakness of a first version, the exact terms for it, and how to see that it is gone |
 
-![Somebody asks for a market terminal. Before anybody builds, the answer names the foundation and asks who would miss it tomorrow](docs/screens/build.jpg)
+![Somebody asks for a market terminal. Before anybody builds, Mello asks who would miss it tomorrow, and says what it would answer](docs/screens/build.jpg)
 
 ## What it takes off your hands
 

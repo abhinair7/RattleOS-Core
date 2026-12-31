@@ -134,8 +134,10 @@ class Office(unittest.TestCase):
         self.assertIn(stops["rows"][0][0], stops["say"])
         late = [p for p in read("purchases") if p["status"] == "open" and p["late"]]
         self.assertEqual(len(self.do("ask", text="Which supplier is late?")["rows"]), len(late))
-        need = [m for m in read("materials") if m["low"] and not m["on_order"]]
-        self.assertEqual({r[0] for r in self.do("ask", text="What should we order next?")["rows"]}, {m["name"] for m in need[:8]})
+        soon = (date.today() + timedelta(7)).isoformat()  # By the buying plan, which knows what is on its way and how late it usually comes.
+        names = {m["id"]: m["name"] for m in read("materials")}
+        need = [m for m in self.desk.supply.view()["materials"] if m["plan"] and (m["plan"].get("by") or "9") <= soon]
+        self.assertEqual({r[0] for r in self.do("ask", text="What should we order next?")["rows"]}, {names[m["id"]] for m in need[:8]})
         for other in ("What should we order for the party?", "Ship order 47", "Which machine is newest?"):
             self.assertIsNone(self.do("ask", text=other)["say"], other)
 

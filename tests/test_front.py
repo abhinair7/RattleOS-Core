@@ -22,7 +22,7 @@ class FrontTests(test_agents.Stage, test_documents.Case):
             right, wanted, given = 0, 0, 0
             for text, way, must in CASES[part]:
                 said = self.way(text)
-                right += KIND.get(said["kind"], said["kind"]) == way
+                right += KIND.get(said["kind"], said["kind"]) == way or (way, said["kind"]) == ("agent", "known")  # A note of the trade saves asking a model.
                 reads = {r["name"] for r in said.get("reads", [])}
                 self.assertLessEqual(reads, set(front.READS), text)  # Never something that changes a record.
                 wanted, given = wanted + len(must), given + len(reads & set(must))

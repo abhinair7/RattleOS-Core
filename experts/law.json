@@ -29,7 +29,11 @@
   "Conduct: Never lie about a material fact to anybody, tell the client every offer, keep confidences, and don’t talk to a represented person about the case. Puffing about the price you’d accept isn’t a statement of material fact.",
   "New lawyer: Bring the partner an answer with its weak spot, and not the question alone. Read the whole contract, and the definitions twice. Check every citation in the reporter yourself, above all one that an AI gave you.",
   "Merger: Buying assets leaves most liabilities behind, and buying shares takes them along. Representations, indemnity caps and escrow split what nobody knows yet.",
-  "Due diligence: Keep three things apart: what a source says, how good that source is, and what you conclude. Take two independent sources for whatever could hurt somebody. Note the page and the day, and keep a copy. The same name isn’t the same person, so match a birth date or an address. A gap is a finding too, and gets written down."
+  "Due diligence: Keep three things apart: what a source says, how good that source is, and what you conclude. Take two independent sources for whatever could hurt somebody. Note the page and the day, and keep a copy. The same name isn’t the same person, so match a birth date or an address. A gap is a finding too, and gets written down.",
+  "Spoken deal: In the US a spoken deal can bind, but for goods of 500 dollars or more the UCC, section 2-201, asks for something signed by the side that is to be held to it. Exceptions are goods made specially, goods already paid for or taken, and between merchants a written confirmation that nobody objects to within 10 days. So send that confirmation today.",
+  "Erasure: Under the GDPR, article 17, a person can have their data deleted, but not what the law makes you keep, such as payroll and tax records. Delete the rest, lock what stays, say which law asks for it and until when, and answer within one month.",
+  "Recorded calls: US federal law lets a call be recorded if one side of it agrees, but some states, such as California and Florida, want everybody on the line to agree, and in Europe people have to be told and there has to be a reason. So say it at the start, ask, and don’t record whoever says no.",
+  "Before drawings leave: Have the NDA signed first, by somebody who may sign for them. It names what is secret, what it may be used for, for how long, and what comes back at the end. Mark the drawings, and send only what they need for a price."
  ],
  "first": "What is on your desk? Give me the facts, then who wants what, and by when.",
  "limits": [
@@ -37,6 +41,10 @@
   "Every case is worth its chance times its award less its cost. Neither side can wish that away."
  ],
  "asked": {
-  "Due diligence": "due diligence osint background investigation third-party screening report sources"
+  "Due diligence": "due diligence osint background investigation third-party screening report sources",
+  "Spoken deal": "agreed on the phone verbal oral spoken agreement contract binding handshake promised call",
+  "Erasure": "gdpr delete deleted erase personal data about him her former employee right to be forgotten keep payroll records",
+  "Recorded calls": "record recording phone call customer conversation legal consent allowed",
+  "Before drawings leave": "nda non-disclosure agreement before showing sending drawings confidential secret"
  }
 }

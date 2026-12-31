@@ -16,7 +16,7 @@ function step(s, dt, loud = 0) {
 // Where it stands: always in the middle above the words, and higher in a narrow place. So it doesn't move when another screen opens.
 function stands(face, wide, high) {
   if (face.classList.contains('small')) return { x: wide / 2, y: high / 2, r: Math.min(wide, high) * .33 };
-  return wide < 820 && face.dataset.middle === undefined ? { x: wide / 2, y: high * .22, r: Math.min(wide * .22, high * .115), far: true } : { x: wide / 2, y: high * .34, r: Math.min(wide * .16, high * .205), far: true };
+  return wide < 820 && face.dataset.middle === undefined ? { x: wide / 2, y: high * .22, r: Math.min(wide * .22, high * .115) } : { x: wide / 2, y: high * .34, r: Math.min(wide * .16, high * .205) };
 }
 const INKS = [[255, 244, 217], [255, 196, 92], [206, 142, 62], [104, 146, 220]];  // Cream, bell gold, brass and dusk: nothing else in here is gold but what one can press next.
 const BRIGHT = [[240, 178, 62], [216, 150, 38], [190, 130, 36], [158, 112, 44]];  // On a bright screen light can't shine, so it is drawn darker.
@@ -24,11 +24,9 @@ const ink = (u, a, inks = INKS) => { const x = u * 3, i = Math.min(2, x | 0), f 
 const drift = (a, t, u) => .055 * Math.sin(2 * a + t * .55 - u * 3.4) + .045 * Math.sin(3 * a - t * .8 + u * 5) + .03 * Math.sin(5 * a + t * 1.1 - u * 7) + .05 * Math.sin(t * 1.35 - u * 4.2);
 const bend = (s, a, t) => s.rim.reduce((sum, e, k) => sum + e * Math.cos((k + 2) * a + k * 1.7 + t * .3) * Math.cos(6.2 * TONES[k] * t), 0);
 
-function light(pen, s, { x, y, r, far }, t, day) {
+function light(pen, s, { x, y, r }, t, day) {
   const inks = day ? BRIGHT : INKS; pen.save(); pen.globalCompositeOperation = day ? 'source-over' : 'lighter'; pen.lineWidth = Math.max(1, r / 95); y += s.dip * r * .16;
   s.rings.forEach(w => { const p = (performance.now() - w.at) / 1500; if (p < 1) { pen.strokeStyle = ink(.3, (1 - p) ** 2 * .6 * w.hard, inks); pen.beginPath(); pen.arc(x, y, r * (.9 + p * 2.4), 0, TURN); pen.stroke(); } });
-  // What a bell sends out, far into the screen and very quiet.
-  if (far) for (let k = 0; k < 6; k++) { const out = (k + t * .07) % 6; pen.strokeStyle = ink(.62 + out * .06, Math.sin(Math.PI * out / 6) * (day ? .3 : .22), inks); pen.beginPath(); pen.arc(x, y, r * (1.3 + out * .7), 0, TURN); pen.stroke(); }
   for (let j = 0; j < 30; j++) {
     const u = j / 29, from = s.spin * (j % 2 ? -1 : 1) * (1 + j * .03) + j * .4, part = TURN * (1 - s.now.gap * (.42 + .28 * Math.sin(j * 1.7))); pen.beginPath();
     for (let i = 0; i <= 90; i++) { const a = from + part * i / 90, far = r * s.now.wide * (.2 + .8 * u) * (1 + drift(a, t, u) * (.5 + u)) + bend(s, a, t) * r * (.15 + u * u); pen.lineTo(x + s.gaze[0] * (1 - u) * r * .42 + Math.cos(a) * far, y + s.gaze[1] * (1 - u) * r * .36 + Math.sin(a) * far); }

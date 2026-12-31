@@ -42,6 +42,7 @@
   "What a model says": "output validation validate llm check trust",
   "Data policies for agents": "dlp data loss prevention policy connectors environments power platform copilot agents",
   "Acting for a person": "agent act behalf signed-in user delegated authorization oidc rbac abac workload identity",
-  "After a break-in": "break-in broke hacked intruder forensics evidence investigation attacked first"
+  "After a break-in": "break-in broke hacked intruder forensics evidence investigation attacked first",
+  "Recovery": "backup runs every night nobody ever restored one"
  }
 }

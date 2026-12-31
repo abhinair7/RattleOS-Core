@@ -2,9 +2,10 @@
 and what to buy. An answer names where it comes from. Whatever isn't here is looked up by the desktop's other ways, or by a model."""
 
 from collections import Counter
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import re
 
+from . import exact
 from .colleagues import count
 from .ontology import near
 
@@ -53,6 +54,15 @@ def late(desk, read, money, said=""):
 
 def buy(desk, read, money, said=""):
     all_ = read("materials")
+    try:  # The buying plan looks ahead, and a reorder level only down. The page in the browser has none, and a colleague doesn't see it.
+        plans, names, limit = vars(desk)["supply"].view()["materials"], {m["id"]: m for m in all_}, (date.today() + timedelta(7)).isoformat()
+        soon = sorted((m for m in plans if m["id"] in names and m["plan"] and m["plan"].get("by") and m["plan"]["by"] <= limit), key=lambda m: m["plan"]["by"])
+    except (ValueError, OSError, KeyError):
+        soon = []
+    if soon:
+        first, week = soon[0]["plan"]["by"] <= date.today().isoformat(), [(names[m["id"]]["name"], f"{m['plan']['amount']:,g} {names[m['id']]['unit']}, order by {near(m['plan']['by']).removeprefix('on ')}") for m in soon]
+        now = [m for m in soon if m["plan"]["by"] <= date.today().isoformat()]
+        return (f"Order {listed([names[m['id']]['name'] for m in now])} today." if first else "Nothing has to be ordered today.") + (f" {count(len(soon) - len(now), 'more material')} within a week." if len(soon) > len(now) else ""), week, "From the buying plan: what is used, what is on its way, and how late each supplier usually is."
     low, blind = [m for m in all_ if m["low"]], sum(not m["counted"] for m in all_)
     if not all_ or blind == len(all_):
         return f"{'Nobody has entered any stock of materials yet' if all_ else 'No materials are in the records yet'}, so I can’t say what has to be ordered.", [], "A list of your materials with what is in stock puts that right." if all_ else ""
@@ -170,9 +180,19 @@ ASKED = (
 )
 
 
-def answer(desk, text, read, money):
+def how_to_begin(said):
+    return bool(re.search(r"\bwhat (?:do|should|can) (?:i|we) do\b", said))
+
+
+def answer(desk, text, read, money, lines=None, once=False):
     """The answer to one of these questions, or None."""
     said = " ".join(str(text).casefold().replace("’", "'").split()).rstrip("?!. ")
+    if re.search(r"[.!?] \S", str(text).strip()) and how_to_begin(said):  # "Our backup was never tried. What do I do first?" asks about that, and not about the day.
+        return None
+    if found := exact.answer(desk, text, read, money, lines):
+        return {"drawer": None, "say": found[0], "more": found[2], "rows": found[1], "how": "", **({"letter": found[3]} if len(found) > 3 and found[3] else {})}
+    if not once and (found := exact.both(desk, text, read, money, lines)):
+        return {"drawer": None, "say": found[0], "more": "", "rows": [], "how": ""}
     for drawer, words, how in ASKED:
         if len(said) < 200 and re.search(rf"(?<!\w)(?:{words})(?!\w)" if not words.endswith("$") else rf"(?<!\w)(?:{words})", said):
             if found := how(desk, read, money, said):

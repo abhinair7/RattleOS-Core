@@ -97,7 +97,8 @@ def arithmetic(t):
     if percent:
         return ("arithmetic", f"{tell(x * 100, 6)}%.", [], "")
     exact = tell(x, 10)
-    return ("arithmetic", f"{exact}{f', or {x.numerator}/{x.denominator}' if 1 < x.denominator <= 10_000 and x.denominator not in (10, 100, 1000, 10000) else ''}.", [], "")
+    short = re.fullmatch(r"-?[\d,]+(?:\.\d{1,6})?", exact)  # A fraction beside 14,339.5 helps nobody.
+    return ("arithmetic", f"{exact}{'' if short or not 1 < x.denominator <= 10_000 else f', or {x.numerator}/{x.denominator}'}.", [], "")
 
 
 # Number series

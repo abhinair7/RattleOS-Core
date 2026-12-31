@@ -18,7 +18,7 @@ function opening() {
 }
 // The first time on a day that somebody talks to it, it says good morning and what needs them, as a colleague would.
 const today_ = () => { const now = new Date(), day = now.toDateString(), first = S.summary?.needs?.[0]; if (!S.company || localStorage.getItem('spoke') === day) return ''; localStorage.setItem('spoke', day); const news = first && problem(null, first); return `Good ${now.getHours() < 12 ? 'morning' : now.getHours() < 18 ? 'afternoon' : 'evening'}. ${news ? `${news.head} ${news.text}` : 'Nothing needs you right now.'} What can I do for you?`; };
-function leave() { drop(); clearTimeout(hear.bye); speechSynthesis?.cancel(); if (hear.pending) { const { id } = hear.pending; hear.pending = null; api('/api/desk/confirm', { id, yes: false }).catch(() => {}); } hear.options = hear.before = null; stage.hidden = true; mood('rest'); hear.asks?.(null); }
+function leave() { drop(); if (need.placeholder === LISTENS) need.placeholder = 'Ask anything'; clearTimeout(hear.bye); speechSynthesis?.cancel(); if (hear.pending) { const { id } = hear.pending; hear.pending = null; api('/api/desk/confirm', { id, yes: false }).catch(() => {}); } hear.options = hear.before = null; stage.hidden = true; mood('rest'); hear.asks?.(null); }
 const fade = ms => { clearTimeout(hear.bye); hear.bye = setTimeout(() => { if (!hear.on && !hear.pending) leave(); }, ms); };
 // Only a voice that this computer has itself, so that no answer is sent away to be read out.
 const voices = () => new Promise(done => { const s = window.speechSynthesis; if (!s || s.getVoices().length) return done(); s.addEventListener('voiceschanged', done, { once: true }); setTimeout(done, 700); });
@@ -102,7 +102,7 @@ async function finish() {
 /* From words to an action. Typed commands (>) take the same way, without the microphone. */
 async function understand(text, voice) {
   // On the start, what was typed is answered there, and so is a question that is still open there.
-  if (!hear.pending && !hear.before && document.body.classList.contains('bare') && (!voice || talk.pending || talk.options || talk.into)) { leave(); return tell(text, voice); }
+  if (!hear.pending && !hear.before && document.body.classList.contains('bare') && (!voice || alone() || talk.pending || talk.options || talk.into)) { leave(); return tell(text, voice); }
   if (!hear.pending && /^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text.trim())) { leave(); const last = undoable; undoable = []; return last.length ? takeBack(last) : toast('There is nothing to take back.'); }
   const named = text.toLowerCase().replace(/[.,!?]/g, '').replace(/^(please )?(open|show|start|go to|launch)( me)?( the)? /, '').trim(), t = !hear.pending && Object.values(TOOLS).find(t => t.name.toLowerCase() === named); if (t) { leave(); return t.go(); }
   const w = last(), cards = S.assistant?.cards.filter(c => c.state === 'waiting') || [], card = !hear.pending && w?.id === 'assistant' && cards.length === 1 ? cards[0] : null, before = hear.before, options = hear.options; hear.before = hear.options = null;

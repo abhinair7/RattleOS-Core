@@ -11,7 +11,7 @@ import re
 import secrets
 
 from apps import business
-from . import ads, aiwork, architect, colleagues, craft, crew, experts, factcheck, finds, formula, instinct, jobs, known, lab, limits, ontology, reckon, release, sales, signins, stack, steps, trouble, usage
+from . import ads, aiwork, architect, atonce, colleagues, craft, crew, earlier, experts, factcheck, finds, formula, ground, instinct, jobs, known, lab, limits, ontology, reckon, release, sales, signins, stack, steps, trouble, usage
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -331,14 +331,16 @@ def do(desk, body):
     if what == "project":  # The code for whoever builds with it, with the papers and questions of this company.
         return stack.write(desk, desk.scale.exports, str(body.get("text") or "")[:30_000])
     if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
-        whole, at = str(body.get("text") or "")[:30_000], body.get("room")
+        whole, at = earlier.spelled(str(body.get("text") or "")[:30_000]), body.get("room")
+        if a := atonce.answer(desk, whole, body.get("before")):
+            return a
         if a := judged(desk, whole):
             return a
         if a := trouble.answer(whole) or factcheck.answer(desk, whole) or formula.answer(whole) or limits.answer(desk, whole, body.get("before")):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None) if a["id"] == "trouble" else None}
         if jobs.wanted(whole):  # What a company looks for in a person is what it can't do yet.
             return {**jobs.answer(desk, whole), "room": None}
-        text = whole[:4000]
+        text = ground.at(desk, earlier.referred(desk, whole[:4000], {"ask": "Just before", "answer": str(body.get("before") or "")[:300]}))
         from . import people  # It needs the office itself.
         if a := people.invited(desk, text) or (those := people.People(desk)).rights.hear(text) or those.work.did(text) or desk.goes_out(text):
             return {**a, "room": None}
@@ -364,7 +366,7 @@ def do(desk, body):
             return {**a, "room": a["room"] if any(r["id"] == a["room"] for r in rooms(desk)) else None}
         home = next((r["id"] for r in rooms(desk) if set(STAFF) & set(r["drawers"])), None)
         there = home and (at == home or (where(desk, text, at) or {}).get("room") == home)
-        if there and (a := staff(desk).answer(text, money(desk))):
+        if there and not ground.WHEN.search(text) and (a := staff(desk).answer(text, money(desk))):  # Another moment than today, that nobody named, isn't today.
             return {**a, "room": home}
         if a := known.answer(desk, text, reader(desk), money(desk)):
             return {**a, "room": next((r["id"] for r in rooms(desk) if a["drawer"] in r["drawers"]), None)}
