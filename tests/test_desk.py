@@ -207,7 +207,7 @@ class Assistant(unittest.TestCase):
             self.assertNotIn("How hot", told.read_text())  # A model elsewhere never hears of that window.
         for screen, model in ((shown("documents"), "away"), (shown("something new"), "away"), (shown("stock", text="x" * 20_000), "here"), ({"window": 1}, "here"), ("x", "here")):
             with self.assertRaises(ValueError, msg=screen):
-                self.desk.ask({"text": "hi", "model": model, "consent": True, "screen": screen})
+                self.desk.ask({"text": "How hot is it?", "model": model, "consent": True, "screen": screen})
 
     def test_the_kernel_starts_with_reading_only(self):
         self.assertEqual({p["name"] for p in self.desk.permissions() if p["allowed"]}, set(business.OPERATIONS) - desk.WRITES)

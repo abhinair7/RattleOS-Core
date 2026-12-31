@@ -397,6 +397,23 @@ class AgentsTest(Stage, test_documents.Case):
         self.assertIn("person: How hot?\nassistant: 76.8.", body["messages"][-1]["content"])
         self.assertTrue(body["messages"][-1]["content"].endswith("Question: Which one?"))
 
+    def test_what_a_window_does_not_show_is_looked_up_with_the_tools(self):
+        Model.script = ["NOT SHOWN.", "Oven 7 is in hall 2."]
+        self.desk.ask({"text": "Where does oven seven stand?", "app": "assistant", "window": "bases", "screen": {"window": "bases", "name": "Databases", "text": "Oven 6 | 76.8", "picked": ""}})
+        self.until(lambda: not self.desk.busy)
+        self.assertEqual((self.desk.chat[-1]["text"], self.desk.chat[-1].get("failed")), ("Oven 7 is in hall 2.", None))
+        first, second = (m[2] for m in Model.asked[-2:])
+        self.assertEqual(("tools" in first, "tools" in second), (False, True))
+
+    def test_the_same_window_is_read_once(self):
+        """What stands before the question has to be the same to the letter, or a model on this computer reads it all again."""
+        for text in ("How hot is it?", "Is that too hot?"):
+            Model.script = ["76.8."]
+            self.desk.ask({"text": text, "app": "assistant", "window": "bases", "screen": {"window": "bases", "name": "Databases", "text": "Oven 6 | 76.8", "picked": ""}})
+            self.until(lambda: not self.desk.busy)
+        one, two = (m[2]["messages"][-1]["content"].split("[end of window")[0] for m in Model.asked[-2:])
+        self.assertEqual(one, two)
+
     def test_a_follow_up_about_a_window_keeps_the_limits_of_what_came_before(self):
         def ask(text):
             Model.script = ["Fine."]

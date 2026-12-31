@@ -8,7 +8,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 import re
 
-from . import bring, causes, chats, office, pasted, trouble
+from . import bring, causes, chats, office, pasted, talk, trouble
 from .ads import number
 from .mistakes import FIRM
 
@@ -287,7 +287,7 @@ def do(desk, body):
     if body.get("do") == "ask":  # The question that stands on the start page for a list that was kept.
         text = str(body.get("text") or "").strip().casefold()
         pin = next((p for p in desk.pins.held() if p.get("list") and p["question"].casefold() == text), None)
-        return {**kept(desk, pin, money), "room": None} if pin else (a := chats.asked(text)) and {**a, "room": None}
+        return {**kept(desk, pin, money), "room": None} if pin else (a := chats.asked(text)) and {**a, "room": None} or (a := talk.back(desk, body.get("text"), body.get("before"))) and {"rows": [], "how": "", "room": None, "id": "itself", **a}
     if body.get("do") in ("theirs", "pin theirs"):
         from . import theirs
         return theirs.pin(desk, body) if body["do"] == "pin theirs" else theirs.look(desk, body, money)

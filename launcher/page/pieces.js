@@ -17,6 +17,7 @@ function grid(columns, rows, enter, more = '', sort) {
 const many = (n, one, more = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : more}`;
 const span = minutes => { const n = Math.max(0, Math.round(minutes)); return n < 60 ? `${n} min` : n < 2880 ? `${Math.floor(n / 60)} h ${String(n % 60).padStart(2, '0')}` : `${Math.floor(n / 1440)} days`; };
 const ago = when => (Date.now() - new Date(when)) / 60000;
+const letterOf = text => text ? [h('pre', { class: 'letter' }, text), h('div', { class: 'ends' }, button('Copy the letter', () => copy(text), 'main'))] : [];
 async function copy(text) { try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch { toast('The browser didn’t allow copying. Select the text instead.', true); } }
 function save(name, text) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/plain' })), download: name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 function sheet(w, title, fields, go, text, extra) {
