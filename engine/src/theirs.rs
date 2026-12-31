@@ -15,10 +15,11 @@ const MOST: i64 = 500; // Groups or rows in one answer.
 /// Tables, and what was worked out and stored. Never a view, never the server's own.
 const HELD: &str = "c.relkind IN ('r', 'p', 'm') AND NOT c.relispartition AND n.nspname <> 'information_schema' AND n.nspname NOT LIKE 'pg#_%' ESCAPE '#'";
 /// Whose code could run when a table is read. The rules for its rows and what its indexes work out are code of its owner, and run with the rights of
-/// whoever reads. 1: that person runs the server, and the owner doesn't. 2: rules decide which rows this sign-in sees. 0: neither.
+/// whoever reads. 1: that person runs the server, and the owner of the table or of a part of it doesn't. 2: rules decide which rows this sign-in sees. 0: neither.
 const CODE: &str = "CASE WHEN row_security_active(c.oid) THEN 2 WHEN (SELECT s.rolsuper OR EXISTS(SELECT 1 FROM pg_catalog.pg_roles p WHERE p.rolname IN ('pg_execute_server_program', 'pg_read_server_files', \
     'pg_write_server_files') AND pg_has_role(p.oid, 'MEMBER')) FROM pg_catalog.pg_roles s WHERE s.rolname = current_user) \
-    AND NOT EXISTS(SELECT 1 FROM pg_catalog.pg_roles o WHERE o.oid = c.relowner AND (o.rolsuper OR o.rolname = current_user)) THEN 1 ELSE 0 END";
+    AND EXISTS(WITH RECURSIVE part(oid) AS (SELECT c.oid UNION SELECT i.inhrelid FROM pg_catalog.pg_inherits i JOIN part ON i.inhparent = part.oid) SELECT 1 FROM part JOIN pg_catalog.pg_class k ON k.oid = part.oid \
+    JOIN pg_catalog.pg_roles o ON o.oid = k.relowner WHERE NOT o.rolsuper AND o.rolname <> current_user) THEN 1 ELSE 0 END";
 const PART: &str = "SELECT n.nspname, c.relname, CAST(CASE WHEN c.relkind = 'p' THEN (SELECT COALESCE(sum(greatest(k.reltuples, 0)), 0) FROM pg_catalog.pg_inherits i JOIN pg_catalog.pg_class k ON k.oid = i.inhrelid \
     WHERE i.inhparent = c.oid) ELSE greatest(c.reltuples, 0) END AS BIGINT), CAST(has_table_privilege(c.oid, 'INSERT, UPDATE, DELETE, TRUNCATE') AS INTEGER), {CODE} FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n \
     ON n.oid = c.relnamespace WHERE {HELD} AND has_schema_privilege(n.oid, 'USAGE') AND has_table_privilege(c.oid, 'SELECT') ORDER BY 3 DESC, 1, 2 LIMIT 200";
@@ -68,7 +69,7 @@ impl Table {
                 WHERE EXISTS(SELECT 1 FROM sqlite_schema s WHERE s.type = 'table' AND s.name = ?1 AND s.sql NOT LIKE 'CREATE VIRTUAL%') ORDER BY t.cid", &[Cell::Text(name.into())])?)
         };
         match rows.first().map(|r| &r[3]) {
-            Some(Cell::Int(1)) => return Err(format!("“{}” belongs to somebody else, and you signed in as the administrator. Its owner’s code could run with your rights. Sign in as a user who may only read.", word(given, "table")?)),
+            Some(Cell::Int(1)) => return Err(format!("“{}” or a part of it belongs to somebody else, and you signed in as the administrator. Its owner’s code could run with your rights. Sign in as a user who may only read.", word(given, "table")?)),
             Some(Cell::Int(2)) => return Err(format!("Rules on the server decide which rows of “{}” this sign-in sees, and they are somebody’s code. Sign in as the owner of the table.", word(given, "table")?)),
             _ => {}
         }

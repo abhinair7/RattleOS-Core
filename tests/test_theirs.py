@@ -143,15 +143,21 @@ class TheirsTests(unittest.TestCase):
         for text, left in {f"Why does {server('db/x')} fail?": f"Why does {gone('db/x')} fail?", f"use {server('h/x', how='https')} and {server('d')}": f"use {gone('h/x', how='https')} and {gone('d')}",
                            f"jdbc:postgresql://h/x?user=a&password={WORD}&ssl=1": "jdbc:postgresql://h/x?user=a&password=…&ssl=1", server("db/x", f"{WORD}/a@b"): gone("db/x")}.items():
             self.assertEqual(theirs.hushed(text), left)
-        for plain in ("Who owes us money?", "See http://host:8080/a?mail=ann@b.c", "a = b", "Mail ann@example.com: is it 5:30?"):
+        for text, left in {f"host=h user=a password={WORD} dbname=x": "host=h user=a password=… dbname=x", f"Server=h; Pwd = '{WORD} ;x'; Database=y": "Server=h; Pwd = …; Database=y", f"PGPASSWORD={WORD} psql": "PGPASSWORD=… psql",
+                           f'password="{WORD} x" sslmode=require': "password=… sslmode=require", f"PWD={{{WORD};1}};UID=a": "PWD=…;UID=a"}.items():
+            self.assertEqual(theirs.hushed(text), left)
+        self.assertEqual(theirs.hushed({"before": [{"ask": server("d")}], "n": 1, "on": True}), {"before": [{"ask": gone("d")}], "n": 1, "on": True})
+        for plain in ("Who owes us money?", "See http://host:8080/a?mail=ann@b.c", "a = b", "if password == x", "Mail ann@example.com: is it 5:30?"):
             self.assertEqual(theirs.hushed(plain), plain)
         desk = Desk(self.home / "desk", Policy(True), lambda: [], lambda *a: None)
         self.addCleanup(desk.close)
         desk.start({"name": "Orion", "currency": "USD", "tax": "0", "sample": True})
-        for do in ("ask", "crew", "beside", "where"):
+        said = f"Why is {server('db/x')} slow?"
+        ways = [("office", {"do": do, "text": said}) for do in ("ask", "crew", "beside", "where")] + [(name, {"text": said, "question": said, "before": {"ask": said}}) for name in ("answer", "say", "point", "find", "note-text", "memory", "agents")]
+        for name, body in ways:
             try:
-                self.assertNotIn(WORD, json.dumps(desk.post("/api/desk/office", {"do": do, "text": f"Why is {server('db/x')} slow?"})))
-            except (ValueError, RuntimeError):
+                self.assertNotIn(WORD, json.dumps(desk.post(f"/api/desk/{name}", body)), name)
+            except (ValueError, RuntimeError, LookupError, TypeError):
                 pass
         desk.close()
         self.assertFalse([f.name for f in (self.home / "desk").rglob("*") if f.is_file() and WORD.encode() in f.read_bytes()])

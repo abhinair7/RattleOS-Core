@@ -59,12 +59,17 @@ def said(desk, at, body):
     return desk.bases.ask("-", {**body, "server": at}, at, 90)
 
 
-def hushed(text):
-    """The same without the password that an address in it holds."""
-    if "://" not in text and "=" not in text:
-        return text
-    text = re.sub(r"(?i)\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|mssql|sqlserver|amqps?)://[^\s:@/]{0,200}):\S{0,400}@", r"\1:…@", text)
-    return re.sub(r"(?i)\b([a-z][a-z0-9+.-]{0,20}://[^\s:@/]{0,200}):[^\s/]{0,400}@|([?&;](?:password|pwd)=)[^\s&;]+", lambda m: f"{m[1]}:…@" if m[1] else f"{m[2]}…", text)
+def hushed(said):
+    """The same without the passwords in it, as they stand in an address or in "password=...". Also in what lies deeper."""
+    if isinstance(said, dict):
+        return {k: hushed(v) for k, v in said.items()}
+    if isinstance(said, list):
+        return [hushed(v) for v in said]
+    if not isinstance(said, str) or "://" not in said and "=" not in said:
+        return said
+    said = re.sub(r"(?i)\b((?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|mssql|sqlserver|amqps?)://[^\s:@/]{0,200}):\S{0,400}@", r"\1:…@", said)
+    said = re.sub(r"(?i)\b([a-z][a-z0-9+.-]{0,20}://[^\s:@/]{0,200}):[^\s/]{0,400}@", r"\1:…@", said)
+    return re.sub(r"""(?i)((?:password|passwd|pwd)\s{0,9}=(?!=)\s{0,9})(?:'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|\{[^}]*\}|[^\s&;]+)""", r"\1…", said)
 
 
 def words(name):

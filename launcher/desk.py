@@ -1383,9 +1383,12 @@ class Desk:
     # Requests that change what AI may do. What was different before one of them wasn't done here.
     RULED = {f"/api/desk/{name}" for name in ("allow", "halt", "bounds", "use", "govern", "connect", "disconnect", "undo", "serve", "earlier-settings", "document", "remove-document", "spend", "meter", "skill", "backups", "apart")}
 
+    # Files, code and sign-ins, which are worth nothing if a part of them is missing. Each has its own rules for what is kept.
+    AS_IS = {f"/api/desk/{name}" for name in ("start", "load", "bring", "bases", "connect", "check", "openapi", "signin", "skill", "attack", "sql", "boards", "flows", "voice", "cut", "pcb")}
+
     def post(self, path, body):
-        if path in ("/api/desk/ask", "/api/desk/office", "/api/desk/work", "/api/desk/ask-tables") and body.get("do") not in ("theirs", "given", "keep"):  # A file is taken as it is.
-            body = {k: theirs.hushed(v) if isinstance(v, str) else v for k, v in body.items()}  # What is asked is written down, and may go to a model.
+        if path not in self.AS_IS and not (path == "/api/desk/office" and body.get("do") in ("theirs", "given", "keep")):
+            body = theirs.hushed(body)  # What somebody says is written down, and may go to a model.
         actions = {
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,

@@ -489,13 +489,15 @@ class OnPostgres(Both, unittest.TestCase):
             CREATE TABLE public.typed(id BIGINT, good mood, bad sly, worth amount); INSERT INTO typed VALUES(1, 'failed', 'failed', 5);
             CREATE TABLE public.owned(id BIGINT); INSERT INTO owned VALUES(1); ALTER TABLE owned OWNER TO clerk;
             CREATE TABLE public.ruled(id BIGINT); INSERT INTO ruled VALUES(1); ALTER TABLE ruled ENABLE ROW LEVEL SECURITY; CREATE POLICY p ON ruled USING (public.rule());
+            CREATE TABLE public.split(id BIGINT) PARTITION BY RANGE (id); CREATE TABLE public.split_1 PARTITION OF split FOR VALUES FROM (0) TO (9); ALTER TABLE split_1 OWNER TO clerk;
+            CREATE TABLE public.top(id BIGINT); CREATE TABLE public.mid() INHERITS (top); CREATE TABLE public.low() INHERITS (mid); ALTER TABLE low OWNER TO clerk;
             GRANT SELECT ON typed, owned, ruled, payments, peek TO reader; ANALYZE;""")
         desk, place = SimpleNamespace(bases=self.bases), self.signed()
         ask = lambda at, name, schema="public", **more: theirs.said(desk, at, {"table": name, "schema": schema, "asks": [{"cells": more.get("cells", ["id"])}]})  # noqa: E731
         listed = theirs.said(desk, place, {"tables": True})
         self.assertEqual({t["table"] for t in listed["tables"]}, {"payments", "typed", "ruled", "ran"})
-        self.assertEqual((listed["others"], listed["ruled"]), (1, 0))
-        for name, schema, why in (("owned", "public", "belongs to somebody else"), ("peek", "public", "no such table"), ("pg_authid", "pg_catalog", "no such table"), ("tables", "information_schema", "no such table")):
+        self.assertEqual((listed["others"], listed["ruled"]), (5, 0))  # Also what has a part, or a part of a part, that is somebody else's.
+        for name, schema, why in (*((n, "public", "belongs to somebody else") for n in ("owned", "split", "top", "mid", "low")), ("peek", "public", "no such table"), ("pg_authid", "pg_catalog", "no such table"), ("tables", "information_schema", "no such table")):
             with self.assertRaisesRegex(ValueError, why, msg=name):
                 ask(place, name, schema)
         typed = ask(place, "typed", cells=["good", "worth"])
