@@ -502,7 +502,10 @@ class OnPostgres(Both, unittest.TestCase):
         self.assertEqual([(c["name"], c["kind"]) for c in typed["columns"]], [("id", "number"), ("good", "text"), ("worth", "number")])
         self.assertEqual(typed["said"], [[["failed", "5"]]])
         reads = {**place, "user": "reader"}
-        self.bases.do({"do": "sign in", "server": {**self.server, "user": "reader"}, "password": "reader"})
+        s = self.server
+        said = theirs.look(SimpleNamespace(home=self.home, bases=self.bases, pins=None), {"address": f"postgresql://reader@{s['host']}:{s['port']}/{s['database']}", "password": "reader"}, str)  # As a person does, with a sign-in that may make nothing.
+        self.assertIn("I left out 1 table because", said["how"])
+        self.assertNotIn("could also change things", said["how"])
         listed = theirs.said(desk, reads, {"tables": True})
         self.assertEqual(({t["table"] for t in listed["tables"]}, listed["ruled"], listed["writes"]), ({"payments", "typed", "owned"}, 1, False))
         with self.assertRaisesRegex(ValueError, "decide which rows"):
