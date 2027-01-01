@@ -265,8 +265,10 @@ def main(folder=ROOT, model=None, only=None, stick=None):
                 if path == "start":
                     for file in sorted((folder / "tests/documents").iterdir()):
                         status, said = desk.give(file)
-                        print(f"{'ok  ' if status == 200 else 'FAIL'}  Read {file.name}" + ("" if status == 200 else f"  {said[:200].decode()}"))
-                        if status != 200:
+                        # Pictures are still read by the Mac alone. Anywhere else it has to say so, and nothing worse may happen.
+                        later = sys.platform != "darwin" and b"Pictures can only be read on a Mac" in said
+                        print(f"{'ok  ' if status == 200 else 'none' if later else 'FAIL'}  Read {file.name}" + ("" if status == 200 else f"  {said[:200].decode()}"))
+                        if status != 200 and not later:
                             trouble.append(file.name)
                     if stick:
                         on_stick(desk, stick)

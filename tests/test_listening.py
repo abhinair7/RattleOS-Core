@@ -302,5 +302,56 @@ def benchmark():
               "partial count", len(first), "first p50", median(first) if first else None)
 
 
+class Model:
+    """Stands in for the speech model, so that no download is needed to test what is done with it."""
+    SPEAKS = {"de", "en"}
+
+    def __init__(self, there=True):
+        self.there, self.ready, self.got = there, False, None
+
+    def here(self):
+        return self.there
+
+    def fits(self):
+        return ""
+
+    def warm(self):
+        self.ready = True
+
+    def wait(self, seconds):
+        return self.ready
+
+    def final(self, sound, language, seconds=None):
+        self.got = (len(sound), language)
+        return "How many star trackers are left?"
+
+
+class WithoutApple(unittest.TestCase):
+    def setUp(self):
+        patched = patch.object(listening, "EARS", Path("/nonexistent/hear"))
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_the_model_writes_it_down_when_they_stop(self):
+        model = Model()
+        ears = listening.Listening(lambda: STATE, model)
+        self.assertEqual(ears.ready(), {"ready": True, "locales": ["de", "en"], "accurate": False, "live": False})
+        turn = ears.hear({"start": True, "locale": "en-US"})
+        self.assertFalse(turn["live"])
+        sound = base64.b64encode(bytes(3200)).decode()
+        self.assertEqual(ears.hear({"id": turn["id"], "sound": sound})["text"], "")
+        said = ears.hear({"id": turn["id"], "sound": sound, "end": True})
+        self.assertTrue(said["final"])
+        self.assertIn("star trackers", said["text"])
+        self.assertEqual(model.got, (6400, "en"))
+        self.assertEqual(ears.turns, {})
+
+    def test_without_the_model_it_says_what_to_do(self):
+        with patch.object(listening.sys, "platform", "linux"):
+            can = listening.Listening(lambda: STATE, Model(there=False)).ready()
+        self.assertFalse(can["ready"])
+        self.assertIn("hear me better", can["why"])
+
+
 if __name__ == "__main__":
     benchmark() if "--benchmark" in sys.argv else unittest.main()

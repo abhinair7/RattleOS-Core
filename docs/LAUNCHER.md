@@ -103,7 +103,9 @@ Mello listens with the speech recognition that comes with the Mac. Say "hear me 
 | Company names right, loud | 20 of 44 | 41 of 44 |
 | Short answers such as "yes" and "stop", loud | 18 of 24 | 21 of 24 |
 
-It needs a Mac with Apple silicon and 16 GB of memory, and knows 14 languages. The names of your company were given to both.
+On a Mac it needs Apple silicon and 16 GB of memory. It knows 14 languages. The names of your company were given to both.
+
+Where that recognition isn't there, as on a small ARM Linux computer, the same model does all the hearing once it is there: no words appear while you speak, and the whole sentence when you stop. It needs bubblewrap, which keeps the model off the network. `python3 ci/ears.py` checks it with sentences in a computer voice. No person has spoken to it on such a computer yet.
 
 ### Better forecasts
 

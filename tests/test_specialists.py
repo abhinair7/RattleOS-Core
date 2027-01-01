@@ -265,6 +265,21 @@ class Kept(unittest.TestCase):
         self.assertTrue(all("==" in x or x.strip().startswith("--hash=sha256:") for x in lines if x.strip() and not x.startswith("#")))
         self.assertNotIn("models", install.CARRIED)
 
+    def test_on_arm_linux_hearing_runs_and_takes_the_build_for_the_processor_alone(self):
+        memory = {"SC_PAGE_SIZE": 4096, "SC_PHYS_PAGES": 2 * 2**20}  # 8 GB
+        with patch.object(install, "system", lambda: "linux_arm64"), patch.object(specialist.os, "sysconf", memory.get):
+            with patch.object(specialist.cell, "kind", lambda: "bubblewrap"):
+                self.assertEqual(better.Better.fits(), "")
+                self.assertIn("Apple silicon", foresight.Foresight.fits())  # It was never tried there.
+            with patch.object(specialist.cell, "kind", lambda: None):
+                self.assertIn("bubblewrap", better.Better.fits())
+            there = install.wanted("models")
+        self.assertRegex(there, r"(?m)^torch @ https://download-r2\.pytorch\.org/whl/cpu/torch-2\.16\.0%2Bcpu-\S+aarch64\.whl --hash=sha256:[0-9a-f]{64}$")
+        self.assertNotIn("torch==", there)
+        self.assertEqual(there.count("=="), len([x for x in (install.LOCKS / "models.txt").read_text().split("\n") if "==" in x]) - 1)
+        with patch.object(install, "system", lambda: "darwin_arm64"):
+            self.assertEqual(install.wanted("models"), (install.LOCKS / "models.txt").read_text())
+
 
 class Wired(unittest.TestCase):
     def test_the_owner_is_offered_it_and_what_is_heard_goes_through_it(self):

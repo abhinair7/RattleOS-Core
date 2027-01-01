@@ -10,6 +10,7 @@ import io
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -69,12 +70,22 @@ def system():
     return f"{sys.platform}_{ {'x86_64': 'amd64', 'aarch64': 'arm64'}.get(platform.machine(), platform.machine()) }"
 
 
+# On ARM Linux the Mac's list holds, except for PyTorch: the usual build there brings NVIDIA's libraries, several GB that are of no use without their graphics chip.
+TORCH = "torch @ https://download-r2.pytorch.org/whl/cpu/torch-2.16.0%2Bcpu-cp312-cp312-manylinux_2_28_aarch64.whl --hash=sha256:674cea895e38e9fe44baeb95554083576266e5a3aaa8edf67d2b1d89439dc03e\n"
+
+
+def wanted(name):
+    """The list of packages as it holds on this computer."""
+    text = (LOCKS / f"{name}.txt").read_text()
+    return re.sub(r"(?m)^torch==.*\n(?: .*\n)*", TORCH, text) if name == "models" and system() == "linux_arm64" else text
+
+
 def lock(name):
     """What the installed copy has to match."""
     kind = TOOLS[name][0]
     if kind == "file":
         return HASHES.get(system(), "")
-    return hashlib.sha256((LOCKS / (f"{name}/package-lock.json" if kind == "npm" else f"{name}.txt")).read_bytes()).hexdigest()
+    return hashlib.sha256((LOCKS / f"{name}/package-lock.json").read_bytes() if kind == "npm" else wanted(name).encode()).hexdigest()
 
 
 def program(folder, name):
@@ -153,7 +164,11 @@ def install(folder, name, store=None):
         uv = found("uv")
         env = {**os.environ, **({"UV_CACHE_DIR": str(store / "uv"), "UV_PYTHON_INSTALL_DIR": str(store / "python"), "UV_PYTHON_PREFERENCE": os.environ.get("UV_PYTHON_PREFERENCE", "only-managed"), "UV_LINK_MODE": "copy"} if store else {}), **({"UV_OFFLINE": "1"} if away else {})}
         run([uv, "venv", "-q", "--allow-existing", "--python", "3.12", str(place)], env)
-        run([uv, "pip", "install", "-q", "--python", str(place / "bin/python"), "--require-hashes", "--only-binary", ":all:", *(["--compile-bytecode"] if name == "models" else []), "-r", str(LOCKS / f"{name}.txt")], env)  # Its cell can't write, so what makes it start fast is made here.
+        listed = LOCKS / f"{name}.txt"
+        if (text := wanted(name)) != listed.read_text():
+            listed = place / "wanted.txt"
+            listed.write_text(text)
+        run([uv, "pip", "install", "-q", "--python", str(place / "bin/python"), "--require-hashes", "--only-binary", ":all:", *(["--compile-bytecode"] if name == "models" else []), "-r", str(listed)], env)  # Its cell can't write, so what makes it start fast is made here.
     else:
         if system() not in HASHES:
             raise RuntimeError(f"{name} isn't available for this computer.")

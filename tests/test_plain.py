@@ -631,7 +631,12 @@ for l in sys.stdin:
             subprocess.run([sys.executable, str(ROOT / "mcp_gate.py"), str(routes), "tools", "--host-projection"],
                            input="".join(json.dumps({"jsonrpc": "2.0", **p}) + "\n" for p in packets), capture_output=True, text=True, timeout=60)
             self.assertEqual(len((Path(folder) / "seen").read_text().splitlines()), 5)
-            db = sqlite3.connect(next(Path(folder).rglob("*.sqlite3"), None) or next(p for p in Path(folder).rglob("*") if p.is_file() and p.read_bytes()[:15] == b"SQLite format 3"))
+            # There is more than one database here, and which is listed first differs between computers.
+            found = [sqlite3.connect(p) for p in Path(folder).rglob("*") if p.is_file() and p.read_bytes()[:15] == b"SQLite format 3"]
+            db = next(d for d in found if d.execute("SELECT 1 FROM sqlite_master WHERE name = 'gateway_calls'").fetchone())
+            for other in found:
+                if other is not db:
+                    other.close()
             self.assertEqual(db.execute("SELECT COUNT(*) FROM gateway_calls WHERE facts LIKE '%\"asked\": [\"price\"]%'").fetchone()[0], 5)
             db.close()
 

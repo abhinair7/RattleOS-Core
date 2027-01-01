@@ -20,6 +20,7 @@ from .voice import NUM, compact, interpret, near, sound, tidy, understand
 EARS = PREBUILT / PLATFORM / "hear"
 RATE, LONGEST = 16000, 120
 TIMEOUT = 2.0
+WAKE = 60  # Seconds that a speech model may take to wake up, where nothing else can hear.
 FAILED = "The listening program stopped. Please try again."
 LATE = "The listening program took too long. Please try again."
 
@@ -158,6 +159,10 @@ def agreed(first, second):
     return second if first and not YES.fullmatch(second) else first  # Where the first heard nothing, nobody spoke.
 
 
+def remembered(state):
+    return {k: state.get(k, []) for k in ("machines", "products", "customers", "orders", "work_orders", "materials", "suppliers", "purchases")}
+
+
 class Turn:
     """One helper per turn. A partial transcript can never become a final by timeout."""
 
@@ -165,7 +170,7 @@ class Turn:
         self.lock, self.locale = threading.Lock(), locale
         self.better, self.sound = better, bytearray() if better else None
         self.began = time.monotonic()
-        self.state = {k: state.get(k, []) for k in ("machines", "products", "customers", "orders", "work_orders", "materials", "suppliers", "purchases")}
+        self.state = remembered(state)
         self.words, self.size, self.text, self.error = names(state), 0, "", None
         self.english = locale.startswith("en")
         self.final, self.segments = False, []
@@ -180,6 +185,9 @@ class Turn:
         except Exception:
             self.close()
             raise
+
+    def failed(self):
+        return self.error or (FAILED if self.child.poll() is not None else None)
 
     def follow(self):
         try:
@@ -257,6 +265,33 @@ class Turn:
             self.reader.join(.25)
 
 
+class Whole:
+    """One turn that the speech model hears alone. It keeps the sound until they have finished, writes it down once, and lets it go."""
+
+    def __init__(self, locale, state, better):
+        self.lock, self.locale, self.better = threading.Lock(), locale, better
+        self.began, self.sound, self.size, self.text, self.error = time.monotonic(), bytearray(), 0, "", None
+        self.state, self.words, self.english = remembered(state), names(state), locale.startswith("en")
+        better.warm()
+
+    def failed(self):
+        return None
+
+    def write(self, data):
+        pass  # The sound is only kept, as it is beside Apple's.
+
+    def whole(self):
+        if not self.better.wait(WAKE):
+            raise ValueError("My hearing didn’t start. Type it instead.")
+        said = self.better.final(self.sound, self.locale, 15 + len(self.sound) / (RATE * 2))
+        if said is None and not self.better.ready:  # It took too long and was stopped. Silence leaves it ready.
+            raise ValueError("That took me too long. Say it again, or type it.")
+        return named(said, self.words) if said else ""
+
+    def close(self):
+        self.sound = bytearray()
+
+
 class Listening:
     def __init__(self, state, better=None):
         """`better` writes the final text, if the owner has turned it on. See better.py."""
@@ -264,22 +299,38 @@ class Listening:
 
     def ready(self):
         if self.kept is None:
-            if sys.platform != "darwin":
-                return {"ready": False, "why": "Voice works on a Mac with macOS 26 or later for now."}
-            if not EARS.is_file():
-                return {"ready": False, "why": "The listening program is missing. Run make prebuilt."}
-            try:
-                check = subprocess.run([str(EARS), "--check"], capture_output=True, timeout=TIMEOUT, check=True)
-                said = json.loads(check.stdout)
-                locales = said.get("locales")
-                if not locales:
-                    return {"ready": False, "why": said.get("error") or "Turn on Dictation in System Settings under Keyboard, then try again."}
-                if not isinstance(locales, list) or not all(isinstance(l, str) and l for l in locales):
-                    raise ValueError
-            except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
-                return {"ready": False, "why": FAILED}
-            self.kept = locales
+            apple = self.apple()
+            if not apple["ready"]:
+                return self.alone(apple)
+            self.kept = apple["locales"]
         return {"ready": True, "locales": self.kept, "accurate": False}
+
+    @staticmethod
+    def apple():
+        """The languages that Apple's recognizer writes while somebody speaks, or why it can't."""
+        if sys.platform != "darwin":
+            return {"ready": False, "why": "Voice works on a Mac with macOS 26 or later for now."}
+        if not EARS.is_file():
+            return {"ready": False, "why": "The listening program is missing. Run make prebuilt."}
+        try:
+            check = subprocess.run([str(EARS), "--check"], capture_output=True, timeout=TIMEOUT, check=True)
+            said = json.loads(check.stdout)
+            locales = said.get("locales")
+            if not locales:
+                return {"ready": False, "why": said.get("error") or "Turn on Dictation in System Settings under Keyboard, then try again."}
+            if not isinstance(locales, list) or not all(isinstance(l, str) and l for l in locales):
+                raise ValueError
+        except (OSError, ValueError, AttributeError, subprocess.SubprocessError):
+            return {"ready": False, "why": FAILED}
+        return {"ready": True, "locales": locales}
+
+    def alone(self, apple):
+        """Where Apple's recognizer isn't there, the speech model does all of it: no words while somebody speaks, and the text when they stop."""
+        if self.better and self.better.here():
+            return {"ready": True, "locales": sorted(self.better.SPEAKS), "accurate": False, "live": False}
+        if self.better and sys.platform != "darwin":
+            return {"ready": False, "why": self.better.fits() or "To hear you here I need my speech model. Type “hear me better” and I’ll get it."}
+        return apple
 
     def hear(self, body):
         """Start a turn, add sound to it or end it. The answer always has the words so far."""
@@ -288,7 +339,8 @@ class Listening:
             if not can["ready"]:
                 raise ValueError(can["why"])
             wanted = str(body.get("locale") or "en-US")
-            locale = wanted if wanted in can["locales"] else next((l for l in can["locales"] if l[:2] == wanted[:2]), can["locales"][0])
+            locale = wanted if wanted in can["locales"] else next((l for l in can["locales"] if l[:2] == wanted[:2]), "en" if "en" in can["locales"] else can["locales"][0])
+            live = can.get("live", True)
             state = self.state()
             if self.better:
                 self.better.warm()
@@ -298,10 +350,10 @@ class Listening:
                         self.turns.pop(ident).close()
                 ident = secrets.token_hex(8)
                 try:
-                    self.turns[ident] = Turn(locale, state, self.better)
+                    self.turns[ident] = (Turn if live else Whole)(locale, state, self.better)
                 except OSError:
                     raise ValueError(FAILED) from None
-            return {"id": ident, "locale": locale}
+            return {"id": ident, "locale": locale, **({} if live else {"live": False})}
 
         ident = body.get("id")
         ending = body.get("end") is True or body.get("cancel") is True
@@ -328,8 +380,8 @@ class Listening:
         began = time.monotonic()
         if body.get("cancel") is True:
             return {"text": "", "final": True}
-        if turn.error or turn.child.poll() is not None:
-            raise ValueError(turn.error or FAILED)
+        if why := turn.failed():
+            raise ValueError(why)
         if body.get("sound"):
             try:
                 pcm = base64.b64decode(body["sound"], validate=True)

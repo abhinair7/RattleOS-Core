@@ -13,8 +13,10 @@ const SPECIALISTS = {
 };
 async function specialistHere(kind, show, told = () => {}) {
   const one = SPECIALISTS[kind], get = does => api(`/api/desk/${kind}`, { do: does }), ends = (...x) => h('div', { class: 'ends' }, ...x), size = n => n < 1e9 ? `${Math.round(n / 1e6)} MB` : `${(n / 1e9).toFixed(1)} GB`;
+  const deaf = kind === 'hearing' && !!hear.why;  // Nothing else on this computer can hear, so this isn't about hearing better.
   const paint = async d => {
     if (kind === 'hearing') better.state = d.state;
+    if (d.state === 'here' && deaf) api('/api/desk/voice').then(v => { if (v.ready) { hear.why = null; mic.classList.remove('off'); mic.title = 'Speak (hold Space, or Ctrl+Shift+Space)'; } }).catch(() => {});
     if (d.state === 'here') {
       const off = ends(button('Remove it', oops(async () => paint(await get('remove'))), '')), say = (title, text) => show(h('h1', {}, title), h('p', {}, text), off), [title, text] = await one.now(say); say(title, text); return told(title);
     }
@@ -24,7 +26,7 @@ async function specialistHere(kind, show, told = () => {}) {
       return paint(d);
     }
     if (!d.can) return show(h('h1', {}, one.none), h('p', {}, d.why));
-    show(h('h1', {}, d.state === 'failed' ? d.why : one.offer), h('p', {}, one.why), h('p', { class: 'dim' }, `${d.name}, a download of ${size(d.size)} from Hugging Face, free under ${d.licence}. ${one.size}`),
+    show(h('h1', {}, d.state === 'failed' ? d.why : deaf ? 'I can’t hear you here yet.' : one.offer), h('p', {}, deaf ? 'With a speech model I can. I’ll write down what you said when you stop.' : one.why), h('p', { class: 'dim' }, `${d.name}, a download of ${size(d.size)} from Hugging Face, free under ${d.licence}. ${deaf ? 'It uses about 3 GB of memory. Your voice never leaves this computer.' : one.size}`),
       ends(button(d.state === 'failed' ? 'Try again' : 'Get it', oops(async () => paint(await get('get'))), 'main'), button('Not now', () => { localStorage.setItem(kind === 'hearing' ? 'better' : kind, 'no'); if (kind === 'hearing') better.offer.hidden = true; show(h('h1', {}, 'All right.'), h('p', {}, `Say “${one.again}” if you change your mind.`)); }, '')));
   };
   await paint(await get('view'));

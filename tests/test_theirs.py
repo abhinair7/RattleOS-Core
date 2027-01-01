@@ -276,7 +276,7 @@ class LongTests(unittest.TestCase):
         """They share one room. A name that is declared a second time takes a whole script out of the page."""
         files = [*sorted((ROOT / "launcher/page").glob("*.js")), ROOT / "launcher/desk.js"]
         whole = "\n;\n".join(re.sub(r"^'use strict';", "", f.read_text()) for f in files)
-        done = subprocess.run(["node", "-e", f"new (require('vm').Script)({json.dumps(whole)})"], capture_output=True, text=True)
+        done = subprocess.run(["node", "-"], input=f"new (require('vm').Script)({json.dumps(whole)})", capture_output=True, text=True)  # Linux takes no word this long.
         self.assertEqual(done.returncode, 0, done.stderr[-600:])
 
 

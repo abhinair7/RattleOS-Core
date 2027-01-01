@@ -71,7 +71,7 @@ async function listen(options = {}) {
     turn.audio = new AudioContext({ latencyHint: 'interactive' }); await turn.audio.audioWorklet.addModule('/ears.js');
     const node = turn.node = new AudioWorkletNode(turn.audio, 'ears', { numberOfOutputs: 0 }), source = turn.audio.createMediaStreamSource(turn.stream); source.connect(turn.scope = new AnalyserNode(turn.audio, { fftSize: 512, smoothingTimeConstant: .6 })); node.port.onmessage = e => piece(turn, e.data); source.connect(node);
     hear.on = turn; mic.setAttribute('aria-pressed', 'true'); stage.classList.add('live');
-    turn.ready = api('/api/desk/voice', { start: true, locale: navigator.language }).then(r => { turn.id = r.id; send(turn); }); turn.ready.catch(e => { drop(); trouble(e.message); });
+    turn.ready = api('/api/desk/voice', { start: true, locale: navigator.language }).then(r => { turn.id = r.id; turn.live = r.live; send(turn); }); turn.ready.catch(e => { drop(); trouble(e.message); });
   } catch (e) { close(turn); hear.on = false; trouble(e.name === 'NotAllowedError' ? 'The microphone is blocked. Allow it for this page in the browser, then try again.' : e.name === 'NotFoundError' ? 'No microphone was found.' : e.message); }
   finally { hear.starting = false; if (hear.release) { hear.release = false; finish(); } }
 }
@@ -79,8 +79,8 @@ function piece(turn, { sound, level }) {
   if (hear.on !== turn) return; turn.sent.push(new Uint8Array(sound));
   // The quietest recent sound is the room. Speech is clearly louder than that, also beside a machine.
   turn.floor = Math.min(level, turn.floor * 1.020 + .00005); const talking = level > Math.max(.012, turn.floor * 3); if (talking) { turn.heard = true; turn.quiet = 0; } else turn.quiet += 100;
-  if (turn.quiet === 200 && turn.text && !hear.held) nod();  // It shows at once that it noticed.
-  if (turn.id) send(turn); if (hear.held) return; if (turn.heard ? turn.quiet > patience(turn.text, turn.answer) : performance.now() - turn.began > 8000) finish();
+  if (turn.quiet === 200 && (turn.text || turn.live === false && turn.heard) && !hear.held) nod();  // It shows at once that it noticed.
+  if (turn.id) send(turn); if (hear.held) return; if (turn.heard ? turn.quiet > (turn.live === false ? 900 : patience(turn.text, turn.answer)) : performance.now() - turn.began > 8000) finish();
 }
 function send(turn, last) {
   return hear.chain = hear.chain.catch(() => {}).then(async () => {

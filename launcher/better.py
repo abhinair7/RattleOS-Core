@@ -1,8 +1,8 @@
 """Better hearing, for an owner who wants it. How it comes and where it runs is in specialist.py.
 
 Apple's words show while somebody speaks. When they have finished, this model writes the final text, and the company's own names are
-put right. On 72 recordings of computer voices it got 1.5 words of 100 wrong in a quiet room and 4.1 in a loud office, where Apple's
-got 8.5 and 17.8. If it is slow or stops, Apple's words stand.
+put right. Where Apple's recognizer isn't there, as on a small ARM Linux computer, this model does all the hearing by itself. On 72 recordings of computer voices it got 1.5 words of 100 wrong in a quiet room and 4.1 in a loud office, where Apple's
+got 8.5 and 17.8. If it is slow or stops, Apple's words stand where there are any.
 """
 
 from pathlib import Path
@@ -35,12 +35,13 @@ class Better(Specialist):
     }
     PROGRAM = Path(__file__).resolve().parents[1] / "infra/voice/final.py"
     MEMORY, ROOM = 16 * 2**30, 4 * 10**9
+    ALSO = {"linux_arm64": 7 * 2**30}  # A small board has no desktop to feed, so it needs less than a Mac.
     SPEAKS = {"ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh"}
 
-    def final(self, sound, language):
+    def final(self, sound, language, seconds=None):
         """The words of a whole recording, or None if Apple's have to do."""
         language = str(language)[:2].lower()
         if language not in self.SPEAKS or len(sound) < 3200:
             return None
-        text = (self.ask({"language": language}, sound, 1.5 + len(sound) / 32000 * 0.1) or {}).get("text")
+        text = (self.ask({"language": language}, sound, seconds or 1.5 + len(sound) / 32000 * 0.1) or {}).get("text")
         return text.strip() if isinstance(text, str) and text.strip() else None

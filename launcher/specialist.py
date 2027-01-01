@@ -30,6 +30,7 @@ class Stopped(Exception):
 class Specialist:
     KEY = NAME = LICENCE = FROM = PROGRAM = ""
     FILES, MEMORY, ROOM = {}, 8 * 2**30, 2 * 10**9
+    ALSO = {}  # Systems beside a Mac with Apple silicon that it was tried on, and the memory it needs there.
 
     def __init__(self, tools):
         self.tools, self.place = Path(tools), Path(tools) / "specialists" / self.KEY
@@ -50,10 +51,14 @@ class Specialist:
     @classmethod
     def fits(cls):
         """Why this computer can't run it, or nothing."""
-        if install.system() != "darwin_arm64":
+        system = install.system()
+        need = cls.MEMORY if system == "darwin_arm64" else cls.ALSO.get(system)
+        if not need:
             return "This needs a Mac with Apple silicon."
-        if os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") < cls.MEMORY:
-            return f"This needs a Mac with {cls.MEMORY // 2**30} GB of memory or more."
+        if cell.kind() is None:  # Without a cell the model could reach the network.
+            return "This needs bubblewrap, which keeps the model away from the network. Install it, then try again."
+        if os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") < need:
+            return f"This needs a computer with {need // 2**30} GB of memory or more."
         return ""
 
     def view(self):
@@ -178,6 +183,13 @@ class Specialist:
             self.end()
         finally:
             self.starting = False
+
+    def wait(self, seconds):
+        """Waits while it wakes up, and says whether it did."""
+        until = time.monotonic() + seconds
+        while self.starting and time.monotonic() < until:
+            time.sleep(.05)
+        return self.ready
 
     def line(self, seconds):
         child, until, said = self.child, time.monotonic() + seconds, bytearray()
