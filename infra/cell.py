@@ -25,7 +25,8 @@ PRIVATE = ("/Users", "/home", "/root", "/Volumes", "/media", "/mnt", "/private/t
 def ours(net=False, write=()):
     """The cell of a server that Rattle OS brings along."""
     here = Path(__file__).resolve().parents[1]
-    return {"net": net, "list": [str(here)], "read": [str(here / "apps"), str(here / "infra")], "write": list(write)}
+    engine = here / ".build/engine/release/rattleos-engine"  # Our servers work things out with it, and Linux shows a cell only what is named.
+    return {"net": net, "list": [str(here)], "read": [str(here / "apps"), str(here / "infra"), *([str(engine)] if engine.is_file() else [])], "write": list(write)}
 
 
 def reach(cell):

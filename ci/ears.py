@@ -76,8 +76,9 @@ def main(tools):
             missed, total = missed + miss, total + words
             print(f"{len(sound) / 32000:.1f} s of speech, written in {time.monotonic() - began:.1f} s: {heard}", flush=True)
     better.close()
-    peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
-    print(f"{missed} of {total} words wrong. At most {peak / 1e9:.1f} GB of memory. No Apple recognizer was used.")
+    # Off a Mac the model runs inside a cell whose memory this count doesn't reach, so nothing is said about it there.
+    held = f" At most {resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 1e9:.1f} GB of memory." if sys.platform == "darwin" else ""
+    print(f"{missed} of {total} words wrong.{held} No Apple recognizer was used.")
     sys.exit(0 if missed * 3 <= total else "Too many words were wrong.")
 
 
