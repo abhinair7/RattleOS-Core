@@ -80,24 +80,35 @@ class Handout(unittest.TestCase):
         self.assertEqual(a["say"], f"{top} is the largest with {office.money(self.desk)(by[top])}, {round(100 * by[top] / sum(by.values()))}% of all.")
         self.assertIn("strongest month", self.ask("Make a chart of our sales by month")["say"])
 
-    def test_two_quarters_over_the_same_days(self):
+    def test_two_quarters(self):
         a, now = self.ask("Compare this quarter with the last one"), date.today()
-        first = date(now.year, 3 * ((now.month - 1) // 3) + 1, 1)
+        quarter = lambda d: date(d.year, 3 * ((d.month - 1) // 3) + 1, 1)  # noqa: E731
+        first, end = quarter(now), now
+        if (now - first).days < 6:  # Its first days say nothing, so the last full one stands for it.
+            end = first - timedelta(1)
+            first = quarter(end)
+            self.assertIn("so I took the last full one", a["say"])
         orders = [o for o in office.reader(self.desk)("orders") if o["status"] != "cancelled"]
-        self.assertIn(f"Customers ordered {office.money(self.desk)(sum(o['total'] for o in orders if o['day'] >= f'{first}'))} this quarter", a["say"] or "", a)
-        self.assertRegex(a["how"], r"Both are counted over \d+ days?")
+        self.assertIn(f"Customers ordered {office.money(self.desk)(sum(o['total'] for o in orders if f'{first}' <= o['day'] <= f'{end}'))} ", a["say"], a)
+        self.assertRegex(a["how"], r"Both are counted over \d+ days?|Two full quarters")
         self.assertIn("nothing to compare with", self.ask("How are sales this year compared to last year?")["say"])
 
-    def test_a_month_that_began_isnt_held_against_a_whole_one(self):
+    def compared(self, today, orders):
         class Day(date):
             @classmethod
             def today(cls):
-                return cls(2026, 3, 3)
-        order = lambda day, total: {"status": "open", "day": day, "total": total, "customer": "A"}  # noqa: E731
-        rows = {"orders": [order("2026-02-02", 100), order("2026-02-20", 9000), order("2026-03-02", 200)], "invoices": []}
+                return cls(*today)
+        rows = {"orders": [{"status": "open", "day": day, "total": total, "customer": "A"} for day, total in orders], "invoices": []}
         with mock.patch.object(handout, "date", Day), mock.patch.object(handout.office, "reader", lambda desk: rows.get), mock.patch.object(handout.office, "money", lambda desk: str):
-            a = handout.answer(mock.Mock(ready=lambda: {"name": "X"}), "Compare this month with the last one")
-        self.assertIn("200 this month, 100% more", a["say"])  # Against the first three days of February, and not all of it.
+            return handout.answer(mock.Mock(ready=lambda: {"name": "X"}), "Compare this month with the last one")
+
+    def test_a_month_that_began_isnt_held_against_a_whole_one(self):
+        a = self.compared((2026, 3, 10), [("2026-02-02", 100), ("2026-02-20", 9000), ("2026-03-02", 200)])
+        self.assertIn("200 this month, 100% more", a["say"])  # Against the first ten days of February, and not all of it.
+
+    def test_the_first_days_of_a_month_say_nothing(self):
+        a = self.compared((2026, 3, 1), [("2026-01-15", 100), ("2026-02-02", 150), ("2026-02-20", 250)])
+        self.assertIn("This month is 1 day old, so I took the last full one. Customers ordered 400 in it, 300% more", a["say"])
 
     def test_what_isnt_in_the_records_is_left_alone(self):
         for text in ("Make a chart of accounts", "Put the deck chairs on the roof", "Make a graph of our circuit", "Show me the orders", "Who are our best customers?", "Make a spreadsheet for my diet", "Send me the orders as a spreadsheet every Monday"):

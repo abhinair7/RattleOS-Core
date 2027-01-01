@@ -1282,7 +1282,9 @@ fn answer(s: &'static Spec, q: &Query, known: &Known, say_: &Say) -> Option<Answ
             if debts { head.push_str(&format!(", {} in all", say_.num("owes", total(&rows, "owes")))) }
             // Five names out of ninety say little. How many and how much says more, and the list stands beneath.
             if rows.len() > 8 && !money.is_empty() { return done(format!("{}.{money}", capital(&head)), Some(rows.len() as f64), &rows) }
-            done(format!("{}: {}.", capital(&head), few(&names)), Some(rows.len() as f64), &rows)
+            // A list of sales without what it comes to leaves the adding up to whoever reads it.
+            let comes = if rows.len() == 1 { money.replacen(" Together", " Worth", 1) } else { money.clone() };
+            done(format!("{}: {}.{comes}", capital(&head), few(&names)), Some(rows.len() as f64), &rows)
         }
     }
 }
@@ -1495,8 +1497,8 @@ mod tests {
     #[test]
     fn what_was_called_off_does_not_count_and_dates_ahead_are_named_rightly() {
         assert_eq!(said("how many orders"), ["2 orders. Together $32,000."]);
-        assert_eq!(said("orders of Polar Ground Stations"), ["1 order of Polar Ground Stations: Order 8 for Polar Ground Stations."]);
-        assert_eq!(said("invoices due in january"), ["1 unpaid invoice due in January 2027: Invoice 3 to Polar Ground Stations."]);
+        assert_eq!(said("orders of Polar Ground Stations"), ["1 order of Polar Ground Stations: Order 8 for Polar Ground Stations. Worth $8,000."]);
+        assert_eq!(said("invoices due in january"), ["1 unpaid invoice due in January 2027: Invoice 3 to Polar Ground Stations. Worth $8,000."]);
         assert!(said("invoices due in january 2026")[0].starts_with("No "));
         assert_eq!(said("cancelled orders").len(), 1);
     }

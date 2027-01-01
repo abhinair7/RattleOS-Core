@@ -214,34 +214,44 @@ def chart(desk, rest):
 
 
 # Two spans of time side by side
+def start(when, span):
+    """The first day of the month, quarter or year that a day lies in."""
+    return when.replace(day=1) if span == "month" else date(when.year, 3 * ((when.month - 1) // 3) + 1, 1) if span == "quarter" else date(when.year, 1, 1)
+
+
 def beside(desk, s, span):
-    """This month, quarter or year against the one before, or the same one a year ago. Both are counted over the same number of days, since a month that has just begun always looks bad."""
-    now, read, money = date.today(), office.reader(desk), office.money(desk)
-    first = {"month": now.replace(day=1), "quarter": date(now.year, 3 * ((now.month - 1) // 3) + 1, 1), "year": date(now.year, 1, 1)}[span]
-    if span == "year" or re.search(r"\blast year\b|\byear ago\b", s):
-        old = date(first.year - 1, first.month, 1)
-    else:
-        back = first - timedelta(1)
-        old = back.replace(day=1) if span == "month" else date(back.year, 3 * ((back.month - 1) // 3) + 1, 1)
-    long = (now - first).days
-    until = min(old + timedelta(long), first - timedelta(1))
+    """This month, quarter or year against the one before, or the same one a year ago. Both are counted over the same number of days, since a month that has just begun always looks bad.
+    Its first days say nothing at all, so then the last full one stands for it."""
+    today, read, money = date.today(), office.reader(desk), office.money(desk)
+    first, end = start(today, span), today
+    old_days = (today - first).days + 1
+    if fresh := old_days < 7:
+        end = first - timedelta(1)
+        first = start(end, span)
+    year_ago = span == "year" or re.search(r"\blast year\b|\byear ago\b", s)
+    old = date(first.year - 1, first.month, 1) if year_ago else start(first - timedelta(1), span)
+    long = (end - first).days
+    until = first - timedelta(1) if fresh and not year_ago else min(old + timedelta(long), first - timedelta(1))
     within = lambda d, a, b: f"{a}" <= day(d) <= f"{b}"  # noqa: E731
     orders, bills = [o for o in read("orders") if o["status"] != "cancelled"], [b for b in read("invoices") if b["status"] != "cancelled"]
     met = {}
     for o in sorted(orders, key=lambda o: o["day"]):
         met.setdefault(o["customer"], o["day"])
     figures = lambda a, b: [sum(o["total"] for o in orders if within(o["day"], a, b)), sum(within(o["day"], a, b) for o in orders), sum(x["total"] for x in bills if within(x["day"], a, b)), sum(x["total"] for x in bills if x["paid"] and within(x["paid"], a, b)), sum(within(d, a, b) for d in met.values())]  # noqa: E731
-    new, was = figures(first, now), figures(old, until)
+    new, was = figures(first, end), figures(old, until)
+    begun = f"This {span} is {count(old_days, 'day')} old, so I took the last full one. " if fresh else ""
     if not was[1]:
-        return paper.said(f"I have no orders from the {span} before, so there is nothing to compare with.", f"This {span} {count(new[1], 'order')} came in, worth {money(new[0])}.")
+        none = "Nothing was ordered in the same days of" if any(within(o["day"], old, first - timedelta(1)) for o in orders) else "I have no orders from"
+        return paper.said(f"{none} the {span} before, so there is nothing to compare with.", f"{begun}{'In it' if fresh else f'This {span}'} {count(new[1], 'order')} came in, worth {money(new[0])}.")
     change = lambda a, b: "the same" if a == b else "new" if not b else f"{abs(round(100 * (a - b) / b))}% {'more' if a > b else 'less'}"  # noqa: E731
-    by = total([*((o["customer"], o["total"]) for o in orders if within(o["day"], first, now)), *((o["customer"], -o["total"]) for o in orders if within(o["day"], old, until))])
+    by = total([*((o["customer"], o["total"]) for o in orders if within(o["day"], first, end)), *((o["customer"], -o["total"]) for o in orders if within(o["day"], old, until))])
     who, most = max(by.items(), key=lambda x: x[1] if new[0] >= was[0] else -x[1])
-    say = f"Customers ordered {money(new[0])} this {span}, {change(new[0], was[0])} than before." if new[0] != was[0] else f"Customers ordered {money(new[0])} this {span}, the same as before."
+    say = f"{begun}Customers ordered {money(new[0])} {'in it' if fresh else f'this {span}'}, " + (f"{change(new[0], was[0])} than before." if new[0] != was[0] else "the same as before.")
     drives = f"{who} makes the largest difference, {money(abs(most))} {'more' if most > 0 else 'less'}." if most else ""
     rows = [("", f"From {first:%b} {first.day}", f"From {old:%b} {old.day}" + (f", {old.year}" if old.year != first.year else ""), "Change")]
     rows += [(k, write(a), write(b), change(a, b)) for k, a, b, write in zip(("Ordered", "Orders", "Invoiced", "Paid", "New customers"), new, was, (money, str, money, money, str))]
-    return paper.said(say, drives, rows, f"Both are counted over {count(min(long, (until - old).days) + 1, 'day')}, so neither looks better for having had more time.")
+    how = f"Two full {span}s." if fresh else f"Both are counted over {count(min(long, (until - old).days) + 1, 'day')}, so neither looks better for having had more time."
+    return paper.said(say, drives, rows, how)
 
 
 # Slides
