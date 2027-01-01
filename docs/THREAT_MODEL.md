@@ -20,10 +20,10 @@ Each connection's program runs in a cell of its own (`infra/cell.py`): Seatbelt 
 
 - The company's records and documents: their own database files, no network.
 - Files and Git: the folder that a person chose, no network. Keys and login items inside that folder stay closed.
-- Notes: a folder of its own, no network. Web pages, remote servers and APIs: the network, no files. One that works with another computer can't reach servers on this one.
+- Notes: a folder of its own, no network. Web pages, remote servers and APIs: the network, no files. One that works with another computer can't reach servers on this one. On Linux it can't be held to that, so it doesn't start there.
 - A person's own program is held only partly. It keeps the network and the home folder, without keys, browser data, login items and Rattle OS's own folders.
 
-`tests/test_cell.py` tries to get out of a cell, and the Security window does the same on the computer it runs on. The Linux cell has not been run in our tests yet, since they ran on a Mac. Without bubblewrap a program on Linux runs without a cell, and the Security window says so. macOS marks `sandbox-exec` as deprecated. It still works in macOS 26, and Apple may remove it.
+`tests/test_cell.py` tries to get out of a cell, and the Security window does the same on the computer it runs on. The same tests run on ARM Linux, by hand (`.github/workflows/arm.yml`). Without bubblewrap a program on Linux runs without a cell, and the Security window says so. macOS marks `sandbox-exec` as deprecated. It still works in macOS 26, and Apple may remove it.
 
 System programs and libraries stay readable. A cell doesn't limit processor time or memory, and doesn't protect against a fault in the operating system itself.
 

@@ -117,28 +117,38 @@ def bubblewrap(cell, argv, own):
     net = reach(cell)
     if type(net) is int:
         raise ValueError("A cell on Linux has the whole network or none. It can't be held to one port.")
+    if net == "away":  # With the whole network it would reach the programs on this computer too, so it doesn't start.
+        raise ValueError("A cell on Linux can't be kept off this computer while it reaches another one, so it doesn't start.")
     words += [] if net and net != "here" else ["--unshare-net"]  # Then not even this computer's own programs, which is the safe side.
+    # What covers a private folder stands empty, and nobody may list it or write in it, as on a Mac.
+    cover = lambda path, perms="0000": ["--perms", perms, "--tmpfs", path] if Path(path).is_dir() else ["--ro-bind", "/dev/null", path]
+    secrets, hidden, starts = there(real(home / s for s in SECRETS)), there(real(cell.get("hide", ()))), there(real(home / s for s in STARTS))
     if cell.get("loose"):
         words += ["--bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
-        for path in there(real([*(home / s for s in SECRETS), *cell.get("hide", ())])):
-            words += ["--tmpfs", path] if Path(path).is_dir() else ["--ro-bind", "/dev/null", path]
-        for path in there(real(home / s for s in STARTS)):
+        for path in sorted({*secrets, *hidden}):
+            words += cover(path)
+        for path in starts:
             words += ["--ro-bind", path, path]
     else:
+        private = there(sorted({"/home", "/root", "/media", "/mnt", "/tmp", "/var/tmp", "/run/user", str(home)}))
+        within = lambda path, trees: any(Path(t) == Path(path) or Path(t) in Path(path).parents for t in trees)
         words += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
-        for path in there(sorted({"/home", "/root", "/media", "/mnt", "/tmp", "/var/tmp", "/run/user", str(home), *real(cell.get("hide", ()))})):
-            words += ["--tmpfs", path]
-        for path in there(real([cell.get("folder")])):
+        for path in private:
+            words += cover(path, "0111")  # It can be passed through to what is opened inside, and no more.
+        for path in hidden:  # What stands elsewhere is covered first, so that a folder opened inside it still shows.
+            words += [] if within(path, private) else cover(path)
+        folder, read = there(real([cell.get("folder")])), there(real([*cell.get("read", ()), *runtime(argv)]))
+        for path in folder:
             words += ["--bind", path, path]
-            for closed in there(p for p in real([*(home / s for s in (*SECRETS, *STARTS)), *cell.get("hide", ())]) if Path(path) in Path(p).parents):
-                words += ["--tmpfs", closed] if Path(closed).is_dir() else ["--ro-bind", "/dev/null", closed]
-        for path in there(real([*cell.get("read", ()), *runtime(argv)])):
+        for path in read:
             words += ["--ro-bind", path, path]
+        for path in sorted({*secrets, *hidden, *starts}):  # And nothing hidden shows through what was opened.
+            words += cover(path) if within(path, [*folder, *read]) else []
         writes = real(cell.get("write", ()))
         for folder in sorted({str(Path(p).parent) for p in writes}):  # A file can only come and go in a folder that is open. All else in it is read-only.
             words += ["--bind", folder, folder]
             for path in sorted(map(str, Path(folder).iterdir())):
-                words += [] if path in writes else ["--tmpfs", path] if Path(path).is_dir() else ["--ro-bind", "/dev/null", path]
+                words += [] if path in writes else cover(path)
     return [*words, "--bind", str(own), str(own), "--chdir", str(own), "--", *argv]
 
 

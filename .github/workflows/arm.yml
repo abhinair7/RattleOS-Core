@@ -37,3 +37,27 @@ jobs:
         run: python3 ci/ears.py "$RUNNER_TEMP/tools"
       - name: Every test
         run: make check
+      - name: Show why the records server fails in its cell
+        if: failure()
+        run: |
+          python3 - <<'E'
+          import json, subprocess, sys, tempfile
+          from pathlib import Path
+          from unittest.mock import patch
+          sys.path.insert(0, ".")
+          from infra import cell
+          from launcher import desk, gateway
+          from tests.test_desk import Policy
+          home = Path(tempfile.mkdtemp())
+          with patch.object(gateway, "PROFILES", home / "profiles"):
+              one = desk.Desk(home, Policy(True), list, None)
+              one.start({"name": "Sample", "sample": True})
+              one.allow(["trace_delivery"])
+              held = json.loads((one.profile / "routes.json").read_text())["business"]
+              own = tempfile.mkdtemp()
+              ask = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "x", "version": "1"}}}
+              done = subprocess.run(cell.wrap(held["cell"], held["argv"], own), cwd=own, env={"PATH": "/usr/bin:/bin", "HOME": own, "TMPDIR": own, **held.get("env", {})},
+                                    input=json.dumps(ask) + "\n", capture_output=True, text=True, timeout=60)
+              print("left with", done.returncode, "\nsaid:", done.stdout[:300], "\nerrors:", done.stderr[-3000:])
+              one.close()
+          E

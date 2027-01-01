@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import sqlite3
+import sys
 import tempfile
 import threading
 import time
@@ -365,7 +366,11 @@ class ThroughTheGate(Company):
         self.post("bounds", {"sealed": True})
         self.assertNotIn(ident, self.links.config("stock"))
         self.assertEqual({c["says"]["stock"] for c in self.links.view()["connections"]}, {"private"})
-        self.assertIn("error", self.call(ident))  # Even with a route of its own, the gate asks the kernel, which refuses.
+        if sys.platform == "darwin":
+            self.assertIn("error", self.call(ident))  # Even with a route of its own, the gate asks the kernel, which refuses.
+        else:  # On Linux such a cell has no network at all, so the server isn't even reached.
+            with self.assertRaisesRegex(RuntimeError, "didn't answer"):
+                self.call(ident)
         for work in (lambda: self.links.check({"id": ident}), lambda: self.links.save({"kind": "remote", "name": "More", "target": self.url}), lambda: self.links.allow({"id": ident, "app": "orders", "on": True, "consent": True})):
             with self.assertRaisesRegex(ValueError, "sends nothing out of this computer, and"):
                 work()
