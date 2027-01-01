@@ -331,7 +331,7 @@ class Desk:
                 return {"kind": "answer", "say": told, "text": found["text"]}
             if found["documents"] and not found["documents"][0]["missing"] and (meant["kind"] == "ask" or found["question"]):
                 return {"kind": "answer", "say": found["documents"][0]["quote"], "text": found["text"]}
-        if meant["kind"] == "open" and not meant.get("sure") and QUESTION.match(str(body.get("text")).strip()) and (found := self.asked({"text": body["text"]}))["records"]:
+        if meant["kind"] == "open" and not meant.get("sure") and (QUESTION.match(str(body.get("text")).strip()) or re.match(r"(?i)\W*(?:show|list|give|see)\b.+\b(?:for|from|of) ", str(body.get("text")))) and (found := self.asked({"text": body["text"]}))["records"]:
             return {"kind": "answer", "say": found["records"][0]["text"], "text": found["text"]}
         if front.asks(str(body.get("text")).strip(), meant):  # It was taken for a window or an order, and is a question.
             meant = {"kind": "ask", "text": str(body["text"]).strip()}

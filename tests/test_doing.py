@@ -11,7 +11,7 @@ from unittest import mock
 import zlib
 
 from apps import business
-from launcher import complaint, contacts, front, gateway, messenger, office, paper, reply, standing
+from launcher import complaint, contacts, front, gateway, messenger, office, paper, reply, standing, talk
 from launcher.desk import Desk
 from launcher.policy import Policy
 
@@ -38,6 +38,23 @@ class Doing(unittest.TestCase):
     def do(self, name, /, **given):
         held = business.propose_all(self.desk.file, [(name, given)])[0]
         return self.desk.confirm({"id": self.desk.hold([(held[0], held[1], held[3])], 60), "yes": True})
+
+    # Said the way somebody would say it
+    def test_plain_words(self):
+        who = self.rows("SELECT name, contact FROM customers WHERE contact<>'' ORDER BY id")[0]
+        first = who["contact"].split()[0].lower()
+        changed = self.desk.say({"text": f"change {first}'s email to {first}@new.example"})
+        self.assertEqual((changed["kind"], changed["arguments"]), ("do", {"customer": who["name"], "email": f"{first}@new.example"}))
+        bill = self.rows("SELECT id FROM invoices WHERE paid IS NULL ORDER BY id")[0]["id"]
+        self.assertEqual(self.desk.say({"text": f"mark invoice {bill} as paid"})["kind"], "do")
+        self.assertIsNone(self.ask(f"mark invoice {bill} as paid").get("say"), "a change, and no month that begins with “mar”")
+        self.assertIn("invoiced in", self.ask("sales last month")["say"])
+        self.assertTrue(talk.owing("email the people who owe us"))
+        self.assertEqual(self.ask(f"summarize {who['name']}")["say"], self.ask(f"get me ready for a call with {who['name']}")["say"])
+        self.assertEqual(self.ask("is there anything I should worry about")["say"], self.ask("what should I do first today")["say"])
+        theirs = self.desk.say({"text": f"show me orders for {who['name']}"})
+        self.assertEqual(theirs["kind"], "answer")
+        self.assertIn(who["name"], theirs["say"])
 
     # A customer isn't happy
     def test_a_broken_part(self):

@@ -16,6 +16,7 @@ from .ontology import near
 LEAD = r"(?:(?:please|mello|can you|could you|will you|would you|i want you to|i need you to|now|ok|okay|also|and|then) )*"
 MAKE = re.compile(rf"^{LEAD}(?:(?:make|create|prepare|write|build|give|send|draft|generate|do|put together|compile|i need|i want|need|want|get) (?:me |us |up |my boss |the board )*)?(?:(?:a|an|the|my|our|this month's|today's|short|quick|small|simple|new|one|1|single|page|pager|one-page|one-pager|pdf|monthly|weekly|management|status|board|full|sales|stock|supplier|suppliers|customer|money|finance|machine|machines|inventory|cash) )*(?:report|one-?pager|one pager|pdf|dashboard|handout|fact ?sheet)\b(?P<rest>.*)$")
 MEET = re.compile(rf"^{LEAD}(?:prepare|prep|get me ready for|brief me (?:for|on|about)|help me prepare(?: for)?|make me ready for|what (?:should|do) i (?:need to )?know (?:before|for))\b(?P<rest>.*\b(?:meeting|call|visit|appointment|talk|lunch)\b.*)$")
+ONE = re.compile(rf"^{LEAD}(?:summari[sz]e|sum up|give me (?:a )?(?:summary|overview) (?:of|on)) (?:the (?:customer|supplier) )?(?P<rest>.+)$")
 ABOUT = (
     ("owed", r"\b(?:overdue|owed?|owes|unpaid|outstanding|receivables?|late (?:invoices?|payers?|payments?)|invoices?|cash)\b", "What customers owe"),
     ("sales", r"\b(?:sales|revenue|turnover|income|orders?|money|finance|business did|earnings)\b", "Sales"),
@@ -32,6 +33,8 @@ def answer(desk, text):
         return None
     if m := MEET.match(s):
         return meeting(desk, text)
+    if (m := ONE.match(s)) and len(m["rest"].split()) <= 4 and not re.search(r"\b(?:complaint|e?mail|letter|document|invoice|order|file|paper|report)s?\b", m["rest"]) and (told := meeting(desk, text)):
+        return told  # "Summarize Vantry Marine" asks what somebody should know before talking to them.
     if not (m := MAKE.match(s)) or re.search(r"\b(?:every|each|daily)\b", s):
         return None
     made = next(((k, title) for k, words, title in ABOUT if re.search(words, re.sub(r"\b(?:for|to) (?:my|the|our) (?:boss|board|manager|team|ceo|bank)\b", "", m["rest"]).strip())), None) \

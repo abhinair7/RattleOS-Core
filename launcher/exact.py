@@ -128,9 +128,9 @@ def billed(text, said, read, money):
     if not re.search(r"\b(?:invoiced?|bill(?:ed)?|revenue|sales|turnover|sold|sell)\b", said) or re.search(r"\b(?:why|who|which customer|if|should)\b", said):
         return None
     today, out = date.today(), []
-    for m in re.finditer(rf"\b({'|'.join(MONTHS)})[a-z]*\b(?: (\d{{4}}))?|\b(this|last) month\b", said):
+    for m in re.finditer(r"\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b(?: (\d{4}))?|\b(this|last) month\b", said):
         if m[1]:
-            at = MONTHS[m[1]]
+            at = MONTHS[m[1][:3]]
             out.append((int(m[2]) if m[2] else today.year - (at > today.month), at))
         else:
             back = today.year * 12 + today.month - 1 - (m[3] == "last")
@@ -143,7 +143,7 @@ def billed(text, said, read, money):
     if len(out) == 2 and out[0][1]:
         (a, x, _), (b, y, _) = out
         return f"{money(x)} in {a.split()[0]} and {money(y)} in {b.split()[0]}.", rows, f"That is {money(abs(y - x))} {'more' if y >= x else 'less'}, {abs(100 * (y - x) / x):.0f}%."
-    return f"{money(out[0][1])} in {out[0][0]}." if len(out) == 1 else " ".join(f"{money(v)} in {n.split()[0]}." for n, v, _ in out), rows, ""
+    return f"{money(out[0][1])} invoiced in {out[0][0]}." if len(out) == 1 else " ".join(f"{money(v)} in {n.split()[0]}." for n, v, _ in out), rows, ""
 
 
 def share(text, said, read, money):

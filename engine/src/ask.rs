@@ -1373,6 +1373,8 @@ fn reading(given: &Value, asked: &Value, held: &Held) -> Result<Value, String> {
     for (words, n) in [("week", 7), ("month", 30), ("quarter", 90), ("year", 365)] { for lead in ["in the last", "over the last", "during the last", "within the last", "in the past", "over the past", "during the past", "the past", "past"] { asked = asked.replace(&format!("{lead} {words}"), &format!("in the last {n} days")) } }
     // Words around a question, or another way to say the same. Whole words only.
     asked = format!(" {} ", asked.split_whitespace().map(|x| x.trim_end_matches(['?', '!', '.', ';', ':'])).filter(|x| !x.is_empty()).collect::<Vec<_>>().join(" "));
+    // Somebody's number, with nothing after it, is the one to call.
+    for s in ["'s number ", "’s number "] { if asked.ends_with(s) { asked = asked.replace(s, "'s phone number ") } }
     for (from, to) in [(" ytd", " this year"), (" mtd", " this month"), (" unsold ", " never sold "), (" in terms of ", " by "), (" based on ", " by "), (" grand total ", " total "), (" placed any ", " any "), (" every single ", " every "), (" shut down ", " stopped "), (" related to ", " of "), (" associated with ", " of "), (" belongs to ", " of "), (" belong to ", " of "), (" from cheapest to most expensive", " "), (" sorted by price", " "), (" getting here ", " arriving "), (" get here ", " arrive "), (" be here ", " arrive ")] { asked = asked.replace(from, to) }
     // What we placed is a purchase, and what was brought in arrived. What is being made isn't made yet.
     for (from, to) in [(" orders we placed ", " purchase orders placed "), (" order we placed ", " purchase order placed "), (" orders did we place ", " purchase orders placed "), (" orders have we placed ", " purchase orders placed "), (" was brought in ", " arrived "), (" were brought in ", " arrived "), (" got brought in ", " arrived "),
@@ -1494,6 +1496,7 @@ mod tests {
     #[test]
     fn another_firm_with_the_same_first_word_is_not_answered_for() {
         assert!(!said("who is the contact at Polar?").is_empty());
+        assert_eq!(said("what is Polar's number?"), said("what is the phone number of Polar?"));
         assert!(said("who is the contact at Polar Systems?").is_empty(), "{:?}", said("who is the contact at Polar Systems?"));
     }
     fn said(question: &str) -> Vec<String> {

@@ -373,12 +373,16 @@ def business(s, state, original):
         level = number(m[2])
         ask = lambda a: more(a, "reorder_at", "At which level?") if level is None else dict(a, arguments=dict(a["arguments"], reorder_at=level))  # noqa: E731
         return thing(state, m[1], lambda p: ask(change("set_reorder", product=p)), lambda t: ask(change("set_level", material=t)))
-    m = re.fullmatch(r"(?:set|change|update) (?:the )?(phone(?: number)?|contact(?: person)?) (?:of |for )(.+?) to (.+)", s)
+    what = r"(phone(?: number)?|contact(?: person)?|e ?mail(?: address)?)"
+    m = re.fullmatch(rf"(?:set|change|update) (?:the )?{what} (?:of |for )(.+?) to (.+)", s)
+    if not m and (own := re.fullmatch(rf"(?:set|change|update) (?:the )?(.+?)(?:'s|’s) {what} to (.+)", s)):
+        m = [own[0], own[2], own[1], own[3]]
     if m:
         # As it was said, since a phone number and a name lose something when they are cleaned.
         raw = re.search(r"\bto\s+(.+?)[.?!,]*$", original, re.I)
         value = (raw[1] if raw else m[3]).split(" to ")[-1]
-        return named(state, "customer", m[2], lambda c: change("update_customer", customer=c, **{m[1].split()[0]: value}))
+        field = "email" if m[1].startswith("e") else m[1].split()[0]
+        return named(state, "customer", m[2], lambda c: change("update_customer", customer=c, **{field: value}))
 
     m = re.fullmatch(r"(?:(?:we have|there are|there is|we ve got|only|just) )*(.+?) (?:left(?: in stock| on hand)?|in stock|on hand)", s)
     if m and s.startswith(m[1]) and number(m[1].split()[0]) is None:
