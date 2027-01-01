@@ -16,6 +16,7 @@
 //! `rattleos-engine door PORT` passes on every call to a model and measures it. See door.rs.
 //! `rattleos-engine serve FOLDER PORT KERNEL` serves the API of every database in a folder until it is stopped.
 
+mod access;
 mod agent;
 mod ask;
 mod attack;
@@ -175,6 +176,7 @@ fn main() -> ExitCode {
         [one] if one == "facts" => input().and_then(|given| facts::run(&given)),
         [one] if one == "front" => input().and_then(|given| front::run(&given)),
         [one] if one == "reach" => input().and_then(|given| if given["share"].is_number() { reach::trial(&given) } else if given["hear"].is_string() { reach::hear(&given) } else { reach::run(&given) }),
+        [one] if one == "access" => input().and_then(|given| access::run(&given)),
         [one] if one == "intake" => input().and_then(|given| intake::run(&given)),
         [one] if one == "wire" => input().and_then(|given| wire::run(&given)),
         [one] if one == "meter" => input().and_then(|given| meter::run(&given)),

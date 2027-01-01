@@ -12,7 +12,7 @@ import secrets
 import time
 
 from apps import business
-from . import ads, aiwork, architect, atonce, colleagues, complaint, contacts, craft, crew, design, earlier, experts, factcheck, finds, formula, ground, handout, instinct, jobs, known, lab, limits, ontology, paper, reckon, release, sales, signins, stack, standing, steps, talk, trouble, usage
+from . import access, ads, aiwork, architect, atonce, colleagues, complaint, contacts, craft, crew, design, earlier, experts, factcheck, finds, formula, ground, handout, instinct, jobs, known, lab, limits, ontology, paper, reckon, release, sales, signins, stack, standing, steps, talk, trouble, usage
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -345,6 +345,8 @@ def do(desk, body):
     if what == "ask":  # Whoever looks after people answers from their own file, and the others what they are asked most.
         whole, at = earlier.spelled(str(body.get("text") or "")[:30_000]), body.get("room")
         if a := atonce.answer(desk, whole, body.get("before")):
+            return a
+        if hasattr(desk, "hold") and (a := access.answer(desk, whole)):  # Who may use which system, and who says yes.
             return a
         if talk.owing(whole):  # "Email everyone who hasn't paid" asks for letters, and not for a list of who owes.
             return {"say": None}

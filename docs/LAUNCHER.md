@@ -201,6 +201,14 @@ Decisions, in Reports, keeps what was decided, why, and what you expect of it. W
 
 Past purchase orders come in as a CSV file, with the headings most programs use, and dates and numbers in any common form. A file whose dates or numbers can be read two ways is refused, and so is one with a single wrong row. The same file can come again later: rows that are there already stay as they are, whatever their order, and what arrived since goes into stock. A past delivery that Rattle OS never knew about doesn't change the stock count. Writing an order down doesn't send it: the letter to the supplier opens in the person's own mail program.
 
+### Access to systems
+
+"Give Tom Becker the CRM", "Dev Shah is leaving", "who has payroll?". Mello writes the request down, says whose yes it needs and gives or takes nothing before that yes. A system that the person's work doesn't usually need asks for a reason. Nobody says yes to their own extra access, and somebody who has left gets nothing. The engine decides this (`engine/src/access.rs`), and its test goes through all 144 cases.
+
+The systems are made up and kept on this computer. Nothing is changed in a real account, and Mello doesn't check who is typing, so a yes is written down with the name of the person who has to give it.
+
+On 54 requests that a local model wrote after the code was finished, 39 were read right at the first try and 2 were read as the wrong action. Those two are fixed since.
+
 ### From a problem to what to build
 
 The Builder takes a problem in plain words, says what is worth building and what speaks against it, and builds it: a table, a workflow, or the task for an agent. `engine/src/plan.rs` does the thinking, with the problems it knows in `engine/src/plan.json`. No model runs, so nothing leaves the computer and the same words give the same answer.
