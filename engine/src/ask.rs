@@ -544,9 +544,11 @@ fn called(w: &[Word], names: &[Name], common: &HashSet<String>) -> Option<(usize
             let whole = name.stems.len() == n && name.stems.iter().zip(&run).all(|(a, b)| a == b);
             let firm = PEOPLE.contains(&name.table);
             let at = if whole { Some(0) } else if name.whole { None } else { name.stems.windows(n).position(|s| s.iter().zip(&run).all(|(a, b)| a == b)).or_else(|| if !firm && n > 1 && n <= name.stems.len() && run.iter().enumerate().all(|(i, r)| name.stems.iter().any(|s| s == r) && !run[..i].contains(r)) { Some(1) } else { None }) };
+            // "Meridian Systems" isn't Meridian Satellites. Elsewhere "system" says nothing, but right after a firm's first words it names another firm.
+            let another = firm && !whole && w.get(n).is_some_and(|next| next.stem == "system" && !name.stems.contains(&next.stem));
             let strong = run.iter().any(|r| r.chars().count() >= 4 && r.chars().any(char::is_alphabetic) && (n > 1 || !common.contains(*r)));
             if firm && whole && !exact.contains(&name.table) { exact.push(name.table); found.retain(|f| f.0 != name.table) }
-            if at.is_some_and(|at| whole || strong && (!firm || at == 0) && !exact.contains(&name.table)) {
+            if at.is_some_and(|at| whole || strong && (!firm || at == 0) && !another && !exact.contains(&name.table)) {
                 match found.iter_mut().find(|f| f.0 == name.table) { Some(f) => if !f.1.contains(&name.id) { f.1.push(name.id) }, None => found.push((name.table, vec![name.id])) }
             }
         }
@@ -1488,6 +1490,11 @@ mod tests {
         assert_eq!(said("our two biggest customers"), said("top 2 customers"));
         let (all, both) = (said("Who owes us money?"), said("Who owes us money, and how much of it is overdue?"));
         assert!(both[0].starts_with(&all[0]) && both[0][all[0].len()..].contains("overdue"), "{all:?} {both:?}");
+    }
+    #[test]
+    fn another_firm_with_the_same_first_word_is_not_answered_for() {
+        assert!(!said("who is the contact at Polar?").is_empty());
+        assert!(said("who is the contact at Polar Systems?").is_empty(), "{:?}", said("who is the contact at Polar Systems?"));
     }
     fn said(question: &str) -> Vec<String> {
         let mut c = company();
