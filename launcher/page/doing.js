@@ -2,7 +2,7 @@
 /* What Mello has ready is one yes away: a change that is written down, the email in the person's own mail program, a page as a PDF, or the next thing.
    And what somebody asked to be told arrives by itself, like a message from a colleague. */
 const opened = p => { navigator.clipboard?.writeText(p.text).catch(() => {}); h('a', { href: `mailto:${encodeURIComponent(p.to).replace(/%40/g, '@')}?subject=${encodeURIComponent(p.subject)}&body=${encodeURIComponent(p.text.replace(/\n/g, '\r\n'))}` }).click(); };
-function saved(paper) { const a = h('a', { href: URL.createObjectURL(new Blob([Uint8Array.from(atob(paper.pdf), c => c.charCodeAt(0))], { type: 'application/pdf' })), download: paper.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+function saved(paper) { const a = h('a', { href: URL.createObjectURL(new Blob([Uint8Array.from(atob(paper.file), c => c.charCodeAt(0))], { type: paper.type })), download: paper.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 function doing(a, show, told) {
   const say = (words, ...more) => { show(h('h1', {}, words), ...more); told(words); }, posts = [a.post].flat().filter(Boolean);
   // One email after the other, since a mail program opens one at a time.
@@ -10,7 +10,7 @@ function doing(a, show, told) {
   const back = oops(async () => { const last = undoable; undoable = []; await takeBack(last); say('Taken back.'); });
   if (a.change) return [button(a.change.label, oops(async () => { const r = await api('/api/desk/confirm', { id: a.change.id, yes: true }); undoable = ways(r.all); await refresh(); if (posts.length) return mail(0, `${a.change.done || r.done} `); say(a.change.done || r.done, h('div', { class: 'ends' }, undoable.length > 0 && button('Undo', back, ''))); }), 'main')];
   if (posts.length) return [button(a.label || 'Open the email', oops(() => mail(0)), 'main')];
-  if (a.paper) return [button('Save it as a PDF', () => { saved(a.paper); say(`Saved as “${a.paper.name}”.`, h('p', {}, 'It’s with your downloads.')); }, 'main')];
+  if (a.paper) return [button(a.paper.label, () => { saved(a.paper); say(`Saved as “${a.paper.name}”.`, h('p', {}, 'It’s with your downloads.')); }, 'main')];
   return a.next ? [button(a.label[0].toUpperCase() + a.label.slice(1), () => tell(a.next), 'main')] : [];
 }
 // Told once, and only when nobody is in the middle of something. Behind another window, the name of the tab says that something is there.

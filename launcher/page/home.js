@@ -45,6 +45,7 @@ async function index() {
   // One sentence is enough. Something wrong with the system itself comes before everything else.
   const head = blank ? FIRST : news ? `${hail()}${news.head}${odd ? ` ${odd.offer}` : ''}` : hail().trim() || 'Nothing needs you.';
   if (talk.today.dataset.said !== head) { talk.today.dataset.said = head; talk.today.replaceChildren(h('h1', {}, news ? h('button', { type: 'button', onclick: news.go || (() => launch('overview')) }, head) : head)); under(); }
+  if (!blank) welcome(head);
   // Whatever else needs somebody is a point of gold around the light. Its words come when somebody looks closer.
   talk.around.replaceChildren(...post ? [h('button', { type: 'button', onclick: () => tell('Which emails need me?') }, h('b', {}, many(post, 'email')), h('span', {}, 'Each with an answer, where I have one'))] : [], ...(S.summary?.needs || []).slice(1, post ? 6 : 7).map(n => { const p = problem(null, n); return h('button', { type: 'button', onclick: () => launch('overview', { need: n }) }, h('b', {}, p.title), h('span', {}, p.sum)); }));
   $('index').hidden = (!!news || blank) && !office.open; $('index').replaceChildren(...open_.filter(p => !news || p.app !== 'overview').slice(0, office.open ? 9 : 1).map(p => h('button', { class: 'bad', onclick: () => launch(p.app, p.go || undefined) }, h('span', {}, p.name), h('span', {}, p.said))), ...(!open_.length || !office.open ? [] : [h('button', { title: d.parts.filter(p => p.state === 'ok').map(p => `${p.name}: ${p.said}`).join('\n'), onclick: () => launch('health') }, h('span', {}, 'Everything else'), h('span', {}, 'Tested, and it works'))]));
@@ -121,7 +122,7 @@ function turn(title, aloud_) {
   need.value = ''; need.placeholder = 'Ask anything'; talk.at = -1; under(); document.body.classList.add('talking');
   const text = title, out = h('div', { class: 'out' }), say = h('div', { class: 'say' }), root = h('article', {}, h('h2', {}, text.length > 300 ? `${text.trim().slice(0, 120).trim()}…` : text), say, out), show = (...x) => { out.replaceChildren(...x.flat(3).filter(x => x != null && x !== false)); inSight(root); }, told = words => {
     if (!aloud_) return; if (!alone()) return speak(words);  // What is on the screen is what is said, and then it listens, so that a yes needs no hand.
-    speak(gist(out, text) || words).then(() => { if (!alone() || !spoken.on || hear.on || hear.why || document.hidden || talk.turns.lastElementChild !== root) return; need.placeholder = LISTENS; mood('listen'); listen({ answer: true, more: true }); });
+    speak(gist(out, text) || words).then(() => { if (aloud_ === 'say' || !alone() || !spoken.on || hear.on || hear.why || document.hidden || talk.turns.lastElementChild !== root) return; need.placeholder = LISTENS; mood('listen'); listen({ answer: true, more: true }); });
   };
   if (alone()) mood('think'); new MutationObserver(() => { say.dataset.with = out.querySelector('[data-with]')?.dataset.with || ''; reply(say, gist(out, text), alone() && !hear.on); }).observe(out, { childList: true, subtree: true, characterData: true });
   talk.turns.append(root); show(h('p', { class: 'dim' }, 'Looking…')); need.focus(); return { root, show, told };
@@ -150,6 +151,7 @@ function pressed(text) {
 const inSight = root => root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' });
 async function tell(text, aloud_) {
   const address = addressIn(text); if (address || wantsBase(text)) return theirs(address ? { address } : {}); // Before it is written down anywhere, because a password can be in it.
+  const hushed = voiced(text); if (hushed) { const { show } = turn(text); return show(h('p', {}, hushed)); }
   if (alone() && pressed(text)) return; if (alone() && talk.offer && !talk.turns.children.length && YES.test(plainly(text))) { if (typeof talk.offer === 'function') { need.value = ''; return talk.offer(); } text = talk.offer; }
   if (isWork(text)) try { return await firstDay(text, aloud_); } catch { talk.turns.lastChild?.remove(); /* It was something else. */ }
   talk.last = text; const { root, show, told } = turn(text, aloud_);

@@ -117,7 +117,7 @@ class Slack:
     def give(self, key, channel, paper):
         """A finished page, as a file in the conversation."""
         import base64
-        data = base64.b64decode(paper["pdf"])
+        data = base64.b64decode(paper["file"])
         to = self.call(key, "files.getUploadURLExternal", {"filename": paper["name"], "length": len(data)})
         host = urlsplit(to["upload_url"]).hostname or ""
         if not (host == urlsplit(self.place).hostname or host == "slack.com" or host.endswith(".slack.com")):

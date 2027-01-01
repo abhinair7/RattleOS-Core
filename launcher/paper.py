@@ -45,7 +45,7 @@ def answer(desk, text):
     title = made[1]
     name = desk.ready()["name"]
     return said(f"Your page is ready. {parts[0]['say']}", "", [r if isinstance(r, tuple) else (r,) for r in parts[0]["rows"][:8]], "The report has this and more, all from your records.",
-                paper={"name": f"{title}, {date.today():%Y-%m-%d}.pdf", "pdf": base64.b64encode(page(title, name, parts)).decode(), "kept": bool(desk.names(*words(parts)))})
+                paper={"name": f"{title}, {date.today():%Y-%m-%d}.pdf", "file": base64.b64encode(page(title, name, parts)).decode(), "type": "application/pdf", "label": "Save it as a PDF", "kept": bool(desk.names(*words(parts)))})
 
 
 def words(parts):
@@ -224,7 +224,15 @@ def page(title, company, parts):
         for line in cut(p["say"], 10.5, room):
             down(16)
             text(EDGE, line, 10.5)
-        rows = [[str(c) for c in (r if isinstance(r, (tuple, list)) else (r,))] for r in p["rows"]]
+        if p.get("bars"):  # Each row is a label, what is written, and how long its bar is.
+            top, own = max(r[2] for r in p["rows"]), p["rows"]
+            down(8)
+            for label, words, n in own:
+                down(20)
+                text(EDGE, shorter(label, 9.5, 134), 9.5)
+                sheets[-1].append(b"0.89 0.64 0.19 rg %.1f %.1f %.1f 9 re f" % (EDGE + 142, y - 1, max(1, 250 * n / top)))
+                text(EDGE + room, words, 9.5, right=True)
+        rows = [] if p.get("bars") else [[str(c) for c in (r if isinstance(r, (tuple, list)) else (r,))] for r in p["rows"]]
         if rows:
             down(6)
         many = max((len(r) for r in rows), default=0)

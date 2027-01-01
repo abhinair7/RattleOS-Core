@@ -389,6 +389,8 @@ def notes(text, most=3):
     """What the trades know about this, from all of them: only notes that share half of the question's rarer words, and that fit
     nearly as well as the best one."""
     from . import experts
+    if len(text) > 300:
+        return experts.about(text)
     near = experts.near(text, most)
     return [n for share, _, n in near if share >= max(.5, .7 * near[0][0])]
 

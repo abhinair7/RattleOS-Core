@@ -7,7 +7,7 @@ const still = matchMedia('(prefers-reduced-motion: reduce)'), TURN = Math.PI * 2
 // How wide it is, how far its lines open, how fast they turn, how bright its light is, how much it stirs, and how far it leans towards you.
 const MOODS = { rest: { wide: 1, gap: 0, turn: .06, core: .5, stir: .8, lean: 0 }, listen: { wide: 1.16, gap: 0, turn: .03, core: .85, stir: .4, lean: .10 }, think: { wide: .84, gap: 1, turn: 1.1, core: 1, stir: 1, lean: 0 }, work: { wide: .9, gap: .7, turn: .8, core: .9, stir: 1, lean: 0 }, speak: { wide: 1.05, gap: 0, turn: .1, core: 1, stir: .8, lean: .05 }, wait: { wide: 1.08, gap: 0, turn: .02, core: .9, stir: .45, lean: .14 } };
 const SEATS = [[1, .22], [-1, .22], [.84, -.78], [-.84, -.78]];  // To its right and left, and the next two a little higher.
-const sight = { mood: 'rest', since: 0, until: 0, word: 0, loud: 0, dip: 0, running: false, sound: new Uint8Array(256), places: new Set(), now: { ...MOODS.rest, wide: .55 }, here: 0, heard: 0, apart: 0, spin: 0, gaze: [0, 0], to: [0, 0], away: 0, rim: [0, 0, 0, 0, 0], tone: null };
+const sight = { mood: 'rest', since: 0, until: 0, word: 0, loud: 0, dip: 0, running: false, sound: new Uint8Array(256), places: new Set(), now: { ...MOODS.rest, wide: .55 }, here: 0, heard: 0, apart: 0, spin: 0, gaze: [0, 0], to: [0, 0], away: 0, rim: [0, 0, 0, 0, 0], tone: null, steps: 0, aside: 0 };
 
 // Who of those it asked speaks right now, from 0 to 1. They take turns.
 const turnOf = (s, i, t) => s.heard < 2 ? .55 + .45 * Math.sin(t * 1.7) : Math.max(0, Math.cos(t * 1.5 - i * TURN / s.heard)) ** 2;
@@ -15,15 +15,15 @@ const seat = (i, r, x) => [SEATS[i][0] * Math.min(r * 2.15, (x - r * .42) / Math
 // One small step in time.
 function step(s, dt, loud = 0) {
   const goal = MOODS[s.mood] || MOODS.rest, ease = k => 1 - Math.exp(-dt * k); for (const k in s.now) s.now[k] += (goal[k] - s.now[k]) * ease(5);
-  s.loud += (loud - s.loud) * ease(18); s.word *= Math.exp(-dt * 7); s.dip = Math.max(0, s.dip - dt * 1.25); s.spin += dt * s.now.turn; s.here += (1 - s.here) * ease(2.2);
+  s.loud += (loud - s.loud) * ease(18); s.word *= Math.exp(-dt * 7); s.dip = Math.max(0, s.dip - dt * 1.25); s.spin += dt * s.now.turn; s.here += (1 - s.here) * ease(2.2); s.aside += (s.steps - s.aside) * ease(6);
   const asks = s.heard ? goal.gap : 0; s.apart += (asks - s.apart) * ease(asks > s.apart ? 2.4 : 5);
   const gain = s.mood === 'speak' ? .17 : s.mood === 'listen' ? .11 : 0; s.rim = s.rim.map((e, k) => { const to = s.loud * gain * (1 - k * .13); return to > e ? e + (to - e) * ease(30) : e * Math.exp(-dt * (1.1 + k * .45)); });
   s.gaze = s.gaze.map((g, i) => g + (s.to[i] - g) * ease(4.5));
 }
-// Where it stands: always in the middle above the words, and higher in a narrow place. So it doesn't move when another screen opens.
+// Where it stands: always in the middle above the words, and higher in a narrow place. For the tiles it steps up and back, to make room.
 function stands(face, wide, high) {
   if (face.classList.contains('small')) return { x: wide / 2, y: high / 2, r: Math.min(wide, high) * .33 };
-  return wide < 820 && face.dataset.middle === undefined ? { x: wide / 2, y: high * .22, r: Math.min(wide * .22, high * .115) } : { x: wide / 2, y: high * .34, r: Math.min(wide * .16, high * .205) };
+  const up = sight.aside, near = wide < 820 && face.dataset.middle === undefined; return near ? { x: wide / 2, y: high * (.22 - .08 * up), r: Math.min(wide * .22, high * .115) * (1 - .35 * up) } : { x: wide / 2, y: high * (.34 - .17 * up), r: Math.min(wide * .16, high * .205) * (1 - .45 * up) };
 }
 const INKS = [[255, 244, 217], [255, 196, 92], [206, 142, 62], [104, 146, 220]];  // Cream, gold, brass and dusk: nothing else in here is gold but what one can press next.
 const BRIGHT = [[240, 178, 62], [216, 150, 38], [190, 130, 36], [158, 112, 44]];  // On a bright screen light can't shine, so it is drawn darker.
@@ -65,7 +65,7 @@ function draw(now) {
   const scope = sight.scope?.(); let loud = 0; if (scope) { scope.getByteFrequencyData(sight.sound); for (let i = 2; i < 60; i++) loud += sight.sound[i] / 58 / 255; }
   if (sight.mood === 'speak') loud = sight.word * .8;
   looks(sight, t, dt); if (sight.mood === 'wait' && !sight.until && now - sight.since > 90000) mood('rest');  // It doesn't press anybody.
-  if (still.matches) Object.assign(sight, { now: { ...MOODS[sight.mood] || MOODS.rest }, gaze: [0, 0], dip: 0, here: 1, apart: sight.heard ? (MOODS[sight.mood] || MOODS.rest).gap : 0 }); else step(sight, dt, Math.min(1, loud));
+  if (still.matches) Object.assign(sight, { now: { ...MOODS[sight.mood] || MOODS.rest }, gaze: [0, 0], dip: 0, here: 1, aside: sight.steps, apart: sight.heard ? (MOODS[sight.mood] || MOODS.rest).gap : 0 }); else step(sight, dt, Math.min(1, loud));
   for (const face of seen) {
     const wide = face.clientWidth, high = face.clientHeight, sharp = Math.min(2, devicePixelRatio || 1), pen = face.getContext('2d'); face.was = true;
     if (face.width !== Math.round(wide * sharp) || face.height !== Math.round(high * sharp)) { face.width = Math.round(wide * sharp); face.height = Math.round(high * sharp); }

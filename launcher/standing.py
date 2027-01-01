@@ -45,7 +45,7 @@ END = re.compile(rf"^{LEAD}(?:stop|end|cancel|turn off|switch off|drop|delete|no
 OWN = re.compile(r"^(?:what|which)\b.*\b(?:do|are|will|can) you\b.*\b(?:check|checking|watch|watching|monitor|monitoring|doing|do|look at|remind|tell me)\b.*\b(?:on your own|by yourself|without (?:me|being) ask\w*|regularly|every (?:day|morning)|automatically|for me|unasked)\b|^what (?:are you (?:watching|checking|monitoring)|(?:reminders|checks|briefings|routines) (?:do i have|are (?:there|set|on))|is (?:scheduled|set up|standing))\b|^(?:show|list)(?: me)? (?:my|the|all) (?:reminders|routines|checks|briefings)$")
 DID = re.compile(r"^(?:so )?what (?:did you do|have you (?:done|been doing|been up to)|did you get done|were you (?:doing|up to))(?: for (?:me|us))?(?P<when> today| yesterday| this week| so far| lately| this morning)*$|^(?:show me |give me )?(?:your|a) (?:log|diary|record) (?:of|for) (?:today|the day)$")
 ABOUT = re.compile(r"^(?:so )?what do you (?:know|remember|have (?:stored|saved|kept))(?: about (?:me|us|my company|our company))?$|^what have you (?:remembered|stored|saved|kept|learn(?:ed|t))(?: about (?:me|us))?(?: so far)?$")
-SHORT = re.compile(r"\b(?:(?:keep|make) (?:your |the |all )?(?:answers?|replies|it|them|responses?) (?:short|shorter|brief|briefer|to the point)|(?:short|shorter|brief) (?:answers?|replies)|answer (?:in short|shortly|briefly|in (?:a|one) sentence)|be (?:brief|short|briefer)|too long|(?:don't|do not) write so much|less text)\b")
+SHORT = re.compile(r"\b(?:(?:keep|make) (?:your |the |all )?(?:answers?|replies|it|them|responses?) (?:short|shorter|brief|briefer|to the point)|(?:short|shorter|brief) (?:answers?|replies)|(?:answer|write|reply|talk|speak|send \w+) (?:to me )?(?:in short|shortly|briefly|in (?:a|one) sentence|in short sentences)|be (?:brief|short|briefer)|too long|(?:don't|do not) write so much|less text)\b")
 LONG = re.compile(r"\b(?:longer (?:answers?|replies)|(?:more detail|answer in full|full answers?)(?: again)? (?:from now on|again|always|please)|(?:you can|you may) (?:write|say) more)\b")
 COSTS = re.compile(r"\b(?:what|how much) (?:do|does|will|would) (?:it|this|that|you|mello|using you|asking you)\b.*\bcosts?\b.*(?:\b(?:me|us|use|using|ask|asking|you|question|month|run)\b|$)|\bhow (?:much|expensive) are you\b|\b(?:do|does|are|is) (?:you|there|it|this)\b.*\b(?:credits?|tokens? limit|usage limit|a limit)\b|\b(?:will|can|do) (?:i|we) run out of (?:credits?|questions|tokens)\b")
 SEES = re.compile(r"\bwho (?:can|could|may|else)?\b ?.*\b(?:see|sees|read|reads|hear|hears|know|knows)\b.*\bwhat (?:i|we)\b.*\b(?:tell|say|type|ask|write|told|asked|said)\b|\bwhere (?:does|do|is|goes)\b.*\bwhat (?:i|we) (?:tell|say|type|ask|write)\b|\b(?:is|stays?) (?:this|it|that|what i (?:say|tell you|type|ask)) (?:private|confidential|between us)\b|\bdo you (?:send|share|upload|sell)\b.*\b(?:data|anything|this|what i)\b")
@@ -172,7 +172,10 @@ def content(desk, one, read, money):
 
 def look_up(desk, text):
     found = desk.asked({"text": text})
-    return found["records"][0]["text"] if found["records"] else None
+    if found["records"]:
+        return found["records"][0]["text"]
+    say = (known.answer(desk, text, office.reader(desk), office.money(desk), once=True) or {}).get("say")
+    return say or (office.do(desk, {"do": "ask", "text": text}).get("say") if re.match(r"(?:who|what|which|how|where|when)\b", text) else None)
 
 
 def last(one, now):

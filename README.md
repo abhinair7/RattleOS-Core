@@ -64,6 +64,8 @@ An Apple silicon Mac needs only Python 3.9. Other computers build the kernel fir
 | **"A customer is angry: the star tracker they got last week doesn't work"** | Which order it was, what to do, the letter, and the stock and the fault ready to write down. One yes does it, and "undo" takes it back |
 | **"Give me a briefing every morning at 8"**, or "tell me when an invoice gets overdue" | It tells you by itself, once, and says why when you ask |
 | **"Make a one page report on our sales for my boss"** | A PDF from your records |
+| **"Make slides about our quarter"**, or "give me the overdue invoices as an Excel file" | A file that your own programs open, with figures from your records |
+| **"Design the move of our 40 TB Oracle database to AWS with less than 1 hour of downtime"** | One design with the arithmetic, what it turned down, the way back, and what would change its mind |
 | **The log of a build that failed** | The first fault in it, what to do first, the smallest repair, and what keeps it from coming back. Keys in the log are hidden |
 | **A report**, with "check this against our papers" | Each sentence with the paper and page behind it, or a plain note that the papers say something else or nothing |
 | **The log of a process**, one line for each step | Which step holds everything up, and what those that failed have in common, if it's more than chance |

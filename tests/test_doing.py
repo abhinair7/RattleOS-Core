@@ -160,7 +160,7 @@ class Doing(unittest.TestCase):
     # A page to hand on
     def test_a_report(self):
         a = self.ask("Make me a PDF report of this month's sales")
-        raw = base64.b64decode(a["paper"]["pdf"])
+        raw = base64.b64decode(a["paper"]["file"])
         self.assertEqual(a["paper"]["name"], f"Sales, {date.today():%Y-%m-%d}.pdf")
         self.assertTrue(raw.startswith(b"%PDF-1.4") and raw.endswith(b"%%EOF\n"))
         table = int(raw[raw.rindex(b"startxref") + 9:].split()[0])

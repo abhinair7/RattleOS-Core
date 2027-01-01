@@ -54,7 +54,7 @@ from .scale import Scale
 from .shield import Shield, leaves
 from .policy import HOST
 from .health import Health
-from .listening import Listening
+from .listening import Listening, aloud
 from .spend import Spend, estimate
 from .industry import Industry
 from .making import Making
@@ -1465,7 +1465,7 @@ class Desk:
             "/api/desk/memory": lambda body: memory.look(self, body), "/api/desk/decoys": self.decoys, "/api/desk/bounds": self.limits, "/api/desk/meter": self.meter.do,
             "/api/desk/start": self.start, "/api/desk/do": self.do, "/api/desk/point": self.point, "/api/desk/work": self.tower.do, "/api/desk/ask": self.ask, "/api/desk/decide": self.decide,
             
-            "/api/desk/voice": self.ears.hear, "/api/desk/slack": self.slack.do, "/api/desk/hearing": self.better.do, "/api/desk/foresight": self.foresight.do, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/mail": self.mail.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
+            "/api/desk/voice": self.ears.hear, "/api/desk/aloud": aloud, "/api/desk/slack": self.slack.do, "/api/desk/hearing": self.better.do, "/api/desk/foresight": self.foresight.do, "/api/desk/say": lambda body: self.talked(body, self.say(body)), "/api/desk/confirm": self.confirm, "/api/desk/people": self.door.do, "/api/desk/mail": self.mail.do, "/api/desk/erp": self.erp.do, "/api/desk/services": self.services.do, "/api/desk/parts": self.parts.do, "/api/desk/first": self.first.do, "/api/desk/signin": signin.sign_in,
             "/api/desk/connect": self.links.save, "/api/desk/check": self.links.check, "/api/desk/use": self.links.allow, "/api/desk/govern": self.links.govern, "/api/desk/spend": self.spend.limit,
             "/api/desk/disconnect": self.links.remove, "/api/desk/undo": self.links.undo, "/api/desk/keep-words": self.traces.keep, "/api/desk/earlier-settings": self.links.restore, "/api/desk/halt": self.halt, "/api/desk/quit": self.quit, "/api/desk/trials": self.compare, "/api/desk/trace": self.traces.one, "/api/desk/rate": self.traces.rate, "/api/desk/traces": self.cleared,
             "/api/desk/document-answer": self.documents.answer, "/api/desk/answer": self.asked, "/api/desk/more": self.more, "/api/desk/office": lambda body: given.do(self, body) or self.talked(body, office.do(self, body)), "/api/desk/pins": self.pins.do,

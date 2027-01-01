@@ -24,6 +24,25 @@ FAILED = "The listening program stopped. Please try again."
 LATE = "The listening program took too long. Please try again."
 
 
+SAY, saying = "/usr/bin/say", []
+
+
+def aloud(body):
+    """Says one sentence with the voice of this computer, before anybody has touched the page. No text stops what is being said."""
+    while saying:
+        saying.pop().terminate()
+    text = " ".join(re.sub(r"\[\[|\]\]", " ", str(body.get("text") or "")).split())[:300]  # The voice takes what stands in [[ ]] as an order.
+    if not text or sys.platform != "darwin" or not os.access(SAY, os.X_OK):
+        return {"said": False}
+    one = subprocess.Popen([SAY, "-f", "-"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    saying.append(one)
+    try:
+        one.communicate(text.encode(), timeout=30)
+    except subprocess.TimeoutExpired:
+        one.kill()
+    return {"said": one.returncode == 0}
+
+
 def names(state, most=120):
     """The company's own words, which a speech model wouldn't guess."""
     found = [m["name"] for m in state.get("machines", [])] + [p["name"] for p in state.get("products", [])] + [c["name"] for c in state.get("customers", [])] + \

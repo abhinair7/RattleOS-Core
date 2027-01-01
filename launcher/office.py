@@ -12,7 +12,7 @@ import secrets
 import time
 
 from apps import business
-from . import ads, aiwork, architect, atonce, colleagues, complaint, contacts, craft, crew, earlier, experts, factcheck, finds, formula, ground, instinct, jobs, known, lab, limits, ontology, paper, reckon, release, sales, signins, stack, standing, steps, trouble, usage
+from . import ads, aiwork, architect, atonce, colleagues, complaint, contacts, craft, crew, design, earlier, experts, factcheck, finds, formula, ground, handout, instinct, jobs, known, lab, limits, ontology, paper, reckon, release, sales, signins, stack, standing, steps, talk, trouble, usage
 from .ontology import THINGS, called
 from .pointing import KINDS, Records, can
 
@@ -346,8 +346,10 @@ def do(desk, body):
         whole, at = earlier.spelled(str(body.get("text") or "")[:30_000]), body.get("room")
         if a := atonce.answer(desk, whole, body.get("before")):
             return a
+        if talk.owing(whole):  # "Email everyone who hasn't paid" asks for letters, and not for a list of who owes.
+            return {"say": None}
         followed = body.get("job") and architect.follow(desk, body["job"], whole)  # What is asked about the job at hand is about that.
-        if not followed and hasattr(desk, "hold") and (a := complaint.answer(desk, whole, body.get("before")) or standing.answer(desk, whole, body.get("before")) or paper.answer(desk, whole) or contacts.answer(desk, whole)):
+        if not followed and hasattr(desk, "hold") and (a := complaint.answer(desk, whole, body.get("before")) or standing.answer(desk, whole, body.get("before")) or paper.answer(desk, whole) or handout.answer(desk, whole) or contacts.answer(desk, whole)):
             return a  # Where nothing can be changed, as in the public demo, none of this is offered.
         if a := judged(desk, whole):
             return a
@@ -369,6 +371,8 @@ def do(desk, body):
             return {**a, "room": next((r["id"] for r in rooms(desk) if a["drawer"] in r["drawers"]), None)}
         if a := release.answer(desk, text):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:rules" in r["drawers"]), None)}
+        if a := design.answer(text):  # The move of a database, or a system for many people: worked out, and decided.
+            return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
         if a := stack.answer(desk, text):
             return {**a, "room": next((r["id"] for r in rooms(desk) if "pages:agents" in r["drawers"]), None)}
         if a := aiwork.answer(desk, text):  # Whoever builds the agents does it, on what the company has.

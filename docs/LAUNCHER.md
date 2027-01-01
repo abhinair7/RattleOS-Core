@@ -30,7 +30,11 @@ A setup needs this folder. If it moves, `start.sh` says so and stops.
 
 ## The desktop
 
-The launcher opens at `/` with the light, one message and one field. Behind the words "Rattle OS" in the corner lie the records, the departments, the permissions and the models, for whoever looks after them. The setup page is one of its windows, at `/setup`.
+The launcher opens at `/` with the light, one message and one field. Mello says good day and the one thing that needs somebody, aloud. A browser is silent until somebody touches the page, so on a Mac the computer's own voice says it. "Be quiet" ends that, and "talk to me" brings it back.
+
+One tap on "Rattle OS" brings at most eight large tiles (`launcher/page/tiles.js`), and only for what the company has. A tile is a question that Mello answers aloud in one sentence. The last one opens everything else.
+
+Behind that lie the records, the departments, the permissions and the models, for whoever looks after them. The setup page is one of its windows, at `/setup`.
 
 ### One message, and a word
 
@@ -49,6 +53,8 @@ One sentence is enough for each of these. Nothing has to be built first, and no 
 - **A customer isn't happy** (`launcher/complaint.py`). "The star tracker they got last week doesn't work" finds the order, says what to do, writes the letter and prepares the changes. One yes does all of them, and they can be taken back. If it has to guess which customer it is, it says so. If it can't know which part is meant, it asks once. It never promises what isn't in stock, and never moves money.
 - **Briefings, checks and reminders** (`launcher/standing.py`). "Give me a briefing every morning at 8", "Tell me when an invoice gets overdue", "Remind me on Tuesday to call Halcyon". Each thing is told once, with the reason when somebody asks. "What do you check on your own?" lists them, and "Stop the morning briefing" ends one. They run only while Mello runs.
 - **A page to hand on** (`launcher/paper.py`). "Make me a report on this month's sales" gives a PDF with the figures from the records. "Prepare my meeting with Polar Ground Stations" says what to bring up.
+- **Files to take along** (`launcher/handout.py`). "Give me the overdue invoices as an Excel file", "Draw a chart of purchases by supplier", "Make slides about our quarter". "Compare this month with the last one" counts both over the same number of days. Words go into a spreadsheet as words, so a name that begins with "=" is never a formula.
+- **A design** (`launcher/design.py`). "Design the move of our 40 TB Oracle database to AWS with less than 1 hour of downtime. Our line is 500 Mbit/s." It works out how long the copy takes, decides, and says what it turned down, how to go back, and what would change its mind. If a wish can't be met, such as 200 TB over 1 Gbit/s in two weeks, it says so first. It knows databases, files, systems for many people, cloud accounts, software for many customers, mainframes, answers from documents, and agents. No model takes part. What the makers offer is as of December 2026, and nobody has carried out one of these designs yet.
 
 - **The list of customers** (`launcher/contacts.py`). "Clean up our customer list" says who is in there twice and who has no address. "Halcyon's email is now ..." is written down after a yes. It can't join two entries into one yet.
 

@@ -63,13 +63,21 @@ OURS = re.compile(r"(?i)\b(?:outstanding|overdue|owe[sd]?|on the shelf|today|yes
 QUIET = set(words("big large long good best better need needed make making use used using get take put thing things way work many much between happen mean means tell belong go goes give small short right new"))
 
 
-@lru_cache(1)
-def every():
-    """All notes of all trades, and what a word in them is worth: the rarer, the more."""
+# The makers of clouds gave everyday words to their things: a vault, a pilot light, a lead time of replication. So those notes only speak where a cloud is meant.
+CLOUDS = re.compile(r"(?i)\b(?:clouds?|aws|amazon|azure|gcp|bigquery|cloud sql|s3|ec2|ecs|eks|ebs|efs|rds|dynamodb|redshift|aurora|lambda|fargate|karpenter|bedrock|agentcore|cloud(?:formation|front|watch|trail)|code(?:deploy|pipeline|build)|guardduty|"
+                    r"sqs|sns|eventbridge|vpcs?|iam|scps?|transit gateway|direct connect|privatelink|expressroute|entra|blob storage|cosmos ?db|route 53|site-to-site|bgp|nat gateway|api gateway|auto scaling|datasync|snowball|landing zone|"
+                    r"rto|rpo|multi-region|second region|another region|pilot light|warm standby|blue.green|canary (?:release|deploy\w*)|microservices|monolith)\b")
+
+
+@lru_cache(2)
+def every(cloud=True):
+    """All notes of all trades, and what a word in them is worth: the rarer, the more. Without those of the clouds if none is meant."""
     rows = []
     for k, e in all_().items():
         for n in e["notes"] if k != "judgment" else ():
             title = n.split(":")[0]  # "asked" holds the words that people ask with, where the note has others.
+            if not cloud and title in e.get("cloud", ()):
+                continue
             head = set(words(f"{title} {e.get('asked', {}).get(title, '')}"))
             rows.append((k, n, set(words(n)) | head, head))
     often = {}
@@ -82,11 +90,26 @@ def every():
 def near(text, most):
     """The notes nearest to a question, from all trades: [(how much of its rarer words the note shares, field, note)]. A note counts only if the question hits its
     title and one more word. Otherwise somebody who wants to leave the company brings up a note about trading."""
-    rows, weight = every()
+    rows, weight = every(bool(CLOUDS.search(text)))
     asked = set(words(text)) - QUIET
     whole = sum(weight.get(w, 0) for w in asked)
     best = sorted(((sum(weight[w] * (1.5 if w in head else 1) for w in asked & has), -i) for i, (_, _, has, head) in enumerate(rows) if asked & head and len(asked & has) > 1), reverse=True)[:most]
     return [(s / whole, *rows[-i][:2]) for s, i in best if s > 0]
+
+
+def about(text, most=6):
+    """The notes for a long case, looked up the other way round: those whose own names stand in it. A case of 200 words shares half of its words with no note.
+    Only the trade that is named most speaks, since every long text holds a few words of every trade."""
+    rows, weight = every(bool(CLOUDS.search(text)))
+    asked, by = set(words(text)) - QUIET, {}
+    for i, (k, _, has, head) in enumerate(rows):
+        named_ = asked & head
+        if len(named_) > 1 and sum(weight[w] for w in named_) > 2 * log(1 + len(rows) / 12):  # Two names that stand in a dozen notes at most, or more of them.
+            by.setdefault(k, []).append((sum(weight[w] for w in named_) + .3 * sum(weight[w] for w in (asked & has) - named_), -i))
+    if not by:
+        return []
+    top = max(by.values(), key=lambda found: sum(s for s, _ in sorted(found, reverse=True)[:4]))
+    return [rows[-i][1] for _, i in sorted(top, reverse=True)[:most]]
 
 
 def knows(text, names=(), lean=(), strict=False):
@@ -96,7 +119,7 @@ def knows(text, names=(), lean=(), strict=False):
     said = " ".join(str(text).split())
     if names or len(said) > 300 or not KNOWHOW.match(said) or OURS.search(said):
         return None
-    rows, weight = every()
+    rows, weight = every(bool(CLOUDS.search(said)))
     asked, most = set(words(said)) - QUIET, log(1 + len(rows))
     if not asked:
         return None

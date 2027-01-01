@@ -77,7 +77,7 @@ function drawerOpen(d) {
 function paintOffice() {
   const r = here(), d = r?.drawers.find(d => d.id === office.drawer), root = $('office'); office.again = null; root.dataset.at = r ? 'room' : 'floor'; root.dataset.room = r?.id || ''; root.toggleAttribute('data-open', office.open || !!r); $('walk').hidden = !office.open && !r;
   $('walk').replaceChildren(...office.rooms.map(o => h('button', { type: 'button', 'aria-current': o.id === office.room ? 'page' : null, onclick: () => walk(o.id) }, o.name)));
-  $('home').textContent = !office.open && !r ? 'Rattle OS' : S.company?.name || 'Mello'; $('home').title = !office.open && !r ? 'For whoever looks after it: the records, who may see what, and Mellobell 1.0' : 'Back to the start';
+  $('home').replaceChildren(...!office.open && !r ? [icon(ALL), 'Rattle OS'] : [S.company?.name || 'Mello']); $('home').title = !office.open && !r ? 'What you can ask with one tap' : 'Back to the start';
   if (talk.door) { talk.door.hidden = !r && !office.open; talk.door.textContent = r ? 'Back to the start' : 'Close the office'; }
   if (r) $('cabinets').replaceChildren(cabinet(r), d ? drawerOpen(d) : h('p', { class: 'none' }, 'This department has no drawers yet. Move some here with Rearrange.'));
   else $('cabinets').replaceChildren(h('div', { class: 'row' }, office.rooms.map(cabinet), office.moving && h('form', { class: 'cabinet', onsubmit: e => { e.preventDefault(); layOut({ do: 'add', name: e.target.elements.name.value }); } }, h('input', { class: 'plate', name: 'name', placeholder: 'New department', 'aria-label': 'Name of the new department', maxLength: 40, required: true }), h('button', { class: 'do' }, 'Add'))),
