@@ -60,15 +60,21 @@ def main(tools):
         sys.exit(f"It can't hear: {ears.ready()}")
     missed = total = 0
     with tempfile.TemporaryDirectory() as folder:
-        for number, said in enumerate(SAID):
+        began = time.monotonic()
+        better.warm()
+        if not better.wait(300):
+            sys.exit("The model didn't wake up.")
+        awake, began = time.monotonic() - began, time.monotonic()
+        alone = better.final(spoken(SAID[0], folder), "en", 300)  # With no limit to speak of, so that a slow computer shows how slow.
+        print(f"Awake after {awake:.0f} s. One sentence straight to the model: {time.monotonic() - began:.1f} s, {'running' if better.ready else 'stopped'}: {alone}", flush=True)
+        for said in SAID:
             sound = spoken(said, folder)
             turn = ears.hear({"start": True, "locale": "en-US"})["id"]
             began = time.monotonic()
             heard = ears.hear({"id": turn, "sound": base64.b64encode(sound).decode(), "end": True})["text"]
             miss, words = wrong(said, heard)
             missed, total = missed + miss, total + words
-            first = " (with waking up)" if not number else ""
-            print(f"{len(sound) / 32000:.1f} s of speech, written in {time.monotonic() - began:.1f} s{first}: {heard}", flush=True)
+            print(f"{len(sound) / 32000:.1f} s of speech, written in {time.monotonic() - began:.1f} s: {heard}", flush=True)
     better.close()
     peak = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss * (1 if sys.platform == "darwin" else 1024)
     print(f"{missed} of {total} words wrong. At most {peak / 1e9:.1f} GB of memory. No Apple recognizer was used.")

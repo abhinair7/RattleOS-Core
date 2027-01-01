@@ -172,17 +172,21 @@ class Specialist:
         threading.Thread(target=self.wake, daemon=True).start()
 
     def wake(self):
+        child = None
         try:
             self.room = tempfile.mkdtemp(prefix="rattleos-model-")
             held = {"net": False, "read": [str(self.place), str(self.tools / "models"), str(Path(self.PROGRAM).parent)], "write": []}
             words = cell.wrap(held, [str(install.program(self.tools, "models")), "-I", str(self.PROGRAM), str(self.place)], self.room)
-            self.child = subprocess.Popen(words, cwd=self.room, env={"PATH": "/usr/bin:/bin", "HOME": self.room, "TMPDIR": self.room, "LANG": "en_US.UTF-8", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
+            child = self.child = subprocess.Popen(words, cwd=self.room, env={"PATH": "/usr/bin:/bin", "HOME": self.room, "TMPDIR": self.room, "LANG": "en_US.UTF-8", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
                                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            self.starter = threading.current_thread()
             self.ready = self.line(60).get("ready") is True
         except (OSError, ValueError):
             self.end()
         finally:
             self.starting = False
+        if child:
+            child.wait()  # On Linux the cell ends when the thread that started it does, so this one stays as long as the model.
 
     def wait(self, seconds):
         """Waits while it wakes up, and says whether it did."""

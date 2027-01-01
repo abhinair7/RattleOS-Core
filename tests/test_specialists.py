@@ -205,6 +205,14 @@ class Using(unittest.TestCase):
         self.wake()
         self.assertEqual(self.better.final(b"a" * 6400, "en-US"), "Halgrim Steele, en")
 
+    def test_what_started_it_stays_while_it_runs(self):
+        """On Linux the cell ends with the thread that started it, so that thread may not end first."""
+        time.sleep(.2)
+        self.assertTrue(self.better.starter.is_alive())
+        self.better.rest()
+        self.better.starter.join(5)
+        self.assertFalse(self.better.starter.is_alive())
+
     def test_when_it_is_slow_it_is_ended(self):
         began = time.monotonic()
         self.assertIsNone(self.better.final(b"s" * 6400, "en-US"))
