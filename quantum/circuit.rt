@@ -1,0 +1,294 @@
+#![dialect(Rust)]
+//! A small quantum circuit that learns, simulated exactly, beside the same circuit with no entanglement and a classical network
+//! of the same size.
+//!
+//! Its gates are RY turns and CNOTs, so every amplitude stays real and sixteen numbers are the whole state of four qubits. A
+//! classical computer does all of it, so nothing here is faster than classical. The question it answers is what the entangling
+//! gates add: whether the circuit can learn an answer that hangs on both numbers together.
+//!
+//! This file is Rattle in its Rust dialect. The Rattle compiler runs only on x86-64 Linux; elsewhere `ci/quantum.py` builds it with
+//! rustc by leaving out the first line. It hasn't been through the Rattle compiler yet, so nothing in it is proved.
+
+const PI: f64 = 3.141592653589793;
+const STATES: usize = 16;
+const QUBITS: usize = 4;
+const LAYERS: usize = 3;
+const TURNS: usize = LAYERS * QUBITS;
+/// What each model learns: 12 turns and 5 numbers that read them for the circuit, 17 weights for the network too.
+const WEIGHTS: usize = TURNS + QUBITS + 1;
+const SEEN: usize = 200;
+const UNSEEN: usize = 500;
+const ROUNDS: usize = 120;
+const SEEDS: u64 = 5;
+
+type State = [f64; STATES];
+type Point = [f64; 2];
+
+/// Sine and cosine: halve the angle until it is small, take the first terms of the series, and double back.
+fn sin_cos(angle: f64) -> (f64, f64) {
+    let mut x = angle;
+    let mut halved = 0;
+    while (x > 0.05 || x < -0.05) && halved < 64 {
+        x *= 0.5;
+        halved += 1;
+    }
+    let xx = x * x;
+    let mut s = x * (1.0 - xx / 6.0 * (1.0 - xx / 20.0 * (1.0 - xx / 42.0)));
+    let mut c = 1.0 - xx / 2.0 * (1.0 - xx / 12.0 * (1.0 - xx / 30.0));
+    while halved > 0 {
+        let twice = 2.0 * s * c;
+        c = c * c - s * s;
+        s = twice;
+        halved -= 1;
+    }
+    (s, c)
+}
+
+/// Between 0 and 1: 1 / (1 + e^-z).
+fn sigmoid(z: f64) -> f64 {
+    let z = if z > 30.0 { 30.0 } else if z < -30.0 { -30.0 } else { z };
+    let mut x = -z / 64.0;
+    let mut e = 1.0 + x * (1.0 + x / 2.0 * (1.0 + x / 3.0 * (1.0 + x / 4.0 * (1.0 + x / 5.0 * (1.0 + x / 6.0)))));
+    let mut doubled = 0;
+    while doubled < 6 {
+        x = e * e;
+        e = x;
+        doubled += 1;
+    }
+    1.0 / (1.0 + e)
+}
+
+/// The RY gate on one qubit.
+fn turn(state: &mut State, qubit: usize, angle: f64) {
+    let (s, c) = sin_cos(angle * 0.5);
+    let bit = 1 << qubit;
+    let mut i = 0;
+    while i < STATES {
+        if i & bit == 0 {
+            let (low, high) = (state[i], state[i | bit]);
+            state[i] = c * low - s * high;
+            state[i | bit] = s * low + c * high;
+        }
+        i += 1;
+    }
+}
+
+/// Flip the target where the control is set.
+fn cnot(state: &mut State, control: usize, target: usize) {
+    let (on, flip) = (1 << control, 1 << target);
+    let mut i = 0;
+    while i < STATES {
+        if i & on != 0 && i & flip == 0 {
+            let held = state[i];
+            state[i] = state[i | flip];
+            state[i | flip] = held;
+        }
+        i += 1;
+    }
+}
+
+/// What a measurement of one qubit gives on average: +1 for 0, -1 for 1.
+fn z(state: &State, qubit: usize) -> f64 {
+    let mut sum = 0.0;
+    let mut i = 0;
+    while i < STATES {
+        sum += if i & (1 << qubit) == 0 { state[i] * state[i] } else { -(state[i] * state[i]) };
+        i += 1;
+    }
+    sum
+}
+
+/// The two numbers go in as angles, two qubits each. Then come the layers that learn, and the four measurements.
+fn circuit(x: Point, turns: &[f64; WEIGHTS], entangled: bool) -> [f64; QUBITS] {
+    let mut state = [0.0; STATES];
+    state[0] = 1.0;
+    let mut q = 0;
+    while q < QUBITS {
+        turn(&mut state, q, (x[q % 2] + 1.0) * 0.5 * PI);
+        q += 1;
+    }
+    let mut k = 0;
+    while k < TURNS {
+        turn(&mut state, k % QUBITS, turns[k]);
+        k += 1;
+        if entangled && k % QUBITS == 0 {
+            let mut c = 0;
+            while c < QUBITS {
+                cnot(&mut state, c, (c + 1) % QUBITS);
+                c += 1;
+            }
+        }
+    }
+    [z(&state, 0), z(&state, 1), z(&state, 2), z(&state, 3)]
+}
+
+#[derive(Clone, Copy)]
+enum Model {
+    Entangled,
+    Apart,
+    Classical,
+}
+
+/// The answer for one point, between 0 and 1, and in `slope` how it changes with each weight.
+fn answer(model: Model, x: Point, w: &[f64; WEIGHTS], slope: &mut [f64; WEIGHTS]) -> f64 {
+    match model {
+        Model::Classical => {
+            // Two numbers, four hidden units with tanh, one answer.
+            let mut hidden = [0.0; 4];
+            let mut sum = w[16];
+            let mut h = 0;
+            while h < 4 {
+                hidden[h] = 2.0 * sigmoid(2.0 * (w[3 * h] * x[0] + w[3 * h + 1] * x[1] + w[3 * h + 2])) - 1.0;
+                sum += w[12 + h] * hidden[h];
+                h += 1;
+            }
+            h = 0;
+            while h < 4 {
+                let through = w[12 + h] * (1.0 - hidden[h] * hidden[h]);
+                slope[3 * h] = through * x[0];
+                slope[3 * h + 1] = through * x[1];
+                slope[3 * h + 2] = through;
+                slope[12 + h] = hidden[h];
+                h += 1;
+            }
+            slope[16] = 1.0;
+            sigmoid(sum)
+        }
+        Model::Entangled | Model::Apart => {
+            let entangled = matches!(model, Model::Entangled);
+            let read = circuit(x, w, entangled);
+            let mut sum = w[16];
+            let mut q = 0;
+            while q < QUBITS {
+                sum += w[TURNS + q] * read[q];
+                slope[TURNS + q] = read[q];
+                q += 1;
+            }
+            slope[16] = 1.0;
+            // The parameter-shift rule: the exact slope of a turn, from the circuit run a quarter turn either way.
+            let mut k = 0;
+            while k < TURNS {
+                let mut moved = *w;
+                moved[k] = w[k] + 0.5 * PI;
+                let up = circuit(x, &moved, entangled);
+                moved[k] = w[k] - 0.5 * PI;
+                let down = circuit(x, &moved, entangled);
+                let mut through = 0.0;
+                let mut q = 0;
+                while q < QUBITS {
+                    through += w[TURNS + q] * 0.5 * (up[q] - down[q]);
+                    q += 1;
+                }
+                slope[k] = through;
+                k += 1;
+            }
+            sigmoid(sum)
+        }
+    }
+}
+
+/// The same numbers on every computer, from a seed. Each is from -1 to 1.
+fn next(seed: &mut u64) -> f64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    (*seed >> 11) as f64 / (1u64 << 52) as f64 - 1.0
+}
+
+#[derive(Clone, Copy)]
+enum Task {
+    /// Whether the two numbers have the same sign. Neither says anything alone.
+    Sides,
+    /// Whether the point lies inside a circle. Each number adds its own part.
+    Circle,
+}
+
+fn truth(task: Task, x: Point) -> f64 {
+    let yes = match task {
+        Task::Sides => x[0] * x[1] > 0.0,
+        Task::Circle => x[0] * x[0] + x[1] * x[1] < 0.64,
+    };
+    if yes { 1.0 } else { 0.0 }
+}
+
+/// Learn from the points that are seen, and say which part of the unseen ones comes out right. Gradient steps with Adam.
+fn learn(model: Model, task: Task, seed: u64) -> f64 {
+    let mut dice = 0x9E37_79B9_7F4A_7C15 ^ (seed + 1);
+    let mut points = [[0.0; 2]; SEEN + UNSEEN];
+    let mut i = 0;
+    while i < SEEN + UNSEEN {
+        points[i] = [next(&mut dice), next(&mut dice)];
+        i += 1;
+    }
+    let mut w = [0.0; WEIGHTS];
+    i = 0;
+    while i < WEIGHTS {
+        w[i] = next(&mut dice);
+        i += 1;
+    }
+    let (mut mean, mut spread) = ([0.0; WEIGHTS], [0.0; WEIGHTS]);
+    let (mut b1, mut b2) = (1.0, 1.0);
+    let mut round = 0;
+    while round < ROUNDS {
+        let mut gradient = [0.0; WEIGHTS];
+        i = 0;
+        while i < SEEN {
+            let mut slope = [0.0; WEIGHTS];
+            let off = answer(model, points[i], &w, &mut slope) - truth(task, points[i]);
+            let mut k = 0;
+            while k < WEIGHTS {
+                gradient[k] += off * slope[k] / SEEN as f64;
+                k += 1;
+            }
+            i += 1;
+        }
+        b1 *= 0.9;
+        b2 *= 0.999;
+        let mut k = 0;
+        while k < WEIGHTS {
+            mean[k] = 0.9 * mean[k] + 0.1 * gradient[k];
+            spread[k] = 0.999 * spread[k] + 0.001 * gradient[k] * gradient[k];
+            let size = spread[k] / (1.0 - b2);
+            let mut root = if size > 1.0 { size } else { 1.0 };
+            let mut step = 0;
+            while step < 40 && size > 0.0 {
+                root = 0.5 * (root + size / root);
+                step += 1;
+            }
+            w[k] -= 0.1 * (mean[k] / (1.0 - b1)) / ((if size > 0.0 { root } else { 0.0 }) + 1e-8);
+            k += 1;
+        }
+        round += 1;
+    }
+    let mut right = 0;
+    i = SEEN;
+    while i < SEEN + UNSEEN {
+        let mut slope = [0.0; WEIGHTS];
+        if (answer(model, points[i], &w, &mut slope) > 0.5) == (truth(task, points[i]) > 0.5) {
+            right += 1;
+        }
+        i += 1;
+    }
+    right as f64 / UNSEEN as f64
+}
+
+fn main() {
+    for (task, task_name) in [(Task::Sides, "sides"), (Task::Circle, "circle")] {
+        for (model, model_name) in [(Model::Entangled, "entangled"), (Model::Apart, "apart"), (Model::Classical, "classical")] {
+            let (mut sum, mut low, mut high) = (0.0, 1.0, 0.0);
+            let mut seed = 0;
+            while seed < SEEDS {
+                let got = learn(model, task, seed);
+                sum += got;
+                if got < low {
+                    low = got;
+                }
+                if got > high {
+                    high = got;
+                }
+                seed += 1;
+            }
+            println!("{task_name} {model_name} {:.3} {low:.3} {high:.3}", sum / SEEDS as f64);
+        }
+    }
+}

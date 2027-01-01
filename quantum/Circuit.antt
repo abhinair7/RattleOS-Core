@@ -1,0 +1,79 @@
+-- The entangling gates of the circuit in circuit.rt, on the sixteen basis states of four qubits. Checked by AnTT, Rattle's proof
+-- checker. It is about the gates' rules; that circuit.rt follows them is tested and not proved.
+from std.Path use refl, ◌≡◌
+
+pub data Bit : Type 0 where
+  zero : Bit
+  one : Bit
+
+pub flip : Bit → Bit
+flip zero = one
+flip one = zero
+
+-- The target, after a CNOT with this control.
+pub after : Bit → Bit → Bit
+after zero t = t
+after one t = flip t
+
+pub data Basis : Type 0 where
+  at : Bit → Bit → Bit → Bit → Basis
+
+pub cnot01 : Basis → Basis
+cnot01 (at a b c d) = at a (after a b) c d
+
+pub cnot12 : Basis → Basis
+cnot12 (at a b c d) = at a b (after b c) d
+
+pub cnot23 : Basis → Basis
+cnot23 (at a b c d) = at a b c (after c d)
+
+pub cnot30 : Basis → Basis
+cnot30 (at a b c d) = at (after d a) b c d
+
+-- One entangling layer, and the same gates the other way round.
+pub ring : Basis → Basis
+ring s = cnot30 (cnot23 (cnot12 (cnot01 s)))
+
+pub unring : Basis → Basis
+unring s = cnot01 (cnot12 (cnot23 (cnot30 s)))
+
+-- A layer can be undone from both sides. So it only moves the sixteen amplitudes around: no two of them land in one place, and
+-- none is lost. Every case is worked out by the checker.
+
+pub unring_ring : (s : Basis) → unring (ring s) ≡ s
+unfolding ring unring cnot01 cnot12 cnot23 cnot30 after flip
+unring_ring (at zero zero zero zero) = refl
+unring_ring (at zero zero zero one) = refl
+unring_ring (at zero zero one zero) = refl
+unring_ring (at zero zero one one) = refl
+unring_ring (at zero one zero zero) = refl
+unring_ring (at zero one zero one) = refl
+unring_ring (at zero one one zero) = refl
+unring_ring (at zero one one one) = refl
+unring_ring (at one zero zero zero) = refl
+unring_ring (at one zero zero one) = refl
+unring_ring (at one zero one zero) = refl
+unring_ring (at one zero one one) = refl
+unring_ring (at one one zero zero) = refl
+unring_ring (at one one zero one) = refl
+unring_ring (at one one one zero) = refl
+unring_ring (at one one one one) = refl
+
+pub ring_unring : (s : Basis) → ring (unring s) ≡ s
+unfolding ring unring cnot01 cnot12 cnot23 cnot30 after flip
+ring_unring (at zero zero zero zero) = refl
+ring_unring (at zero zero zero one) = refl
+ring_unring (at zero zero one zero) = refl
+ring_unring (at zero zero one one) = refl
+ring_unring (at zero one zero zero) = refl
+ring_unring (at zero one zero one) = refl
+ring_unring (at zero one one zero) = refl
+ring_unring (at zero one one one) = refl
+ring_unring (at one zero zero zero) = refl
+ring_unring (at one zero zero one) = refl
+ring_unring (at one zero one zero) = refl
+ring_unring (at one zero one one) = refl
+ring_unring (at one one zero zero) = refl
+ring_unring (at one one zero one) = refl
+ring_unring (at one one one zero) = refl
+ring_unring (at one one one one) = refl

@@ -111,6 +111,10 @@ Two ideas didn't hold up, and they are here so that nobody has to try them again
 
 The instinct assumes that one case doesn't lead to the next. Where faults come in streaks, take its word as a hint and use the test that it gives you.
 
+## Quantum and machine learning
+
+A four-qubit circuit that learns, beside the same circuit without its entangling gates and a classical network of the same size. Where the answer hangs on two numbers together, the entangled circuit was right on 97% of points it never saw, and the one without entanglement on 52%, a coin. It is simulated exactly on your computer, so it shows what entanglement adds, not a quantum advantage. [What it does and what is proved](docs/QUANTUM.md).
+
 ## Who stands behind it
 
 You talk to Mello, and to nobody else. It asks nine departments, each with its own drawers of records: Sales, Stock, Production, Purchasing, Finance, HR, Data, Software and Security. For 29 more fields, from law and space to chips, cars and energy, somebody joins when you name the field. Whoever takes on a job stays with it and answers what you ask about it next. They see none of your records unless it is your own trade. HR's file never goes to anybody else.
