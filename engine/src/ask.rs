@@ -690,6 +690,12 @@ fn read(s: &'static Spec, w: &[Word], lex: &Lexicon, names: &[Name], common: &Ha
             if let Some((n, used)) = w.get(i).filter(|w| !w.sign && !w.money).and_then(|_| number(&w[i..])).filter(|(n, used)| *n >= 1.0 && *n <= 100.0 && w.get(i + used).is_some_and(|x| x.raw.ends_with('s'))) { few_ = Some((n as usize, i)); i += used }
             continue;
         }
+        // "Our three biggest customers" says how many before it says which.
+        if let Some((n, used)) = w.get(i).filter(|w| !w.sign && !w.money).and_then(|_| number(&w[i..])).filter(|(n, used)| *n >= 2.0 && *n <= 100.0 && BEST.iter().any(|b| b.0.split('|').any(|p| w.get(i + used).is_some_and(|x| x.raw == p) || p.contains(' ') && starts(&w[i + used..], &phrase(p))))) {
+            few_ = Some((n as usize, i));
+            i += used;
+            continue;
+        }
         if matches!(raw, "who" | "whom" | "whose") {
             if s.who.is_empty() { missed.push(i) } else if s.who != s.id { q.asked = Some(s.who) } else { q.own = true }
             i += 1;
@@ -1341,6 +1347,21 @@ pub fn stay() -> Result<Value, String> {
 }
 
 fn one(given: &Value, asked: &Value, held: &Held) -> Result<Value, String> {
+    let mut whole = reading(given, asked, held)?;
+    // "Who owes us, and how much of it is overdue?" asks for two things. Read as one, only the narrower is said.
+    let lower = asked["question"].as_str().unwrap_or("").to_lowercase();
+    if let Some(at) = [" and how much of ", " and how many of "].iter().find_map(|p| lower.find(p)) {
+        let mut wider = asked.clone();
+        wider["question"] = json!(lower[..at].trim_end_matches(','));
+        let wider = reading(given, &wider, held)?;
+        if let (Some(all), Some(part)) = (wider["answers"][0]["text"].as_str(), whole["answers"][0]["text"].as_str()) {
+            if all != part { whole["answers"][0]["text"] = json!(format!("{all} {part}")) }
+        }
+    }
+    Ok(whole)
+}
+
+fn reading(given: &Value, asked: &Value, held: &Held) -> Result<Value, String> {
     let question = asked["question"].as_str().filter(|q| q.chars().count() <= 1000).ok_or("Ask a question of at most 1,000 characters.")?;
     let Held { now, known, names, reasons } = held;
     let today = now.div_euclid(1440);
@@ -1461,6 +1482,12 @@ mod tests {
             "lines": [{"id": 1, "sale": 7, "product": 1, "quantity": 2, "price": 1200000}, {"id": 2, "sale": 8, "product": 2, "quantity": 10, "price": 80000}, {"id": 3, "sale": 9, "product": 2, "quantity": 99, "price": 80000}],
             "invoices": [{"id": 3, "sale": 8, "day": "2026-12-04", "due": "2027-01-03", "tax": 0, "total": 800000, "paid": null}],
             "machines": [], "jobs": [], "stops": [], "made": [], "suppliers": [], "materials": [], "offers": [], "recipes": [], "purchases": [], "purchase_lines": [], "receipts": [], "decisions": [], "faults": [], "steps": []})
+    }
+    #[test]
+    fn a_number_may_come_first_and_two_things_may_be_asked_at_once() {
+        assert_eq!(said("our two biggest customers"), said("top 2 customers"));
+        let (all, both) = (said("Who owes us money?"), said("Who owes us money, and how much of it is overdue?"));
+        assert!(both[0].starts_with(&all[0]) && both[0][all[0].len()..].contains("overdue"), "{all:?} {both:?}");
     }
     fn said(question: &str) -> Vec<String> {
         let mut c = company();

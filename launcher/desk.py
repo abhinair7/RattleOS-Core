@@ -36,7 +36,7 @@ from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
 from .panel import Panel
-from . import catalog, experts, front, gateway, given, memory, native, office, placement, pointing, signin, talk, theirs, voice, watch
+from . import catalog, doubt, experts, front, gateway, given, memory, native, office, placement, pointing, signin, talk, theirs, voice, watch
 from .documents import Documents
 from .asking import Asking
 from .summary import Summaries
@@ -1016,6 +1016,14 @@ class Desk:
                 # Worth saying where documents mattered: they were searched, or nothing was looked up at all.
                 if "given" in message or not message["steps"]:
                     message["hidden"] = self.documents.left_out(app, readable)
+                # A number that the model had from nowhere but itself.
+                looked = "\n".join(found for found in message.get("looked", ()) if doubt.numbers(found))  # A number can only come from what has one.
+                if not (model["remote"] or model["cloud"] or self.stopped) and len(looked) <= 12000:  # Only with all that it had in front of it.
+                    if acquired:  # The check stands in the line for the model like any other question.
+                        inference.release()
+                        acquired = False
+                    told_ = "\n".join(earlier) if len(earlier) > 1 else earlier[-1].removeprefix("person: ")
+                    self.doubt(model, message, told_ + (f"\n\nWhat was looked up:\n{looked}" if looked else ""))
         except Exception as error:  # Whatever went wrong, the page has to say so.
             message.update(text=str(error)[-400:], failed=True)
         finally:
@@ -1024,6 +1032,7 @@ class Desk:
             self.meter.over(talking)
             message.pop("given", None)
             message.pop("asked", None)
+            message.pop("looked", None)
             # It may say that it did something. Whether it did is known here, and not from its words.
             message["claims"] = not message.get("failed") and claims(message["text"]) and not any(s["name"] in WRITES and s["state"] == "done" for s in trace.calls.values())
             message["proof"] = self.tower.proof({"id": talking, "claims": message["claims"]})
@@ -1039,6 +1048,20 @@ class Desk:
             except sqlite3.Error:
                 pass  # An answer never fails because its trace couldn't be kept.
             self.busy = False
+
+    def doubt(self, model, message, asked):
+        """Says so beside a number that the model doesn't keep to when it is asked again."""
+        number = doubt.given(self.chat[-2]["text"], message["text"])
+        if number is None:
+            return
+
+        def again(text, turn):
+            options = {"temperature": 1, "seed": 100 + turn, "num_predict": 40, "num_ctx": CONTEXT}  # The same context, so that nothing is loaded anew.
+            return self.meter.ask("assistant", model, {"messages": [{"role": "user", "content": text}], "think": False, "options": options}, 60, "Check")
+
+        with suppress(OSError, ValueError, RuntimeError):  # No check is better than no answer.
+            if not doubt.kept(again, asked, number):
+                message["text"] = f"{message['text']}\n\n{doubt.SAID}"
 
     def inner(self, screen):
         """Whether what is shown stays here: the whole window, or the part of it that the page marked."""
@@ -1209,6 +1232,7 @@ class Desk:
                     message.setdefault("asked", []).append(server)
                 elif part.get("type") == "tool_result" and part.get("tool_use_id") in calls:
                     server, name, arguments, step, unsaid = calls[part["tool_use_id"]]
+                    message.setdefault("looked", []).append(json.dumps(part.get("content"), ensure_ascii=False))
                     refused = part.get("is_error") and DENIED in json.dumps(part.get("content"))
                     why = None
                     if refused:

@@ -142,7 +142,7 @@ def meeting(desk, text):
             return None
     read, money, name = office.reader(desk), office.money(desk), who["names"][0]
     row = next(r for r in read(who["kind"] + "s") if r["name"] == name)
-    person = f"You talk to {row['contact']}. " if row["contact"] else ""
+    person = f"You talk to {', '.join(filter(None, (row['contact'], row['phone'])))}. " if row["contact"] else ""
     if who["kind"] == "supplier":
         open_ = [p for p in read("purchases") if p["supplier"] == name and p["status"] == "open"]
         late = [p for p in open_ if p["late"]]

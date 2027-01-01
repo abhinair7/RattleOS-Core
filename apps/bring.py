@@ -134,6 +134,11 @@ class Work:
         ident = making.set_step(self.db, product["name"], name, on["name"], each / 60, setup if setup is not None else there["setup"] if there else 0, alike=bool(on["kind"]))["id"]
         self.met("steps", ident, "changed" if there else "new")
 
+    def own_number(self, table, number):
+        """Order 2104 and INV-1041 are found here by 2104 and 1041, if those numbers are free."""
+        digits = re.search(r"\d{1,12}$", number or "")
+        return {"id": int(digits[0])} if digits and int(digits[0]) and not self.one(f"SELECT 1 FROM {table} WHERE id=?", int(digits[0])) else {}
+
     # What a file holds
 
     def orders(self, v):
@@ -152,7 +157,7 @@ class Work:
         if sale and sale["status"] != "open" and sale["id"] not in self.closed:  # It left or was called off here. The other program may not know yet.
             return self.met("orders", sale["id"], "same")
         first = min(filter(None, (due, sale and self.soonest.get(sale["id"]))), default=None)  # An order is wanted when its first line is.
-        sale = self.change("orders", sale, due=first) if sale else self.add("orders", customer=who["id"], day=v.get("day") or self.today, status=state, due=due, reference=number, shipped=gone if state == "shipped" else None)
+        sale = self.change("orders", sale, due=first) if sale else self.add("orders", customer=who["id"], day=v.get("day") or self.today, status=state, due=due, reference=number, shipped=gone if state == "shipped" else None, **self.own_number("orders", number))
         if state != sale["status"]:  # The stock here stays as it was last told: the program that sent the order counts its own.
             sale = self.change("orders", sale, status=state, shipped=gone if state == "shipped" else None)
         if state != "open":
@@ -197,11 +202,7 @@ class Work:
             if ("invoices", there["id"]) in self.became:
                 raise Refused(f"Order {order} has another invoice in this file, and one order has one invoice here.")
             return self.change("invoices", there, day=day, due=due, total=total, tax=tax, paid=paid)  # What is paid here isn't unpaid by an older list.
-        values = {"sale": sale["id"], "day": day or self.today, "due": due or day or self.today, "total": total, "tax": tax or 0, "paid": paid}
-        digits = re.search(r"\d{1,12}$", number)  # INV-1041 is found as invoice 1041, if that number is free.
-        if digits and int(digits[0]) and not self.one("SELECT 1 FROM invoices WHERE id=?", int(digits[0])):
-            values["id"] = int(digits[0])
-        self.add("invoices", **values)
+        self.add("invoices", sale=sale["id"], day=day or self.today, due=due or day or self.today, total=total, tax=tax or 0, paid=paid, **self.own_number("invoices", number))
 
     def products(self, v):
         self.product(v, True)

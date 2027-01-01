@@ -320,13 +320,14 @@ In Security, “Attack your AI model” runs [garak](https://github.com/NVIDIA/g
 
 ### What comes from the labs' papers
 
-Each method went into the part it fixes, in Rust, and works without a model. A method stays only if it measures better here.
+Each method went into the part it fixes, most of them in Rust and without a model. A method stays only if it measures better here.
 
 | Paper | What Rattle OS does with it |
 | --- | --- |
 | OpenAI, [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664) | In Best setup you say what a wrong answer costs. Right gives 1 point, “I don't know” gives 0, wrong costs what you said. The model is told so, and whether telling it helps is tested like any other setting. |
 | Anthropic, [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) | Best setup says before a test how small a gap it can show. Questions about one document count together, with an exact sign-flip test, once they come from 8 documents or more. |
 | Google DeepMind, [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813) | Every value in a workflow carries where it came from and what decided that it was made. A person who approves a change sees which values came from outside. Nothing that asked before stops asking. |
+| Oxford, [Detecting hallucinations using semantic entropy](https://www.nature.com/articles/s41586-024-07421-0) | A number that a local model has from nowhere but itself is asked for again (`launcher/doubt.py`). If it doesn't come back 7 times in 8, Mello says it isn't sure. Tested on 80 number questions with Qwen 3.5 4B: it caught 21 of 26 wrong answers and doubted 2 of 54 right ones. Words aren't checked yet. |
 | Meta, [Agents Rule of Two](https://ai.meta.com/blog/practical-ai-agent-security/) | The gate already asks a person once outside text, private records and a change or a message come together. |
 | Anthropic, [Contextual Retrieval](https://www.anthropic.com/engineering/contextual-retrieval) | Tried and left out. With each passage's heading added, the page was found within six passages exactly as often on our 40 field questions, and came first slightly less often. |
 

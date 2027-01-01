@@ -82,6 +82,11 @@ class Files(unittest.TestCase):
         with closing(business.connect(self.path)) as db:
             self.assertEqual([(i["customer"], i["status"]) for i in business.invoices(db, status="unpaid")], [("Keller Pump Co", "overdue")])
 
+    def test_an_order_is_found_by_the_number_it_came_with(self):
+        given = ("Order,Customer,Product,Quantity\n2104,Aerotek,Bracket,3\nSO-2105,Aerotek,Bracket,1\nX-2104,Keller Pump Co,Bracket,2\n")
+        self.add(given)
+        self.assertEqual(self.rows("SELECT id,reference FROM orders ORDER BY id"), [(2104, "2104"), (2105, "SO-2105"), (2106, "X-2104")], "a number that is taken isn't given twice")
+
     def test_orders_come_with_customers_products_machines_and_steps(self):
         seen = self.do("look", ORDERS)
         self.assertEqual((seen["kind"], seen["lacks"], seen["out"], seen["total"]), ("orders", [], 0, 3))

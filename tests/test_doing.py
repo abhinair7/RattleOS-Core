@@ -179,6 +179,8 @@ class Doing(unittest.TestCase):
         a = self.ask("Prepare my meeting with Polar Ground Stations tomorrow")
         late = sum(r["total"] for r in self.rows("SELECT i.total FROM invoices i JOIN orders o ON o.id=i.sale JOIN customers c ON c.id=o.customer WHERE c.name='Polar Ground Stations' AND i.paid IS NULL AND i.due<?", date.today().isoformat()))
         self.assertIn(office.money(self.desk)(late), a["say"])
+        for who in self.rows("SELECT contact, phone FROM customers WHERE name='Polar Ground Stations' AND phone<>''"):
+            self.assertIn(f"{who['contact']}, {who['phone']}", a["say"] + a.get("more", ""))
         self.assertIn("purchase order 175", self.ask("Prepare my call with Calder Titanium")["say"])
         for name in [r["name"] for r in self.rows("SELECT name FROM customers UNION SELECT name FROM suppliers")]:  # Also somebody who waits for nothing and owes nothing.
             self.assertTrue(self.ask(f"Prepare my meeting with {name}")["say"], name)
