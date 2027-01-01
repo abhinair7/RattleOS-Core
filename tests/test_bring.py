@@ -65,6 +65,23 @@ class Files(unittest.TestCase):
         with closing(business.connect(self.path)) as db:
             return [tuple(r) for r in db.execute(sql, values)]
 
+    def test_invoices_join_the_orders_they_name(self):
+        self.add(ORDERS)
+        given = ("Invoice No,Customer,Order No,Invoice Date,Due Date,Amount,Status\n"
+                 "INV-41,Keller Pump Co,WO-1,3/1/2026,3/31/2026,900.00,Unpaid\n"
+                 "INV-42,Aerotek,WO-2,3/2/2026,4/1/2026,100.00,Paid\n"
+                 "INV-43,Aerotek,WO-2,3/3/2026,4/2/2026,5.00,Unpaid\n"
+                 "INV-44,Aerotek,WO-9,3/3/2026,4/2/2026,5.00,Unpaid\n")
+        seen = self.do("look", given)
+        self.assertEqual((seen["kind"], seen["lacks"]), ("invoices", []))
+        said = self.add(given)
+        self.assertEqual((said["done"], [w["row"] for w in said["wrong"]]), ("Added 2 invoices.", [4, 5]))
+        self.assertEqual(self.rows("SELECT id,day,due,total,paid FROM invoices ORDER BY id"),
+                         [(41, "2026-03-01", "2026-03-31", 90000, None), (42, "2026-03-02", "2026-04-01", 10000, "2026-03-02")])
+        self.assertEqual(self.add(given)["done"], "Everything was here already.")
+        with closing(business.connect(self.path)) as db:
+            self.assertEqual([(i["customer"], i["status"]) for i in business.invoices(db, status="unpaid")], [("Keller Pump Co", "overdue")])
+
     def test_orders_come_with_customers_products_machines_and_steps(self):
         seen = self.do("look", ORDERS)
         self.assertEqual((seen["kind"], seen["lacks"], seen["out"], seen["total"]), ("orders", [], 0, 3))

@@ -237,7 +237,8 @@ def read(desk, body, money, today=None):
     from .bases import ask
     seen = bring.read(ask, {"text": body["text"], **({"dates": body["dates"]} if body.get("dates") in ("day", "month") else {})})
     head, *rows = seen["raw"]
-    means = {c["name"]: c["means"] for c in seen["columns"] if c["means"]} if seen["kind"] and not seen["lacks"] else {}
+    # A list of invoices is read by its heads, which tell what is paid and who owes. It goes into the records only beside its orders.
+    means = {c["name"]: c["means"] for c in seen["columns"] if c["means"]} if seen["kind"] not in (None, "invoices") and not seen["lacks"] else {}
     lines = {n: said for n, said in seen["rows"]} if means and seen["kind"] == "orders" else None
     said = answer(str(body.get("name") or "the list")[:100], head, rows, money, seen["kind"] if means else None, means, lines, body.get("dates"), "day" if body.get("usual") == "day" else "month", today, body.get("due"))
     return {**said, "keep": True}
@@ -248,7 +249,9 @@ def keep(desk, body):
     text, name = body["text"], (re.sub(r"\s+", " ", str(body.get("name") or "")).strip() or "List")[:60]
     given = {"text": text, **({"dates": body["dates"]} if body.get("dates") in ("day", "month") else {})}
     seen = bring.do(desk, {"do": "look", **given})
-    if seen.get("done") and not seen.get("trouble"):
+    # Invoices whose orders aren't here can't go into the records. Then they are kept as a table, like any other list.
+    loose = seen.get("kind") == "invoices" and seen.get("out") and not (seen.get("new") or seen.get("changed"))
+    if seen.get("done") and not seen.get("trouble") and not loose:
         if seen.get("new") or seen.get("changed") or re.match(r"Added [1-9]", seen["done"]):
             seen = bring.do(desk, {"do": "add", "seen": seen["done"], **given})
         return {"say": seen["done"], "out": seen["out"], "kind": seen["kind"]}

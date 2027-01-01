@@ -38,6 +38,12 @@ class GivenTests(unittest.TestCase):
     def keep(self, name, text):
         return self.desk.post("/api/desk/office", {"do": "keep", "name": name, "text": text})
 
+    def test_invoices_whose_orders_are_not_here_become_a_table(self):
+        text = f"Invoice,Customer,Order No,Amount,Due date,Paid on\nR-1,Vega,W-1,900,{ago(45)},\n"
+        self.assertEqual(self.say("Invoices", text)["say"], "The only open invoice is overdue.")
+        kept = self.keep("Invoices", text)
+        self.assertEqual((kept["kind"], kept["say"]), (None, "I kept Invoices, and I look at it again each day."))
+
     def test_invoices_say_who_to_call_first(self):
         text = f"Invoice,Customer,Amount,Due date,Paid on\nR-1,Vega,\"$9,000.00\",{ago(45)},\nR-2,Lyra,$400,{ago(60)},{ago(50)}\nR-3,Lyra,\"$1,200\",{ago(-9)},\nR-4,Mira,$150,{ago(70)},"
         said = self.say("Invoices", text)

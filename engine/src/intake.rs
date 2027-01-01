@@ -195,7 +195,7 @@ pub fn look(text: &str, hint: &str) -> Result<Value, String> {
 /* A file from another program, whose headings say what each column means for the company's records. */
 
 /// What a heading can mean, with the wordings that programs use. The first that fits wins, and an exact wording goes before a loose one.
-const MEANS: [(&str, &str); 30] = [
+const MEANS: [(&str, &str); 36] = [
     ("state", "status|order status|fulfillment status|fulfilment status|shipping status|delivery status|order state|state"),
     ("left", "shipped on|shipped date|date shipped|shipped at|dispatched|dispatched on|dispatched at|dispatch date|sent on|left on|fulfilled on|fulfilled at"),
     ("came", "received|received date|date received|received on|receipt date|arrived|arrived on|delivered|delivered on|delivered at|delivered date|date delivered|actual delivery|actual delivery date|actual date"),
@@ -226,10 +226,17 @@ const MEANS: [(&str, &str); 30] = [
     ("phone", "phone|telephone|phone number|tel|mobile|cell"),
     ("unit", "unit|uom|unit of measure"),
     ("name", "name|title"),
+    ("invoice", "invoice|invoice no|invoice number|invoice id|inv no|inv|bill no|bill number"),
+    ("billed", "invoice date|billed on|bill date|date invoiced|invoiced on"),
+    ("paid", "paid|paid on|paid date|date paid|payment date|paid at"),
+    ("payment", "payment status|invoice status|status|paid"),
+    ("amount", "amount|invoice total|invoice amount|total amount|total"),
+    ("tax", "tax|vat|sales tax|tax amount"),
 ];
 /// What tells each kind of file, what it needs beside that, and what it may have. The first that is told is taken.
-const FILES: [(&str, &[&str], &[&str], &[&str]); 7] = [
+const FILES: [(&str, &[&str], &[&str], &[&str]); 8] = [
     ("orders", &["customer", "quantity", "product|code"], &[], &["order", "state", "left", "due", "day", "price", "machine", "place", "step", "setup", "each"]),
+    ("invoices", &["invoice", "amount", "customer"], &[], &["order", "billed", "day", "due", "paid", "payment", "tax"]),
     ("steps", &["product|code", "machine", "each"], &[], &["place", "step", "setup", "kind"]),
     ("purchases", &["supplier", "quantity", "product|code"], &["day", "due"], &["order", "price", "cost", "came", "good", "bad", "batch"]),
     ("products", &["product|code", "price|stock|reorder"], &[], &[]),
@@ -237,8 +244,8 @@ const FILES: [(&str, &[&str], &[&str], &[&str]); 7] = [
     ("suppliers", &["supplier", "email|phone|contact"], &[], &["contact", "email", "phone"]),
     ("machines", &["machine"], &[], &["kind", "rate"]),
 ];
-const WHENS: [&str; 4] = ["due", "day", "came", "left"];
-const NUMBERS: [&str; 10] = ["quantity", "price", "cost", "stock", "reorder", "rate", "setup", "each", "good", "bad"];
+const WHENS: [&str; 6] = ["due", "day", "came", "left", "billed", "paid"];
+const NUMBERS: [&str; 12] = ["amount", "tax", "quantity", "price", "cost", "stock", "reorder", "rate", "setup", "each", "good", "bad"];
 /// How the values of a column with this meaning are read.
 fn holds(key: &str) -> &'static str { if WHENS.contains(&key) { "date" } else if NUMBERS.contains(&key) { "number" } else { "text" } }
 
@@ -307,11 +314,13 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let fits = |f: &(&str, &[&str], &[&str], &[&str])| f.1.iter().all(|need| named(&means, need));
     // A list of contracts also names customers and their phones. It is only a list of customers if that is most of what it says.
     let full: Vec<usize> = (0..heads.len()).filter(|&i| columns[i].iter().any(|v| !v.is_empty())).collect();
-    let mostly = |f: &(&str, &[&str], &[&str], &[&str])| ["orders", "steps", "purchases"].contains(&f.0) || full.iter().filter(|&&i| means[i].is_some_and(|k| f.1.iter().chain(f.3).any(|n| n.split('|').any(|x| x == k)))).count() * 2 >= full.len();
+    let mostly = |f: &(&str, &[&str], &[&str], &[&str])| ["orders", "invoices", "steps", "purchases"].contains(&f.0) || full.iter().filter(|&&i| means[i].is_some_and(|k| f.1.iter().chain(f.3).any(|n| n.split('|').any(|x| x == k)))).count() * 2 >= full.len();
     let kind = wanted.or_else(|| FILES.iter().find(|f| fits(f)).filter(|f| mostly(f)).map(|f| f.0));
     let file = FILES.iter().find(|f| Some(f.0) == kind);
     // An order that was delivered has left. "Received" may be the day when the order came in, so only the word "delivered" says it.
     if kind == Some("orders") && !named(&means, "left") { if let Some(i) = means.iter().position(|m| *m == Some("came")).filter(|&i| plain(&heads[i]).contains("deliver")) { means[i] = Some("left") } }
+    // Of an invoice, its status says whether it is paid, and not how far an order is.
+    if kind == Some("invoices") && !named(&means, "payment") { if let Some(i) = means.iter().position(|m| *m == Some("state")) { means[i] = Some("payment") } }
     let uses = |key: &str| file.is_some_and(|f| f.1.iter().any(|n| n.split('|').any(|k| k == key)) || f.2.contains(&key) || f.3.contains(&key));
     let mut held: Vec<Map<String, Value>> = vec![Map::new(); rows.len()];
     let (mut shown, mut odd) = (vec![], vec![]);
@@ -339,7 +348,7 @@ pub fn run(given: &Value) -> Result<Value, String> {
     let lacks: Vec<&str> = file.map_or(vec![], |f| f.1.iter().chain(f.2).filter(|n| !named(&means, n)).copied().collect());
     let raw = if given["raw"] == json!(true) { json!(lines) } else { Value::Null };
     let can: Vec<&str> = file.map_or(vec![], |f| f.1.iter().chain(f.2).chain(f.3).flat_map(|n| n.split('|')).collect());
-    let untold = kind == Some("orders") && !named(&means, "state|left"); // Then every order counts as open, and that has to be said.
+    let untold = kind == Some("orders") && !named(&means, "state|left") || kind == Some("invoices") && !named(&means, "paid|payment"); // Then all count as open or unpaid, and that has to be said.
     Ok(json!({"raw": raw, "can": can, "untold": untold, "kind": kind, "lacks": lacks, "columns": shown, "odd": odd, "rows": held.into_iter().enumerate().filter(|(_, r)| !r.is_empty()).map(|(i, r)| json!([i + 2, r])).collect::<Vec<_>>(), "total": rows.len()}))
 }
 
@@ -407,6 +416,10 @@ mod tests {
         assert_eq!((&bought["kind"], &bought["lacks"]), (&json!("purchases"), &json!([])));
         assert_eq!(bought["rows"][0][1], json!({"order": "17", "supplier": "Calder", "product": "Bar", "day": "2026-03-01", "quantity": "20", "due": "2026-03-20", "came": "2026-03-22", "bad": "0"}), "a date in a column called Ordered isn't a quantity");
         assert_eq!(run(&json!({"csv": "Vendor,Item,Qty\nCalder,Bar,3\n"})).unwrap()["lacks"], json!(["day", "due"]));
+        let billed = run(&json!({"csv": "Invoice No,Customer,Order No,Invoice Date,Due Date,Amount,Status,Email\nINV-7,Keller,WO-1,3/1/2026,3/31/2026,\"1,250.50\",Unpaid,a@keller.test\n"})).unwrap();
+        assert_eq!((&billed["kind"], &billed["lacks"]), (&json!("invoices"), &json!([])));
+        assert_eq!(billed["rows"][0][1], json!({"invoice": "INV-7", "customer": "Keller", "order": "WO-1", "billed": "2026-03-01", "due": "2026-03-31", "amount": "1250.50", "payment": "Unpaid"}));
+        assert_eq!(kind("Order No,Invoice No,Customer,Part No,Qty,Total\n1,INV-1,Keller,P-1,2,40\n"), json!("orders"), "a list of orders may name its invoices");
         let parts = run(&json!({"csv": "Part No,On Hand,Std Cost\nP-1,14,29.10\n"})).unwrap();
         assert_eq!((&parts["kind"], &parts["columns"][2]["means"]), (&json!("products"), &Value::Null), "what isn't used is named as unused");
         assert_eq!(run(&json!({"csv": "Name,Nr\nLathe,7\n", "kind": "machines"})).unwrap()["rows"][0][1], json!({"machine": "Lathe"}));

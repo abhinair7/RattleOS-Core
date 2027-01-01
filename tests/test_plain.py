@@ -733,5 +733,12 @@ class Tryout(unittest.TestCase):
             self.assertFalse((Path(folder) / "seen").exists())
 
 
+class Sums(unittest.TestCase):
+    def test_a_release_build_stops_on_a_sum_that_overflows(self):
+        root = Path(__file__).resolve().parents[1]
+        for folder in ("engine", "site/engine", "mcp_sandboxes"):
+            self.assertIn("overflow-checks = true", (root / folder / "Cargo.toml").read_text(), folder)
+
+
 if __name__ == "__main__":
     unittest.main()

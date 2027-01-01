@@ -10,12 +10,15 @@ from contextlib import closing
 import csv
 from datetime import date
 import io
+import re
 
 from . import before, making, store, supply
 from .records import Refused, cents, moment, rows, text, whole
 
 MOST = 20_000
-CALLED = {"orders": ("order", "orders"), "customers": ("customer", "customers"), "products": ("product", "products"), "machines": ("machine", "machines"), "steps": ("work step", "work steps"), "jobs": ("work order", "work orders"), "suppliers": ("supplier", "suppliers")}
+PAID = ("paid", "paid in full", "yes", "y", "true", "closed", "settled")
+UNPAID = ("", "unpaid", "not paid", "no", "n", "false", "open", "due", "overdue", "sent", "outstanding", "pending")
+CALLED = {"orders": ("order", "orders"), "customers": ("customer", "customers"), "products": ("product", "products"), "machines": ("machine", "machines"), "steps": ("work step", "work steps"), "jobs": ("work order", "work orders"), "suppliers": ("supplier", "suppliers"), "invoices": ("invoice", "invoices")}
 
 
 def amount(v, key):
@@ -174,6 +177,32 @@ class Work:
     def steps(self, v):
         self.step(v, self.product(v))
 
+    def invoices(self, v):
+        """An invoice here belongs to an order, so its row names one that is here. One order has one invoice."""
+        who = self.person("customers", {"customer": v.get("customer")}, "customer")
+        number, order = text(v.get("invoice") or "", "The invoice number", 60, False), text(v.get("order") or "", "The order number", 60, False)
+        total, tax = amount(v, "amount"), amount(v, "tax")
+        if not number or total is None:
+            raise Refused("It needs an invoice number and an amount.")
+        sale = order and self.one("SELECT * FROM orders WHERE customer=? AND reference=? COLLATE NOCASE", who["id"], order)
+        if not sale:
+            raise Refused(f"No order {order} of theirs is here. Bring in the orders first." if order else "It names no order, and an invoice here belongs to one.")
+        said = (v.get("payment") or "").strip().lower()
+        if said not in PAID and said not in UNPAID and not v.get("paid"):
+            raise Refused(f"“{said}” doesn't say whether it is paid.")
+        day, due = v.get("billed") or v.get("day"), v.get("due")
+        paid = v.get("paid") or (day or self.today if said in PAID else None)
+        there = self.one("SELECT * FROM invoices WHERE sale=?", sale["id"])
+        if there:
+            if ("invoices", there["id"]) in self.became:
+                raise Refused(f"Order {order} has another invoice in this file, and one order has one invoice here.")
+            return self.change("invoices", there, day=day, due=due, total=total, tax=tax, paid=paid)  # What is paid here isn't unpaid by an older list.
+        values = {"sale": sale["id"], "day": day or self.today, "due": due or day or self.today, "total": total, "tax": tax or 0, "paid": paid}
+        digits = re.search(r"\d{1,12}$", number)  # INV-1041 is found as invoice 1041, if that number is free.
+        if digits and int(digits[0]) and not self.one("SELECT 1 FROM invoices WHERE id=?", int(digits[0])):
+            values["id"] = int(digits[0])
+        self.add("invoices", **values)
+
     def products(self, v):
         self.product(v, True)
 
@@ -196,7 +225,7 @@ def together(held):
     return [(n, {**{k: x for k, x in v.items() if k != "left"}, "state": "open"}) for n, v in stay] if "open" in states else [(n, {**v, "state": "shipped"}) for n, v in stay]
 
 
-KINDS = ("orders", "steps", "products", "customers", "suppliers", "machines")
+KINDS = ("orders", "steps", "products", "customers", "suppliers", "machines", "invoices")
 ONE = {"orders": "order", "steps": "product"}
 
 

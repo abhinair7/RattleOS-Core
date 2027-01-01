@@ -9,7 +9,7 @@ from apps.records import Refused
 
 from . import sheets
 
-KINDS = {"orders": "orders", "steps": "production", "purchases": "supply", "products": "stock", "customers": "customers", "suppliers": "supply", "machines": "production"}  # And the window that shows them.
+KINDS = {"orders": "orders", "steps": "production", "purchases": "supply", "products": "stock", "customers": "customers", "suppliers": "supply", "machines": "production", "invoices": "invoices"}  # And the window that shows them.
 SHOWN = 200
 
 

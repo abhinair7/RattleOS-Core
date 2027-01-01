@@ -25,3 +25,6 @@ cryptoki = ["dep:cryptoki"]
 name = "token_worker"
 path = "token_worker.rs"
 required-features = ["cryptoki"]
+
+[profile.release]
+overflow-checks = true  # Rust leaves this off in release builds, and a sum that overflows then goes on, wrong.
