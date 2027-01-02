@@ -1,47 +1,53 @@
-/* The colors are those of launcher/desk.html, dark and light. Yellow is only for what needs a person. */
-:root { color-scheme: dark light; --ground: #0e1830; --text: #f7efdf; --dim: #b3bdd3; --edge: #3a4b70; --lift: #14203b; --needs: #ff9d7a; }
-@media (prefers-color-scheme: light) { :root { --ground: #ffffff; --text: #0e1830; --dim: #5c574a; --edge: #d9d2c0; --lift: #faf8f3; --needs: #a8321a; } }
+/* White and gold. Gold is only Mello's light and what can be pressed next. */
+:root { color-scheme: light; --text: #0e1830; --dim: #686152; --gold: #8a5e0c; --line: #ece3cd; --wash: #faf6ea; --needs: #a8321a; --serif: ui-serif, "New York", "Iowan Old Style", Georgia, serif; }
 * { box-sizing: border-box; }
-body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.5 system-ui, sans-serif; }
-main { max-width: 760px; margin: 0 auto; padding: 72px 24px 64px; }
-#dot { display: block; width: 16px; height: 16px; border-radius: 50%; background: var(--text); }
-h1 { margin: 24px 0 8px; font-size: 40px; font-weight: 500; line-height: 1.15; }
-h2 { margin: 0; font-size: 17px; font-weight: 600; }
-h3 { margin: 12px 0; font-size: 26px; font-weight: 500; line-height: 1.3; text-wrap: pretty; }
-p { margin: 0; max-width: 62ch; }
-header p { font-size: 19px; color: var(--dim); }
-article { padding: 32px 0 8px; scroll-margin-top: 16px; }
-article + article { border-top: 1px solid var(--edge); margin-top: 24px; }
-article > p, article > details, article > table, article > div, article > ol, article > section { margin-top: 12px; }
-.dim, summary, small { color: var(--dim); }
-.talking header h1, .talking header p { display: none; }
-form { display: flex; gap: 16px; align-items: baseline; margin-top: 40px; border-bottom: 1px solid var(--edge); }
-form:focus-within { border-color: var(--text); }
-input { flex: 1; min-width: 0; padding: 12px 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 24px; }
-input::placeholder { color: var(--dim); opacity: 1; }
-button { min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--edge); text-decoration-thickness: 1px; text-underline-offset: 5px; cursor: pointer; }
-button:hover, a:hover { text-decoration-color: currentColor; }
-button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--text); outline-offset: 4px; border-radius: 2px; }
-form button { padding: 0 16px; border-radius: 4px; background: var(--text); color: var(--ground); text-decoration: none; font-weight: 600; align-self: center; }
-nav, .ends { display: flex; flex-wrap: wrap; gap: 0 24px; margin-top: 12px; }
-nav button[aria-pressed=true] { font-weight: 600; text-decoration-color: currentColor; }
-nav small { margin-left: 6px; font-size: inherit; }
-#state { margin-top: 16px; color: var(--dim); }
-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-th, td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top; overflow-wrap: break-word; }
+body { margin: 0; background: #fff; color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 720px; margin: 0 auto; padding: 0 20px 230px; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 16px 0 0; font-size: 14px; color: var(--dim); }
+header b { margin-right: auto; color: var(--text); font-weight: 600; }
+header a { color: var(--gold); }
+#stage { position: sticky; top: 0; z-index: 2; background: linear-gradient(#fff 78%, rgba(255, 255, 255, 0)); }
+#stage canvas { display: block; width: 100%; height: 260px; }
+.talking #stage canvas { height: 104px; }
+h1, h2 { font-family: var(--serif); font-weight: 500; text-wrap: pretty; }
+h1 { margin: 4px 0 8px; font-size: 38px; line-height: 1.15; text-align: center; }
+#state { margin: 0 auto; max-width: 34ch; font: 20px/1.45 var(--serif); text-align: center; }
+.talking #greeting { margin-top: -8px; }
+p, ol, pre, aside, details, .wide { margin: 12px 0 0; }
+#turns { min-height: 55vh; }
+.you { margin: 36px 0 0 auto; width: fit-content; max-width: 82%; padding: 9px 16px; background: var(--wash); border-radius: 18px 18px 4px 18px; scroll-margin-top: 112px; }
+.mello { margin-top: 16px; }
+.mello h2 { margin: 0; font-size: 26px; line-height: 1.3; }
+.dim, summary, .by { color: var(--dim); }
+.by { font-size: 14px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 15px; }
+th, td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
 th { font-weight: 400; color: var(--dim); }
 th.num, td.num { padding-right: 0; padding-left: 16px; text-align: right; }
 td.needs { color: var(--needs); font-weight: 600; }
-summary { min-height: 32px; cursor: pointer; }
-details p { margin-top: 8px; }
-ol { margin: 0; padding-left: 24px; }
-li { margin-top: 8px; }
-.beside { padding: 16px; background: var(--lift); border-radius: 4px; }
-.beside p + p { margin-top: 8px; }
-#records { margin-top: 72px; }
 .wide { overflow-x: auto; }
-#drawer { margin-top: 12px; }
-footer { margin-top: 72px; padding-top: 24px; border-top: 1px solid var(--edge); color: var(--dim); font-size: 15px; }
-footer p + p { margin-top: 12px; }
-footer a { display: inline-block; margin-right: 24px; padding: 10px 0; color: var(--text); text-decoration-color: var(--edge); text-underline-offset: 5px; }
-@media (max-width: 520px) { main { padding: 40px 20px 48px; } h1 { font-size: 32px; } h3 { font-size: 22px; } input { font-size: 20px; } th, td { padding-right: 10px; } }
+aside { padding: 14px 16px; background: var(--wash); border-radius: 12px; font-size: 15px; }
+aside p:first-child { margin-top: 0; }
+pre { padding: 14px 16px; background: var(--wash); border-radius: 12px; white-space: pre-wrap; font: 14px/1.5 system-ui, sans-serif; }
+ol { padding-left: 22px; }
+button { min-height: 36px; padding: 0; border: 0; background: none; color: var(--gold); font: inherit; cursor: pointer; text-align: left; }
+button:hover { text-decoration: underline; text-underline-offset: 4px; }
+button:focus-visible, a:focus-visible, summary:focus-visible, code:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 3px; }
+.ends { display: flex; flex-wrap: wrap; gap: 0 24px; font-weight: 600; }
+#bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; padding: 20px 20px 16px; background: linear-gradient(rgba(255, 255, 255, 0), #fff 24px); }
+#bar > * { max-width: 680px; margin-left: auto; margin-right: auto; }
+#tries { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 20px; font-size: 14.5px; margin-bottom: 8px; }
+#tries button { text-align: center; min-height: 32px; }
+form { display: flex; gap: 8px; align-items: center; padding: 5px 6px 5px 22px; border: 1px solid var(--line); border-radius: 999px; background: #fff; box-shadow: 0 8px 32px rgba(184, 134, 43, .14); }
+form:focus-within { border-color: var(--gold); }
+input { flex: 1; min-width: 0; padding: 10px 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; font-size: 18px; }
+input::placeholder { color: var(--dim); opacity: 1; }
+form button { min-height: 44px; padding: 0 22px; border-radius: 999px; background: var(--text); color: #fff; font-weight: 600; text-align: center; }
+form button:hover { text-decoration: none; }
+footer { margin-top: 88px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--dim); font-size: 15px; }
+footer h2 { margin: 0; color: var(--text); font-size: 24px; }
+.command { display: flex; gap: 12px; align-items: center; padding: 10px 14px; background: var(--wash); border-radius: 12px; }
+code { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); font: 13.5px/1.5 ui-monospace, monospace; }
+#drawers { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 8px; }
+footer a { display: inline-block; margin-right: 20px; color: var(--gold); }
+@media (max-width: 520px) { h1 { font-size: 30px; } .mello h2 { font-size: 22px; } #stage canvas { height: 210px; } .talking #stage canvas { height: 84px; } main { padding-bottom: 240px; } th, td { padding-right: 10px; } #tries button.ask:nth-child(3) { display: none; } }

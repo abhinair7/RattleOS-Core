@@ -4,18 +4,21 @@ A browser has no other programs, no models and no files of its own. What the off
 Nothing leaves the page: the company is made when the page opens, and it is gone when the page is closed.
 """
 
+from contextlib import closing
 import json
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import threading
 from types import SimpleNamespace
 
 from apps import ask, business
 from apps.staff import Staff
-from launcher import experts, office, ontology, voice
+from launcher import experts, office, ontology, talk, voice
 
 NAME = "Example company"
+ME, ROLE = "Grace Lin", "Finance director"  # Who is signed in on this page. Made up, like everybody here.
 BUILDS = re.compile(r"\b(agents?|assistant|(chat)?bot|copilot|automat\w+|worker)\b", re.I)
 SHOWS = {  # What a person sees of each record, to check an answer.
     "order": ("Order", "Customer", "Day", "Status", "Worth"), "customer": ("Customer", "Contact", "Orders", "Owes"), "invoice": ("Invoice", "Customer", "Due", "Status", "Worth"),
@@ -32,6 +35,11 @@ class Desk:
         business.start(self.file, NAME, "USD", 0, True)
         (self.home / "staff").mkdir(exist_ok=True)
         self.staff = Staff(self.home / "staff" / "staff.sqlite")
+        self.staff.sample()
+        with self.staff.open() as db:
+            db.execute("UPDATE people SET role=? WHERE name=?", (ROLE, ME))
+            db.commit()
+        self.me, self.waiting, self.last = ME, {}, None
         self.agents = SimpleNamespace(models=lambda: [], awake=lambda models: None)
         self.bases = SimpleNamespace(view=lambda: {"bases": []})
         self.documents = SimpleNamespace(view=lambda: {"documents": []}, file=self.home / "none")
@@ -57,9 +65,49 @@ class Desk:
         with business.closing(business.connect(self.file)) as db:
             return business.company(db)
 
+    def called(self, text):
+        read = office.reader(self)
+        names = [[kind, r["name"]] for kind in ("machine", "customer", "supplier", "material", "product") for r in read(kind + "s")]
+        done = subprocess.run([str(ask.ENGINE), "-"], input=json.dumps({"do": "called", "text": text, "names": names}), capture_output=True, text=True, timeout=20)
+        return json.loads(done.stdout)["found"]
+
+    def hold(self, changes, seconds=600, heard=None):
+        """Changes that were shown, until somebody decides. The number is good for one answer."""
+        self.last = secrets.token_hex(8)
+        self.waiting = {self.last: changes}
+        return self.last
+
+    def decide(self, body):
+        changes = self.waiting.pop(body.get("id") or self.last, None)
+        if not changes:
+            return {"say": "That was already decided."}
+        if body.get("yes") is not True:
+            return {"say": "Nothing was changed."}
+        done = business.run_all(self.file, changes)
+        return {"say": done[0].get("done") or "Done.", "changed": True}
+
+    def change(self, text):
+        """The card of a change, as Rattle OS shows it before anything happens."""
+        read = office.reader(self)
+        state = {name: read(name) for name in ("machines", "orders", "invoices", "work_orders", "purchases", "customers", "suppliers", "products", "materials")}
+        try:
+            meant = voice.understand(text, state, {})
+            if meant["kind"] != "do":
+                return None
+            _, exact, shown, seal, _ = business.propose_all(self.file, [(meant["name"], meant["arguments"])])[0]
+        except business.Refused as error:
+            return {"say": str(error)}
+        except (KeyError, ValueError):
+            return None
+        return {"say": "This would change. Say yes and it’s done.", "card": shown, "id": self.hold([(meant["name"], exact, seal)])}
+
     def talk(self, body):
-        """The way of a question through RattleOS: small talk, the office, the records, a plan, and then an open no."""
+        """The way of a question through RattleOS: small talk, the office, the records, a change to agree to, a plan, and then an open no."""
         text, room = str(body.get("text") or "").strip()[:1000], body.get("room")
+        if self.waiting and re.fullmatch(r"(?i)(yes|yes,? do it|do it|ok(ay)?)[.!]?", text):
+            return self.decide({"yes": True})
+        if self.waiting and re.fullmatch(r"(?i)(no|no,? thanks|don.t|stop|cancel)[.!]?", text):
+            return self.decide({"yes": False})
         if body.get("given") is not None:
             return {"crew": office.do(self, {"do": "crew", "text": text, "given": body["given"], "rest": body.get("rest")})}
         if said := voice.chat(text):
@@ -67,6 +115,8 @@ class Desk:
         plain = text.casefold().strip(" .?!")
         if field := next((k for k, e in experts.fields().items() if plain in (k, e["name"].casefold())), None):
             return {"say": experts.welcome(field, False), "room": experts.GUEST + field, "enter": True, "by": self.by([experts.GUEST + field])}
+        if (letter := talk.back(self, text)) and letter.get("letter"):  # Written, and never sent.
+            return {"say": letter["say"], "more": "Nothing was sent. Read it first.", "letter": letter["letter"]}
         said = office.do(self, {"do": "ask", "text": text, "room": room})
         if said.get("crew"):
             return {"crew": said["crew"]}
@@ -83,8 +133,8 @@ class Desk:
             return self.whole(text, {"id": "craft", "say": say, "more": more, "how": f"This is what the trade says about “{title}”. It isn’t from the records of this company."}, [field if field not in experts.fields() else experts.GUEST + field])
         if BUILDS.search(text) and (plan := office.do(self, {"do": "plan", "text": text})["plan"]) and plan.get("steps"):
             return {"plan": plan, "by": self.by(["software"])}
-        if self.changes(text):
-            return {"say": "On this page I only answer.", "more": "In Rattle OS I show you exactly what would change, and nothing happens before you say yes."}
+        if card := self.change(text):
+            return card
         to = office.where(self, text, room) or {}
         if str(to.get("room") or "").startswith(experts.GUEST):
             field, by = to["room"][len(experts.GUEST):], self.by([to["room"]])
@@ -93,14 +143,6 @@ class Desk:
             first, _, rest = notes[0][1].partition(". ")
             return {"say": first.rstrip(".") + ".", "more": rest, "table": notes[1:], "how": f"This is what {by[0]['who']} goes by, word for word. An AI model on your own computer applies it to your case. {experts.fields()[field]['never']}", "by": by, "room": to["room"]}
         return {"say": None}
-
-    def changes(self, text):
-        read = office.reader(self)
-        state = {name: read(name) for name in ("machines", "orders", "invoices", "work_orders", "purchases", "customers", "suppliers", "products", "materials")}
-        try:
-            return voice.understand(text, state, {})["kind"] == "do"
-        except (KeyError, ValueError, business.Refused):
-            return False
 
     def whole(self, text, said, rooms):
         rooms = [r for r in rooms if r]
@@ -143,9 +185,10 @@ def begin(home, engine=None):
     """Make the company. What comes back takes a request as JSON and gives the answer as JSON. `engine` reads questions in a browser, where no other program can be started."""
     if engine:
         def run(command, input=None, **_):
-            if command[1:] != ["ask"]:
+            job = command[1] if command[1:] in (["ask"], ["access"]) else json.loads(input).get("do") if command[1:] == ["-"] else None
+            if job not in ("ask", "access", "called"):
                 raise OSError("A browser starts no other programs.")
-            return SimpleNamespace(stdout=engine(input))
+            return SimpleNamespace(stdout=engine(input if job == "ask" else json.dumps({**json.loads(input), "job": job})))
         subprocess.run = run
 
         def read(file, question, only=None):  # Nothing can stay ready in another program there, so each question brings its records along.
@@ -157,7 +200,7 @@ def begin(home, engine=None):
     def answer(body):
         body = json.loads(body)
         try:
-            return json.dumps({"talk": desk.talk, "drawers": desk.drawers, "drawer": desk.drawer}[body["do"]](body))
+            return json.dumps({"talk": desk.talk, "decide": desk.decide, "drawers": desk.drawers, "drawer": desk.drawer}[body["do"]](body))
         except (ValueError, business.Refused) as error:
             return json.dumps({"wrong": str(error)})
     return answer

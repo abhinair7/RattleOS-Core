@@ -1,42 +1,43 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; worker-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<title>Mello: ask a company anything</title>
-<meta name="description" content="Ask a made-up company what its boss would ask. Mello answers from the records and tells you what you are missing. Nothing you type leaves the page.">
-<meta property="og:title" content="Ask a company anything">
-<meta property="og:description" content="Mello answers from the records and tells you what you are missing. Try it with a made-up company, without installing anything.">
+<title>Mello: a finance director’s morning</title>
+<meta name="description" content="You are signed in as the finance director of a made-up company. Ask Mello about cash, invoices and suppliers, agree to a change, and grant access. Nothing you type leaves the page.">
+<meta property="og:title" content="Talk to Mello as a finance director">
+<meta property="og:description" content="Ask about cash and overdue invoices, and say yes before anything changes. A made-up company, nothing to install.">
 <meta property="og:image" content="https://abhinair7.github.io/RattleOS-Core/missing.jpg">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <main>
-  <header>
-    <i id="dot" aria-hidden="true"></i>
-    <h1>Ask a company anything.</h1>
-    <p>Mello looks after a made-up company that builds parts for satellites. Ask what its boss would ask.</p>
-  </header>
-  <div id="turns" aria-live="polite"></div>
-  <form id="form">
-    <input id="need" placeholder="What do you want to know?" aria-label="What do you want to know?" autocomplete="off" maxlength="1000">
-    <button>Ask</button>
-  </form>
-  <nav id="tries" aria-label="Try one of these"></nav>
-  <p id="state" role="status">Opening the company. This takes a few seconds the first time.</p>
-  <section id="records" hidden>
-    <h2>Check it yourself</h2>
-    <p>These are the records behind the answers.</p>
-    <nav id="drawers" aria-label="Records"></nav>
-    <div id="drawer"></div>
+  <header><b>Mello</b><span>Signed in as Grace Lin, finance director</span><a href="#get">Run it on your Mac</a></header>
+  <div id="stage"></div>
+  <section id="greeting">
+    <h1 id="hello">Opening your company.</h1>
+    <p id="state" role="status">This takes a few seconds the first time.</p>
   </section>
-  <footer>
-    <p>The company and everybody in it are made up. It runs inside this page, and nothing you type is sent anywhere. No AI model is at work here: the answers are looked up and calculated.</p>
-    <p><a href="https://github.com/abhinair7/RattleOS-Core">Use it with your own records</a> <a href="https://github.com/abhinair7/RattleOS-Core/tree/main/site">How this page works</a></p>
+  <div id="turns" aria-live="polite"></div>
+  <footer id="get">
+    <h2>Run it on your own Mac</h2>
+    <p class="command"><code id="install">curl -fsSL https://raw.githubusercontent.com/abhinair7/RattleOS-Core/main/install.sh | sh</code><button type="button" id="copy">Copy</button></p>
+    <p>Apple silicon, with Python 3.9. One line, and Mello opens in your browser. <a href="https://github.com/abhinair7/RattleOS-Core/blob/main/install.sh">Read the script first</a></p>
+    <details id="records" hidden><summary>The records behind these answers</summary><nav id="drawers" aria-label="Records"></nav><div id="drawer"></div></details>
+    <p>The company and everybody in it are made up. It runs inside this page, and nothing you type is sent anywhere. No AI model is at work here: the answers are looked up and calculated by the same code as in Rattle OS.</p>
+    <p><a href="https://github.com/abhinair7/RattleOS-Core">Source code</a> <a href="https://github.com/abhinair7/RattleOS-Core/tree/main/site">How this page works</a></p>
   </footer>
 </main>
+<div id="bar">
+  <nav id="tries" aria-label="Things to ask"></nav>
+  <form id="form">
+    <input id="need" placeholder="Ask Mello" aria-label="Ask Mello" autocomplete="off" maxlength="1000">
+    <button>Ask</button>
+  </form>
+</div>
 <noscript>This page needs JavaScript, because the company runs inside it.</noscript>
+<script src="light.js"></script>
 <script type="module" src="page.js"></script>
 </html>

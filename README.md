@@ -11,12 +11,12 @@ It runs on your computer. No account, no key, no cloud, and no AI model of anoth
 **Mello** is the one you talk to. **Mellobell 1.0** is what answers: it reads your question and works from your records with exact math, and it isn’t a large language model. You can add one, on your computer or elsewhere, when you want it. **Rattle OS** is the system that both run on, and it holds every AI to your rules.
 
 ```sh
-git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git
-cd RattleOS-Core
-python3 launch.py
+curl -fsSL https://raw.githubusercontent.com/abhinair7/RattleOS-Core/main/install.sh | sh
 ```
 
-It opens in your browser and asks for one thing.
+That one line installs Rattle OS with Mello on a Mac with Apple silicon, and starts it. It opens in your browser and asks for one thing. Run the same line again to update, and type `~/.local/bin/mello` to start it another time. It asks for no password. The program goes into `~/.rattleos`, your company's files stay in `~/RattleOS`, and [the script is short enough to read first](install.sh).
+
+With git instead: `git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git`, then `python3 RattleOS-Core/launch.py`.
 
 ## Give it a list. It tells you what needs you
 

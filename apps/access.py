@@ -42,9 +42,9 @@ def usual(system, role):
 
 
 class Access:
-    def __init__(self, file, people, today=date.today):
-        """`people` are all of the staff file, also those who have left or not yet started."""
-        self.file, self.people, self.today = file, {p["name"]: p for p in people}, today
+    def __init__(self, file, people, today=date.today, me=None):
+        """`people` are all of the staff file, also those who have left or not yet started. `me` is who is signed in, if that is known."""
+        self.file, self.people, self.today, self.me = file, {p["name"]: p for p in people}, today, me
 
     def open(self):
         new = not self.file.exists()
@@ -63,7 +63,8 @@ class Access:
         return "joining" if not p or p["started"] > day else "left" if p["ended"] and p["ended"] < day else "active"
 
     def owner(self, system):
-        return next((n for n, p in self.people.items() if self.status(n) == "active" and re.search(SYSTEMS[system][2], p["role"], re.I)), "you")
+        name = next((n for n, p in self.people.items() if self.status(n) == "active" and re.search(SYSTEMS[system][2], p["role"], re.I)), "you")
+        return "you" if name == self.me else name
 
     def has(self, db, name):
         return [r["system"] for r in db.execute("SELECT system FROM grants WHERE person=? ORDER BY rowid", (name,))]

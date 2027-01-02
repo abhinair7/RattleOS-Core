@@ -158,6 +158,35 @@ def share(text, said, read, money):
     return f"{100 * sum(v for _, v in top) / whole:.1f}%, {money(sum(v for _, v in top))} of {money(whole)}.", [(c, f"{money(v)}, {100 * v / whole:.1f}%") for c, v in top], f"Counted from all invoices since {ground.on(min(i['day'] for i in bills))}."
 
 
+def cash(text, said, read, money):
+    """What finance asks about money: whom to chase, what is on order, and where the cash stands."""
+    chase = re.search(r"\bwho(?:m)? (?:should|do|shall|must) (?:i|we) (?:chase|go after)\b|\bwho to chase\b", said)
+    owe = re.search(r"\b(?:owe (?:to )?(?:our |the |all )?(?:suppliers?|vendors?)|accounts payable|payables|on order with (?:our |the )?(?:suppliers?|vendors?)|what(?:'s| is| do we have)? on order$)", said)
+    stand = re.search(r"\bcash (?:position|flow|situation)\b|\bwhere do we stand (?:on|with) (?:cash|money)\b|\bhow much cash\b", said)
+    if not (chase or owe or stand):
+        return None
+    bills = read("invoices")
+    late = [i for i in bills if i["status"] in ("late", "overdue")]
+    bought = [p for p in read("purchases") if p["status"] == "open"]
+    ordered, overdue = sum(p["total"] for p in bought), sum(i["total"] for i in late)
+    if chase:
+        if not late:
+            return "Nobody. No invoice is overdue.", [], ""
+        by = {}
+        for i in late:
+            by[i["customer"]] = by.get(i["customer"], 0) + i["total"]
+        first = max(by, key=by.get)
+        who = next((c for c in read("customers") if c["name"] == first), {})
+        reach = ", ".join(x for x in (who.get("contact"), who.get("phone")) if x)
+        rows = [(name, money(v)) for name, v in sorted(by.items(), key=lambda x: -x[1])]
+        return f"{first}. {money(by[first])} of theirs is overdue.", rows, f"Call {reach}." if reach else ""
+    if owe:
+        rows = [(f"Purchase order {p['id']}, {p['supplier']}", money(p["total"])) for p in sorted(bought, key=lambda p: -p["total"])]
+        return f"Open purchase orders come to {money(ordered)}.", rows, "The records don’t say what has been paid to suppliers, so this is what is on order."
+    open_ = sum(i["total"] for i in bills if not i["paid"] and i["status"] != "cancelled")
+    return f"Customers owe {money(open_)}, {money(overdue)} of it overdue.", [("Overdue", money(overdue)), ("Not due yet", money(open_ - overdue)), ("On order from suppliers", money(ordered))], "The records have no bank balance, so this isn’t your cash in the bank."
+
+
 def nobody(text, said, read, money):
     """A name that stands in no list. Whoever asks what they owe hears that, and never a guess."""
     if not re.search(r"\b(?:owes?|contract|agreement|invoiced?|orders?|ordered|customer|supplier|paid|signed|deliver\w*)\b", said):
@@ -221,7 +250,7 @@ def answer(desk, text, read, money, lines=None):
         return found
     if len(said) > 220 or re.match(r"(?:please )?(?:write|draft|send|remind|make me|create|add|note|remember)\b", said):
         return None
-    for how in (nobody, pays, quote, makes, deliver, share, billed):
+    for how in (nobody, cash, pays, quote, makes, deliver, share, billed):
         if found := how(text, said, read, money):
             return found
     for _, _, line, when, lead in ground.lines(desk.file) if lines is None else lines:

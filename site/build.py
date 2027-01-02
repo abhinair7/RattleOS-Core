@@ -66,8 +66,9 @@ def python(to):
 
 def build(out, fetch=False):
     out.mkdir(parents=True, exist_ok=True)
-    for name in ("index.html", "style.css", "page.js", "worker.js", "company.js"):
+    for name in ("index.html", "style.css", "page.js", "session.js", "worker.js", "company.js"):
         shutil.copyfile(HERE / name, out / name)
+    shutil.copyfile(ROOT / "launcher/page/light.js", out / "light.js")  # Mello looks as on the desktop.
     shutil.copyfile(ROOT / "docs/screens/missing.jpg", out / "missing.jpg")
     pack(out / "mellobell.zip")
     if fetch:

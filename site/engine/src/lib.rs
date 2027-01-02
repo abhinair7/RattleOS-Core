@@ -4,8 +4,12 @@
 
 #![allow(dead_code)] // The rest of these files is for the engine on a computer.
 
+#[path = "../../../engine/src/access.rs"]
+mod access;
 #[path = "../../../engine/src/ask.rs"]
 mod ask;
+#[path = "../../../engine/src/called.rs"]
+mod called;
 #[path = "../../../engine/src/day.rs"]
 mod day;
 #[path = "../../../engine/src/words.rs"]
@@ -38,7 +42,11 @@ pub extern "C" fn room(bytes: usize) -> *mut u8 {
 /// Answers what was written into the room, and returns how long the answer is.
 #[unsafe(no_mangle)]
 pub extern "C" fn answer() -> usize {
-    let said = ASKED.with_borrow(|v| serde_json::from_slice::<Value>(v).map_err(|e| e.to_string()).and_then(|given| ask::run(&given)));
+    let said = ASKED.with_borrow(|v| serde_json::from_slice::<Value>(v).map_err(|e| e.to_string()).and_then(|given| match given["job"].as_str() {
+        Some("access") => access::run(&given),
+        Some("called") => called::run(&given),
+        _ => ask::run(&given),
+    }));
     let text = said.unwrap_or_else(|error| json!({ "error": error })).to_string().into_bytes();
     SAID.with_borrow_mut(|v| {
         *v = text;

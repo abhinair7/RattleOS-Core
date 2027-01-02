@@ -47,7 +47,7 @@ def read(text, names):
     person = next((n for n in names if has(re.escape(n.casefold()), low)), None) or next((v[0] for k, v in firsts.items() if len(v) == 1 and has(re.escape(k), low) and not other(said, k)), None)
     found = next(((s, m) for s, v in SYSTEMS.items() if (m := re.search(rf"(?<!\w)(?:{v[3]}){NOT_IT}", low))), None)
     system = found[0] if found else None
-    if has("requests?|approvals?|asks|tickets", low) and has("waiting|pending|outstanding|open|unapproved|approval|status|review\w*|queue|sitting", low) and not person and not system and has("access|approvals?", low):
+    if has("requests?|approvals?|asks|tickets", low) and has(r"waiting|pending|outstanding|open|unapproved|approval|status|review\w*|queue|sitting", low) and not person and not system and has("access|approvals?", low):
         return "waiting", None, None, ""
     if not has(PLAIN, low) and has(ELSEWHERE, low) or has("sees?|seeing(?! into)", low) and not has("see into|access|log ?in|console", low) or re.search(r"\blet\b.* in as\b", low):
         return None  # "What can Ana see?" and "let Tom in as buyer" are about Mello itself.
@@ -78,7 +78,7 @@ def answer(desk, text):
         people = [dict(r) for r in db.execute("SELECT name, role, started, ended FROM people ORDER BY name")]
     if not people:
         return None
-    access = Access(staff.file.with_name("access.sqlite"), people, staff.today)
+    access = Access(staff.file.with_name("access.sqlite"), people, staff.today, getattr(desk, "me", None))
     low = " ".join(str(text).split()).casefold()
     asked = read(text, list(access.people))
     if not asked and not (access.file.exists() and re.match(r"(?:it'?s |it is )?(?:for|because|so (?:that|he|she|they)|to)\b", low)):

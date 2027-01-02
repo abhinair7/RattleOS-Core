@@ -18,8 +18,8 @@ import company  # noqa: E402
 from apps import business  # noqa: E402
 from apps.figures import ENGINE  # noqa: E402
 
-PAGE = (ROOT / "site/page.js").read_text()
-OFFERED = [t for block in re.findall(r"const (?:TRIES|MORE) = (.+)|const all = (.+)", PAGE) for t in re.findall(r"'([A-Z][^']+\?|Build a [^']+)'", "".join(block))]
+# What the page plays, and what it offers besides.
+MORNING, MORE = (re.findall(r"'([^']*)'", re.search(rf"{name} = \[(.*?)\];", (ROOT / "site/session.js").read_text(), re.S)[1]) for name in ("MORNING", "MORE"))
 
 
 # Each kind of answer once. The page has no files, no papers and no other program, and none of these may break because of it.
@@ -40,17 +40,38 @@ class Site(unittest.TestCase):
         keep = mock.patch.object(subprocess, "run", real)  # begin() puts the reader of the browser there.
         keep.start()
         cls.addClassCleanup(keep.stop)
-        cls.home = Path(folder.name) / "company"
-        cls.ask = staticmethod(company.begin(cls.home, lambda text: real([str(ENGINE), "ask"], input=text, capture_output=True, text=True, timeout=20).stdout))
+        cls.folder = Path(folder.name)
+        cls.engine = staticmethod(lambda text: real([str(ENGINE), "access" if json.loads(text).get("job") == "access" else "called" if json.loads(text).get("job") == "called" else "ask"], input=text, capture_output=True, text=True, timeout=20).stdout)
+        cls.home = cls.folder / "company"
+        cls.ask = staticmethod(company.begin(cls.home, cls.engine))
 
     def talk(self, text, **more):
         return json.loads(self.ask(json.dumps({"do": "talk", "text": text, **more})))
 
-    def test_whatever_it_offers_has_an_answer(self):
-        self.assertGreater(len(OFFERED), 12)
-        for text in OFFERED:
-            a = self.talk(text)
-            self.assertTrue(a.get("say") or a.get("crew"), text)
+    def test_a_finance_directors_morning(self):
+        home = self.folder / "morning"
+        ask, approve = company.begin(home, self.engine), ""
+        talk = lambda text: json.loads(ask(json.dumps({"do": "talk", "text": text})))  # noqa: E731
+        read = lambda name: business.run(home / "company.sqlite", name, {})  # noqa: E731
+        late = sum(i["total"] for i in read("invoices") if i["status"] == "overdue")
+        on_order = sum(p["total"] for p in read("purchases") if p["status"] == "open")
+        first = next(i for i in read("invoices") if i["status"] == "overdue")
+        self.assertGreater(len(MORNING) + len(MORE), 12)
+        said = {}
+        for step in MORNING + MORE:
+            text = step.replace("{late}", str(first["id"])).replace("{approve}", approve)
+            a = said[step] = talk(text)
+            self.assertTrue(a.get("say"), text)
+            self.assertNotRegex(a["say"], r"didn.t understand|don.t say|only answer", text)
+            approve = next(iter(re.findall(r"approve \d+", a["say"])), approve)
+        self.assertIn(f"{late / 100:,.2f}".removesuffix(".00"), said["What\u2019s our cash position?"]["say"])
+        self.assertIn("no bank balance", said["What\u2019s our cash position?"]["more"])
+        self.assertIn(f"{on_order / 100:,.2f}".removesuffix(".00"), said["How much do we owe suppliers?"]["say"])
+        self.assertIn("letter", said["Email the people who owe us"])
+        self.assertTrue(said["Mark invoice {late} as paid"]["card"] and said["Yes"]["changed"])
+        self.assertIn(f"{(late - first['total']) / 100:,.2f}".removesuffix(".00"), said["What\u2019s our cash position now?"]["say"])
+        self.assertTrue(said["{approve}"]["say"].startswith("Done"))
+        self.assertIn("Tom Becker", said["{approve}"]["say"])
 
     def test_the_numbers_are_those_of_the_records(self):
         read = lambda name: business.run(self.home / "company.sqlite", name, {})  # noqa: E731
@@ -63,9 +84,12 @@ class Site(unittest.TestCase):
         for d in json.loads(self.ask('{"do": "drawers"}'))["drawers"]:
             self.assertEqual(len(json.loads(self.ask(json.dumps({"do": "drawer", "drawer": d["id"]})))["table"]), d["count"], d["name"])
 
-    def test_nothing_changes_and_nothing_is_made_up(self):
+    def test_nothing_changes_without_a_yes_and_nothing_is_made_up(self):
         before = business.run(self.home / "company.sqlite", "orders", {})
-        self.assertIn("only answer", self.talk("Ship order 48")["say"])
+        self.assertTrue(self.talk("Ship order 48")["card"])
+        self.assertEqual(business.run(self.home / "company.sqlite", "orders", {}), before)
+        self.assertIn("Nothing was changed", self.talk("No")["say"])
+        self.talk("Yes")  # Nothing waits any more, so this agrees to nothing.
         self.assertEqual(business.run(self.home / "company.sqlite", "orders", {}), before)
         self.assertIsNone(self.talk("What is the weather?")["say"])
         self.assertIn("takes an AI model", self.talk("How many panels fit on my roof?")["say"])
@@ -87,7 +111,7 @@ class Site(unittest.TestCase):
                 code = {n: z.read(n).decode() for n in z.namelist() if n.endswith(".py")}
             for name, text in code.items():
                 self.assertNotRegex(text, r"(?m)^\s*(?:import|from) (?:socket|ssl|urllib|http|requests|ctypes)\b", name)
-            done = subprocess.Popen([sys.executable, "-I", "-c", "import sys, json; sys.path[:0] = ['site', '.']; import company; say = company.begin('home', lambda text: json.dumps({'answers': [], 'missed': []})); [print(json.loads(say(json.dumps({'do': 'talk', 'text': q}))).get('say')) for q in json.loads(sys.argv[1])]", json.dumps([q for q, _ in ASKED])],
+            done = subprocess.Popen([sys.executable, "-I", "-c", "import sys, json; sys.path[:0] = ['site', '.']; import company; say = company.begin('home', lambda text: json.dumps({'answers': [], 'missed': [], 'found': []})); [print(json.loads(say(json.dumps({'do': 'talk', 'text': q}))).get('say')) for q in json.loads(sys.argv[1])]", json.dumps([q for q, _ in ASKED])],
                                     cwd=Path(folder) / "x", stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
             out, err = done.communicate(timeout=60)
             self.assertEqual(len(out.splitlines()), len(ASKED), out + err)
@@ -99,8 +123,10 @@ class Site(unittest.TestCase):
         self.assertNotIn("http", rule)
         self.assertIn("default-src 'none'", rule)
         self.assertNotIn("unsafe-inline", rule)
-        for name in ("page.js", "worker.js", "company.js"):
-            self.assertNotIn("http", (ROOT / "site" / name).read_text(), name)
+        for name in ("site/session.js", "site/worker.js", "site/company.js", "launcher/page/light.js"):
+            self.assertNotIn("http", (ROOT / name).read_text(), name)
+        page = (ROOT / "site/page.js").read_text()  # Its one address is the line that a person copies, and it is never loaded.
+        self.assertEqual(re.findall(r"https?:", page), [])
         for name, (url, sha) in json.loads((ROOT / "site/python.json").read_text())["files"].items():
             self.assertRegex(url, r"@\d+\.\d+\.\d+/" + re.escape(name) + "$")
             self.assertRegex(sha, r"^[0-9a-f]{64}$")
