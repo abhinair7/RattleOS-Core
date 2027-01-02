@@ -36,7 +36,7 @@ from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
 from .panel import Panel
-from . import catalog, counsel, doubt, experts, front, gateway, given, memory, native, office, placement, pointing, signin, talk, theirs, voice, watch
+from . import catalog, counsel, doubt, experts, front, gateway, given, memory, native, office, owed, placement, pointing, signin, talk, theirs, voice, watch
 from .documents import Documents
 from .asking import Asking
 from .summary import Summaries
@@ -146,6 +146,8 @@ class Desk:
         self.lock, self.busy = threading.Lock(), False
         self.rules = threading.RLock()  # Held while the assistant's permissions are read and written.
         self.chat, self.cards, self.child, self.stopped = [], {}, None, None
+        self.brought = None  # The list or database that was shown last. A question about money may be about it. See owed.py.
+        self.owed = owed  # Handed to who asks for it, so that the page in a browser carries no lists or databases.
         self.given = []  # What the model was told for the answer that runs: the talk, and what it looked up.
         self.security = Decoys(self.profile, self.home)
         self.security.lay()
@@ -377,6 +379,8 @@ class Desk:
         return {k: v for k, v in {**found, **{urlsplit(s["url"]).hostname: s["name"] for s in held["servers"]}}.items() if k and not fence.here(k)}
 
     def asked(self, body):
+        if owed.asked(body.get("text")) and owed.books(self):  # What was brought answers this, so nothing from the records stands under the field meanwhile.
+            return {"text": str(body.get("text")), "question": True, "records": [], "documents": [], "facts": []}
         said = ask.everywhere(self.file, lambda text: self.documents.answer({"text": text})["near"], body.get("text"), lambda text: watch.answers(self.bases, text) if re.search(r"(?i)\b(?:ais?|models?|tokens?|calls?)\b", text) else [a for a in watch.answers(self.bases, text) if a["go"]["table"] != "AI calls"])
         return {**said, "facts": memory.found(self, said["text"])}
 

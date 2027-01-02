@@ -47,7 +47,7 @@ async function meet() {
   try { S = await api('/api/desk/start', { name: nameIn(given.text) || given.text, currency: money5(), tax: '0', sample: false }); } catch (e) { return show(e.message); }
   $('hello').hidden = true; localStorage.setItem('spoke', new Date().toDateString()); await ready();
   do {
-    given = await wonder(`Good to meet you. What do you do at ${S.company.name}?`, null, 'We service rooftop units, with 40 technicians', { [`The name isn’t ${S.company.name}`]: spell });
+    given = await wonder(`Good to meet you. What does ${S.company.name} do?`, null, 'We service rooftop units, with 40 technicians', { [`The name isn’t ${S.company.name}`]: spell });
     if (given === spell) { const name = await wonder('How is it spelled?', null, S.company.name); if (name) S = await api('/api/desk/start', { rename: true, name: nameIn(name.text) || name.text }).catch(e => { toast(e.message, true); return S; }); if (!name) given = null; }
   } while (given === spell);
   if (!given) return; await api('/api/desk/industry', { do: 'say', text: given.text }).catch(() => null);

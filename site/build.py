@@ -42,13 +42,13 @@ from launcher import handed  # noqa: E402
 
 
 def needed():
-    """Everything that company.py can reach, and what the experts know."""
+    """Everything that company.py can reach, the notes that a file keeps beside it, and what the experts know."""
     done, todo = set(), {HERE / "company.py"}
     while todo:
         file = todo.pop()
         done.add(file)
         todo |= reads(file) - done
-    return sorted(done | {f for p in {f.parent for f in done} if (f := p / "__init__.py").is_file()} | set((ROOT / "experts").glob("*.json")))
+    return sorted(done | {n for f in done if (n := f.with_suffix(".json")).is_file()} | {f for p in {f.parent for f in done} if (f := p / "__init__.py").is_file()} | set((ROOT / "experts").glob("*.json")))
 
 
 def pack(to):

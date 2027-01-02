@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 from apps import ask, business
 from apps.staff import Staff
-from launcher import counsel, experts, office, ontology, talk, voice
+from launcher import counsel, experts, office, ontology, talk, voice, weigh
 
 NAME = "Example company"
 ME, ROLE = "Grace Lin", "Finance director"  # Who is signed in on this page. Made up, like everybody here.
@@ -121,6 +121,8 @@ class Desk:
             return {"say": experts.welcome(field, False), "room": experts.GUEST + field, "enter": True, "by": self.by([experts.GUEST + field])}
         if re.search(r"(?i)\b(?:connect|hook up|plug in|link)\b.*\b(?:data ?base|postgres\w*|sqlite)\b", text):
             return {"say": "On your own computer, yes. Say “connect our database” there.", "more": "I ask for its address, keep the password in the computer’s keychain, and only read. PostgreSQL and SQLite so far."}
+        if a := weigh.answer(self, text):  # A decision: what to weigh before it.
+            return {**a, "table": a["rows"], "room": None}
         if (letter := talk.back(self, text)) and letter.get("letter"):  # Written, and never sent.
             return {"say": letter["say"], "more": "Nothing was sent. Read it first.", "letter": letter["letter"]}
         said = office.do(self, {"do": "ask", "text": text, "room": room})

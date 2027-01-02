@@ -264,8 +264,8 @@ def keep(desk, body):
     return {"say": f"I kept {name}, and I look at it again each day.", "out": 0, "kind": None, "ask": question}
 
 
-def again(desk, pin, money, today=None):
-    """A list that was kept, read as it is now."""
+def held(desk, pin):
+    """(head, rows) of a list that was kept, as it is now."""
     file, rows = desk.bases.file(pin["base"]), []
     while True:  # All of them. A sum over a part would look just like the real one.
         said = desk.bases.ask(file, {"do": "rows", "table": pin["table"], "whole": True, "limit": 20_000, "from": len(rows)})
@@ -273,7 +273,15 @@ def again(desk, pin, money, today=None):
         if not said["rows"] or len(rows) >= said["total"]:
             break
     head = [c["name"] for c in said["columns"]]
-    cells = [["" if c is None else str(c) for c in r[1:]] for r in rows]  # The first is the number of the row.
+    return head, [["" if c is None else str(c) for c in r[1:]] for r in rows]  # The first is the number of the row.
+
+
+def again(desk, pin, money, today=None):
+    """A list that was kept, read as it is now."""
+    head, cells = held(desk, pin)
+    from . import owed
+    if (books := owed.from_rows(desk, pin["table"], head, cells, pin.get("dates"), "month", pin.get("due"))) and books.better and books.dated:  # The same sums as when it is asked about.
+        return {"id": "given", "drawer": None, **owed.everybody(books, today or date.today()), "asks": [], "how": books.how}
     return answer(pin["table"], head, cells, money, first=pin.get("dates"), today=today, due=pin.get("due"))
 
 
@@ -290,16 +298,34 @@ def do(desk, body):
     if body.get("do") == "ask":  # The question that stands on the start page for a list that was kept.
         text = str(body.get("text") or "").strip().casefold()
         pin = next((p for p in desk.pins.held() if p.get("list") and p["question"].casefold() == text), None)
-        return {**kept(desk, pin, money), "room": None} if pin else (a := chats.asked(text)) and {**a, "room": None} or (a := talk.back(desk, body.get("text"), body.get("before"))) and {"rows": [], "how": "", "room": None, "id": "itself", **a}
+        if pin:
+            return {**kept(desk, pin, money), "room": None}
+        from . import owed
+        if a := owed.answer(desk, body.get("text"), body.get("before")):
+            return a
+        from . import weigh
+        if a := weigh.answer(desk, body.get("text")):  # A decision: what to weigh, before anything is done.
+            return {**a, "room": None}
+        return (a := chats.asked(text)) and {**a, "room": None} or (a := talk.back(desk, body.get("text"), body.get("before"))) and {"rows": [], "how": "", "room": None, "id": "itself", **a}
     if body.get("do") in ("theirs", "pin theirs"):
         from . import theirs
-        return theirs.pin(desk, body) if body["do"] == "pin theirs" else theirs.look(desk, body, money)
+        if body["do"] == "pin theirs":
+            return theirs.pin(desk, body)
+        from . import owed
+        found = theirs.look(desk, body, money)
+        found = owed.named(desk, found, found) if found.get("place") else found
+        desk.brought = {"place": found["place"], "table": found["table"], "schema": found["schema"]}  # The next question may be about it.
+        return found
     if body.get("do") != "given":
         return None
+    from . import owed
     asked, text = apart(body["text"])
+    text = owed.flat(f"{asked} {body.get('name') or ''}", text)
     whole = f"{asked or body.get('name') or ''}\n{text}"[:30_000]
+    desk.brought = {"text": text, "name": str(body.get("name") or asked or "what you pasted")[:100], "dates": body.get("dates") if body.get("dates") in ("day", "month") else None,
+                    "usual": "day" if body.get("usual") == "day" else "month", "due": body.get("due"), "title": asked}
     log = chats.answer(str(body.get("name") or asked or ""), text)
-    said = log and {**log, "room": None} or office.judged(desk, whole) or {**read(desk, {**body, "text": text}, money), "room": None}
+    said = log and {**log, "room": None} or office.judged(desk, whole) or {**(owed.first(desk, desk.brought) or read(desk, {**body, "text": text}, money)), "room": None}
     if said.get("lost"):
         said = trouble.answer(whole) or said
     return {**said, "text": text} if text != body["text"] else said

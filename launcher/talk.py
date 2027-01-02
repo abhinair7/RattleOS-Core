@@ -99,23 +99,31 @@ def paced(desk):
     return f"My last answer took {seconds} seconds. I asked {last['model']}{' on this computer' if here else ''}, and it has to read everything before it writes. {at_once}"
 
 
-def note(desk, who, bills, money):
+def note(who, bills, money, signed):
     """The letter about what is late, as it is read here and as an email that is ready to go."""
     bills = sorted(bills, key=lambda b: b["due"])
     many, contact, address = len(bills) > 1, bills[0]["contact"], bills[0]["email"]
-    head = f"{'Invoices' if many else 'Invoice'} {listed([str(b['id']) for b in bills])}: payment is late"
-    lines = [f"Invoice {b['id']} of {day(b['day'])}: {money(b['total'])}, due on {day(b['due'])}" for b in bills]
+    numbers = [str(b["id"]) for b in bills if b["id"] != ""]  # A list that somebody brought may not number them, or say when they were made.
+    head = f"{'Invoices' if many else 'Invoice'}{' ' + listed(numbers) if len(numbers) == len(bills) else ''}: payment is late"
+    lines = [f"{'Invoice ' + str(b['id']) if b['id'] != '' else 'An invoice'}{' of ' + day(b['day']) if b.get('day') else ''}: {money(b['total'])}, due on {day(b['due'])}" for b in bills]
     text = "\n".join([f"Dear {contact or who},", "", "According to our records, " + ("these invoices haven’t been paid yet:" if many else "this invoice hasn’t been paid yet:"), "", *lines, *([f"Together: {money(sum(b['total'] for b in bills))}"] if many else []), "",
-                      f"Please pay {'them' if many else 'it'} by {day(date.today() + timedelta(WEEK))}, or tell us what is holding it up. If you have paid already, please ignore this letter.", "", "Kind regards", desk.ready()["name"]])
+                      f"Please pay {'them' if many else 'it'} by {day(date.today() + timedelta(WEEK))}, or tell us what is holding it up. If you have paid already, please ignore this letter.", "", "Kind regards", *([signed] if signed else [])])
     return "\n".join([*([f"To: {address}"] if address else []), f"Subject: {head}", "", text]), {"to": address, "subject": head, "text": text, "who": who}
 
 
-def reminder(desk, rest, before="", chase=None, every_=False):
-    """A letter to the customer who is meant, or to the one who owes most that is late. None if the sentence is about another reminder."""
+def reminder(desk, rest, before="", chase=None, every_=False, brought=None):
+    """A letter to the customer who is meant, or to the one who owes most that is late. None if the sentence is about another reminder.
+    `brought` are (bills, customers, money, how) from a list or a database, when the records hold no invoices."""
     today = date.today()
-    with closing(business.connect(desk.file)) as db:
-        bills = business.invoices(db, status="unpaid")
-        every, late = {c["name"]: [] for c in business.customers(db)}, {}
+    if brought:
+        bills, customers, money, how = brought
+    else:
+        with closing(business.connect(desk.file)) as db:
+            bills, customers = business.invoices(db, status="unpaid"), [c["name"] for c in business.customers(db)]
+        money, how = office.money(desk), "From your unpaid invoices."
+    company = desk.ready()
+    signed = "" if brought and company["sample"] else company["name"]  # Their own invoices aren't signed by the example company.
+    every, late = {c: [] for c in customers}, {}
     for b in bills:
         every.setdefault(b["customer"], []).append(b)
         if b["status"] == "overdue":
@@ -125,21 +133,20 @@ def reminder(desk, rest, before="", chase=None, every_=False):
     if not named and rest.strip() and (chase or not MONEY.search(rest)):
         return None  # "A reminder to call the dentist" isn't a letter.
     whom = named or [c for c in meant(before, every) if c in late] or order
-    money = office.money(desk)
-    say = {"kind": "known", "talk": True, "rows": [], "text": "reminder", "room": "finance", "more": "", "how": "From your unpaid invoices. I send nothing: the letter is yours to change and to send."}
+    say = {"kind": "known", "talk": True, "rows": [], "text": "reminder", "room": "finance", "more": "", "how": f"{how} I send nothing: the letter is yours to change and to send."}
     if not whom:
         return {**say, "say": "Nobody is late with a payment, so no reminder is needed."}
     who = max(whom, key=lambda c: sum(b["total"] for b in late.get(c, [])))
     if who not in late:
-        due = min((b["due"] for b in every[who]), default=None)
+        due = min((b["due"] for b in every[who] if b["due"]), default=None)
         return {**say, "say": f"{who} isn’t late. " + (f"The next payment is due on {day(due)}." if due else "No invoice is open.")}
     if every_ and not named and len(late) > 1:  # Each gets a letter, and the one that owes most comes first.
-        notes = [note(desk, c, late[c], money) for c in order]
+        notes = [note(c, late[c], money, signed) for c in order]
         return {**say, "say": f"Here are {len(notes)} reminders, over {money(sum(b['total'] for all_ in late.values() for b in all_))} together: {listed(order)}.", "more": "I gave them a week to pay.", "letter": "\n\n\n".join(n[0] for n in notes), "copy": "\n\n\n".join(n[0] for n in notes),
                 "press": ["Copy the letters", "Copied."], "post": [n[1] for n in notes], "label": "Open the emails"}
     mine = sorted(late[who], key=lambda b: b["due"])
     total, others = sum(b["total"] for b in mine), [c for c in (whom if len(whom) > 1 else order) if c in late and c != who]
-    letter, post = note(desk, who, mine, money)
+    letter, post = note(who, mine, money, signed)
     since = (today - date.fromisoformat(mine[0]["due"])).days
     why = "" if named else ", because they owe most of what is late" if len(whom) > 1 else ""
     return {**say, "say": f"Here is the reminder to {who}{why}.", "letter": letter, "copy": letter, "press": ["Copy the letter", "Copied."], "post": post, "label": "Open the email",

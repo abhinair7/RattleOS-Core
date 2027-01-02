@@ -66,7 +66,11 @@ def invited(desk, text):
     name, role = one["name"] if one else m["name"], m["role"] or (one and one["role"]) or ""
     if len(named) > 1:
         return {**BASE, "say": f"There are {len(named)} people called {m['name']}. Which one?", "more": "", "asks": [f"Let {p['name']} in" for p in named]}
-    return offer(name, role, one)
+    owed = getattr(desk, "owed", None)
+    said = offer(name, role, one)
+    if "act" in said and {"invoice", "customer"} <= set(said["act"]["body"]["may"]) and owed and (held := owed.books(desk, shared=True)):  # Before the yes, not after.
+        said["more"] += f" That includes who owes money, from {held.source}."
+    return said
 
 
 def offer(name, role, one=None):
@@ -190,8 +194,11 @@ class People:
         if a := heads.before(person, text, talk):
             talk.said = a["say"]
             return a
+        owed = getattr(self.desk, "owed", None)  # Who owes money, out of the company's database, for whoever may see the invoices and whose they are.
+        from . import weigh  # General to the trade, with nothing of the company in it. So it is for everybody.
         try:
-            a = self.look(person, may, text, talk) or heads.after(person, text, talk)
+            a = ({"invoice", "customer"} <= may and owed and owed.answer(self.desk, text, talk.said, shared=True) or weigh.answer(self.desk, text, names="customer" in may)
+                 or self.look(person, may, text, talk) or heads.after(person, text, talk))
         except Held:  # Out of the records it learns nothing. What a colleague said for everybody, or what it said itself, is no secret.
             a = heads.after(person, text, talk, shut=True) or self.refuse(text)
         a = a or {"say": "I don’t know that.", "more": "Neither what you may see nor what I know says it.", "rows": [], "how": "", "gap": True}

@@ -49,6 +49,12 @@ class Site(unittest.TestCase):
     def talk(self, text, **more):
         return json.loads(self.ask(json.dumps({"do": "talk", "text": text, **more})))
 
+    def test_a_decision_comes_with_what_to_weigh(self):
+        a = self.talk("Can we afford a new machine this quarter?")
+        self.assertIn("cash forecast", a["say"])
+        self.assertEqual(len(a["table"]), 12)
+        self.assertIn(ROOT / "launcher/weigh.json", build.needed())  # Without it the page in a browser has the code and not the notes.
+
     def test_a_finance_directors_morning(self):
         home = self.folder / "morning"
         ask, approve = company.begin(home, self.engine), ""

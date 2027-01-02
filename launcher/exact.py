@@ -172,6 +172,8 @@ def cash(text, said, read, money):
     bought = [p for p in read("purchases") if p["status"] == "open"]
     ordered, overdue = sum(p["total"] for p in bought), sum(i["total"] for i in late)
     if chase:
+        if not bills:  # Nothing to go by isn't the same as nobody late.
+            return "No invoices are in the records yet, so I can’t say who to chase.", [], ""
         if not late:
             return "Nobody. No invoice is overdue.", [], ""
         by = {}

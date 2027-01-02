@@ -194,7 +194,9 @@ def again(desk, one, money):
     at, out = held.get(key, (0, None))
     if time.monotonic() - at > FRESH or out is None:
         try:
+            from . import owed
             out = answer(desk, known(one["place"]), one["schema"], one["table"], money) or {"say": f"I don’t see any more what in {one['table']} would need you.", "more": "", "rows": [], "how": "", "calm": True}
+            out = owed.named(desk, one, out)
         except (ValueError, RuntimeError, OSError) as error:  # Nobody should take silence for good news.
             out = {"say": f"I can’t look into {one['table']} now.", "more": str(error), "rows": [], "how": "", "calm": False}
         held[key] = (time.monotonic(), out)
