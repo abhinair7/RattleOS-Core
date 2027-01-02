@@ -250,7 +250,7 @@ class Staff:
         q, t = " ".join(str(text).casefold().replace("’", "'").split()), self.today()
         with self.open() as db:
             team = self.people(db)
-            named = [p for p in team if re.search(rf"\b{re.escape(p['name'].casefold())}\b", q)] or [p for p in team if re.search(rf"\b{re.escape(p['name'].split()[0].casefold())}\b", q)]
+            named = [p for p in team if p["name"].casefold() in q and re.search(rf"\b{re.escape(p['name'].casefold())}\b", q)] or [p for p in team if p["name"].split()[0].casefold() in q and re.search(rf"\b{re.escape(p['name'].split()[0].casefold())}\b", q)]
             shut = self.closed(db, t, t.replace(year=t.year + 1) if (t.month, t.day) != (2, 29) else t + timedelta(365))
             when = lambda r: said(date.fromisoformat(r["first"]), t) + ("" if r["last"] == r["first"] else f" to {said(date.fromisoformat(r['last']), t)}")  # noqa: E731
             if re.search(r"\b(?:vacation|leave|days? off|time off|pto|holidays?)\b.*\b(?:left|remain\w*|balance)\b|\bleft\b.*\b(?:vacation|leave|days? off|pto)\b|\bbalance\b", q):

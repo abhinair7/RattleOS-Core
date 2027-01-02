@@ -110,7 +110,8 @@ def spell(text, names):
     text = re.sub(r"(?i)\b(?:www dot )?([\w-]+) dot (com|org|net|edu|gov|io|ai)\b", lambda m: f"{m[1]}.{m[2]}".lower(), text)
     text = by_sound(text, names)
     for name in sorted((n for n in names if len(n) >= 5 and all(w[0].isupper() or w[0].isdigit() for w in n.split())), key=len, reverse=True):
-        text = re.sub(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", lambda m: name if " " in name or m[0][0].isupper() else m[0], text)  # noqa: B023
+        if name.casefold() in text.casefold():
+            text = re.sub(rf"(?i)(?<!\w){re.escape(name)}(?!\w)", lambda m: name if " " in name or m[0][0].isupper() else m[0], text)  # noqa: B023
     return text
 
 

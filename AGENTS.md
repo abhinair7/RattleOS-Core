@@ -20,6 +20,7 @@ People and coding agents both work in this folder. These rules are for all of th
 5. Say "machine-checked proofs of its decision rules". Never say "formally verified".
 6. Keep the kernel, its contracts and its proofs in `kernel/`, `proofs/` and `runtime/`. A change there, or in `infra/stdio_gate.py`, says which rule it touches and needs a fresh Linux proof run.
 7. Nothing in the repository claims more than was measured.
+8. When something goes wrong, first write the check that would have caught it, then clean up what it finds. Ways of writing that cost us go into `tests/test_patterns.py`.
 
 ## The look
 

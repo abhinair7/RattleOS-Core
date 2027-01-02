@@ -221,7 +221,7 @@ class Names:
                 if len(solid) > 4:
                     self.long.setdefault(solid, []).append(n)
                 else:  # A short one has to stand by itself, or it would be found inside of other words.
-                    self.short.append((re.compile(rf"(?<![^\W_]){re.escape(word)}(?:'?s)?(?![^\W_])"), n))
+                    self.short.append((word, n))
             digits = re.sub(r"\D", "", phone)
             if len(digits) > 5:  # However it is written, with or without the code of its country.
                 self.phones.setdefault(digits[-7:], []).append(n)
@@ -235,7 +235,7 @@ class Names:
             found.update(n for word, all_ in self.long.items() if word in solid for n in all_)
         else:  # Each piece of the text is looked up, instead of each name in the text.
             found.update(n for size in self.sizes for at in range(len(solid) - size + 1) for n in self.long.get(solid[at:at + size], ()))
-        found.update(n for pattern, n in self.short if pattern.search(text))
+        found.update(n for word, n in self.short if word in text and re.search(rf"(?<![^\W_]){re.escape(word)}(?:'?s)?(?![^\W_])", text))
         if self.kinds:
             for said in re.finditer(rf"({self.kinds})s?[\W_]*(?:(?:no|nr|number|id)[\W_]+|no|nr|id)?(\d+)", text):
                 found.update(self.numbers.get((said[1], said[2]), ()))

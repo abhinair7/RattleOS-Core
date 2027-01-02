@@ -32,7 +32,8 @@ class Links:
         """The things that a text names."""
         with closing(sqlite3.connect(self.file)) as db:
             things = [t for t, in db.execute("SELECT one FROM links UNION SELECT other FROM links")]
-        return [t for t in things if re.search(rf"(?<!\w){re.escape(t)}(?!\w)", text, re.I)]
+        said = text.casefold()
+        return [t for t in things if t.casefold() in said and re.search(rf"(?<!\w){re.escape(t)}(?!\w)", text, re.I)]
 
     def around(self, things: Sequence[str], steps: int = 2, most: int = 40) -> List[Link]:
         """Every link within so many steps, the nearest first."""
