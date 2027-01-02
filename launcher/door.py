@@ -175,7 +175,7 @@ class Door:
         if path == "/settle":
             return self.people.settle(ident)
         if path == "/ask":
-            return self.people.ask(ident, body.get("text"))
+            return self.people.ask(ident, body.get("text"), tile=body.get("tile") is True)
         if path == "/do":
             return self.people.do(ident, body)
         if path == "/voice":

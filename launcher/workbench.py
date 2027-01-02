@@ -13,7 +13,7 @@ from apps import business, store
 from . import bench, capacity, nodes, placement, proofs, reports
 
 PANELS = ("production", "dispatch", "stock", "stops", "invoices", "calls", "sales", "models", "bench", "health")
-LOOK = {"theme": "dark", "density": "compact", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
+LOOK = {"theme": "light", "density": "compact", "overview": ["production", "dispatch", "stock", "stops", "invoices", "calls"]}
 CHOICES = {"theme": ("dark", "light"), "density": ("compact", "comfortable")}
 ROWS = 500
 READS = {sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, 33}  # 33 is SQLITE_RECURSIVE.

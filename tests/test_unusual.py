@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from pathlib import Path
+import re
 import unittest
 
 from launcher import people, unusual
@@ -52,10 +53,14 @@ class Unusual(unittest.TestCase):
 
 class Screen(unittest.TestCase):
     def test_nobody_has_to_choose_a_button(self):
-        """At the front there is the light, one message and the field. Colleagues have one button, which is to speak."""
+        """At the front there is the light, one message and the field. Colleagues have the button that speaks, the one at the side that hides
+        their apps, and the apps. A word answers what Mello asks, never a button."""
         page, start = (PAGE / "person/person.html").read_text(), (PAGE / "desk.html").read_text()
-        self.assertEqual(page.count("<button"), 1)
-        self.assertNotIn("createElement('button')", (PAGE / "person/person.js").read_text())
+        self.assertEqual(sorted(re.findall(r'<button[^>]*?id="(\w+)"', page)), ["mic", "side"])
+        self.assertEqual(page.count("<button"), 2)
+        script = (PAGE / "person/person.js").read_text()
+        self.assertEqual(script.count("createElement('button')"), 1)  # One way to make them: for the apps and their rows.
+        self.assertNotRegex(script, r"""['"](?:Yes|No|Yes, do it|Do it anyway)['"]""")
         rule = next(line for line in start.splitlines() if line.startswith("#office:not([data-open]) :is(#index"))
         for part in (".around", "#under", "#door", ".ends:not(form .ends)"):
             self.assertIn(part, rule.split("{")[0])

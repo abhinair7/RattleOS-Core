@@ -14,6 +14,59 @@ ASKING = re.compile(r"(?:should|shall) (?:i|we)\b|is it (?:ok|okay|safe|fine|wis
 PUSH = re.compile(r"\bthey (?:always|usually|do|will|are going to) pay\b|\bthey'?ll pay\b|\bthey'?re good (?:for it)?$|\b(?:i|we) trust them\b|\bthey(?:'re| are) (?:a |an )?(?:big|important|good|old|loyal|long[- ]standing) (?:customer|client)\b")
 
 
+# "Help me with late payments." A senior colleague says what they already see, and then asks for what no record can tell.
+TROUBLE = re.compile(r"(?:please )?(?:(?:can|could|will) you )?(?:please )?(?:help (?:me|us)(?: (?:out|to))?(?: (?:with|on|fix|sort out|solve)\b)|how (?:do|can|should) (?:i|we) (?:fix|solve|deal with|handle|sort out|tackle)\b|"
+                     r"(?:i|we) (?:have|'ve got|'ve|am having|are having|'re having|keep having) (?:a |an |some )?(?:\w+ )?(?:problem|issue|trouble)s?(?: with)?\b|(?:i am|i'm|we are|we're) (?:struggling|stuck) (?:with|on)\b|"
+                     r".{0,80}\b(?:can|could) you help(?: (?:me|us))?(?: (?:with (?:it|this|that)|out))?$)")
+TOPICS = (  # The words for it, what to look at, and the two things that the records can't say.
+    (r"\b(?:pay(?:ing|ments?)|collections?|collecting|cash|receivables?|overdue|debtors?)\b", "money", "Is any of it disputed, and what do they say?", "Who last asked them, and when?"),
+    (r"\b(?:suppliers?|vendors?|purchas\w+|procurement|incoming|deliver\w+)\b", "supply", "Is it one supplier or several?", "Is there a second source that you trust?"),
+    (r"\b(?:deliver\w+|shipping|shipments?|dispatch|late orders?|orders?)\b", "orders", "Which customer has complained, and what date did you give them?", "What changed when it started?"),
+    (r"\b(?:stock|inventory|shortages?|running out|materials?|parts)\b", "stock", "What ran out, and what did that stop?", "How long does the supplier really take?"),
+    (r"\b(?:machines?|breakdowns?|downtime|stoppages?|quality|rejects?|scrap|defects?)\b", "machines", "What changed before it started?", "Is it one shift or all of them?"),
+)
+
+
+def seen(topic, read, money):
+    """(what the records show about it, what Mello would do first), or None if there is nothing there to go by."""
+    from .known import listed  # known.py asks exact.py, which asks this file.
+    if topic == "money":
+        late = {}
+        for i in read("invoices"):
+            if i["status"] in ("late", "overdue"):
+                late[i["customer"]] = late.get(i["customer"], 0) + i["total"]
+        if late:
+            who = max(late, key=late.get)
+            return f"{money(sum(late.values()))} is overdue, {money(late[who])} of it from {who}.", f"I would start with {who}. Say “remind {who}” and I’ll write the letter."
+    elif topic in ("supply", "stock"):
+        behind = [p for p in read("purchases") if p["status"] == "open" and p.get("late")]
+        low = [p["name"] for p in read("products") if p.get("low") or p.get("counted") and p["stock"] <= p["reorder"]]
+        if topic == "supply" and behind:
+            return f"{len(behind)} {'purchase order is' if len(behind) == 1 else 'purchase orders are'} late, from {listed(sorted({p['supplier'] for p in behind}))}.", "I would ask them for a date today."
+        if topic == "stock" and low:
+            return f"{len(low)} {'product is' if len(low) == 1 else 'products are'} at or below the reorder level: {listed(low[:3])}.", "I would order or make those before they run out."
+    elif topic == "orders":
+        open_ = [o for o in read("orders") if o["status"] == "open"]
+        if open_:
+            oldest = min(open_, key=lambda o: o["day"])
+            return f"{len(open_)} orders are open, and the oldest, order {oldest['id']} for {oldest['customer']}, is from {since(oldest['day'])}.", "I would clear the oldest first."
+    elif topic == "machines":
+        down = [m["name"] for m in read("machines") if m.get("stopped")]
+        if down:
+            return f"{listed(down)} {'is' if len(down) == 1 else 'are'} stopped now.", "I would look there first."
+    return None
+
+
+def intake(said, read, money):
+    """(what to say, rows, what to tell me) for somebody who asks for help with something, or None."""
+    if not TROUBLE.match(said):
+        return None
+    for words, topic, first, second in sorted(TOPICS, key=lambda t: t[1] != "orders") if "customer" in said else TOPICS:  # Deliveries to them, or to us.
+        if re.search(words, said) and (found := seen(topic, read, money)):
+            return found[0], [], f"{found[1]} To go further I need two things that the records can’t tell me. {first} {second} Say it here, or drop the file."
+    return ("I can help. First tell me three things."), [], "What happens, and since when? Who does it hurt? What have you tried? If there is a file or an export of it, drop it here."
+
+
 def since(day):
     return near(day).removeprefix("on ")
 
@@ -71,6 +124,8 @@ def view(desk, text, said, read, money):
     """(what to say, rows, how) to "should I ...", "I’m going to ..." and "but they always pay", or None."""
     if len(said) > 160:
         return None
+    if found := intake(said, read, money):
+        return found
     if PUSH.search(said) and (who := getattr(desk, "argued", None)):
         n, late = history(read, who)
         if not n:

@@ -15,7 +15,7 @@ import time
 from types import SimpleNamespace
 
 from apps import ask as records
-from . import experts, formula, ground, known, limits, memory, office, printed, reckon, trouble, unusual, work
+from . import experts, formula, ground, handed, known, limits, memory, office, printed, reckon, trouble, unusual, work
 from .ontology import THINGS
 from .pointing import KINDS, Records
 
@@ -177,13 +177,15 @@ class People:
         verdicts = self.desk.policy.decide({"person": list(THINGS)}, {"person": [*person["may"], *SHARED]})["person"]
         return {kind for kind, said in verdicts.items() if said == 1}
 
-    def ask(self, ident, text, note=True):
+    def ask(self, ident, text, note=True, tile=False):
         """The answer for this person. Everything that isn't allowed here ends in the same refusal."""
         text = " ".join(str(text or "").split()) if "\t" not in str(text or "") else str(text)
         person = self.known(ident)
         if not text or len(text) > 4000:
             raise ValueError("Ask me something, in at most 4,000 characters.")
         may, talk = self.may(person), self.talk(ident)
+        if tile:  # Somebody else chose these words. They can't be the yes, or the choice, that this person still owes.
+            talk.held = talk.open = talk.heads = None
         heads = self.desk.heads
         if a := heads.before(person, text, talk):
             talk.said = a["say"]
@@ -216,7 +218,7 @@ class People:
         records.READY.warm(self.desk.file, tables(may))
         odd = unusual.first(self.reader(may), may)
         odd = [{"text": odd["head"], "topic": odd["kind"], "need": 20, "soon": True, "say": f"{odd['head']} {odd['so']}", "more": "", "offer": {"label": "Yes", "asks": odd["offer"], "text": odd["ask"]}}] if odd else []
-        return {"name": person["name"], "new": not person.get("met"), "things": odd + self.desk.heads.things(person) + [
+        return {"name": person["name"], "new": not person.get("met"), "tiles": handed.shown(person, may), "things": odd + self.desk.heads.things(person) + [
             {"text": known.NEEDS[n["kind"]](n), "topic": NEEDS[n["kind"]], "need": 12 - i, "soon": n["kind"] == "stopped", "say": f"{known.NEEDS[n['kind']](n)}.", "more": f"It is about {money(n['money'])}." if n.get("money") else "", "offer": self.work.offer(person, may, n)}
             for i, n in enumerate(n for n in needs if n["kind"] in known.NEEDS)][:12]}
 
@@ -269,6 +271,9 @@ class People:
             return a
         if about(text) == {"holiday"} and (a := office.staff(self.desk).answer(text, str)) and a["drawer"] == "holiday":
             return a
+        # One question at a time, so that the answer belongs to one drawer, and pay stays behind its own.
+        if {"person", "leave"} <= may and not about(text) - may - set(SHARED) and (a := office.staff(self.desk).part(text, office.money(self.desk))) and a["drawer"] in may | set(SHARED):
+            return a
         if a := formula.answer(text) or trouble.answer(text) or reckon.answer(text):  # These only know what was just said to them.
             return a
         if a := limits.answer(talk, text, talk.said, self.papers(person, may)):
@@ -293,6 +298,9 @@ class People:
         open_ = tables(may)
         said = records.READY.ask(self.desk.file, text[:1000], open_)
         if any(KINDS_OF.get(a["kind"], a["kind"]) not in open_ for a in said["answers"]):
+            raise Held
+        # What a customer owes is on the invoices of their orders. Without the orders the sum comes out as nothing, which isn't true.
+        if "orders" not in open_ and "invoice" in about(text) and any(a["kind"] == "customers" for a in said["answers"]):
             raise Held
         if said["answers"]:
             a = said["answers"][0]

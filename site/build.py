@@ -37,6 +37,10 @@ def reads(file):
     return out
 
 
+sys.path.insert(0, str(ROOT))
+from launcher import handed  # noqa: E402
+
+
 def needed():
     """Everything that company.py can reach, and what the experts know."""
     done, todo = set(), {HERE / "company.py"}
@@ -68,6 +72,8 @@ def build(out, fetch=False):
     out.mkdir(parents=True, exist_ok=True)
     for name in ("index.html", "style.css", "page.js", "session.js", "worker.js", "company.js"):
         shutil.copyfile(HERE / name, out / name)
+    apps = [{"name": name, "from": dark, "to": light, "path": path, "rows": [{"name": says, "ask": ask} for says, ask, _ in rows]} for name, dark, light, path, rows in handed.APPS]
+    (out / "apps.js").write_text(f"export const APPS = {json.dumps(apps, ensure_ascii=False)};\nexport const STEPS = {json.dumps(list(handed.FLOW))};\n", encoding="utf-8")
     shutil.copyfile(ROOT / "launcher/page/light.js", out / "light.js")  # Mello looks as on the desktop.
     shutil.copyfile(ROOT / "docs/screens/missing.jpg", out / "missing.jpg")
     pack(out / "mellobell.zip")

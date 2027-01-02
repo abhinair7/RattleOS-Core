@@ -1,6 +1,7 @@
 /* A conversation with Mello, signed in as the finance director. The answers are made in worker.js by the same code as in Rattle OS.
    The light comes from launcher/page/light.js, as on the desktop. */
-import { MORE, MORNING } from './session.js';
+import { APPS, STEPS } from './apps.js';
+import { DOCK, MORE, MORNING } from './session.js';
 
 const $ = id => document.getElementById(id);
 const h = (tag, given, ...inside) => {
@@ -60,16 +61,49 @@ async function tell(text, by) {
   if (!ready || !(text = text.trim())) return $('need').focus();
   if (!by) stop();
   asked.add(text); $('need').value = ''; document.body.classList.add('talking');
-  const out = h('div', { class: 'mello' }, h('p', { class: 'dim' }, 'Looking.')), said = h('p', { class: 'you' }, text); $('turns').append(said, out); mood('think');
+  const out = h('div', { class: 'mello' }, h('p', { class: 'working' }, h('i', { 'aria-hidden': 'true' }), reading(text))), said = h('p', { class: 'you' }, text); $('turns').append(said, out); mood('think');
   said.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' });
   const body = crew ? { text: crew.text, given: { ...crew.given, [crew.ask.id]: text } } : { text, room };
-  const a = await send({ do: 'talk', ...body }); if (!a.crew) crew = null; room = a.room || null;
-  out.replaceChildren(...answer(a).flat(9).filter(Boolean));
+  const [a] = await Promise.all([send({ do: 'talk', ...body }), wait(still.matches ? 0 : 450)]); if (!a.crew) crew = null;  // Long enough to see that it worked on it.
+   room = a.room || null;
+  out.replaceChildren(...answer(a).flat(9).filter(Boolean)); const words = one_by_one(out.querySelector('h2'));
   agree = a.card ? (a.against ? 'against' : true) : a.waiting && agree; approve = `${a.say || ''}`.match(/approve \d+/)?.[0] || '';
-  mood('rest'); if (a.changed) { nod(); shelves(); }
+  speaks(words + (a.more || '').split(' ').length); if (a.changed) { nod(); shelves(); }
   aloud([a.say, a.more].filter(Boolean).join(' '));
   said.scrollIntoView({ block: 'start', behavior: still.matches ? 'auto' : 'smooth' }); next();
 }
+
+// What it is reading for this question.
+const reading = text => /invoice|cash|owe|money|paid|came in|chase/i.test(text) ? 'Reading the invoices' : /order|ship/i.test(text) ? 'Reading the orders' : /suppli|purchase/i.test(text) ? 'Reading the purchases' : /access|payroll|get into/i.test(text) ? 'Looking at who may' : 'Thinking';
+// The first sentence appears as somebody would say it.
+function one_by_one(head) {
+  if (!head) return 0; const parts = head.textContent.split(/(?<=\s)/);
+  head.replaceChildren(...parts.map((w, i) => { const s = h('span', {}, w); s.style.setProperty('--i', Math.min(i, 60)); return s; })); return parts.length;
+}
+
+// The tiles: at the side on a wide screen, and behind the button on a narrow one.
+function picture(path) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');  // The name of the drawing language. Nothing is loaded from it.
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); line.setAttribute('d', path); svg.append(line); return svg;
+}
+const roomy = matchMedia('(min-width: 1120px)');
+function dock(open) {
+  $('tiles').hidden = !open; $('side').setAttribute('aria-expanded', open); $('side').setAttribute('aria-label', open ? 'Hide the tiles' : 'Show the tiles'); $('side').title = open ? 'Hide the tiles' : 'Show the tiles';
+  document.body.classList.toggle('docked', open);
+}
+$('side').append(picture('M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z'));
+const icon = (dark, light, path) => { const i = h('i', {}, picture(path)); i.style.background = `linear-gradient(160deg, ${light}, ${dark})`; return i; };
+function apps(open) {
+  const app = APPS.find(a => a.name === open); $('tiles').classList.toggle('open', !!app);
+  if (!app) return $('tiles').replaceChildren(
+    ...DOCK.map(n => APPS.find(a => a.name === n)).map(a => h('button', { type: 'button', class: 'app', onclick: () => apps(a.name) }, icon(a.from, a.to, a.path), h('span', {}, a.name))),
+    h('button', { type: 'button', class: 'app', onclick: () => { if (!roomy.matches) dock(false); play(); } }, icon(...STEPS), h('span', {}, 'Morning')));
+  $('tiles').replaceChildren(h('button', { type: 'button', class: 'back', 'aria-label': `Back from ${app.name}`, onclick: () => apps('') }, picture('M15 5l-7 7 7 7'), icon(app.from, app.to, app.path), h('b', {}, app.name), h('small', {}, 'beta')),
+    ...app.rows.map(r => h('button', { type: 'button', class: 'row', onclick: () => { if (!roomy.matches) dock(false); tell(r.ask); } }, h('span', {}, r.name))));
+}
+apps('');
+$('side').onclick = () => dock($('tiles').hidden);
+dock(roomy.matches); roomy.addEventListener('change', () => dock(roomy.matches));
 
 // The morning, asked one after the other. Whoever types or presses something else takes over.
 async function play() {

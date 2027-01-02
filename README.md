@@ -18,7 +18,9 @@ That one line installs Rattle OS with Mello on a Mac with Apple silicon, and sta
 
 Is your company's data in a database? Type `connect our database`. Mello asks for its address and only reads: PostgreSQL and SQLite so far.
 
-Mello argues, too. Ask `should I ship order 49?` on the example company: Mello says what in the records speaks against it and what to do instead, and answers a pushback with that customer's own payment history. The decision stays yours.
+Mello argues, too. Ask `should I ship order 49?` on the example company: Mello says what in the records speaks against it and what to do instead, and answers a pushback with that customer's own payment history. The decision stays yours. Say `help me with late payments` and Mello says what it already sees, what it would do first, and what it needs from you that no record can tell it.
+
+A colleague's screen is Mello and a few app icons, as in a car: Finance, Supply chain, Sales, Production, People and IT, each with the few things it can do today. They are betas. Whoever looks after IT says who gets which: `Give Ana the Supply chain app`, or `Give Ana a tile called Morning that asks what should I do today, then who owes us money`, and the steps run in order. IT can also say `Set up Kim as accountant`, and the owner lets Kim in the first time. Each change waits for a yes and is written down. A tile opens nothing: it shows only what that person may see.
 
 With git instead: `git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git`, then `python3 RattleOS-Core/launch.py`.
 

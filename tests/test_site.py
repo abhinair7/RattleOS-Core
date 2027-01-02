@@ -17,6 +17,7 @@ import build  # noqa: E402
 import company  # noqa: E402
 from apps import business  # noqa: E402
 from apps.figures import ENGINE  # noqa: E402
+from launcher import handed  # noqa: E402
 
 # What the page plays, and what it offers besides.
 MORNING, MORE = (re.findall(r"'([^']*)'", re.search(rf"{name} = \[(.*?)\];", (ROOT / "site/session.js").read_text(), re.S)[1]) for name in ("MORNING", "MORE"))
@@ -133,10 +134,13 @@ class Site(unittest.TestCase):
         self.assertNotIn("http", rule)
         self.assertIn("default-src 'none'", rule)
         self.assertNotIn("unsafe-inline", rule)
+        dock = re.findall(r"'([^']*)'", re.search(r"DOCK = \[(.*?)\];", (ROOT / "site/session.js").read_text(), re.S)[1])
+        asked = {ask for name in dock for _, ask, _ in handed.app(name)[4]}
+        self.assertEqual((len(dock), sorted(asked - set(MORNING + MORE))), (4, []))  # Whatever an app asks is tried.
         for name in ("site/session.js", "site/worker.js", "site/company.js", "launcher/page/light.js"):
             self.assertNotIn("http", (ROOT / name).read_text(), name)
         page = (ROOT / "site/page.js").read_text()  # Its one address is the line that a person copies, and it is never loaded.
-        self.assertEqual(re.findall(r"https?:", page), [])
+        self.assertEqual(re.findall(r"https?:(?!//www[.]w3[.]org/2000/svg)", page), [])
         for name, (url, sha) in json.loads((ROOT / "site/python.json").read_text())["files"].items():
             self.assertRegex(url, r"@\d+\.\d+\.\d+/" + re.escape(name) + "$")
             self.assertRegex(sha, r"^[0-9a-f]{64}$")

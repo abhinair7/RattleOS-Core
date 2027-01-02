@@ -27,6 +27,34 @@ function show(say, more = '', rows = [], yours = false, a = {}) {
   $('mine').textContent = asked; reply($('say'), [say, list, more, NEXT(a)].filter(Boolean).join(' ')); $('letter').textContent = a.letter || ''; $('letter').hidden = !a.letter; $('rows').hidden = true;
   $('rows').replaceChildren(...rows.slice(0, 30).map(r => { const line = document.createElement('tr'); line.append(...r.map(c => { const one = document.createElement('td'); one.textContent = c; return one; })); return line; }));
 }
+// The tiles that whoever looks after IT chose. One tap runs its steps in order, and a step that needs a yes waits for it.
+let queue = [], before_ = [], mine_ = [], label = '';
+function picture(path) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), line = document.createElementNS(ns, 'path');  // The name of the drawing language. Nothing is loaded from it.
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('aria-hidden', 'true'); line.setAttribute('d', path); svg.append(line); return svg;
+}
+const roomy = matchMedia('(min-width: 1120px)');
+roomy.addEventListener('change', () => dock(!!mine_.length && roomy.matches && localStorage.getItem('tiles') !== 'hidden'));
+function dock(open) {
+  $('tiles').hidden = !open; $('side').setAttribute('aria-expanded', open); $('side').title = open ? 'Hide the tiles' : 'Show the tiles'; $('side').setAttribute('aria-label', $('side').title); document.body.classList.toggle('docked', open);
+}
+let open_ = '';
+function icon(t) { const i = document.createElement('i'); i.style.background = `linear-gradient(160deg, ${t.to}, ${t.from})`; i.append(picture(t.path)); return i; }
+function button_(kind, ...inside) { const b = document.createElement('button'); b.type = 'button'; b.className = kind; b.append(...inside); return b; }
+function text_(tag, words) { const e = document.createElement(tag); e.textContent = words; return e; }
+function drawTiles() {
+  const app = mine_.find(t => t.name === open_ && t.rows); $('tiles').classList.toggle('open', !!app);
+  if (!app) return $('tiles').replaceChildren(...mine_.map(t => { const b = button_('app', icon(t), text_('span', t.name)); b.onclick = () => { if (t.rows) { open_ = t.name; drawTiles(); } else run(t); }; return b; }));
+  const back = button_('back', picture('M15 5l-7 7 7 7'), icon(app), text_('b', app.name), text_('small', 'beta')); back.setAttribute('aria-label', `Back from ${app.name}`); back.onclick = () => { open_ = ''; drawTiles(); };
+  $('tiles').replaceChildren(back, ...app.rows.map(r => { const b = button_('row', text_('span', r.name)); b.onclick = () => { if (!roomy.matches) dock(false); nod(); queue = []; before_ = []; label = ''; ask(r.ask, false, null, true); }; return b; }));
+}
+function hand(tiles) {
+  mine_ = tiles || []; $('side').hidden = !mine_.length; if (!$('side').firstChild) $('side').append(picture('M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z'));
+  drawTiles(); dock(!!mine_.length && roomy.matches && localStorage.getItem('tiles') !== 'hidden');
+}
+$('side').onclick = () => { dock($('tiles').hidden); localStorage.setItem('tiles', $('tiles').hidden ? 'hidden' : 'shown'); };
+function run(tile) { if (!roomy.matches) dock(false); nod(); queue = [...tile.asks]; before_ = []; label = tile.asks.length > 1 ? tile.name : ''; nextStep(); }
+function nextStep() { const next = queue.shift(); if (next) ask(next, false, null, true); }
 // A word stands for what Mello offered.
 function word(text) {
   const t = plainly(text), a = last; if (!a) return false; if (SHOW.test(t) && a.rest) { asked = text; show(a.rest); return true; } if (SHOW.test(t) && $('rows').rows.length) { $('rows').hidden = false; return true; }
@@ -50,10 +78,13 @@ function voice(text, mine) {  // Only with a voice of this computer, so that no 
 function first(before) {
   const x = ranked(things, read)[0]; if (!x) return show(`${before} Nothing needs you right now.`); read[x.topic] = Math.min(9, (read[x.topic] || 0) + 1); localStorage.setItem('read', JSON.stringify(read)); show(`${before} ${x.say}`, x.more, [], false, { offer: x.offer });
 }
-async function ask(text, spoken, decided) {
+async function ask(text, spoken, decided, tile) {
   const mine = ++telling, before = last; asked = text || asked; window.speechSynthesis?.cancel(); show('', '', [], true); mood(decided?.yes ? 'work' : 'think');
-  try { const a = await (decided ? post('/do', decided) : post('/ask', { text })); if (telling !== mine) return; if (a.done) { things = a.things; done(); } else nod(); show(a.say, [a.more, a.private && spoken && 'I don’t read this one aloud.'].filter(Boolean).join(' '), a.rows, false, a); if (spoken && !a.private) voice(a.say, mine); else mood('rest'); }
-  catch (e) { mood('rest'); show(e.message, '', [], false, decided && before?.act ? { act: before.act } : {}); }
+  try { const a = await (decided ? post('/do', decided) : post('/ask', { text, tile })); if (telling !== mine) return; if (a.done) { things = a.things || things; done(); } else nod();
+    if (queue.length && !a.act) { before_.push(a.say); return nextStep(); }  // The next step, and then everything at once.
+    if (before_.length) { a.say = [...before_, a.say].join('\n'); before_ = []; }
+    show(a.say, [a.more, a.private && spoken && 'I don’t read this one aloud.'].filter(Boolean).join(' '), a.rows, false, a); if (label && !queue.length) { $('mine').textContent = label; label = ''; } if (spoken && !a.private) voice(a.say, mine); else mood('rest'); }
+  catch (e) { queue = []; before_ = []; mood('rest'); show(e.message, '', [], false, decided && before?.act ? { act: before.act } : {}); }
 }
 async function listen() {
   if (turn) return finish(); window.speechSynthesis?.cancel(); telling++; const t = turn = { sent: [], quiet: 0, floor: .01, began: performance.now(), chain: Promise.resolve() };
@@ -78,7 +109,7 @@ async function start() {
   try {
     if (location.hash.length > 1) { const code = location.hash.slice(1); history.replaceState(null, '', '/'); key = (await post('/in', { code })).key; localStorage.setItem('key', key); }
     const me = await post('/start'), hour = new Date().getHours(), name = me.name.split(' ')[0]; document.title = `Mello for ${me.name}`;
-    things = me.things;
+    things = me.things; hand(me.tiles);
     if (me.new) {  // The first time it gets to know the work of this person, and tries itself before it says that it is ready.
       $('field').hidden = true; mood('think'); show(`Hello, ${name}. I’m Mello, your new colleague.`, 'Give me a moment to learn what your work needs. It never takes longer than 20 minutes.', [], true);
       const [a] = await Promise.all([post('/settle'), new Promise(r => setTimeout(r, 2600))]); $('field').hidden = false; ring(.6); mood('rest'); return show(a.say, '', [], false, { offer: things[0]?.offer, rest: a.more });
@@ -87,6 +118,7 @@ async function start() {
   } catch (e) { if (!key) return welcome(e.message === 'I don’t know this browser yet.' ? '' : e.message); mood('rest'); $('field').hidden = true; show(e.message); }
 }
 lit($('sky')); sight.scope = () => turn?.scope; mood('rest');
-$('field').onsubmit = e => { e.preventDefault(); const text = $('need').value.trim(); if (text) { $('need').value = ''; outside ? knock(text) : word(text) || ask(text); } }; $('mic').onclick = listen;
+$('field').onsubmit = e => { e.preventDefault(); const text = $('need').value.trim(); if (text) { $('need').value = ''; outside ? knock(text) : word(text) || (queue = [], before_ = [], label = '', ask(text)); } }; $('mic').onclick = listen;
 addEventListener('keydown', e => { if (e.key === 'Escape') { if (turn) shut(turn); window.speechSynthesis?.cancel(); telling++; mood('rest'); show(''); } }); start();
+addEventListener('focus', () => { if (key && !outside) post('/start').then(me => hand(me.tiles), () => {}); });  // IT may have changed them.
 addEventListener('hashchange', () => { if (location.hash.length > 1) location.reload(); });  // A new link in the same window counts too.

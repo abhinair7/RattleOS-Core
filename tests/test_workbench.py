@@ -152,7 +152,7 @@ class WorkbenchTest(unittest.TestCase):
         kept = json.loads((self.home / "desktop.json").read_text())
         self.assertEqual((kept["theme"], kept["overview"]), ("light", ["calls"]))
         (self.home / "desktop.json").write_text('{"theme": "pink"}')
-        self.assertEqual(self.bench.look()["theme"], "dark")
+        self.assertEqual(self.bench.look()["theme"], "light")  # White and gold, as at the start.
         self.assertIn("theme", self.bench.look()["error"])
         for bad in ({"theme": "pink"}, {"overview": ["calls", "calls"]}, {"overview": ["x"]}, {"other": 1}):
             with self.assertRaises(ValueError):

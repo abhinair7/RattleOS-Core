@@ -6,15 +6,23 @@ button,input{font:inherit;color:inherit;background:none;border:0}button{cursor:p
 #sky{position:fixed;inset:0;width:100%;height:100%;touch-action:manipulation}
 #talk{position:fixed;left:50%;top:61%;bottom:92px;width:min(620px,92vw);transform:translateX(-50%);text-align:left;overflow:auto;pointer-events:none}#talk>*{pointer-events:auto}
 #mine{margin:0 0 14px auto;width:fit-content;max-width:80%;text-align:right;color:#5c574a;font-size:15px}#say{font-size:clamp(18px,1.6vw,21px);line-height:1.5;font-weight:400;white-space:pre-wrap;min-height:1.5em}
-#say span{opacity:0;animation:word .42s ease-out calc(var(--i)*34ms) forwards}@keyframes word{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:none}}#say:empty:before{content:'';display:block;width:7px;height:7px;margin:12px 0;border-radius:50%;background:#e2a430;box-shadow:14px 0 #e2a430,28px 0 #e2a430;animation:waits 1.4s ease-in-out infinite}@keyframes waits{50%{opacity:.25}}
+#say span{opacity:0;animation:word .42s ease-out calc(var(--i)*34ms) forwards}@keyframes word{from{opacity:0;filter:blur(3px)}to{opacity:1;filter:none}}#say:empty:before{content:'';display:block;width:96px;height:6px;margin:12px 0;background:radial-gradient(circle,#c48f2e 2px,transparent 2.6px) 0 50%/12px 6px repeat-x;animation:flows .5s linear infinite}@keyframes flows{to{background-position:12px 50%}}
 #rows{margin:14px auto 0;border-collapse:collapse;text-align:left;font-size:16px}#rows td{padding:5px 18px 5px 0;border-top:1px solid #e4decf;vertical-align:top}
 #letter{margin:14px auto 0;padding:14px 18px;max-width:640px;text-align:left;font:inherit;font-size:15px;white-space:pre-wrap;background:#faf8f3;border-radius:4px}
 #field{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);display:flex;width:min(560px,92vw);border-bottom:1px solid #8d8570}#field:focus-within{border-color:#8a5a00}
 #need{flex:1;min-width:0;height:48px;outline:0}#need::placeholder{color:#5c574a;opacity:1}#field button{padding:0 12px;color:#8a5a00}
+#side{position:fixed;right:12px;top:50%;margin-top:-22px;z-index:5;width:44px;height:44px;display:grid;place-items:center;border:1px solid #e4decf;border-radius:14px;background:#fff;box-shadow:0 6px 20px rgba(184,134,43,.14)}
+#tiles{position:fixed;right:68px;top:50%;transform:translateY(-50%);z-index:4;display:grid;grid-template-columns:repeat(2,84px);gap:14px 10px;padding:16px 12px;border:1px solid #e4decf;border-radius:26px;background:#fff;box-shadow:0 16px 48px rgba(184,134,43,.18)}
+#tiles button{display:grid;justify-items:center;gap:6px;padding:0;font-size:13px;text-align:center;overflow-wrap:anywhere}#tiles i{display:grid;place-items:center;width:64px;height:64px;border-radius:23%;box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 6px 14px rgba(140,100,30,.26)}#tiles .app:active i{scale:.95}
+#tiles.open{grid-template-columns:216px;gap:0}#tiles .back{display:flex;align-items:center;gap:10px;padding-bottom:10px;font-size:16px}#tiles .back i{width:34px;height:34px}#tiles .back i svg{width:20px;height:20px}#tiles .back>svg{width:18px;height:18px}#tiles .back small{color:#5c574a}
+#tiles .row{justify-items:start;padding:13px 4px;border-top:1px solid #f0ead9;font-size:16px;text-align:left}#tiles .row:hover{color:#8a5a00}
+#side svg{width:22px;height:22px}#side svg,#tiles .back>svg{fill:none;stroke:#a9781c;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}#tiles i svg{width:36px;height:36px;fill:#fff;fill-rule:evenodd}
+@media(min-width:1120px){body.docked #talk,body.docked #field{left:calc(50% - 130px)}body.docked #sky{width:calc(100% - 260px)}}
 @media(max-width:760px){#talk{top:50%}}
 @media(prefers-reduced-motion:reduce){#say span,#say:empty:before{animation:none;opacity:1}}
 </style></head><body>
 <canvas id="sky" data-middle></canvas>
 <main id="talk"><p id="mine"></p><h1 id="say" aria-live="polite"></h1><table id="rows" hidden></table><pre id="letter" hidden></pre></main>
+<button type="button" id="side" aria-controls="tiles" hidden></button><nav id="tiles" aria-label="What do you want to know?" hidden></nav>
 <form id="field"><input id="need" maxlength="4000" autocomplete="off" aria-label="What do you need?" placeholder="What do you need?"><button type="button" id="mic">Speak</button></form>
 <script src="/light.js"></script><script src="/reply.js"></script><script src="/pace.js"></script><script src="/person.js"></script></body></html>

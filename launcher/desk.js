@@ -122,9 +122,9 @@ addEventListener('keydown', e => {  // Single keys, only while nobody is typing.
 }); addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); return seekOpen(); } if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); const w = last(); if (w) w.el.querySelector(':scope>header .ai')?.click(); return; }
   if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('input,textarea,select,.sheet') && !document.querySelector('.sheet')) { const w = last(); if (w) shut(w.id); else if (office.room) walk(null); } });
 // How it looks comes from desktop.json, which people can also edit by hand.
-let look = { theme: 'dark', density: 'compact', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
+let look = { theme: 'light', density: 'compact', overview: ['production', 'dispatch', 'stock', 'stops', 'invoices', 'calls'] };
 // At home there is only Mello itself, in white and gold. Every other page has the look that was chosen.
-const dress = () => { const home_ = !trail.length; const at_ = new Date().getHours(); $('world').dataset.theme = home_ ? (at_ > 6 && at_ < 19 ? 'light' : 'dark') : look.theme; $('light').hidden = home_; };
+const dress = () => { $('world').dataset.theme = look.theme; $('light').hidden = !trail.length; };
 function wear() { for (const k of ['theme', 'density']) document.documentElement.dataset[k] = look[k]; $('light').textContent = look.theme === 'dark' ? 'Light' : 'Dark'; dress(); for (const w of open.values()) { const f = w.el.querySelector('iframe'); if (f?.contentDocument) f.contentDocument.documentElement.dataset.theme = look.theme; } }
 async function setLook(change) { const { file, error, ...now } = look; look = await api('/api/desk/look', { ...now, ...change }); wear(); if (S.company) for (const w of open.values()) w.update(); }
 async function begin() { let was; try { was = JSON.parse(localStorage.getItem('windows')); } catch { was = null; } await ready(); if (!S.company) return hello(); // The same tab goes on where it was. A new one begins in the office.

@@ -79,7 +79,10 @@ function mood(name, until = 0) { Object.assign(sight, { mood: name, until, since
 function nod() { sight.dip = 1; move(); }
 function done() { ring(.6); }
 // It looks at what somebody writes, and up again when they stop.
-addEventListener('input', e => { if (e.target.closest?.('textarea,input:not([type=checkbox]):not([type=radio])')) { sight.to = [0, .95]; sight.away = 1.1; } });
+let hush = 0, chatter = 0;
+addEventListener('input', e => { if (e.target.closest?.('textarea,input:not([type=checkbox]):not([type=radio])')) { if (/rest|wait/.test(sight.mood)) mood('listen'); sight.to = [0, .95]; sight.away = 1.1; clearTimeout(hush); hush = setTimeout(() => { if (sight.mood === 'listen') mood('rest'); }, 1400); } });
+// It says a reply without a sound: it moves word by word for about as long as the words take to read.
+function speaks(words) { clearTimeout(hush); clearInterval(chatter); let n = Math.min(words, 60) / 3 + 5; mood('speak'); chatter = setInterval(() => { sight.word = 1; if (--n > 0) return; clearInterval(chatter); if (sight.mood === 'speak') mood('rest'); }, 190); }
 
 // Two soft, clear tones, a fifth apart, the second a moment later. Whoever turned spoken answers off hears nothing.
 function ring(hard) {

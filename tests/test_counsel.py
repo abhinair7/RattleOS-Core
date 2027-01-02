@@ -60,6 +60,18 @@ class Counsel(unittest.TestCase):
         for text in ("Ship order 3", "Who owes us money?", "Write a discount letter to Slow Payer", "Can you show me order 3?", "Can we ship order 3?"):
             self.assertIsNone(view(desk, text), text)
 
+    def test_help_with_a_problem_gets_what_is_seen_and_what_is_missing(self):
+        for text in ("Help me with late payments", "Can you help us with collections?", "We have a problem with cash", "How do we fix late payments?"):
+            say, _, more = view(SimpleNamespace(), text)
+            self.assertEqual(say, "$1200 is overdue, $1200 of it from Slow Payer.", text)
+            self.assertIn("two things that the records can’t tell me", more)
+        say, _, _ = view(SimpleNamespace(), "Our customers keep paying late, can you help")
+        self.assertEqual(say, "$1200 is overdue, $1200 of it from Slow Payer.")
+        say, _, more = view(SimpleNamespace(), "I'm struggling with the printer")
+        self.assertEqual(say, "I can help. First tell me three things.")
+        self.assertIn("drop it here", more)
+        for text in ("Help", "What is overdue?", "Help me write to Slow Payer"):
+            self.assertIsNone(view(SimpleNamespace(), text), text)
 
 if __name__ == "__main__":
     unittest.main()

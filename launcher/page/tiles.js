@@ -17,12 +17,14 @@ const tray8 = h('nav', { id: 'tiles', hidden: true, 'aria-label': 'What do you w
   const all = [...tray8.children], at = all.indexOf(document.activeElement), wide = getComputedStyle(tray8).gridTemplateColumns.split(' ').length, to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + wide, ArrowUp: at - wide }[e.key]; if (to !== undefined && all[to]) { e.preventDefault(); all[to].focus(); }
 } });
 function tiled(on) {
-  document.body.classList.toggle('tiled', on); sight.steps = on ? 1 : 0; move(); if (tray8.hidden === !on) return; if (!tray8.isConnected) talk.today.after(tray8); tray8.hidden = !on; if (!on) return need.focus({ preventScroll: true });
+  aside8.setAttribute('aria-expanded', on); aside8.title = on ? 'Hide the tiles' : 'Show the tiles'; aside8.setAttribute('aria-label', aside8.title); document.body.classList.toggle('tiled', on); sight.steps = on ? 1 : 0; move(); if (tray8.hidden === !on) return; if (!tray8.isConnected) talk.today.after(tray8); tray8.hidden = !on; if (!on) return need.focus({ preventScroll: true });
   const one = ({ name, path, waits }, go) => h('button', { type: 'button', 'aria-label': waits ? `${name}, ${waits} waiting` : name, onclick: go }, h('i', {}, icon(path), waits > 0 && h('small', {}, waits)), h('span', {}, name));
   tray8.replaceChildren(...tilesOf(office.rooms.flatMap(r => r.drawers)).map(t => one(t, () => { tiled(false); tell(t.ask, 'say'); })), one({ name: 'Everything', path: ALL }, () => { tiled(false); talk.door.click(); })); tray8.firstChild.focus({ preventScroll: true });
 }
+const aside8 = h('button', { type: 'button', id: 'side', 'aria-expanded': 'false', 'aria-label': 'Show the tiles', title: 'Show the tiles', onclick: () => tiled(tray8.hidden) }, icon(ALL));
+document.body?.append(aside8);
 addEventListener('keydown', e => { if (e.key === 'Escape' && !tray8.hidden) { e.preventDefault(); tiled(false); } }, true);
-document.addEventListener('pointerdown', e => { if (!tray8.hidden && !e.target.closest('#tiles,#home,#front form')) tiled(false); });
+document.addEventListener('pointerdown', e => { if (!tray8.hidden && !e.target.closest('#tiles,#home,#side,#front form')) tiled(false); });
 
 /* Whoever opens it is welcomed by voice, with the one thing that needs them. A browser is silent until somebody touches the page, so before that the
    voice of the computer itself says it. Where there is none, it says so at the first touch. */
