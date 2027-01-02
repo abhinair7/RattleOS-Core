@@ -34,9 +34,19 @@ ONLY_HERE = ((r"is (?:my|our) data (?:safe|secure|private)|where (?:is|does) (?:
              (r"is (?:this|that|it) (?:real|made up|fake|sample)(?: data)?|are these real (?:numbers|records|companies)", "No. The company, its records and its people are made up."),
              (r"how (?:do|can) (?:i|we) (?:try|use|run|test) (?:this|it|you)\b.*", "Use “Run it on your Mac” at the top. There you give me your own files or database."),
              (r"(?:does|can) (?:this|it|you) (?:work|run) (?:offline|without (?:the )?internet)", "Yes. On your own computer it works with no internet."),
+             (r"can (?:i|we) trust (?:this|these|the|your) (?:numbers|figures|answers?)|are (?:these|the|your) (?:numbers|figures|answers) (?:right|correct)",
+              "The figures are worked out from the records with exact math. No language model writes them. These records are made up."),
+             (r"how do you work|how does (?:this|it|mello) work", "I read your question and work it out from the records with exact math. No language model writes the answer, and a change waits for your yes."),
+             (r"what (?:can[’']?t|cannot|can not) you do|what don[’']?t you do", "I don’t run commands, change code or touch a cloud account, and I don’t write to your other systems. I answer from records, say what to weigh, and get things ready for your yes."),
              (r"(?:export|download) (?:this|that|it|these|them)\b.*", "Not from this page, except a report: say “make a one page report”. On your own computer, your tables can be saved as files."))
 # Other words for a question that the records answer.
-MEANT = ((r"(?:give me )?(?:a |the )?(?:summary|overview)", "what should I worry about"),
+MEANT = ((r"do we (?:need|have) to (?:buy|order) (?:any |more )?(?:materials|anything)", "what should we order"),
+         (r"what[’']?s in stock|what do we have in stock|show (?:me )?(?:the )?stock", "what is running low"),
+         (r"who works (?:in|on) .+", "how many employees do we have"),
+         (r"(?:are there )?any (?:problems|issues|risks)(?: i should know about)?", "what should I worry about"),
+         (r"is (?:it|this|mello) free", "how much does it cost"),
+         (r"(?:email|message) (.+?) about (?:the |their )?(?:money|invoices?|payments?)", r"write a reminder to \1"),
+         (r"(?:give me )?(?:a |the )?(?:summary|overview)", "what should I worry about"),
          (r"why (?:are|is|did) (?:our )?(?:sales|orders|revenue) (?:up|down|go up|go down)", "compare this month with last month"))
 
 
@@ -145,8 +155,8 @@ class Desk:
             if re.fullmatch(rf"(?i)(?:{asked})\W*", text):
                 return {"say": say}
         for asked, meant in MEANT:
-            if re.fullmatch(rf"(?i)(?:{asked})\W*", text):
-                text = meant
+            if found := re.fullmatch(rf"(?i)(?:{asked})\W*", text):
+                text = found.expand(meant)
         if back := talk.back(self, text):
             if back.get("letter"):  # Written, and never sent.
                 return {"say": back["say"], "more": "Nothing was sent. Read it first.", "letter": back["letter"]}

@@ -147,6 +147,32 @@ def behind(desk, read, money, said=""):
 
 
 # Which drawer the question belongs to, and the words that ask it.
+def one(desk, read, money, said):
+    """One order or invoice by its number: where it stands, and the day that counts."""
+    kind, number = re.search(r"\b(order|invoice) (?:number |no\.? |#)?(\d+)\b", said).groups()
+    found = next((r for r in read(kind + "s") if str(r["id"]) == number), None)
+    if not found:
+        return f"There is no {kind} {number} in these records.", [], ""
+    day = lambda d: f"{date.fromisoformat(d[:10]):%b %-d, %Y}"
+    if kind == "invoice":
+        state = f"paid on {day(found['paid'])}" if found.get("paid") else "not paid"
+        due = f" It was due {day(found['due'])}." if found.get("due") and found["due"] < str(date.today()) else f" It is due {day(found['due'])}." if found.get("due") else ""
+        return f"Invoice {number} to {found['customer']}: {money(found['total'])}, {state}.{due}", [], "From the invoices."
+    wanted = f"It is wanted by {day(found['due'])}." if found.get("due") else "No day it is wanted by is written down."
+    state = f"was shipped on {day(found['shipped'])}" if found["status"] == "shipped" and found.get("shipped") else f"is {found['status']}"
+    return f"Order {number} for {found['customer']} {state}, worth {money(found['total'])}.{'' if found['status'] != 'open' else ' ' + wanted}", [], "From the orders."
+
+
+def enough(desk, read, money, said=""):
+    if not (counted := [p for p in read("products") if p["counted"]]):
+        return "Nobody has entered any stock yet, so I can’t say.", [], "Count what is on the shelf, or bring in a list of it."
+    low = [p for p in counted if p["reorder"] and p["stock"] <= p["reorder"]]
+    if not low:
+        return "Yes. No product is at or below its reorder level.", [], "From the stock and the reorder levels."
+    return (f"Not of everything. {count(len(low), 'product')} {'is' if len(low) == 1 else 'are'} at or below the reorder level.",
+            [(p["name"], f"{p['stock']:g} left, reorder at {p['reorder']:g}") for p in low[:20]], "From the stock and the reorder levels.")
+
+
 def lasting(read, days=90):
     """[(days that the stock lasts, product, in stock)], the shortest first. What open orders need is taken off, and the rest goes at the pace of the last months."""
     since, gone, need = str((datetime.now() - timedelta(days=days)).date()), Counter(), Counter()
@@ -168,12 +194,14 @@ def runs_out(desk, read, money, said=""):
 
 
 ASKED = (
+    ("order", r"(?:when (?:is|was)|where is|what(?:'s| is) the (?:status|state) of|status of|what about)\b.*\b(?:order|invoice) (?:number |no\.? |#)?\d+(?: due| wanted| now| at)?$", one),
+    ("product", r"do we have enough (?:stock|inventory|products?|of everything)(?: left| on hand)?$|is (?:our |the )?(?:stock|inventory) (?:enough|ok|okay|fine|healthy)$", enough),
     ("product", r"(?:which|what).*\b(?:runs?|running|run) out\b(?: (?:first|next|soon))?|how (?:long|many days) (?:does|do|will|is) .*\b(?:stock|shelf|inventory)\b.*\blast|when (?:do|will) we run out", runs_out),
     ("order", r"(?:which|what|how many)\b.*\b(?:can|could|ready to|able to|may)\b.*\b(?:ship|go out|leave|be sent)|what (?:can|could) (?:we )?ship|(?:orders?|anything) ready to (?:ship|go)", ships),
     ("machine", r"why (?:does|do|did|is|has) .*\b(?:stop(?:s|ped|ping)?|break(?:s|ing)? down|fail(?:s|ing)?|down)$", why),
     ("machine", r"(?:which|what) machine.*\b(?:stop\w*|break\w*|fail\w*|stands? still|down)\b.*\b(?:most|often|longest)|worst machine|(?:most|longest) downtime", stops),
     ("supplier", r"(?:which|what|whose|any) (?:suppliers?|vendors?|deliver\w+|purchase orders?).*\b(?:late|overdue|delayed)|who (?:delivers|is delivering|supplies) late|late (?:deliveries|suppliers?)", late),
-    (None, r"what (?:should|do|must) (?:i|we) (?:have to |need to )?do(?: first| now| next| today| this morning)*$|what(?:'s| is) (?:most )?(?:urgent|important)(?: now| today)?$|what needs (?:me|us|(?:my |our )?attention|doing)(?: now| today)?$|how are we doing(?: today)?$|(?:is there )?(?:anything|something)(?: that)?(?: (?:i|we) (?:should|need to|have to))? (?:worry|be worried) about(?: today| now)?$|what (?:should|do) (?:i|we) worry about(?: today| now)?$|what (?:do|should|must) (?:i|we) (?:need to |have to )?know(?: about)?(?: for)?(?: today| now| this morning)+$|(?:give me |my |the |a )*(?:morning |daily )?(?:briefing|brief|rundown)(?: for today| now| please)*$|where (?:should|do) i (?:start|begin)(?: today)?$", today),
+    (None, r"what (?:should|do|must) (?:i|we) (?:have to |need to )?do(?: first| now| next| today| this morning)*$|what(?:'s| is) (?:most )?(?:urgent|important)(?: now| today)?$|what(?:'s| is| are) (?:our|the|my) (?:biggest|main|top|greatest|largest) (?:risk|problem|worry|issue|concern)s?$|what needs (?:me|us|(?:my |our )?attention|doing)(?: now| today)?$|how are we doing(?: today)?$|(?:is there )?(?:anything|something)(?: that)?(?: (?:i|we) (?:should|need to|have to))? (?:worry|be worried) about(?: today| now)?$|what (?:should|do) (?:i|we) worry about(?: today| now)?$|what (?:do|should|must) (?:i|we) (?:need to |have to )?know(?: about)?(?: for)?(?: today| now| this morning)+$|(?:give me |my |the |a )*(?:morning |daily )?(?:briefing|brief|rundown)(?: for today| now| please)*$|where (?:should|do) i (?:start|begin)(?: today)?$", today),
     (None, r"what(?:'s| is) (?:late|overdue|behind)$|(?:is )?anything late$", behind),
     ("invoice", r"(?:how much|what) (?:money )?(?:did|do|have|are) we (?:make|made|earn|earned|making|earning)(?: money)?(?: last month| this month| so far)*$|are we (?:profitable|making (?:money|a profit))$|how(?:'s| is) (?:the |our )?business(?: going| doing)?$|(?:what(?:'s| is) )?our (?:profit|cash ?flow|income)$", earned),
     ("purchase", r"what (?:should|do|must) (?:we|i) (?:need to |have to )?(?:order|buy|reorder|purchase)(?: next| now| today| soon)?$|(?:anything|what) to (?:order|reorder|buy)(?: next| now| today)?$", buy),

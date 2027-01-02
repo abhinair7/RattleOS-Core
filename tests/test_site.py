@@ -67,6 +67,27 @@ class Site(unittest.TestCase):
                 a = self.talk(text)
                 self.assertIn(part.lower(), f"{a.get('say')} {a.get('more')}".lower())
 
+    def test_no_question_ends_at_nothing(self):
+        """What the page doesn't know, it answers with questions that it does. Every one of those has to have an answer."""
+        page = (ROOT / "site/page.js").read_text()
+        offered = re.findall(r"'([^']*)'", re.search(r"OFFERS = \[(.*?)\];", page, re.S)[1])
+        self.assertGreater(len(offered), 3)
+        self.assertIn("OFFERS.map", page)
+        for text in offered + ["do we need to buy materials?", "what's in stock?", "who works in production?", "are there any problems I should know about?",
+                               "can I trust these numbers?", "how do you work?", "what can't you do?", "is it free?", "email Polar about the money"]:
+            with self.subTest(text):
+                self.assertTrue(self.talk(text).get("say"))
+        self.assertIn("reminder to Polar", self.talk("email Polar about the money")["say"])
+
+    def test_no_confident_wrong_answer(self):
+        """Each of these once got an answer that was false or about something else."""
+        for text, said in (("when is order 50 due?", "Order 50 for Cobalt Space Labs is open"), ("what is the status of order 47?", "Order 47 for"),
+                           ("when is invoice 30 due?", "Invoice 30 to Polar"), ("when is order 999 due?", "no order 999"),
+                           ("do we have enough stock?", "Not of everything"), ("what's our biggest risk?", "Send out orders")):
+            with self.subTest(text):
+                self.assertIn(said, self.talk(text).get("say") or "")
+        self.assertNotEqual(self.talk("why is our margin so thin?").get("id"), "craft")
+
     def test_a_finance_directors_morning(self):
         home = self.folder / "morning"
         ask, approve = company.begin(home, self.engine), ""

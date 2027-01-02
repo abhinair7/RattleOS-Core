@@ -29,12 +29,14 @@ function table(rows, head) {
 }
 const list = names => names.length < 2 ? names[0] || '' : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
 
+// What is offered when a question leads nowhere. tests/test_site.py asks each of them.
+const OFFERS = ['What needs me today?', 'Who owes us money?', 'How were sales last month?', 'What is running low?', 'What can’t you do?'];
 function answer(a) {
   const news = (a.beside || []).filter(x => !told.has(x.say)).slice(0, 2); news.forEach(x => told.add(x.say));  // Said once is enough.
   if (a.wrong) return [h('p', {}, a.wrong)];
   if (a.crew) return talked(a.crew);
   if (a.plan) return [h('h2', {}, `I’d start with “${a.plan.name}”.`), h('p', {}, a.plan.hurts, ' ', a.plan.why), h('ol', {}, a.plan.steps.map(s => h('li', {}, h('b', {}, s.name), ' ', s.say)))];
-  if (!a.say) return [h('h2', {}, 'The records don’t say.'), h('p', {}, 'I’d rather tell you that than guess.')];
+  if (!a.say) return [h('h2', {}, 'The records don’t say.'), h('p', {}, 'I’d rather tell you that than guess. These I can answer:'), h('p', { class: 'ends' }, OFFERS.map(q => button(q, () => tell(q))))];
   const tried = a.id === 'instinct', head = a.head || (a.table?.[0]?.[0] === 'Month' ? a.table[0] : null), rows = head && !a.head ? a.table.slice(1) : a.table;
   return [h('h2', {}, a.say), a.more && h('p', {}, a.more),
     a.card && [table(a.card), h('p', { class: 'ends' }, button(a.against ? 'Do it anyway' : 'Yes', () => tell(a.against ? 'Do it anyway' : 'Yes')), button('No', () => tell('No')))],
