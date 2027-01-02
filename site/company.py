@@ -15,7 +15,7 @@ from types import SimpleNamespace
 
 from apps import ask, business
 from apps.staff import Staff
-from launcher import experts, office, ontology, talk, voice
+from launcher import counsel, experts, office, ontology, talk, voice
 
 NAME = "Example company"
 ME, ROLE = "Grace Lin", "Finance director"  # Who is signed in on this page. Made up, like everybody here.
@@ -39,7 +39,7 @@ class Desk:
         with self.staff.open() as db:
             db.execute("UPDATE people SET role=? WHERE name=?", (ROLE, ME))
             db.commit()
-        self.me, self.waiting, self.last = ME, {}, None
+        self.me, self.waiting, self.last, self.argued = ME, {}, None, None
         self.agents = SimpleNamespace(models=lambda: [], awake=lambda models: None)
         self.bases = SimpleNamespace(view=lambda: {"bases": []})
         self.documents = SimpleNamespace(view=lambda: {"documents": []}, file=self.home / "none")
@@ -99,12 +99,16 @@ class Desk:
             return {"say": str(error)}
         except (KeyError, ValueError):
             return None
-        return {"say": "This would change. Say yes and it’s done.", "card": shown, "id": self.hold([(meant["name"], exact, seal)])}
+        held = {"card": shown, "id": self.hold([(meant["name"], exact, seal)])}
+        if found := counsel.against(meant["name"], {**exact, **meant["arguments"]}, read, office.money(self)):
+            why, instead, self.argued, _ = found
+            return {"say": "I wouldn’t yet.", "more": f"{why} {instead}", "against": True, **held}
+        return {"say": "This would change. Say yes and it’s done.", **held}
 
     def talk(self, body):
         """The way of a question through RattleOS: small talk, the office, the records, a change to agree to, a plan, and then an open no."""
         text, room = str(body.get("text") or "").strip()[:1000], body.get("room")
-        if self.waiting and re.fullmatch(r"(?i)(yes|yes,? do it|do it|ok(ay)?)[.!]?", text):
+        if self.waiting and re.fullmatch(r"(?i)(yes|yes,? do it|do it|ok(ay)?|(do|ship) it anyway)[.!]?", text):
             return self.decide({"yes": True})
         if self.waiting and re.fullmatch(r"(?i)(no|no,? thanks|don.t|stop|cancel)[.!]?", text):
             return self.decide({"yes": False})
@@ -115,6 +119,8 @@ class Desk:
         plain = text.casefold().strip(" .?!")
         if field := next((k for k, e in experts.fields().items() if plain in (k, e["name"].casefold())), None):
             return {"say": experts.welcome(field, False), "room": experts.GUEST + field, "enter": True, "by": self.by([experts.GUEST + field])}
+        if re.search(r"(?i)\b(?:connect|hook up|plug in|link)\b.*\b(?:data ?base|postgres\w*|sqlite)\b", text):
+            return {"say": "On your own computer, yes. Say “connect our database” there.", "more": "I ask for its address, keep the password in the computer’s keychain, and only read. PostgreSQL and SQLite so far."}
         if (letter := talk.back(self, text)) and letter.get("letter"):  # Written, and never sent.
             return {"say": letter["say"], "more": "Nothing was sent. Read it first.", "letter": letter["letter"]}
         said = office.do(self, {"do": "ask", "text": text, "room": room})
@@ -194,13 +200,14 @@ def begin(home, engine=None):
         def read(file, question, only=None):  # Nothing can stay ready in another program there, so each question brings its records along.
             with business.closing(business.connect(file)) as db:
                 return ask.read({k: v if only is None or k in only or not isinstance(v, list) else [] for k, v in ask.gather(db).items()}, question)
-        ask.READY = SimpleNamespace(ask=read)
+        ask.READY = SimpleNamespace(ask=read, close=lambda: None)
     desk = Desk(home)
 
     def answer(body):
         body = json.loads(body)
         try:
-            return json.dumps({"talk": desk.talk, "decide": desk.decide, "drawers": desk.drawers, "drawer": desk.drawer}[body["do"]](body))
+            said = {"talk": desk.talk, "decide": desk.decide, "drawers": desk.drawers, "drawer": desk.drawer}[body["do"]](body)
         except (ValueError, business.Refused) as error:
             return json.dumps({"wrong": str(error)})
+        return json.dumps({**said, "waiting": bool(desk.waiting)})  # Whether a change still waits for a yes.
     return answer

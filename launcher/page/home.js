@@ -84,7 +84,7 @@ async function handed(from, dates, due) {
 }
 /* The company's own database. It is asked where it is, only for reading, and what comes here is counts and the few rows that need somebody. */
 const addressIn = text => text.match(/\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|mssql|sqlserver):\/\/\S+/i)?.[0].replace(/[.,;!?)"'’”]+$/, '');
-const wantsBase = text => /^(?:(?:connect|ask|query|use|read|open|look (?:in|into|at))(?: to)? (?:(?:my|our|the|a) )?(?:own )?(?:company(?:['’]s)? )?(?:database|postgres(?:ql)?|sqlite)(?: (?:database|file|server))?[ .?!]*)$/i.test(text.trim());
+const wantsBase = text => /^(?:(?:(?:please|can you|could you|would you|(?:i|we) (?:want|need|would like) to|(?:i|we)[’']?d like to|let[’']?s|help (?:me|us)(?: to)?),? )*(?:(?:connect|ask|query|use|read|open|link|hook up|plug in|sign in(?: to)?|look (?:in|into|at))(?: to| with)? (?:(?:my|our|the|a) )?|set up (?:my|our) )(?:own )?(?:company(?:[’']s)? )?(?:own )?(?:(?:data ?base|postgres(?:ql)?|sqlite|mysql|mariadb|sql server|oracle)(?: (?:database|file|server))?)(?: (?:to|with) (?:mello|you))?(?: please)?|(?:our|my) (?:data|records) (?:is|are|lives?|sits?) (?:in|on) (?:a |an )?(?:postgres(?:ql)?|sqlite|mysql|mariadb|sql server|oracle)(?: database| server)?(?:[,.]? (?:can you )?(?:connect|read|use)(?: to)?(?: it)?)?)[ .?!]*$/i.test(text.trim());
 async function theirs(from = {}) {
   const stage = await cleared('Your database'); if (!stage) return; const { show, told } = stage;
   const form = (was, wrong) => {
@@ -107,7 +107,7 @@ async function theirs(from = {}) {
       show(h('h1', {}, a.say), a.more && h('p', {}, a.more), lines3(a.rows), h('div', { class: 'ends' }, !a.lost && button(S.company.sample ? 'Start my own company with it' : 'Keep looking for me', keepIt, 'main'), a.others.slice(0, 4).map(o => button(`Look at ${o.table}`, () => look({ ...given, ...o }), ''))), h('p', { class: 'dim' }, a.how)); told(a.say);
     } catch (e) { form(given, e.message); }
   };
-  if (/:\/\/[^:@/]+:[^@]+@/.test(from.address || '')) look(from); else form(from);
+  if (/:\/\/[^:@/]+:[^@]+@/.test(from.address || '')) look(from); else form(from, from.note);
 }
 // From the example to a company of one's own. Mello starts anew for it, so the page waits until it answers.
 async function ownNow() {
@@ -150,11 +150,16 @@ function pressed(text) {
 // The end of an answer is shown, unless that would cut off its beginning.
 const inSight = root => root.scrollIntoView({ block: root.offsetHeight > root.parentNode.clientHeight ? 'start' : 'end' });
 async function tell(text, aloud_) {
-  const address = addressIn(text); if (address || wantsBase(text)) return theirs(address ? { address } : {}); // Before it is written down anywhere, because a password can be in it.
+  const address = addressIn(text); if (address || wantsBase(text)) { const other = !address && text.match(/\b(?:mysql|mariadb|sql server|oracle)\b/i)?.[0]; return theirs(address ? { address } : other ? { note: `I can ask PostgreSQL and SQLite so far, not ${other}. Save the list you care about as a file and drop it here.` } : {}); } // Before it is written down anywhere, because a password can be in it.
   const hushed = voiced(text); if (hushed) { const { show } = turn(text); return show(h('p', {}, hushed)); }
   if (alone() && pressed(text)) return; if (alone() && talk.offer && !talk.turns.children.length && YES.test(plainly(text))) { if (typeof talk.offer === 'function') { need.value = ''; return talk.offer(); } text = talk.offer; }
   if (isWork(text)) try { return await firstDay(text, aloud_); } catch { talk.turns.lastChild?.remove(); /* It was something else. */ }
   talk.last = text; const { root, show, told } = turn(text, aloud_);
+  // Somebody argues back while a change waits. The change keeps waiting, and they get an answer.
+  if (talk.pending && talk.argued && /\b(?:they (?:always|usually|do|will) pay|they[’']?ll pay|good for it|trust them|(?:big|important|good|old|loyal) (?:customer|client))\b/i.test(text)) {
+    const r = await api('/api/desk/office', { do: 'ask', text, room: at_() }).catch(() => null), decide = talk.decide, tap = yes => () => decide(yes, show, told).catch(e => show(h('p', { class: 'bad' }, e.message)));
+    if (r?.say) { const words = `${r.say} ${r.more || ''}`; show(h('p', { class: 'said-only' }, `${words} Do it anyway, yes or no?`), h('h1', {}, r.say), h('p', {}, r.more), h('div', { class: 'ends' }, button('Do it anyway', tap(true), ''), button('No', tap(false), 'main'))); return told(words); }
+  }
   if (wantsIn(text)) return show(h('h1', {}, 'Choose the file, and I’ll read it.'), h('p', {}, 'Excel or CSV. You can also drop it anywhere here, or paste the rows. Nothing is kept before you say so.'), h('div', { class: 'ends' }, button('Choose a file', chooseList, 'main')));
   try {
     if (/^(undo|take (it|that) back)( that| it| please)*[.!]?$/i.test(text)) { const last = undoable; undoable = []; if (!last.length) return show(h('p', {}, 'There is nothing to take back.')); await takeBack(last); return show(h('p', {}, 'Taken back.')); }
@@ -266,10 +271,10 @@ async function answerTo(a, text, show, told) {
 // A change is shown whole, and nothing happens before the yes.
 function proposed(a, show, told) {
   if (!a.id) { show(h('h1', {}, a.say)); return told(a.say); }
-  talk.pending = a.id; talk.decide = async (yes, show_ = show, told_ = told) => { talk.pending = null; const r = await api('/api/desk/confirm', { id: a.id, yes }); if (yes) { undoable = ways(r.all); await refresh(); } talk.before = null; show(h('p', {}, `${a.label}: ${yes ? 'yes' : 'no'}.`)); show_(h('h1', {}, yes ? r.done : 'Nothing was changed.'), yes && undoable.length > 0 && h('div', { class: 'ends' }, button('Undo', async () => { const last = undoable; undoable = []; await takeBack(last); show_(h('p', {}, 'Taken back.')); }, ''))); told_(yes ? r.done : 'Nothing was changed.'); };
+  talk.pending = a.id; talk.argued = !!a.against; talk.decide = async (yes, show_ = show, told_ = told) => { talk.pending = null; const r = await api('/api/desk/confirm', { id: a.id, yes }); if (yes) { undoable = ways(r.all); await refresh(); } talk.before = null; show(h('p', {}, `${a.label}: ${yes ? 'yes' : 'no'}.`)); show_(h('h1', {}, yes ? r.done : 'Nothing was changed.'), yes && undoable.length > 0 && h('div', { class: 'ends' }, button('Undo', async () => { const last = undoable; undoable = []; await takeBack(last); show_(h('p', {}, 'Taken back.')); }, ''))); told_(yes ? r.done : 'Nothing was changed.'); };
   if (a.sure) return talk.decide(true);  // It was asked and answered just now, and it can be taken back.
   const tap = yes => async () => { try { await talk.decide(yes); } catch (e) { show(h('p', { class: 'bad' }, e.message)); } need.focus(); };
-  show(h('p', { class: 'said-only' }, `${a.label}? ${a.details?.length ? `${a.details.length === 1 ? a.details[0][1] : a.details.map(([k, v]) => `${k}: ${v}`).join(', ')}`.replace(/[.]?$/, '. ') : ''}Yes or no?`), h('h1', {}, `${a.label}?`), asked(a.touched, a.details), h('div', { class: 'ends' }, button('Yes, do it', tap(true), 'main'), button('No', tap(false), ''))); told(`${a.label}. Yes or no?`);
+  show(h('p', { class: 'said-only' }, a.against ? `${a.against} ` : '', `${a.label}? ${a.details?.length ? `${a.details.length === 1 ? a.details[0][1] : a.details.map(([k, v]) => `${k}: ${v}`).join(', ')}`.replace(/[.]?$/, '. ') : ''}Yes or no?`), h('h1', {}, `${a.label}?`), a.against && h('p', {}, a.against), asked(a.touched, a.details), h('div', { class: 'ends' }, button(a.against ? 'Do it anyway' : 'Yes, do it', tap(true), a.against ? '' : 'main'), button('No', tap(false), a.against ? 'main' : ''))); told(`${a.against || ''} ${a.label}. Yes or no?`);
 }
 // The facts stand there at once. The agent reads them and what else it may, says what it thinks, and is gone.
 async function agentHere(a, text, show, told) {

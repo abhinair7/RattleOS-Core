@@ -16,6 +16,10 @@ curl -fsSL https://raw.githubusercontent.com/abhinair7/RattleOS-Core/main/instal
 
 That one line installs Rattle OS with Mello on a Mac with Apple silicon, and starts it. It opens in your browser and asks for one thing. Run the same line again to update, and type `~/.local/bin/mello` to start it another time. It asks for no password. The program goes into `~/.rattleos`, your company's files stay in `~/RattleOS`, and [the script is short enough to read first](install.sh).
 
+Is your company's data in a database? Type `connect our database`. Mello asks for its address and only reads: PostgreSQL and SQLite so far.
+
+Mello argues, too. Ask `should I ship order 49?` on the example company: Mello says what in the records speaks against it and what to do instead, and answers a pushback with that customer's own payment history. The decision stays yours.
+
 With git instead: `git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git`, then `python3 RattleOS-Core/launch.py`.
 
 ## Give it a list. It tells you what needs you

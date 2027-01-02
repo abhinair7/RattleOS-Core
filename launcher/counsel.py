@@ -1,0 +1,115 @@
+"""Mello argues, as a senior colleague would. Before a change that the records speak against, and when somebody asks whether to do it, it says
+what speaks against it and what it would do instead. Whoever pushes back gets the customer's own payment history. The person still decides.
+
+Every reason is a sum or a count from the records. No model is asked, so no reason can be made up."""
+
+from datetime import date
+import re
+
+from .ontology import near
+
+# "Can we ship it?" asks what is in stock, and ground.py answers that. These ask what somebody would do.
+ASKING = re.compile(r"(?:should|shall) (?:i|we)\b|is it (?:ok|okay|safe|fine|wise) to\b|(?:i'?m|i am|we'?re|we are) (?:going to|about to|thinking (?:of|about))\b|"
+                    r"(?:i|we) (?:want|plan|intend|would like) to\b|(?:i'?ll|we'?ll)\b|let'?s\b|what if (?:i|we)\b")
+PUSH = re.compile(r"\bthey (?:always|usually|do|will|are going to) pay\b|\bthey'?ll pay\b|\bthey'?re good (?:for it)?$|\b(?:i|we) trust them\b|\bthey(?:'re| are) (?:a |an )?(?:big|important|good|old|loyal|long[- ]standing) (?:customer|client)\b")
+
+
+def since(day):
+    return near(day).removeprefix("on ")
+
+
+def owes(read, customer):
+    return [i for i in read("invoices") if i["customer"] == customer and i["status"] in ("late", "overdue")]
+
+
+def against(name, given, read, money):
+    """(why, what to do instead, the customer, what is overdue) for a change that the records speak against, or None."""
+    if name in ("ship_order", "cancel_order", "create_invoice"):
+        orders = read("orders")
+        order = next((o for o in orders if o["id"] == given.get("order")), None)
+        if not order:
+            return None
+        who = order["customer"]
+    if name == "ship_order":
+        if late := owes(read, who):
+            return (f"{who} owe {money(sum(i['total'] for i in late))} that has been overdue since {since(min(i['due'] for i in late))}. Once this leaves, you have less to ask with.",
+                    f"Get that money first. Say “remind {who}” and I’ll write the letter.", who, late)
+        stock = {p["name"]: p["stock"] for p in read("products") if p["counted"]}
+        for line in order["lines"]:
+            p = line["product"]
+            for other in sorted((o for o in orders if o["status"] == "open" and o["day"] < order["day"]), key=lambda o: o["day"]):
+                need = sum(x["quantity"] for x in other["lines"] if x["product"] == p)
+                if p in stock and need and stock[p] - line["quantity"] < need <= stock[p]:
+                    return (f"This takes the {p} that order {other['id']} needs, and {other['customer']} ordered first.", f"Ship order {other['id']} first, or make more before this one goes.", who, [])
+    if name == "cancel_order":
+        sums = {}
+        for o in orders:
+            if o["status"] != "cancelled":
+                sums[o["customer"]] = sums.get(o["customer"], 0) + o["total"]
+        if who == max(sums, key=sums.get, default=None):
+            return (f"{who} are your largest customer, with {money(sums[who])} in orders.", "Call them before you cancel anything of theirs.", who, [])
+    if name == "create_invoice" and order["status"] == "open":
+        return (f"Order {order['id']} hasn’t shipped. A bill for goods that haven’t left gets disputed.", "Ship it first, then bill it.", who, [])
+    if name == "create_order" and (late := owes(read, given.get("customer"))):
+        return (f"{given['customer']} owe {money(sum(i['total'] for i in late))} that is overdue.", "Ask for a deposit, or let this one wait until they have paid.", given["customer"], late)
+    if name == "mark_paid":
+        bills = read("invoices")
+        bill = next((i for i in bills if i["id"] == given.get("invoice")), None)
+        older = bill and [i for i in owes(read, bill["customer"]) if i["id"] != bill["id"] and i["due"] < bill["due"]]
+        if older:
+            return (f"Their invoice {older[0]['id']} for {money(older[0]['total'])} is older and still open.", "Check which of the two the money was for.", bill["customer"], older)
+    return None
+
+
+def history(read, who):
+    """(how many of their paid invoices there are, by how many days each late one was late)."""
+    paid = [i for i in read("invoices") if i["customer"] == who and i["paid"]]
+    return len(paid), [(date.fromisoformat(i["paid"][:10]) - date.fromisoformat(i["due"][:10])).days for i in paid if i["paid"][:10] > i["due"][:10]]
+
+
+def view(desk, text, said, read, money):
+    """(what to say, rows, how) to "should I ...", "I’m going to ..." and "but they always pay", or None."""
+    if len(said) > 160:
+        return None
+    if PUSH.search(said) and (who := getattr(desk, "argued", None)):
+        n, late = history(read, who)
+        if not n:
+            return "I can’t tell. None of their invoices is paid yet in these records.", [], "Until one is, I’d have the money before anything leaves."
+        if late:
+            return f"Not always. {len(late)} of the {n} invoices they paid came late, by {round(sum(late) / len(late))} days on average.", [], "I’d still get the money first. If you know something the records don’t, it’s your call."
+        open_ = owes(read, who)
+        return (f"That has been true: the {n} invoices they paid all came on time." if n > 1 else "The one invoice they paid came on time."), [], \
+            (f"{money(sum(i['total'] for i in open_))} is overdue all the same. Ask them for a date. If they give one, go ahead." if open_ else "Nothing of theirs is overdue, so go ahead.")
+    if not ASKING.match(said):
+        return None
+    if m := re.search(r"\b(ship|send out|cancel|invoice|bill)\b(?: out)?(?: the)? order (\d+)", said):
+        order = next((o for o in read("orders") if o["id"] == int(m[2])), None)
+        if not order:
+            return None
+        if order["status"] != "open" and m[1] in ("ship", "send out", "cancel"):
+            return f"Order {order['id']} is already {order['status']}.", [], ""
+        name = {"ship": "ship_order", "send out": "ship_order", "cancel": "cancel_order"}.get(m[1], "create_invoice")
+        if found := against(name, {"order": order["id"]}, read, money):
+            why, instead, desk.argued, late = found
+            return f"Not yet. {why}", [(f"Invoice {i['id']}", money(i["total"])) for i in late], instead
+        if name == "ship_order":
+            stock = {p["name"]: p["stock"] for p in read("products") if p["counted"]}
+            if short := [x["product"] for x in order["lines"] if x["product"] in stock and stock[x["product"]] < x["quantity"]]:
+                return f"You can’t yet. There isn’t enough {short[0]} in stock.", [], "Say “what should I do today” and I’ll put making it in order."
+        return "Yes, go ahead.", [], (f"{order['customer']} owe nothing overdue, and nothing else in the records speaks against it." if name == "ship_order" else "Nothing in the records speaks against it.")
+    if re.search(r"\bdiscount\b|\bcheaper\b|(?:%|percent) off\b|\b(?:another|a new|more) orders? (?:from|with)\b|\b(?:credit|payment terms)\b|\baccept\b.*\border\b", said):
+        who = [c["name"] for c in read("customers") if c["name"].lower() in said or c["name"].split()[0].lower() in said.split()]
+        if len(who) != 1:
+            return None
+        desk.argued = who = who[0]
+        price = re.search(r"\bdiscount\b|\bcheaper\b|(?:%|percent) off\b", said)
+        if late := owes(read, who):
+            rows = [(f"Invoice {i['id']}", money(i["total"])) for i in late]
+            total = money(sum(i["total"] for i in late))
+            if price:
+                return f"I wouldn’t. {who} owe {total} that is overdue, and a discount now rewards paying late.", rows, "Get that paid, and offer it on the order after."
+            return f"Not on the same terms. {who} owe {total} that is overdue.", rows, "Take it with a deposit, or when the old money is in."
+        n, late = history(read, who)
+        past = f"{len(late)} of their {n} paid invoices came late." if late else "Their paid invoices all came on time." if n else "None of their invoices is paid yet."
+        return ("Your call. Nothing of theirs is overdue." if price else "Yes. Nothing of theirs is overdue."), [], f"{past} " + ("If you give it, tie it to paying on time." if price else "")
+    return None

@@ -56,10 +56,15 @@ class Site(unittest.TestCase):
         late = sum(i["total"] for i in read("invoices") if i["status"] == "overdue")
         on_order = sum(p["total"] for p in read("purchases") if p["status"] == "open")
         first = next(i for i in read("invoices") if i["status"] == "overdue")
+        owes = {}
+        for i in read("invoices"):
+            if i["status"] == "overdue":
+                owes[i["customer"]] = owes.get(i["customer"], 0) + i["total"]
+        held = next(o for o in read("orders") if o["status"] == "open" and o["customer"] == max(owes, key=owes.get))
         self.assertGreater(len(MORNING) + len(MORE), 12)
         said = {}
         for step in MORNING + MORE:
-            text = step.replace("{late}", str(first["id"])).replace("{approve}", approve)
+            text = step.replace("{late}", str(first["id"])).replace("{held}", str(held["id"])).replace("{approve}", approve)
             a = said[step] = talk(text)
             self.assertTrue(a.get("say"), text)
             self.assertNotRegex(a["say"], r"didn.t understand|don.t say|only answer", text)
@@ -68,6 +73,11 @@ class Site(unittest.TestCase):
         self.assertIn("no bank balance", said["What\u2019s our cash position?"]["more"])
         self.assertIn(f"{on_order / 100:,.2f}".removesuffix(".00"), said["How much do we owe suppliers?"]["say"])
         self.assertIn("letter", said["Email the people who owe us"])
+        argued = said["Ship order {held}"]
+        self.assertTrue(argued["card"] and argued["against"] and f"{owes[held['customer']] / 100:,.2f}".removesuffix(".00") in argued["more"])
+        self.assertTrue(said["But they always pay"]["waiting"])
+        self.assertIn("invoices they paid", said["But they always pay"]["say"] + said["But they always pay"]["more"])
+        self.assertEqual(next(o for o in read("orders") if o["id"] == held["id"])["status"], "open")
         self.assertTrue(said["Mark invoice {late} as paid"]["card"] and said["Yes"]["changed"])
         self.assertIn(f"{(late - first['total']) / 100:,.2f}".removesuffix(".00"), said["What\u2019s our cash position now?"]["say"])
         self.assertTrue(said["{approve}"]["say"].startswith("Done"))

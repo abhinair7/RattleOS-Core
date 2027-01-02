@@ -8,10 +8,11 @@ const at = resolve(process.argv[2]), { loadPyodide } = await import(`${at}/pytho
 const ask = await open(await loadPyodide({ indexURL: `${at}/python/` }), new Uint8Array(readFileSync(`${at}/mellobell.zip`)).buffer, await WebAssembly.compile(readFileSync(`${at}/engine.wasm`)));
 const { MORE, MORNING } = await import(`${at}/session.js`);
 let wrong = false, approve = '';
-const bills = ask({ do: 'drawer', drawer: 'invoice' }), late = bills.table.find(r => r[bills.head.indexOf('Status')] === 'overdue')?.[0];
+const bills = ask({ do: 'drawer', drawer: 'invoice' }), owing = bills.table.filter(r => r[bills.head.indexOf('Status')] === 'overdue'), late = owing[0]?.[0];
+const orders = ask({ do: 'drawer', drawer: 'order' }), first = ask({ do: 'talk', text: 'Who should I chase first?' }).table[0][0], held = orders.table.find(r => r[orders.head.indexOf('Status')] === 'open' && r[1] === first)?.[0];
 for (const step of [...MORNING, ...MORE, 'hi']) {
-  const text = step.replace('{late}', late).replace('{approve}', approve), a = ask({ do: 'talk', text });
-  const good = !!a.say && !/didn.t understand|don.t say/i.test(a.say) && (!step.startsWith('Mark') || !!a.card) && (step !== 'Yes' || a.changed) && (step !== '{approve}' || /^Done/.test(a.say)) && (!step.startsWith('Email') || !!a.letter);
+  const text = step.replace('{late}', late).replace('{held}', held).replace('{approve}', approve), a = ask({ do: 'talk', text });
+  const good = !!a.say && !/didn.t understand|don.t say/i.test(a.say) && (!step.startsWith('Mark') || !!a.card) && (!step.startsWith('Ship') || !!a.against) && (!step.startsWith('But') || a.waiting) && (step !== 'Yes' || a.changed) && (step !== '{approve}' || /^Done/.test(a.say)) && (!step.startsWith('Email') || !!a.letter);
   approve = `${a.say || ''}`.match(/approve \d+/)?.[0] || approve; wrong ||= !good;
   console.log(good ? 'ok   ' : 'WRONG', text, '=>', String(a.say || a.wrong).slice(0, 110));
 }

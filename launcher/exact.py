@@ -4,7 +4,7 @@ come to, how many can we make. They are worked out from the records at once. No 
 from datetime import date
 import re
 
-from . import ground
+from . import counsel, ground
 from .everyday import MONTHS, SMALL
 
 NUMBER = {**{k: v for k, v in SMALL.items() if k not in ("a", "an")}, "five": 5, "seven": 7, "eight": 8, "nine": 9, "ten": 10, "twelve": 12, "twenty": 20, "a dozen": 12, "half a dozen": 6}
@@ -246,6 +246,8 @@ def both(desk, text, read, money, lines=None):
 def answer(desk, text, read, money, lines=None):
     """(what to say, rows, how), or None. `lines` are those of ground.py that this person may see. Whoever sees everything gets them all."""
     said = " ".join(str(text).casefold().replace("’", "'").split()).rstrip("?!. ")
+    if found := counsel.view(desk, text, said, read, money):
+        return found
     if found := reminder(desk, text, said, read, money):
         return found
     if len(said) > 220 or re.match(r"(?:please )?(?:write|draft|send|remind|make me|create|add|note|remember)\b", said):

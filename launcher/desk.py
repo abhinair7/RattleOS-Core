@@ -36,7 +36,7 @@ from infra.cell import database, ours
 from infra.kit import Carrier
 from infra.stdio_gate import HALT, holds
 from .panel import Panel
-from . import catalog, doubt, experts, front, gateway, given, memory, native, office, placement, pointing, signin, talk, theirs, voice, watch
+from . import catalog, counsel, doubt, experts, front, gateway, given, memory, native, office, placement, pointing, signin, talk, theirs, voice, watch
 from .documents import Documents
 from .asking import Asking
 from .summary import Summaries
@@ -356,6 +356,9 @@ class Desk:
                 self.waiting.pop(self.spoken, None)  # A yes is only ever for what was said last.
                 self.spoken = ident
             meant.update(sure=bool(open_) and name == "remember", id=ident, label=business.OPERATIONS[name][2], details=shown, touched=touched, final=business.final(name, exact), back=name not in business.STAYS_DONE)
+            if found := counsel.against(name, {**exact, **meant["arguments"]}, office.reader(self), office.money(self)):
+                why, instead, self.argued, _ = found  # Said with the change, before anybody agrees to it.
+                meant["against"] = f"I wouldn’t yet. {why} {instead}"
         return meant
 
     def goes_out(self, text):

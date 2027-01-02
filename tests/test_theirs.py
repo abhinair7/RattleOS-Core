@@ -267,7 +267,9 @@ class LongTests(unittest.TestCase):
         """A password can stand in it, so it must not reach the history of the talk."""
         page = (ROOT / "launcher/page/home.js").read_text()
         line = "\n".join(re.search(rf"^const {name} = .*", page, re.M)[0] for name in ("addressIn", "wantsBase"))
-        cases = {server("db.example.com/shop"): True, f"Look at {server('c/d')}, please.": True, "Ask our own database": True, "connect to my database.": True, "What is a database?": False, "Who owes us money?": False, "read the invoice": False}
+        cases = {server("db.example.com/shop"): True, f"Look at {server('c/d')}, please.": True, "Ask our own database": True, "connect to my database.": True, "What is a database?": False, "Who owes us money?": False, "read the invoice": False,
+                 "We want to connect our database": True, "Can you hook up our company database?": True, "Our data is in Postgres, connect it": True, "Please connect our SQL Server": True,
+                 "Set up our database": True, "Set up a database for my contacts": False, "Make a database": False, "Our data is wrong": False, "Connect my calendar": False}
         out = subprocess.run(["node", "-e", f"{line}\nconsole.log(JSON.stringify({json.dumps(list(cases))}.map(t => !!addressIn(t) || wantsBase(t))))"], capture_output=True, text=True)
         self.assertEqual(json.loads(out.stdout), list(cases.values()))
 
