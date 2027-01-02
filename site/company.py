@@ -122,7 +122,7 @@ class Desk:
         if re.search(r"(?i)\b(?:connect|hook up|plug in|link)\b.*\b(?:data ?base|postgres\w*|sqlite)\b", text):
             return {"say": "On your own computer, yes. Say “connect our database” there.", "more": "I ask for its address, keep the password in the computer’s keychain, and only read. PostgreSQL and SQLite so far."}
         if a := weigh.answer(self, text):  # A decision: what to weigh before it.
-            return {**a, "table": a["rows"], "room": None}
+            return {**a, "more": a["more"].replace(" Say “show me” for what to check on each.", ""), "table": a["rows"], "room": None}  # The table already stands under it here.
         if (letter := talk.back(self, text)) and letter.get("letter"):  # Written, and never sent.
             return {"say": letter["say"], "more": "Nothing was sent. Read it first.", "letter": letter["letter"]}
         said = office.do(self, {"do": "ask", "text": text, "room": room})

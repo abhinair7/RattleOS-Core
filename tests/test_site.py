@@ -53,6 +53,7 @@ class Site(unittest.TestCase):
         a = self.talk("Can we afford a new machine this quarter?")
         self.assertIn("cash forecast", a["say"])
         self.assertEqual(len(a["table"]), 12)
+        self.assertNotIn("show me", a["more"])  # It is shown already.
         self.assertIn(ROOT / "launcher/weigh.json", build.needed())  # Without it the page in a browser has the code and not the notes.
 
     def test_a_finance_directors_morning(self):
