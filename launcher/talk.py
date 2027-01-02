@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import date, timedelta
 
 from apps import business
-from . import office
+from . import calls, office
 from .known import listed
 
 # Such a sentence is about Mello only if every word of it is one of these. One word more, such as a customer or "order", and it's work.
@@ -81,6 +81,8 @@ def itself(desk, s):
         return "I’m Mello. What your records hold, Mellobell 1.0 answers here on this computer. " + (f"For the rest I ask {model['label']}{where}." if model else "No model is set up for the rest.")
     if CANT.fullmatch(s):
         return "I can’t do that. I don’t run commands, change code or touch a cloud account. I answer from your records, say what to weigh, and get things ready for your yes."
+    if calls.ASKED.fullmatch(s):
+        return "Listening along is for the people who take customer calls. Give one of them a job such as customer service or sales, and it is on their screen."
     if SAFE.fullmatch(s):
         return "Your records stay on your computer. Nothing goes to a cloud unless you connect it or say yes to it."
     trade = re.search(r"\ban? (?:ai|model|llm|bot|assistant|chat|app|answer)\b", s) and not words & {"you", "your", "youre", "u"}

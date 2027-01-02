@@ -22,6 +22,8 @@ Mello argues, too. Ask `should I ship order 49?` on the example company: Mello s
 
 A colleague's screen is Mello and a few app icons, as in a car: Finance, Supply chain, Sales, Production, People and IT, each with the few things it can do today. They are betas. Whoever looks after IT says who gets which: `Give Ana the Supply chain app`, or `Give Ana a tile called Morning that asks what should I do today, then who owes us money`, and the steps run in order. IT can also say `Set up Kim as accountant`, and the owner lets Kim in the first time. Each change waits for a yes and is written down. A tile opens nothing: it shows only what that person may see.
 
+Reps who take customer calls can say `listen to my call`. After they have told the caller, Mello puts up that customer’s orders, and what they owe if the rep may see it, as soon as a name or an order number is heard. Nothing of the call is kept. It has been tried with computer voices on a Mac, not yet on real calls.
+
 With git instead: `git clone --depth 1 https://github.com/abhinair7/RattleOS-Core.git`, then `python3 RattleOS-Core/launch.py`.
 
 ## Give it a list. It tells you what needs you

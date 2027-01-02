@@ -7,6 +7,8 @@ from a few steps, which run in order.
 Each app is a beta: it holds what the system can do today and nothing that it can't.
 """
 
+import re
+
 MOST, STEPS = 8, 5
 
 # Filled pictures for the apps, drawn for a square of 24.
@@ -21,6 +23,15 @@ BOLT = "M13.5 2L4 14h6.5L9.5 22 20 9.500h-6.500z"
 
 # A name, its two colours, its picture, and its rows: what the row says, what it asks, and what somebody has to see for it. "lets" is not a drawer:
 # it is what whoever looks after IT has. Every row is tried in the tests with exactly what it names here.
+PHONE = "M5 3h4l2 5-2.5 2a11 11 0 0 0 5.5 5.5L16 13l5 2v4a2 2 0 0 1-2 2C10.2 21 3 13.8 3 5a2 2 0 0 1 2-2z"
+# Call cards are for the people who take customer calls. IT can hand them to somebody else, and nobody else has them on their own.
+REPS = r"customer (?:service|support|success|care)|\bsupport\b|\bsales\b|account (?:manager|executive)|(?:call|contact) cent(?:re|er)"
+
+
+def reps(role):
+    return bool(re.search(rf"(?i){REPS}", role)) and not re.search(r"(?i)\b(?:it|desktop|systems?)\b", role)
+
+
 APPS = (
     ("Finance", "#7d5c17", "#b58d2e", BANK, (
         ("Who owes us", "Who owes us money?", "customer order invoice"),
@@ -38,6 +49,9 @@ APPS = (
         ("Open orders", "How many open orders are there?", "customer order"),
         ("Best customers", "Who are our best customers?", "customer order"),
         ("Ready to ship", "Which orders can ship?", "order product"),
+    )),
+    ("Calls", "#9a6a12", "#d3a23c", PHONE, (
+        ("On a call", "Listen to my call", "customer"),
     )),
     ("Production", "#8d6b2c", "#c0a058", FACTORY, (
         ("Stopped machines", "Which machines are stopped?", "machine"),
@@ -70,7 +84,7 @@ def rows(name, person, may):
 
 def usual(person, may):
     """What somebody has when nobody has chosen: every app that holds something for them."""
-    return [{"name": name, "asks": []} for name, *_ in APPS if rows(name, person, may)][:MOST]
+    return [{"name": name, "asks": []} for name, *_ in APPS if rows(name, person, may) and (name != "Calls" or reps(person.get("role", "")))][:MOST]
 
 
 def of(person, may):

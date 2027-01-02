@@ -80,7 +80,7 @@ function first(before) {
 }
 async function ask(text, spoken, decided, tile) {
   const mine = ++telling, before = last; asked = text || asked; window.speechSynthesis?.cancel(); show('', '', [], true); mood(decided?.yes ? 'work' : 'think');
-  try { const a = await (decided ? post('/do', decided) : post('/ask', { text, tile })); if (telling !== mine) return; if (a.done) { things = a.things || things; done(); } else nod();
+  try { const a = await (decided ? post('/do', decided) : post('/ask', { text, tile })); if (telling !== mine) return; if (a.call) calls.open(); if (a.done) { things = a.things || things; done(); } else nod();
     if (queue.length && !a.act) { before_.push(a.say); return nextStep(); }  // The next step, and then everything at once.
     if (before_.length) { a.say = [...before_, a.say].join('\n'); before_ = []; }
     show(a.say, [a.more, a.private && spoken && 'I don’t read this one aloud.'].filter(Boolean).join(' '), a.rows, false, a); if (label && !queue.length) { $('mine').textContent = label; label = ''; } if (spoken && !a.private) voice(a.say, mine); else mood('rest'); }

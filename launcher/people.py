@@ -15,7 +15,7 @@ import time
 from types import SimpleNamespace
 
 from apps import ask as records
-from . import experts, formula, ground, handed, known, limits, memory, office, printed, reckon, trouble, unusual, work
+from . import calls, experts, formula, ground, handed, known, limits, memory, office, printed, reckon, trouble, unusual, work
 from .ontology import THINGS
 from .pointing import KINDS, Records
 
@@ -181,6 +181,17 @@ class People:
         verdicts = self.desk.policy.decide({"person": list(THINGS)}, {"person": [*person["may"], *SHARED]})["person"]
         return {kind for kind, said in verdicts.items() if said == 1}
 
+    def call(self, ident, text):
+        """The card for what was just heard on a call, with only what this person may see. Nothing of the call is noted."""
+        person = self.known(ident)
+        may = self.may(person)
+        if not self.takes_calls(person, may):
+            raise ValueError(calls.NOT_YOURS)
+        return {"card": calls.card(self.reader(may), str(text or "")[:2000], office.money(self.desk), may)}
+
+    def takes_calls(self, person, may):
+        return any(tile["name"] == "Calls" for tile in handed.shown(person, may))
+
     def ask(self, ident, text, note=True, tile=False):
         """The answer for this person. Everything that isn't allowed here ends in the same refusal."""
         text = " ".join(str(text or "").split()) if "\t" not in str(text or "") else str(text)
@@ -190,6 +201,9 @@ class People:
         may, talk = self.may(person), self.talk(ident)
         if tile:  # Somebody else chose these words. They can't be the yes, or the choice, that this person still owes.
             talk.held = talk.open = talk.heads = None
+        if calls.ASKED.fullmatch(text):  # The screen then asks for the caller to be told, and listens.
+            talk.said = None
+            return {"say": "I’m ready to listen along.", "more": "Tell the caller first.", "rows": [], "how": "", "call": True} if self.takes_calls(person, may) else {"say": calls.NOT_YOURS, "rows": [], "how": ""}
         heads = self.desk.heads
         if a := heads.before(person, text, talk):
             talk.said = a["say"]

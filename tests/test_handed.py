@@ -31,7 +31,7 @@ class Tiles(unittest.TestCase):
         return [t["name"] for t in self.people.start(who)["tiles"]]
 
     def test_the_first_apps_follow_what_somebody_sees(self):
-        self.assertEqual((self.names(self.ana), self.names(self.ben)), (["Sales"], ["IT"]))
+        self.assertEqual((self.names(self.ana), self.names(self.ben)), (["Sales", "Calls"], ["IT"]))
         self.assertEqual([r["name"] for r in self.people.start(self.ana)["tiles"][0]["rows"]], ["Open orders", "Best customers"])
 
     def test_every_row_is_answered_with_exactly_what_it_names(self):
@@ -68,7 +68,7 @@ class Tiles(unittest.TestCase):
     def test_it_chooses_them_after_a_yes(self):
         a = self.say(self.ben, "Give Ana a tile called Morning that asks how many open orders are there, then who are our best customers")
         self.assertEqual(a["say"], "Ana Reyes would get a tile called Morning.")
-        self.assertEqual(self.names(self.ana), ["Sales"])  # Not before the yes.
+        self.assertEqual(self.names(self.ana), ["Sales", "Calls"])  # Not before the yes.
         self.assertIn("has the Morning tile now", self.say(self.ben, "yes")["say"])
         tile = self.people.start(self.ana)["tiles"][-1]
         self.assertEqual((tile["name"], tile["asks"], tile["path"]), ("Morning", ["How many open orders are there", "Who are our best customers"], handed.FLOW[2]))
@@ -76,15 +76,15 @@ class Tiles(unittest.TestCase):
             self.assertFalse(self.say(self.ana, step).get("refused"), step)
         self.assertEqual(self.say(self.ben, "Give Ana the Supply chain app")["say"], "Ana Reyes would get the Supply chain app.")
         self.say(self.ben, "yes")
-        self.assertEqual(self.names(self.ana), ["Sales", "Morning"])  # Nothing in it is hers to see yet, so it isn't drawn.
+        self.assertEqual(self.names(self.ana), ["Sales", "Calls", "Morning"])  # Nothing in it is hers to see yet, so it isn't drawn.
         self.say(self.ben, "Ana may see products")
         self.say(self.ben, "yes")
         self.say(self.ben, "Ana may see materials")
         self.say(self.ben, "yes")
-        self.assertEqual(self.names(self.ana), ["Sales", "Morning", "Supply chain"])
+        self.assertEqual(self.names(self.ana), ["Sales", "Calls", "Morning", "Supply chain"])
         self.say(self.ben, "Take the Sales app from Ana")
         self.say(self.ben, "yes")
-        self.assertEqual(self.names(self.ana), ["Morning", "Supply chain"])
+        self.assertEqual(self.names(self.ana), ["Calls", "Morning", "Supply chain"])
         self.assertIn("Morning", str(self.say(self.ben, "What tiles does Ana have?")["rows"]))
 
     def test_a_tile_opens_nothing(self):
@@ -102,7 +102,7 @@ class Tiles(unittest.TestCase):
     def test_nobody_else_chooses(self):
         a = self.say(self.ana, "Give Ana the Finance app")
         self.assertNotIn("act", a)
-        self.assertEqual(self.names(self.ana), ["Sales"])
+        self.assertEqual(self.names(self.ana), ["Sales", "Calls"])
 
     def test_it_sets_up_somebody_new_who_gets_only_the_usual(self):
         a = self.say(self.ben, "Set up Kim Lee as accountant")

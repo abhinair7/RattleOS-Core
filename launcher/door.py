@@ -19,8 +19,8 @@ from .people import People, offer, usual
 
 HERE, PAGE = Path(__file__).parent, Path(__file__).parent / "page"
 SCRIPT = "text/javascript"
-FILES = {"/": (HERE / "person/person.html", "text/html; charset=utf-8"), "/person.js": (HERE / "person/person.js", SCRIPT), "/light.js": (PAGE / "light.js", SCRIPT), "/reply.js": (PAGE / "reply.js", SCRIPT), "/pace.js": (PAGE / "pace.js", SCRIPT), "/ears.js": (HERE / "ears.js", SCRIPT)}
-ASKS = ("/in", "/knock", "/start", "/settle", "/ask", "/do", "/voice", "/out")
+FILES = {"/": (HERE / "person/person.html", "text/html; charset=utf-8"), "/person.js": (HERE / "person/person.js", SCRIPT), "/light.js": (PAGE / "light.js", SCRIPT), "/reply.js": (PAGE / "reply.js", SCRIPT), "/pace.js": (PAGE / "pace.js", SCRIPT), "/ears.js": (HERE / "ears.js", SCRIPT), "/call.js": (PAGE / "call.js", SCRIPT)}
+ASKS = ("/in", "/knock", "/start", "/settle", "/ask", "/do", "/voice", "/call", "/out")
 SOON, DAYS, MOST, SMALL, SOUND = 900, 30 * 86400, 1000, 20_000, 1_000_000
 KNOCKS = 5  # Who may stand at the door at the same time.
 HEADS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Resource-Policy": "same-origin",
@@ -180,6 +180,8 @@ class Door:
             return self.people.do(ident, body)
         if path == "/voice":
             return self.ears.hear(body)
+        if path == "/call":
+            return self.people.call(ident, body.get("text"))
         return self.out(lambda k, _: k == sign(key))
 
     def open(self, port=4181):
