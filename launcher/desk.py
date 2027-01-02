@@ -1328,8 +1328,8 @@ class Desk:
 
     def called(self, text):
         """What the person calls by name, and what each of these is: "mill two" is a machine, and it is Mill 2 (engine/src/called.rs)."""
-        state = self.state()
-        return engine("-", {"do": "called", "text": text, "names": [[kind, r["name"]] for kind in ("machine", "customer", "supplier", "material", "product") for r in state.get(kind + "s") or []]})["found"]
+        ready = self.ready()  # Only the names are read. Everything else a company holds would be years of orders.
+        return engine("-", {"do": "called", "text": text, "names": [[kind, r["name"]] for kind in ("machine", "customer", "supplier", "material", "product") for r in (business.run(self.file, kind + "s", {}) if ready else [])]})["found"]
 
     def sifted(self, name, arguments):
         """The change without what a model made up. Rattle OS's own agent does this before it asks. Claude's calls come here as they are."""

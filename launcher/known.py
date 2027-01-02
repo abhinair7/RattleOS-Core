@@ -107,7 +107,7 @@ def today(desk, read, money, said=""):
 
 def why(desk, read, money, said=""):
     names = sorted((m["name"] for m in read("machines")), key=len, reverse=True)
-    name = next((n for n in names if re.search(rf"(?<!\w){re.escape(n.casefold())}(?!\w)", said)), None)
+    name = next((n for n in names if n.casefold() in said and re.search(rf"(?<!\w){re.escape(n.casefold())}(?!\w)", said)), None)
     if not name:  # Why sales are down is another question.
         return stops(desk, read, money) if re.search(r"\bmachines?\b", said) else None
     now = datetime.now()

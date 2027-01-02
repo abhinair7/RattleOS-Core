@@ -8,6 +8,7 @@ still stands on nothing, the person gets the records and not the answer.
 from collections import defaultdict
 from contextlib import closing
 from datetime import date, datetime, timedelta
+import os
 import re
 
 from apps import business
@@ -62,9 +63,41 @@ def on(iso):
     return date.fromisoformat(iso[:10]).strftime(DAY) if iso else ""
 
 
+class When(str):
+    """The words that make a sentence the answer. It can match only where `name` is said, which is seen without building the pattern."""
+    name = ""
+
+
+def only(name, pattern):
+    when = When(pattern)
+    when.name = name.split()[0] if name.split() else ""
+    return when
+
+
+MADE = {}  # file -> (how the file stood, the minute if hours are still being counted, the sentences)
+
+
 def lines(file, today=None):
-    """[(what it rests on, words that ask for it, the sentence, the question it answers by itself, and with which word first)], worked out from the records alone."""
+    """The sentences of lines_of(), made again only when the records changed, on another day, or while a machine stands still."""
     today = today or date.today()
+
+    def stood():
+        try:
+            with open(file, "rb") as f:
+                return today, os.fstat(f.fileno()).st_ino, f.read(28)[24:]  # SQLite counts its changes in these four bytes.
+        except OSError:
+            return None
+    before, minute, held = stood(), datetime.now().isoformat(timespec="minutes"), MADE.get(str(file))
+    if before and held and held[0] == before and held[1] in ("", minute):
+        return held[2]
+    out, counting = lines_of(file, today)
+    if before and stood() == before:  # Nothing changed while they were read.
+        MADE[str(file)] = (before, minute if counting else "", out)
+    return out
+
+
+def lines_of(file, today):
+    """[(what it rests on, words that ask for it, the sentence, the question it answers by itself, and with which word first)], worked out from the records alone, and whether a machine stands still."""
     iso, out = today.isoformat(), []
     with closing(business.connect(file)) as db:
         rows = lambda sql, *a: [dict(r) for r in db.execute(sql, a)]  # noqa: E731
@@ -82,13 +115,19 @@ def lines(file, today=None):
         bills = rows("SELECT i.id, c.name, i.day, i.due, i.total, i.paid FROM invoices i JOIN orders o ON o.id=i.sale JOIN customers c ON c.id=o.customer ORDER BY i.due")
         open_, whole = [b for b in bills if not b["paid"]], sum(b["total"] for b in bills)
         over = [b for b in open_ if b["due"] < iso]
-        by = lambda some: sorted(((n, sum(b["total"] for b in some if b["name"] == n)) for n in {b["name"] for b in some}), key=lambda x: -x[1])  # noqa: E731
+        def group(some):
+            out_ = defaultdict(list)
+            for b in some:
+                out_[b["name"]].append(b)
+            return out_
+        by = lambda some: sorted(((n, sum(b["total"] for b in theirs)) for n, theirs in group(some).items()), key=lambda x: -x[1])  # noqa: E731
+        all_of, open_of, over_of = group(bills), group(open_), group(over)
         if bills:
             say("invoices", "owe paid pay unpaid outstanding open total receivable debt late overdue money cash week summary report board",
                 f"{money(sum(b['total'] for b in open_))} is outstanding in {len(open_)} invoices, and {money(sum(b['total'] for b in over))} of it is late. The rest isn't due yet.",
                 r"^(?!.*\bif\b)(?:how much|what)\b.*\b(?:outstanding|unpaid|receivables?|(?:is|are) (?:still )?open|not (?:been )?paid|(?:customers|people|they|everybody|everyone) owe us)\b")
             if over:
-                say("invoices", "overdue late past due unpaid paid owe who customer", "Past the due day: " + ", ".join(f"{n} with {money(v)} ({', '.join('invoice {} was due {}'.format(b['id'], on(b['due'])) for b in over if b['name'] == n)})" for n, v in by(over)) + ".",
+                say("invoices", "overdue late past due unpaid paid owe who customer", "Past the due day: " + ", ".join(f"{n} with {money(v)} ({', '.join('invoice {} was due {}'.format(b['id'], on(b['due'])) for b in over_of[n])})" for n, v in by(over)) + ".",
                     r"\b(?:who|which|what|whose|any)\b(?!.*\b(?:machine|supplier|order|deliver|purchase|work|job)).*(?:\b(?:not|never|still|hasn't|haven't|hasnt|havent)\b.*\b(?:paid|pay)\b|\bpast (?:the |their |its |it's )?due\b|\b(?:overdue|late)\b.*\b(?:pay\w*|invoices?|customers?|bills?)\b|\b(?:invoices?|customers?|bills?|pay\w*)\b.*\b(?:overdue|late)\b)")
             if open_:
                 say("invoices", "owe most largest biggest debt customer", "Who owes most, late or not: " + ", ".join(f"{n} {money(v)}" for n, v in by(open_)[:5]) + ".")
@@ -117,11 +156,11 @@ def lines(file, today=None):
             say("invoices", "slow slowest long longest pay payment average days take fast customer", f"{slow[0][1]} takes the longest to pay, {slow[0][0]:.1f} days on average. " + (f"Then {', '.join(f'{n} {d:.1f}' for d, n, _ in slow[1:4])}. " if len(slow) > 1 else "") + f"The fastest is {slow[-1][1]} with {slow[-1][0]:.1f}. Counted from the invoice to the payment.",
                 r"\b(?:who|which|what)\b.*(?:\b(?:longest|slowest|worst|last)\b.*\bpay|\bpay\w*\b.*\b(?:slowest|latest|last|longest|worst)\b)")
         for c in rows("SELECT name, contact, email, phone FROM customers"):
-            mine, owes = [b for b in bills if b["name"] == c["name"]], sum(b["total"] for b in open_ if b["name"] == c["name"])
-            say("invoices", f"{c['name']} paid everything all settled open", (f"{c['name']} still has {money(owes)} open: " + ", ".join(f"invoice {b['id']} over {money(b['total'])}, due {on(b['due'])}" for b in open_ if b["name"] == c["name"]) + "." if owes else f"{c['name']} has nothing open."),
-                rf"\b(?:has|have|did)\b.*\b{short(c['name'])}\b.*\bpa(?:id|y)\b.*\b(?:everything|all|in full)\b", "Not yet. " if owes else "Yes. ")
-            say("customers invoices", f"{c['name']} {c['contact']} customer contact email phone owe", f"{c['name']} is a customer. Contact {c['contact'] or 'not written down'}, {c['email'] or 'no email'}, {c['phone'] or 'no phone'}. " + (f"Owes {money(owes)}, of that late {money(sum(b['total'] for b in over if b['name'] == c['name']))}. " if owes else "Owes nothing. ") + (f"Invoiced {money(sum(b['total'] for b in mine))} in {len(mine)} invoices" + (f", paid after {sum(took[c['name']]) / len(took[c['name']]):.1f} days on average." if took[c["name"]] else ".") if mine else "Nothing invoiced yet."),
-                rf"\b{call(c['name'])}\b.*\b(?:take|need|wait)s?\b.*\bpay\b|\bhow (?:long|fast|quick(?:ly)?|late|many days)\b.*\b{call(c['name'])}\b.*\bpay", f"{sum(took[c['name']]) / len(took[c['name']]):.0f} days on average. " if took[c["name"]] else "Nothing was paid yet, so I can’t say. ")
+            mine, owes = all_of[c["name"]], sum(b["total"] for b in open_of[c["name"]])
+            say("invoices", f"{c['name']} paid everything all settled open", (f"{c['name']} still has {money(owes)} open: " + ", ".join(f"invoice {b['id']} over {money(b['total'])}, due {on(b['due'])}" for b in open_of[c["name"]]) + "." if owes else f"{c['name']} has nothing open."),
+                only(c["name"].lower(), rf"\b(?:has|have|did)\b.*\b{short(c['name'])}\b.*\bpa(?:id|y)\b.*\b(?:everything|all|in full)\b"), "Not yet. " if owes else "Yes. ")
+            say("customers invoices", f"{c['name']} {c['contact']} customer contact email phone owe", f"{c['name']} is a customer. Contact {c['contact'] or 'not written down'}, {c['email'] or 'no email'}, {c['phone'] or 'no phone'}. " + (f"Owes {money(owes)}, of that late {money(sum(b['total'] for b in over_of[c['name']]))}. " if owes else "Owes nothing. ") + (f"Invoiced {money(sum(b['total'] for b in mine))} in {len(mine)} invoices" + (f", paid after {sum(took[c['name']]) / len(took[c['name']]):.1f} days on average." if took[c["name"]] else ".") if mine else "Nothing invoiced yet."),
+                only(c["name"].lower(), rf"\b{call(c['name'])}\b.*\b(?:take|need|wait)s?\b.*\bpay\b|\bhow (?:long|fast|quick(?:ly)?|late|many days)\b.*\b{call(c['name'])}\b.*\bpay"), f"{sum(took[c['name']]) / len(took[c['name']]):.0f} days on average. " if took[c["name"]] else "Nothing was paid yet, so I can’t say. ")
 
         week = (today - timedelta(7)).isoformat()
         new, paid = rows("SELECT o.id, c.name, sum(l.quantity * l.price) AS worth FROM orders o JOIN customers c ON c.id=o.customer JOIN lines l ON l.sale=o.id WHERE o.day>? GROUP BY o.id ORDER BY worth DESC", week), [b for b in bills if b["paid"] and b["paid"][:10] > week]
@@ -163,7 +202,7 @@ def lines(file, today=None):
             lacks = [f"{g(x['n'] - goods[x['product']]['stock'])} {goods[x['product']]['name']}" for x in held if x["n"] > goods[x["product"]]["stock"]]
             both = [(x["n"] + rest - goods[x["product"]]["stock"], goods[x["product"]]["name"]) for x in held if (rest := wanted[x["product"]] - x["n"]) and rest + x["n"] > goods[x["product"]]["stock"]]  # The other open orders want the same.
             say("orders products", f"order {o['id']} {o['name']} ship send deliver open today status " + " ".join(goods[x["product"]]["name"] for x in held), f"Order {o['id']} for {o['name']}, placed {on(o['day'])}, open, not shipped, {money(sum(x['worth'] for x in held))}: " + ", ".join(f"{of(x['n'], goods[x['product']]['name'])} ({g(goods[x['product']]['stock'])} in stock)" for x in held) + ". " + (f"Missing: {', '.join(lacks)}." if lacks else "All of it is in stock, so by itself it can go out today.") + "".join(f" With the other open orders, {of(n, name)} {'is' if n == 1 else 'are'} missing." for n, name in both),
-                rf"\b(?:can|could|may|is|will|are)\b.*\border (?:no\.? |number |#)?{o['id']}\b.*\b(?:ship|shipped|send|sent|go out|leave|ready|out|deliver\w*)\b|\b(?:can|could|may) (?:we |i |you )?(?:ship|send)\b.*\border (?:no\.? |number |#)?{o['id']}\b", f"Not yet, {lacks[0]} missing. " if lacks else f"Yes, order {o['id']} can go out today. ")
+                only(str(o["id"]), rf"\b(?:can|could|may|is|will|are)\b.*\border (?:no\.? |number |#)?{o['id']}\b.*\b(?:ship|shipped|send|sent|go out|leave|ready|out|deliver\w*)\b|\b(?:can|could|may) (?:we |i |you )?(?:ship|send)\b.*\border (?:no\.? |number |#)?{o['id']}\b"), f"Not yet, {lacks[0]} missing. " if lacks else f"Yes, order {o['id']} can go out today. ")
         for p, n in asked.items():
             made = [j for j in jobs if j["product"] == p]
             if n > goods[p]["stock"]:
@@ -229,7 +268,7 @@ def lines(file, today=None):
                     next_.append(f"{day_:%A}, {on(day_.isoformat())}")
             say("closed shifts", "working day days by when answer reply until tomorrow next deadline need", f"The next working days after today are {', then '.join(next_)}.")
             say("closed shifts", "day off holiday closed open work week january ship", "Days off: " + ", ".join(f"{x['name']}, {on(x['first'])}" for x in off) + ".")
-    return out
+    return out, any(m["stopped"] for m in every)
 
 
 def fitting(held, text, may, names=()):

@@ -15,6 +15,8 @@ def named(text, names):
     """Which of these names stand in the text, as [(name, how many, where)]. "Three star trackers" is 3 of Star tracker."""
     out, left = [], text.lower()
     for name in sorted(names, key=len, reverse=True):
+        if any(part not in left for part in name.lower().split(" ")):
+            continue  # Looking first is far quicker than building a pattern for each of thousands of names.
         each = re.escape(name.lower()).replace("\\ ", "[ -]")
         for m in re.finditer(rf"(?:\b{COUNT} (?:more |extra |new |of (?:the |our )?|pieces of )?)?(?<!\w){each}(?:e?s)?\b", left):
             n = m[1] and (NUMBER.get(m[1]) or int(m[1].replace(",", "")))
@@ -256,7 +258,7 @@ def answer(desk, text, read, money, lines=None):
         if found := how(text, said, read, money):
             return found
     for _, _, line, when, lead in ground.lines(desk.file) if lines is None else lines:
-        if when and re.search(when, said):
+        if when and getattr(when, "name", "") in said and re.search(when, said):
             first, _, rest = re.sub(r"(?<=[a-z0-9%)”])\. (?=[A-Z])", ".\0", lead + line, count=1).partition("\0")
             return first.strip(), [], rest
     return None

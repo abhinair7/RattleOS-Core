@@ -362,5 +362,23 @@ class Grounds(unittest.TestCase):
         self.assertEqual(run["answer"], "Halcyon Orbital owes you $5.")
 
 
+class Kept(unittest.TestCase):
+    def test_the_sentences_are_made_again_only_after_a_change(self):
+        """Years of records aren't read into sentences at every question, and what is said is never older than the records."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(gateway, "PROFILES", Path(folder) / "profiles"):
+            desk = Desk(Path(folder) / "home", Policy(True), lambda: [MODEL], lambda model: None)
+            desk.start({"name": "Orion"})
+            add = lambda name: memory.business.run(desk.file, "add_customer", {"name": name, "contact": "Ann Lee", "email": "a@example.com"})  # noqa: E731
+            add("Northwind")
+            first = ground.lines(desk.file)
+            self.assertIs(ground.lines(desk.file), first)
+            add("Contoso")
+            after = ground.lines(desk.file)
+            self.assertTrue(any("Contoso is a customer" in line for _, _, line, *_ in after))
+            self.assertFalse(any("Contoso is a customer" in line for _, _, line, *_ in first))
+            said = " ".join(str(desk.post("/api/desk/office", {"do": "ask", "text": "Has Contoso paid everything?"})).split())
+            self.assertIn("Contoso has nothing open", said)  # A sentence that waits for a name is still found by it.
+            desk.close()
+
 if __name__ == "__main__":
     unittest.main()

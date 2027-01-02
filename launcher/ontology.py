@@ -120,7 +120,7 @@ def look(text, read, most=12):
                 take(m.start(), m.end(), kind, r)
     names = [(r["name"].casefold(), kind, r) for kind in ("customer", "supplier", "product", "material", "machine") for r in read(KINDS[kind][0])]
     for name, kind, r in sorted(names, key=lambda n: -len(n[0])):  # A longer name goes before one that is a part of it.
-        for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", said) if len(name) > 2 else ():
+        for m in re.finditer(rf"(?<!\w){re.escape(name)}(?!\w)", said) if len(name) > 2 and name in said else ():
             take(m.start(), m.end(), kind, r)
     if not found and (m := re.fullmatch(r"#?(\d{1,9})", said)):  # Only a number. It can be any paper that has one.
         for kind, _ in NUMBERED:

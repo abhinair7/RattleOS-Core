@@ -131,14 +131,14 @@ def where(desk, text, at=None, read=None):
     all_, score = rooms(desk, read), ontology.about(text, read)
     with staff(desk).open() as db:
         names = {w for p in desk.staff.people(db) for w in (p["name"].casefold(), p["name"].split()[0].casefold())}
-    if any(re.search(rf"(?<!\w){re.escape(n)}(?!\w)", str(text).casefold()) for n in names):
+    if any(n in str(text).casefold() and re.search(rf"(?<!\w){re.escape(n)}(?!\w)", str(text).casefold()) for n in names):
         score["person"] = score.get("person", 0) + 3
         if score.pop("invoice", 0):  # What a colleague is paid isn't an invoice.
             score["payroll"] = score.get("payroll", 0) + 3
     if score.get("payroll") and re.search(r"(?i)\b(?:salar\w+|wages?|pay ?roll)\b", str(text)):
         score.pop("invoice", 0)  # Nor is what everybody is paid.
     for name, t in tables(desk).items():
-        if re.search(rf"(?<!\w){re.escape(t['name'].casefold())}(?!\w)", str(text).casefold()):
+        if t["name"].casefold() in str(text).casefold() and re.search(rf"(?<!\w){re.escape(t['name'].casefold())}(?!\w)", str(text).casefold()):
             score[name] = 6
     sums = {r["id"]: sum(score.get(d, 0) for d in r["drawers"]) for r in all_}
     best = max(sums, key=lambda i: (sums[i], i == at), default=None)

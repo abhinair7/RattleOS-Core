@@ -533,7 +533,8 @@ def spelled(words, state):
     words = words.strip()
     for kind in ("customers", "suppliers", "products", "materials", "machines"):
         for row in state.get(kind, ()):
-            words = re.sub(rf"(?<!\w){re.escape(row['name'].casefold())}(?!\w)", lambda _, name=row["name"]: name, words)
+            if row["name"].casefold() in words.casefold():
+                words = re.sub(rf"(?<!\w){re.escape(row['name'].casefold())}(?!\w)", lambda _, name=row["name"]: name, words)
     return words[:1].upper() + words[1:]
 
 

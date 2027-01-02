@@ -71,10 +71,10 @@ def risk(desk, read, money, text, today):
 def brief(desk, read, money, text, today):
     customers = read("customers")
     said = " ".join(text.casefold().split())
-    hits = [c for c in customers if re.search(rf"(?<!\w){re.escape(c['name'].casefold())}(?!\w)", said)]
+    hits = [c for c in customers if c["name"].casefold() in said and re.search(rf"(?<!\w){re.escape(c['name'].casefold())}(?!\w)", said)]
     if not hits:  # "Kestrel" is Kestrel Drones, as long as nobody else is called so.
         firsts = Counter(c["name"].split()[0].casefold() for c in customers)
-        hits = [c for c in customers if firsts[(w := c["name"].split()[0].casefold())] == 1 and len(w) > 3 and re.search(rf"(?<!\w){re.escape(w)}(?!\w)", said)]
+        hits = [c for c in customers if firsts[(w := c["name"].split()[0].casefold())] == 1 and len(w) > 3 and w in said and re.search(rf"(?<!\w){re.escape(w)}(?!\w)", said)]
     if not hits:
         if re.search(r"(?i)tell me about|what should i", text):
             return None  # About something else.
