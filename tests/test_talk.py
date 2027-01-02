@@ -125,5 +125,26 @@ class Talk(Case):
                 self.ask(text, **more)
 
 
+class Itself(unittest.TestCase):
+    def test_what_it_cannot_do_is_said_plainly(self):
+        """These once opened the Builder, which asked what you write down."""
+        import tempfile
+        from pathlib import Path
+        from launcher import talk
+        from launcher.desk import Desk
+        from launcher.policy import Policy
+        with tempfile.TemporaryDirectory() as folder:
+            desk = Desk(Path(folder).resolve() / "company", Policy(True), list, None)
+            desk.start({"name": "Sample", "sample": True})
+            for text in ("Migrate our app to AWS", "Fix the bug in our login page", "Can you write me a script that renames files?", "Build us a website", "Set up a CI pipeline for our repo"):
+                with self.subTest(text):
+                    self.assertIn("can’t do that", desk.post("/api/desk/office", {"do": "ask", "text": text})["say"])
+            for text in ("Move our database to AWS", "How do we migrate to AWS?", "Write a code of conduct", "Make a training program", "Build an app", "Is my data safe?"):
+                with self.subTest(text):
+                    self.assertNotIn("can’t do that", str(talk.back(desk, text)))
+            self.assertIn("Order", desk.post("/api/desk/office", {"do": "ask", "text": "What needs my attention today?"})["say"].title())
+            desk.close()
+
+
 if __name__ == "__main__":
     unittest.main()

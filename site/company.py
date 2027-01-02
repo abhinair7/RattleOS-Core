@@ -28,6 +28,18 @@ SHOWS = {  # What a person sees of each record, to check an answer.
 }
 
 
+# What only a page in a browser is asked, or can't do here.
+ONLY_HERE = ((r"is (?:my|our) data (?:safe|secure|private)|where (?:is|does) (?:my|our) data(?: go)?",  # On a computer this opens a screen.
+              "This is made-up sample data, and what you type isn’t sent anywhere. On your own computer, your records stay on your computer unless you connect a cloud or say yes."),
+             (r"is (?:this|that|it) (?:real|made up|fake|sample)(?: data)?|are these real (?:numbers|records|companies)", "No. The company, its records and its people are made up."),
+             (r"how (?:do|can) (?:i|we) (?:try|use|run|test) (?:this|it|you)\b.*", "Use “Run it on your Mac” at the top. There you give me your own files or database."),
+             (r"(?:does|can) (?:this|it|you) (?:work|run) (?:offline|without (?:the )?internet)", "Yes. On your own computer it works with no internet."),
+             (r"(?:export|download) (?:this|that|it|these|them)\b.*", "Not from this page, except a report: say “make a one page report”. On your own computer, your tables can be saved as files."))
+# Other words for a question that the records answer.
+MEANT = ((r"(?:give me )?(?:a |the )?(?:summary|overview)", "what should I worry about"),
+         (r"why (?:are|is|did) (?:our )?(?:sales|orders|revenue) (?:up|down|go up|go down)", "compare this month with last month"))
+
+
 class Desk:
     def __init__(self, home):
         self.home, self.file, self.lock = Path(home), Path(home) / "company.sqlite", threading.RLock()
@@ -52,8 +64,14 @@ class Desk:
     def allowed(self):
         return {name for name, operation in business.OPERATIONS.items() if not operation[1]}  # Looking up. No change goes through by itself.
 
-    def names(self):
-        """Whoever and whatever has a name here, so that a question about one of them isn't taken for a question of the trade."""
+    def choices(self):
+        return []  # No model runs in a page.
+
+    def names(self, *texts):
+        """Whoever and whatever has a name here, so that a question about one of them isn't taken for a question of the trade. Asked
+        about some text, it is which of the records that stay here the text names, and none are marked in the example."""
+        if texts:
+            return []
         read = office.reader(self)
         return [r["name"] for kind in ("machines", "customers", "suppliers", "materials", "products") for r in read(kind)]
 
@@ -123,8 +141,17 @@ class Desk:
             return {"say": "On your own computer, yes. Say “connect our database” there.", "more": "I ask for its address, keep the password in the computer’s keychain, and only read. PostgreSQL and SQLite so far."}
         if a := weigh.answer(self, text):  # A decision: what to weigh before it.
             return {**a, "more": a["more"].replace(" Say “show me” for what to check on each.", ""), "table": a["rows"], "room": None}  # The table already stands under it here.
-        if (letter := talk.back(self, text)) and letter.get("letter"):  # Written, and never sent.
-            return {"say": letter["say"], "more": "Nothing was sent. Read it first.", "letter": letter["letter"]}
+        for asked, say in ONLY_HERE:
+            if re.fullmatch(rf"(?i)(?:{asked})\W*", text):
+                return {"say": say}
+        for asked, meant in MEANT:
+            if re.fullmatch(rf"(?i)(?:{asked})\W*", text):
+                text = meant
+        if back := talk.back(self, text):
+            if back.get("letter"):  # Written, and never sent.
+                return {"say": back["say"], "more": "Nothing was sent. Read it first.", "letter": back["letter"]}
+            if back.get("talk"):  # About Mello itself.
+                return {"say": back["say"]}
         said = office.do(self, {"do": "ask", "text": text, "room": room})
         if said.get("crew"):
             return {"crew": said["crew"]}

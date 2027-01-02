@@ -56,6 +56,17 @@ class Site(unittest.TestCase):
         self.assertNotIn("show me", a["more"])  # It is shown already.
         self.assertIn(ROOT / "launcher/weigh.json", build.needed())  # Without it the page in a browser has the code and not the notes.
 
+    def test_what_a_stranger_types_gets_an_answer(self):
+        """Two of these once stopped the page, and the others led nowhere."""
+        for text, part in (("what AI model are you?", "No model is set up"), ("make a one page report for my boss", "page is ready"), ("can you migrate us to AWS?", "can’t do that"),
+                           ("fix the bug in our login page", "can’t do that"), ("write me a python script", "can’t do that"), ("is my data safe?", "stay on your computer"),
+                           ("do you use the cloud?", "stay on your computer"), ("what needs my attention today?", "Order"), ("how are we doing?", "Order"),
+                           ("is this real data?", "made up"), ("how do I try this on my own data?", "Run it on your Mac"), ("does this work offline?", "no internet"),
+                           ("export this to Excel", "report"), ("give me a summary", "Order"), ("why are sales up?", "month")):
+            with self.subTest(text):
+                a = self.talk(text)
+                self.assertIn(part.lower(), f"{a.get('say')} {a.get('more')}".lower())
+
     def test_a_finance_directors_morning(self):
         home = self.folder / "morning"
         ask, approve = company.begin(home, self.engine), ""

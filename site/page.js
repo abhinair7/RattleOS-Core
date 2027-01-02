@@ -39,6 +39,7 @@ function answer(a) {
   return [h('h2', {}, a.say), a.more && h('p', {}, a.more),
     a.card && [table(a.card), h('p', { class: 'ends' }, button(a.against ? 'Do it anyway' : 'Yes', () => tell(a.against ? 'Do it anyway' : 'Yes')), button('No', () => tell('No')))],
     a.letter && h('details', {}, h('summary', {}, 'Read what I wrote'), h('pre', {}, a.letter)),
+    a.paper && h('p', {}, h('a', { href: `data:${a.paper.type};base64,${a.paper.file}`, download: a.paper.name }, a.paper.label)),
     tried ? h('details', {}, h('summary', {}, 'What I guessed, and what broke'), a.table.map(([guess, came]) => h('p', {}, guess, ' ', h('b', {}, came))), h('p', { class: 'dim' }, a.how)) : table(rows, head),
     !tried && a.how && h('p', { class: 'dim' }, a.how), a.asks?.length > 0 && h('p', { class: 'ends' }, a.asks.map(q => button(q, () => tell(q)))),
     a.by?.length > 0 && h('p', { class: 'by' }, `Asked of ${list(a.by.map(w => w.guest || w.who === w.for ? w.who : `${w.who} in ${w.for}`))}`),

@@ -23,6 +23,10 @@ ASKS = set("why how what always so too very such meant mean forever ages faster 
 WHICH = re.compile(r"(?:what|which) (?:ai )?(?:model|llm|ai) (?:are|is|do|runs?|answers?|did) ?(?:you|this|that|it|here|behind|being|running|using|used|use|working|answering|me|in|now|currently| )*$|(?:what|which) (?:model|llm|ai) (?:is )?(?:behind|in) (?:you|this|it|here)$")
 YES = re.compile(r"(?:(?:yes|yeah|yep|yup|ok|okay|sure|please|go ahead|proceed|do it|do that|go on|write it|please do|alright|all right|of course|and) ?)+$")
 NO = re.compile(r"(?:no|nope|nah|not now|no thanks|no thank you)$")
+# Work that takes running commands, changing code or a cloud account. Said plainly, so that nobody is led around. A move of data
+# is left to the design answer, and what somebody only asks about ("how do we ...") is a question, not a job for me.
+CANT = re.compile(r"(?!.*\b(?:data ?base|data|records)\b)(?:(?:can|could|will|would) you |please )*(?:migrate\b.*|(?:move|deploy)\b.*\b(?:app|application|code|site|website|server|system|cloud|aws|azure)\b.*|fix\b.*\b(?:bug|code|script|web ?page|login page)\b.*|(?:write|code|build|make|develop)(?: me| us)? (?:a |an |the |our )?(?:\w+ )?(?:script|code(?! of)|website|web ?site)\b.*|set ?up\b.*\b(?:ci|cd|pipeline|server|kubernetes|cluster)\b.*)")
+SAFE = re.compile(r"(?:do|does) (?:you|it|this) (?:use|need) (?:the |a )?cloud$")
 
 LETTER = r"(?:payment |friendly |polite |short |first |second |formal |another |new )*(?:reminders?|payment requests?|dunning letters?|chasers?|follow ?ups?(?: letters?| emails?| mails?)?)"
 REMIND = re.compile(rf"^(?:(?:yes|ok|okay|now|then|and|so|hi|please|can you|could you|would you|will you|i want you to|i need you to|lets|you should|how (?:do|can|should|would) (?:i|we|you)) )*(?:(?:write|draft|make|prepare|create|send|compose|generate|give|do|need|i need|we need|want|i want|get) (?:(?:me|us|them|him|her|it|up|out|a|an|the|that|those|this|some) )*{LETTER}|{LETTER})\b(?P<rest>.*)$")
@@ -75,6 +79,10 @@ def itself(desk, s):
         model = next((m for m in desk.choices()), None)
         where = "" if not model else " on this computer" if model["place"] == "here" else " on your own server" if model["place"] == "server" else ", which isn’t on this computer"
         return "I’m Mello. What your records hold, Mellobell 1.0 answers here on this computer. " + (f"For the rest I ask {model['label']}{where}." if model else "No model is set up for the rest.")
+    if CANT.fullmatch(s):
+        return "I can’t do that. I don’t run commands, change code or touch a cloud account. I answer from your records, say what to weigh, and get things ready for your yes."
+    if SAFE.fullmatch(s):
+        return "Your records stay on your computer. Nothing goes to a cloud unless you connect it or say yes to it."
     trade = re.search(r"\ban? (?:ai|model|llm|bot|assistant|chat|app|answer)\b", s) and not words & {"you", "your", "youre", "u"}
     if trade or not words <= FILL | SLOW | POOR:  # "How fast does an AI answer?" is a question of the trade. "You, as a model" isn't.
         return None
