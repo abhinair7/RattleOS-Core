@@ -335,12 +335,31 @@ Each method went into the part it fixes, most of them in Rust and without a mode
 | OpenAI, [Why Language Models Hallucinate](https://arxiv.org/abs/2509.04664) | In Best setup you say what a wrong answer costs. Right gives 1 point, “I don't know” gives 0, wrong costs what you said. The model is told so, and whether telling it helps is tested like any other setting. |
 | Anthropic, [Adding Error Bars to Evals](https://arxiv.org/abs/2411.00640) | Best setup says before a test how small a gap it can show. Questions about one document count together, with an exact sign-flip test, once they come from 8 documents or more. |
 | Google DeepMind, [Defeating Prompt Injections by Design](https://arxiv.org/abs/2503.18813) | Every value in a workflow carries where it came from and what decided that it was made. A person who approves a change sees which values came from outside. Nothing that asked before stops asking. |
-| Oxford, [Detecting hallucinations using semantic entropy](https://www.nature.com/articles/s41586-024-07421-0) | A number that a local model has from nowhere but itself is asked for again (`launcher/doubt.py`). If it doesn't come back 7 times in 8, Mello says it isn't sure. Tested on 80 number questions with Qwen 3.5 4B: it caught 21 of 26 wrong answers and doubted 2 of 54 right ones. Words aren't checked yet. |
+| Oxford, [Detecting hallucinations using semantic entropy](https://www.nature.com/articles/s41586-024-07421-0) | A number that a local model has from nowhere but itself is asked for again (`launcher/doubt.py`). If it doesn't come back 8 times in 8, Mello says it isn't sure. On questions that played no part in picking that cutoff it caught 68 of 75 wrong answers and doubted 20 of 179 right ones ([below](#what-the-number-check-catches)). Words aren't checked yet. |
 | NUS and MIT, [memory as a model](https://arxiv.org/abs/2605.15156) | Tried small and left out. A 135M model taught 443 facts of a made-up company answered 442 in the wording it learned and 323 in a new one, and invented an answer for 12 of 45 firms that don't exist. Looking them up got all 443 both ways and invented none. The paper's own models are a hundred times larger. |
 | Meta, [Agents Rule of Two](https://ai.meta.com/blog/practical-ai-agent-security/) | The gate already asks a person once outside text, private records and a change or a message come together. |
 | Anthropic, [Contextual Retrieval](https://www.anthropic.com/engineering/contextual-retrieval) | Tried and left out. With each passage's heading added, the page was found within six passages exactly as often on our 40 field questions, and came first slightly less often. |
 
 xAI publishes model cards with results, and we found no method in them to build.
+
+### What the number check catches
+
+`tests/doubt_questions.json` holds 513 one-line questions of ten kinds, each with its right number, and `tests/doubt_answers.json` holds every reply that Qwen 3.5 4B gave to them (Ollama 0.40.25, an M4 Mac). Each kind is split in two by a hash of the question. The cutoff was picked on one half, by a rule written before that run: the largest share of wrong answers caught less share of right ones doubted. Then it was scored on the other half.
+
+| On the half that only scores | Wrong answers caught | Right answers doubted |
+| --- | --- | --- |
+| 8 of 8 must agree (picked, and in use) | 68 of 75 (91%; 95% interval 82% to 95%) | 20 of 179 (11%; 7% to 17%) |
+| 7 of 8 must agree (used before) | 64 of 75 (85%) | 13 of 179 (7%) |
+
+Its limits:
+
+- A number that the model gets wrong the same way each time isn't caught. Nine times out of nine it said that mail submission uses port 25 (it is 587) and that Franklin D. Roosevelt was the 42nd president.
+- Wrong sums, dates and code points rarely come back the same, and 50 of 51 were caught. Of wrong facts, 18 of 24 were. So the share caught depends on what is asked.
+- One model, one full run, and questions written for this test, not a company's own. Asked again with the same seeds, 963 of 1,026 replies to 114 of the questions came out the same, and none of the 114 would have been judged differently.
+- The model was asked directly. In Mello the first answer comes from the whole assistant, with its instructions and tools, so the numbers there can differ.
+- The figures given before (21 of 26 caught and 2 of 54 doubted, at 7 of 8) still come out on the same 80 questions. But the cutoff was picked on those very answers, and Mello would never have checked the 40 sums among them, which don't start with "how" or "what".
+
+`python3 ci/doubt.py` works the figures out from the kept replies without a model. `python3 ci/doubt.py qwen3.5:4b` asks the model again.
 
 ### Words into a board
 
